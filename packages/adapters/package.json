@@ -1,0 +1,19 @@
+{
+  "name": "@venuta/adapters",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./mail": "./src/mail/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@venuta/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vitest": "^4.0.0"
+  }
+}

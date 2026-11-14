@@ -1,0 +1,36 @@
+{
+  "projectName": "web",
+  "mode": "file-router",
+  "bundler": "vite",
+  "typescript": true,
+  "tailwind": true,
+  "packageManager": "pnpm",
+  "git": false,
+  "install": false,
+  "intent": true,
+  "addOnOptions": {
+    "drizzle": {
+      "database": "postgresql"
+    }
+  },
+  "projectPreset": "default",
+  "routerOnly": false,
+  "includeExamples": false,
+  "version": 1,
+  "framework": "react",
+  "chosenAddOns": [
+    "tanstack-query",
+    "oRPC",
+    "form",
+    "table",
+    "shadcn",
+    "drizzle",
+    "better-auth",
+    "paraglide",
+    "t3env",
+    "sentry",
+    "posthog",
+    "biome",
+    "cloudflare"
+  ]
+}

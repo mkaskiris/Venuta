@@ -1,0 +1,27 @@
+# Local development services. Start with `pnpm db:up`.
+# Keep the Postgres major version in sync with the Neon projects.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: venuta
+      POSTGRES_PASSWORD: venuta
+      POSTGRES_DB: venuta
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U venuta -d venuta']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '8025:8025' # web UI + HTTP API
+      - '1025:1025' # SMTP
+
+volumes:
+  postgres-data:

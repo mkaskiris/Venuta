@@ -1,0 +1,14 @@
+{
+  "//": "Used only by dependency-cruiser to resolve the web app's #/* imports.",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "paths": {
+      "#/*": ["./apps/web/src/*"]
+    }
+  },
+  "include": ["apps/web/src", "packages/*/src"]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Production Worker. Staging is the `staging` environment below
+  // (build with CLOUDFLARE_ENV=staging). Deploys run in CI only.
+  "name": "venuta",
+  "compatibility_date": "2025-09-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "@tanstack/react-start/server-entry",
+  "observability": { "enabled": true },
+  // TODO: add the Hyperdrive binding (with a local connection string pointing at
+  // docker-compose Postgres) once the Hyperdrive configs exist in Cloudflare.
+  "env": {
+    "staging": {
+      "name": "venuta-staging"
+    }
+  }
+}
