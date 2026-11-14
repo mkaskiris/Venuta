@@ -184,8 +184,8 @@ Not available on Free for private repos — the design works around each:
 
 | Missing | Workaround |
 |---|---|
-| Protected branches & rulesets (incl. tag protection) | Claude Code hooks stop agents pushing to `main`, creating `v*` tags or force-pushing. CI also runs on every push to `main` |
-| Environments, environment secrets | Repo-level secrets; only the release workflow references prod secrets, and agents can't edit workflows (hook) |
+| Protected branches & rulesets (incl. tag protection) | Claude Code hooks stop agents pushing to `main` or force-pushing (`v*` tag blocking is on the release-stage backlog, see Guardrails). CI also runs on every push to `main` |
+| Environments, environment secrets | Repo-level secrets; only the release workflow references prod secrets, and, from the release stage, workflow edits need human approval (hook) |
 | Required reviewers / deployment approval | The release tag is the gate: only a human runs `pnpm release` |
 | Draft pull requests | A `ready` label gates the heavy part of the pipeline |
 | 2,000 Actions minutes/mo, 500 MB artifact storage | See "Keeping within Actions minutes" below |
@@ -245,7 +245,9 @@ No `production` branch — the tag is the release. Release workflow uses `concur
 ### Guardrails (DevOps agent and coding agents)
 
 - **Agents never hold production credentials.** They get the Neon `venuta-nonprod` key and Stripe **test mode** keys. No Cloudflare token — `wrangler dev` doesn't need one; only CI deploys.
-- **Claude Code hooks block** (since GitHub Free can't): `git push` to `main`, creating or pushing `v*` tags, force-push, `wrangler deploy`/`rollback`, and edits to `.github/workflows/**` without explicit approval (workflows can read all repo secrets).
+- **Claude Code hooks** (`.claude/hooks/guardrails.mjs`, since GitHub Free can't protect branches) are staged:
+  - **Now (no environments yet):** block only what damages git history: `git push` to `main`, force-push, `git reset --hard`, `git clean -f`, deleting `main`. Agents may build and fix CI workflows, deploy and check versions.
+  - **Backlog: tighten before the first production release** (once staging/prod exist and prod secrets are in the repo): block creating or pushing `v*` tags, `pnpm release`, `gh release create`, `wrangler deploy`/`rollback` against prod and `wrangler secret put/delete`; require human approval (hook `permissionDecision: "ask"`) for edits to `.github/workflows/**`, since workflows can read every repo secret; revisit agents' Cloudflare credentials. The first version of the hook in git history (commit `5636fa1`) already implements and tests these rules.
 - Only a human runs `pnpm release` and `wrangler rollback`.
 - Production migrations run only inside the release workflow.
 - Human approval for: prod data changes, branch deletions with retained history, retention changes, DNS, billing.
