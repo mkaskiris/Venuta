@@ -33,3 +33,5 @@ Event platform for corporate events, communities and professional networking.
 ## Releases and guardrails
 
 Merges to `main` deploy to staging; production deploys only from a `v*` tag created by a human with `pnpm release` (planned; not built yet). Leave pushes to `main`, tags, `wrangler deploy`/`rollback` and edits to `.github/workflows/` to the human. Hold only non-prod credentials (Neon `venuta-nonprod`, Stripe test mode).
+
+`.claude/hooks/guardrails.mjs` (wired in `.claude/settings.json`, tested by `pnpm test:hooks`) enforces this, since GitHub Free has no branch protection. When it blocks a command, stop and hand it to the human; never work around it.

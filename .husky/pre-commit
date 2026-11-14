@@ -2,3 +2,4 @@ pnpm exec lint-staged
 pnpm depcruise
 pnpm typecheck
 pnpm test
+pnpm test:hooks
