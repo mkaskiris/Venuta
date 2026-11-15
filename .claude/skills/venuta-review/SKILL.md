@@ -29,7 +29,7 @@ One `venuta-reviewer` per axis, all in a single message. Each brief carries only
 
 ## 4. Merge
 
-Write each reviewer's JSON to `.claude/tmp/review/<axis>.json`, then run:
+Every review goes through the script, re-checks of a fix included: its "Pre-existing" section is what keeps an old or library-side finding from blocking the branch. Reviewers save their JSON to `.claude/tmp/review/<axis>.json`; clear the folder before dispatching, then run:
 
 ```
 node .claude/skills/venuta-review/scripts/merge-findings.mjs .claude/tmp/review/*.json
