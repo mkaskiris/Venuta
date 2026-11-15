@@ -115,7 +115,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         create: {
           // A new Person's name and photo follow the Profile's rules: a bad
           // name refuses the sign-up, a bad photo is dropped. Runs inside the
-          // sign-up transaction, before personAdapter creates the Profile.
+          // sign-up transaction, before personAdapter seeds the Profile with them.
           before: async (person) => {
             const result = newPerson.safeParse(person)
             if (!result.success) {
@@ -130,8 +130,8 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // The anonymous resend would let anyone send a link that verifies someone
       // else's password. Resending is a sign-in instead (sendOnSignIn).
       '/send-verification-email',
-      // profile.update (oRPC) is the only writer of a Person's name and photo,
-      // so they always follow the Profile's rules.
+      // The app never writes `person` (Better Auth's table). A Person edits
+      // their name and photo on their Profile, through profile.update (oRPC).
       '/update-user',
     ],
     rateLimit: {

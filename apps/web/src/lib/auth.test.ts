@@ -112,14 +112,20 @@ describe("a new Person's name and photo", () => {
   it.each([
     ['drops an http photo', 'http://example.com/ada.png', null],
     ['keeps an https photo', 'https://example.com/ada.png', 'https://example.com/ada.png'],
-  ])('%s', async (_, image, stored) => {
+  ])('%s and seeds the Profile with them', async (_, image, stored) => {
     const { auth, db } = createTestAuth()
-    const input = newSignUp()
+    const input = newSignUp('Ada Lovelace')
 
     const response = await authPost(auth, '/sign-up/email', { ...input, image })
 
     expect(response.status).toBe(200)
-    expect((await personByEmail(db, input.email))?.image).toBe(stored)
+    const person = await personByEmail(db, input.email)
+    expect(person?.image).toBe(stored)
+    const profiles = await db
+      .select()
+      .from(schema.profile)
+      .where(eq(schema.profile.personId, person?.id ?? ''))
+    expect(profiles).toEqual([expect.objectContaining({ name: 'Ada Lovelace', avatarUrl: stored })])
   })
 
   it('refuses a sign-up with a name over 100 characters and creates no Person', async () => {
@@ -132,7 +138,7 @@ describe("a new Person's name and photo", () => {
     expect(await personByEmail(db, input.email)).toBeUndefined()
   })
 
-  it("can't be changed through Better Auth's update-user (profile.update is the only writer)", async () => {
+  it("can't be changed through Better Auth's update-user (the app never writes person)", async () => {
     const { auth, db, mailer } = createTestAuth()
     const input = newSignUp()
     const headers = await signUpVerifiedAndSignIn(auth, mailer, input)

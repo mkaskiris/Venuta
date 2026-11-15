@@ -9,7 +9,8 @@ type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 /**
  * Better Auth's Drizzle adapter, extended so that creating a Person also
- * creates their Profile in the same database transaction: if the Profile
+ * creates their Profile, seeded with the Person's name and photo, in the same
+ * database transaction: if the Profile
  * can't be written, no Person remains.
  *
  * Better Auth's `databaseHooks.user.create.after` runs after the commit, so it
@@ -55,8 +56,12 @@ export function personAdapter(db: Db): AdapterFactory {
         if (args.model === 'user') {
           const tx = transactions.getStore()
           if (!tx) throw new Error('Person created outside a transaction')
-          const person = created as unknown as { id: string; name: string }
-          await tx.insert(schema.profile).values({ personId: person.id, name: person.name })
+          // The Profile is what the app shows; it starts from the sign-up's
+          // name and photo, which the user.create.before hook has validated.
+          const person = created as unknown as { id: string; name: string; image: string | null }
+          await tx
+            .insert(schema.profile)
+            .values({ personId: person.id, name: person.name, avatarUrl: person.image })
         }
         return created
       }
