@@ -20,6 +20,18 @@ export async function findByPersonId(db: Db, personId: string): Promise<ProfileF
   return row
 }
 
+/** Inserts the Person's Profile, or does nothing if they already have one. */
+export async function insertIfMissing(
+  db: Db,
+  personId: string,
+  values: Pick<ProfileFields, 'name' | 'avatarUrl'>,
+): Promise<void> {
+  await db
+    .insert(profile)
+    .values({ personId, ...values })
+    .onConflictDoNothing({ target: profile.personId })
+}
+
 /** Returns the saved Profile, or undefined if the Person has none. */
 export async function update(
   db: Db,
