@@ -1,20 +1,12 @@
-import { randomInt, randomUUID } from 'node:crypto'
-import { expect, type Page, test } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { expect, test } from '@playwright/test'
 import { linkInEmailTo } from './mailpit'
-
-async function signIn(page: Page, email: string, password: string) {
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-}
+import { signIn, useOwnClientIp } from './session'
 
 test('a visitor signs up, verifies their email, signs in and signs out', async ({ page }) => {
   const email = `${randomUUID()}@example.com`
   const password = 'correct horse battery staple'
-  // Its own client IP, so a rerun isn't rate limited by the last one.
-  await page.setExtraHTTPHeaders({
-    'cf-connecting-ip': `10.0.${randomInt(256)}.${randomInt(1, 255)}`,
-  })
+  await useOwnClientIp(page)
 
   await page.goto('/sign-up')
   await page.getByLabel('Name').fill('Ada Lovelace')

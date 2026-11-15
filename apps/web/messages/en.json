@@ -36,5 +36,20 @@
   "auth_something_wrong": "Something went wrong. Try again.",
   "auth_resend": "Resend email",
   "auth_resend_sent": "Email sent. Check your inbox.",
-  "auth_resend_too_many": "Too many requests. Try again later."
+  "auth_resend_too_many": "Too many requests. Try again later.",
+  "auth_forgot_password_link": "Forgot password?",
+  "auth_forgot_password_title": "Reset your password",
+  "auth_forgot_password_description": "Enter your email and we'll send you a link to set a new password.",
+  "auth_send_reset_link": "Send reset link",
+  "auth_sending_reset_link": "Sending…",
+  "auth_reset_requested_description": "If an account exists for that address, we sent it a link to reset the password. The link expires in 1 hour.",
+  "auth_back_to_sign_in": "Back to sign in",
+  "auth_new_password": "New password",
+  "auth_reset_password_title": "Set a new password",
+  "auth_reset_password": "Set password",
+  "auth_resetting_password": "Saving…",
+  "auth_reset_link_invalid_description": "This reset link no longer works. Ask for a new one.",
+  "auth_request_new_link": "Request a new link",
+  "auth_password_changed_title": "Password changed",
+  "auth_password_changed_description": "Sign in with your new password. Any other sessions were signed out."
 }

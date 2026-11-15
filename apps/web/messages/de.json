@@ -36,5 +36,20 @@
   "auth_something_wrong": "Etwas ist schiefgelaufen. Versuche es erneut.",
   "auth_resend": "E-Mail erneut senden",
   "auth_resend_sent": "E-Mail gesendet. Prüfe deinen Posteingang.",
-  "auth_resend_too_many": "Zu viele Anfragen. Versuche es später erneut."
+  "auth_resend_too_many": "Zu viele Anfragen. Versuche es später erneut.",
+  "auth_forgot_password_link": "Passwort vergessen?",
+  "auth_forgot_password_title": "Passwort zurücksetzen",
+  "auth_forgot_password_description": "Gib deine E-Mail-Adresse ein. Wir senden dir einen Link, um ein neues Passwort festzulegen.",
+  "auth_send_reset_link": "Link senden",
+  "auth_sending_reset_link": "Wird gesendet…",
+  "auth_reset_requested_description": "Falls zu dieser Adresse ein Konto existiert, haben wir einen Link zum Zurücksetzen des Passworts gesendet. Der Link ist 1 Stunde gültig.",
+  "auth_back_to_sign_in": "Zurück zur Anmeldung",
+  "auth_new_password": "Neues Passwort",
+  "auth_reset_password_title": "Neues Passwort festlegen",
+  "auth_reset_password": "Passwort speichern",
+  "auth_resetting_password": "Wird gespeichert…",
+  "auth_reset_link_invalid_description": "Dieser Link funktioniert nicht mehr. Fordere einen neuen an.",
+  "auth_request_new_link": "Neuen Link anfordern",
+  "auth_password_changed_title": "Passwort geändert",
+  "auth_password_changed_description": "Melde dich mit deinem neuen Passwort an. Alle anderen Sitzungen wurden abgemeldet."
 }

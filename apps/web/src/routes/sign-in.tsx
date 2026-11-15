@@ -63,6 +63,9 @@ function SignIn() {
           <EmailField />
           <PasswordField />
         </AuthForm>
+        <Link to="/forgot-password" className="block text-sm underline">
+          {m.auth_forgot_password_link()}
+        </Link>
         {unverified ? <ResendVerification credentials={unverified} /> : null}
       </div>
     </AuthCard>

@@ -1,6 +1,9 @@
-import { schema } from '@venuta/db'
+import type { EmailMessage } from '@venuta/core'
+import { InMemoryMailer } from '@venuta/core/testing'
+import { createDb, schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, inject, it } from 'vitest'
+import { type Auth, createAuth } from '#/lib/auth'
 import {
   authPost,
   createTestAuth,
@@ -9,6 +12,9 @@ import {
   newSignUp,
   personByEmail,
   sentTo,
+  signUpVerifiedAndSignIn,
+  testBaseUrl,
+  testSecret,
 } from '#/testing/auth'
 
 describe('sign-up with email and password', () => {
@@ -102,6 +108,17 @@ describe('sign-up with email and password', () => {
 })
 
 describe('the existing-account email', () => {
+  it('links to the forgot-password page', async () => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp()
+    await auth.api.signUpEmail({ body: input })
+    mailer.clear()
+
+    await auth.api.signUpEmail({ body: input })
+
+    expect(sentTo(mailer, input.email)[0]?.text).toContain(`${testBaseUrl}/forgot-password`)
+  })
+
   it('goes to a Person at most once per 15 minutes, however many duplicate sign-ups', async () => {
     const { auth, mailer } = createTestAuth()
     const input = newSignUp()
@@ -258,5 +275,178 @@ describe('sign-in', () => {
     }
 
     expect(statuses).toEqual([401, 401, 401, 429])
+  })
+})
+
+describe('password reset', () => {
+  const requestReset = (auth: Auth, email: string) =>
+    authPost(auth, '/request-password-reset', { email, redirectTo: '/reset-password' })
+  const resetPassword = (auth: Auth, token: string, newPassword: string) =>
+    authPost(auth, '/reset-password', { token, newPassword })
+  const newPassword = 'a brand new passphrase'
+
+  /** Opens the emailed reset link and returns the token it lands on the reset page with. */
+  async function tokenFromLink(auth: Auth, link: string) {
+    const response = await auth.handler(new Request(link))
+    const location = new URL(response.headers.get('location') ?? '', testBaseUrl)
+    expect(location.pathname).toBe('/reset-password')
+    const token = location.searchParams.get('token')
+    if (!token) throw new Error(`No token in ${location}`)
+    return token
+  }
+
+  /** Requests a reset for `email` and returns the token from the emailed link. */
+  async function resetTokenFor(
+    auth: Auth,
+    mailer: ReturnType<typeof createTestAuth>['mailer'],
+    email: string,
+  ) {
+    await requestReset(auth, email)
+    return tokenFromLink(auth, lastLinkSentTo(mailer, email))
+  }
+
+  async function verifiedPerson() {
+    const context = createTestAuth()
+    const input = newSignUp()
+    const headers = await signUpVerifiedAndSignIn(context.auth, context.mailer, input)
+    context.mailer.clear()
+    return { ...context, input, headers }
+  }
+
+  it('sends one email whose link sets a new password; the old one stops working', async () => {
+    const { auth, mailer, input } = await verifiedPerson()
+
+    const response = await requestReset(auth, input.email)
+    expect(response.status).toBe(200)
+    expect(mailer.sent.map((m) => m.subject)).toEqual(['Reset your Venuta password'])
+    const token = await tokenFromLink(auth, lastLinkSentTo(mailer, input.email))
+    expect((await resetPassword(auth, token, newPassword)).status).toBe(200)
+
+    await expect(
+      auth.api.signInEmail({ body: { email: input.email, password: newPassword } }),
+    ).resolves.toMatchObject({ user: { email: input.email } })
+    await expect(
+      auth.api.signInEmail({ body: { email: input.email, password: input.password } }),
+    ).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
+  })
+
+  it('sends one email per Person per 15 minutes, however many requests; its link keeps working', async () => {
+    const { auth, mailer, input } = await verifiedPerson()
+
+    // Each request comes from its own client IP, so the per-IP limit doesn't apply.
+    const statuses = []
+    for (let request = 0; request < 3; request++) {
+      statuses.push((await requestReset(auth, input.email)).status)
+    }
+
+    expect(statuses).toEqual([200, 200, 200])
+    expect(sentTo(mailer, input.email).map((m) => m.subject)).toEqual([
+      'Reset your Venuta password',
+    ])
+    const token = await tokenFromLink(auth, lastLinkSentTo(mailer, input.email))
+    expect((await resetPassword(auth, token, newPassword)).status).toBe(200)
+  })
+
+  it('sends the email on a retry after the Mailer fails once', async () => {
+    class FailsOnceMailer extends InMemoryMailer {
+      failNext = false
+      override async send(message: EmailMessage) {
+        if (this.failNext) {
+          this.failNext = false
+          throw new Error('Mailer unavailable')
+        }
+        await super.send(message)
+      }
+    }
+    const mailer = new FailsOnceMailer()
+    const db = createDb(inject('databaseUrl'))
+    const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const input = newSignUp()
+    await signUpVerifiedAndSignIn(auth, mailer, input)
+    mailer.clear()
+    mailer.failNext = true
+
+    // Better Auth logs the Mailer's error and answers as usual.
+    const failed = await requestReset(auth, input.email)
+    expect(failed.status).toBe(200)
+    expect(mailer.sent).toEqual([])
+
+    const retried = await requestReset(auth, input.email)
+
+    expect(retried.status).toBe(200)
+    expect(sentTo(mailer, input.email).map((m) => m.subject)).toEqual([
+      'Reset your Venuta password',
+    ])
+    const token = await tokenFromLink(auth, lastLinkSentTo(mailer, input.email))
+    expect((await resetPassword(auth, token, newPassword)).status).toBe(200)
+  })
+
+  it('answers an unknown address exactly like a known one and sends nothing', async () => {
+    const { auth, mailer, input } = await verifiedPerson()
+
+    const known = await requestReset(auth, input.email)
+    mailer.clear()
+    const unknown = await requestReset(auth, newSignUp().email)
+
+    expect(mailer.sent).toEqual([])
+    expect(unknown.status).toBe(known.status)
+    expect(await unknown.text()).toBe(await known.text())
+  })
+
+  it('refuses a link that was already used', async () => {
+    const { auth, mailer, input } = await verifiedPerson()
+    const token = await resetTokenFor(auth, mailer, input.email)
+    await resetPassword(auth, token, newPassword)
+
+    const reopened = await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
+    const reused = await resetPassword(auth, token, 'yet another passphrase')
+
+    expect(reopened.headers.get('location')).toContain('/reset-password?error=INVALID_TOKEN')
+    expect(reused.status).toBe(400)
+    expect(await reused.json()).toMatchObject({ code: 'INVALID_TOKEN' })
+  })
+
+  it('refuses an expired link', async () => {
+    const { auth, db, mailer, input } = await verifiedPerson()
+    const token = await resetTokenFor(auth, mailer, input.email)
+    await db
+      .update(schema.verification)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.verification.identifier, `reset-password:${token}`))
+
+    const reopened = await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
+    const response = await resetPassword(auth, token, newPassword)
+
+    expect(reopened.headers.get('location')).toContain('/reset-password?error=INVALID_TOKEN')
+    expect(response.status).toBe(400)
+    await expect(
+      auth.api.signInEmail({ body: { email: input.email, password: input.password } }),
+    ).resolves.toMatchObject({ user: { email: input.email } })
+  })
+
+  it('signs out every existing session', async () => {
+    const { auth, mailer, input, headers } = await verifiedPerson()
+    expect(await auth.api.getSession({ headers })).not.toBeNull()
+
+    const token = await resetTokenFor(auth, mailer, input.email)
+    await resetPassword(auth, token, newPassword)
+
+    expect(await auth.api.getSession({ headers })).toBeNull()
+  })
+
+  // The mailbox owner takes back an address someone else signed up with first.
+  it('verifies an unverified Person, who can then sign in with the new password', async () => {
+    const { auth, db, mailer } = createTestAuth()
+    const input = newSignUp()
+    await auth.api.signUpEmail({ body: input })
+    mailer.clear()
+
+    const token = await resetTokenFor(auth, mailer, input.email)
+    await resetPassword(auth, token, newPassword)
+
+    expect((await personByEmail(db, input.email))?.emailVerified).toBe(true)
+    await expect(
+      auth.api.signInEmail({ body: { email: input.email, password: newPassword } }),
+    ).resolves.toMatchObject({ user: { email: input.email } })
   })
 })

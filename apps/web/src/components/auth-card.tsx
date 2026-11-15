@@ -17,7 +17,7 @@ import { authClient } from '#/lib/auth-client'
 import { minPasswordLength } from '#/lib/password'
 import { m } from '#/paraglide/messages'
 
-/** Centered card used by the sign-up, sign-in and email verification pages. */
+/** Centered card used by the sign-up, sign-in, email verification and password reset pages. */
 export function AuthCard({
   title,
   description,
@@ -167,10 +167,16 @@ export function EmailField() {
   )
 }
 
-export function PasswordField({ isNew = false }: { isNew?: boolean }) {
+export function PasswordField({
+  isNew = false,
+  label = m.auth_password(),
+}: {
+  isNew?: boolean
+  label?: string
+}) {
   return (
     <div className="space-y-2">
-      <Label htmlFor="password">{m.auth_password()}</Label>
+      <Label htmlFor="password">{label}</Label>
       <Input
         id="password"
         name="password"

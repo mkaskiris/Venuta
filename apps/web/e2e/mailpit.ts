@@ -6,19 +6,25 @@ interface MailpitSearch {
   messages: { ID: string }[]
 }
 
-async function latestMessageIdTo(to: string): Promise<string | undefined> {
-  const query = encodeURIComponent(`to:"${to}"`)
+async function latestMessageIdTo(to: string, subject?: string): Promise<string | undefined> {
+  const query = encodeURIComponent(`to:"${to}"${subject ? ` subject:"${subject}"` : ''}`)
   const response = await fetch(`${mailpitUrl}/api/v1/search?query=${query}`)
   const search = (await response.json()) as MailpitSearch
   return search.messages[0]?.ID
 }
 
-/** Waits for an email to `to` in Mailpit and returns the first link in its text body. */
-export async function linkInEmailTo(to: string): Promise<string> {
+/**
+ * Waits for an email to `to` in Mailpit, optionally with a subject containing
+ * `subject`, and returns the first link in the latest one's text body.
+ */
+export async function linkInEmailTo(to: string, subject?: string): Promise<string> {
+  let id: string | undefined
   await expect
-    .poll(() => latestMessageIdTo(to), { message: `email to ${to}`, timeout: 15_000 })
+    .poll(async () => (id = await latestMessageIdTo(to, subject)), {
+      message: `email to ${to}`,
+      timeout: 15_000,
+    })
     .toBeTruthy()
-  const id = await latestMessageIdTo(to)
 
   const message = (await (await fetch(`${mailpitUrl}/api/v1/message/${id}`)).json()) as {
     Text: string
