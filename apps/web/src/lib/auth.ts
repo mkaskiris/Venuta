@@ -2,13 +2,13 @@
 // Use its default flows and documented extension points (config, disabledPaths,
 // databaseHooks); app code reads its tables but never writes them (ADR 0001).
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
-import type { Mailer } from '@venuta/core'
-import type { Db } from '@venuta/db'
+import { createProfile, type Mailer } from '@venuta/core'
+import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
 import { minPasswordLength } from './password'
-import { personAdapter } from './person-adapter'
 
 /** At most one existing-account email, and one password reset email, per Person in this window. */
 const emailWindowMs = 15 * 60 * 1000
@@ -23,7 +23,11 @@ export interface CreateAuthOptions {
 
 /**
  * Better Auth with email and password. Better Auth's user is our Person
- * (table `person`); its Profile is created in the same transaction.
+ * (table `person`). Its Profile is created in `databaseHooks.user.create.after`,
+ * which Better Auth runs after the Person is committed. If creating the Profile
+ * fails, the error is logged and sign-up answers as usual (and still sends the
+ * verification email), as Better Auth does when that email fails. The Person
+ * then has no Profile until `getOrCreateProfile` creates it on first read.
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
   /**
@@ -47,7 +51,32 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
   const auth = betterAuth({
     baseURL: baseUrl,
     secret,
-    database: personAdapter(db),
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      transaction: true,
+      schema: {
+        person: schema.person,
+        authSession: schema.authSession,
+        account: schema.account,
+        verification: schema.verification,
+        rateLimit: schema.rateLimit,
+      },
+    }),
+    databaseHooks: {
+      user: {
+        create: {
+          // The Profile is what the app shows. It starts from the name and
+          // photo the Person signed up with, cleaned to the Profile's rules.
+          after: async (person) => {
+            try {
+              await createProfile(db, person)
+            } catch (error) {
+              console.error(`Creating the Profile of Person ${person.id} failed`, error)
+            }
+          },
+        },
+      },
+    },
     user: { modelName: 'person' },
     session: { modelName: 'authSession', fields: { userId: 'personId' } },
     account: { fields: { userId: 'personId' } },

@@ -1,9 +1,12 @@
+import { call } from '@orpc/server'
 import type { EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { createDb, schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, inject, it } from 'vitest'
 import { type Auth, createAuth } from '#/lib/auth'
+import { me } from '#/orpc/router/me'
+import { profile } from '#/orpc/router/profile'
 import {
   authPost,
   createTestAuth,
@@ -12,6 +15,7 @@ import {
   newSignUp,
   personByEmail,
   sentTo,
+  signedInPerson,
   signUpVerifiedAndSignIn,
   testBaseUrl,
   testSecret,
@@ -41,12 +45,8 @@ describe('sign-up with email and password', () => {
     ])
   })
 
-  it('keeps checking the database schema at runtime', async () => {
-    const { auth } = createTestAuth()
-
-    expect((await auth.$context).checkSchema).toBeTypeOf('function')
-  })
-
+  // Sign-up creates the Profile in Better Auth's user.create.after hook, which runs
+  // after the Person is committed.
   describe('when the Profile cannot be created', () => {
     beforeAll(async () => {
       // Fault injection on the throwaway test database.
@@ -59,13 +59,47 @@ describe('sign-up with email and password', () => {
       `)
     })
 
-    it('leaves no Person behind', async () => {
-      const { auth, db } = createTestAuth()
+    it('still signs up the Person and sends the verification email', async () => {
+      const { auth, db, mailer } = createTestAuth()
       const input = newSignUp('Profile Fails')
 
-      await expect(auth.api.signUpEmail({ body: input })).rejects.toThrow()
+      const response = await authPost(auth, '/sign-up/email', input)
 
-      expect(await personByEmail(db, input.email)).toBeUndefined()
+      expect(response.status).toBe(200)
+      expect(await personByEmail(db, input.email)).toBeDefined()
+      expect(lastLinkSentTo(mailer, input.email)).toContain('/api/auth/verify-email?token=')
+    })
+  })
+
+  describe('a Person without a Profile row', () => {
+    async function withoutProfile(name: string) {
+      const context = await signedInPerson(name)
+      const { id } = await call(me, undefined, { context })
+      await context.getDb().delete(schema.profile).where(eq(schema.profile.personId, id))
+      return context
+    }
+
+    it('gets one seeded from sign-up on profile.get, and can update it', async () => {
+      const context = await withoutProfile('  Grace Hopper ')
+
+      expect(await call(profile.get, undefined, { context })).toEqual({
+        name: 'Grace Hopper',
+        headline: null,
+        company: null,
+        avatarUrl: null,
+      })
+      await expect(
+        call(profile.update, { name: 'Admiral Hopper' }, { context }),
+      ).resolves.toMatchObject({ name: 'Admiral Hopper' })
+    })
+
+    it('gets one seeded from sign-up on me', async () => {
+      const context = await withoutProfile('  Katherine Johnson ')
+
+      expect(await call(me, undefined, { context })).toMatchObject({
+        name: 'Katherine Johnson',
+        avatarUrl: null,
+      })
     })
   })
 
