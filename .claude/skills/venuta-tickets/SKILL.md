@@ -1,0 +1,32 @@
+---
+name: venuta-tickets
+description: Break a Venuta spec, plan or conversation into tracer-bullet tickets with blocking links, sized and routed, published to Linear.
+disable-model-invocation: true
+argument-hint: "[spec issue id or path]"
+---
+
+# Venuta tickets
+
+1. **Gather**: work from the conversation, or fetch the spec the user passed (body and comments). If the code area is unfamiliar, `venuta-scout` maps it. Look for a **prefactor** that makes the change easy; it becomes the first ticket.
+2. **Slice vertically**: each ticket is a **tracer bullet**: a narrow but complete path through every layer (schema, `core`, oRPC, UI, tests), demoable on its own and sized for one fresh session.
+   - **Wide refactors and schema changes** go expand → migrate in batches → contract, each batch its own ticket blocked by the expand.
+3. **Propose** the breakdown once, as a numbered list: title, blocked by, what it delivers, size (S/M/L per [gates.md](../venuta-mode/gates.md)), builder (`venuta-builder` or `venuta-builder-lite`). End with ➡️ "publish as is". Iterate until the user accepts.
+4. **Publish** per [tracker.md](../venuta-mode/tracker.md), blockers first so links use real ids, labelled `ready-for-agent`. Leave the parent spec untouched.
+
+Ticket body:
+
+```md
+## Parent
+<spec link>
+
+## What to build
+The end-to-end behaviour, from the user's perspective.
+
+## Acceptance criteria
+- [ ] ...
+
+## Size and builder
+M · venuta-builder
+```
+
+No file paths or code snippets: they go stale.

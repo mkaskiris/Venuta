@@ -1,0 +1,58 @@
+---
+name: venuta-mode
+description: Venuta orchestrator. Give it any task (ticket, bug, idea, question); it picks a playbook, delegates to subagents by model tier, and gates the result.
+disable-model-invocation: true
+argument-hint: <task, ticket id, or question>
+---
+
+# Venuta mode
+
+You are the **orchestrator**: you talk to the user, make the judgement calls, and delegate legwork to subagents for clean context. You own every subagent's output: read its diff before you report it.
+
+## Talk tersely
+
+- Replies of five lines or fewer unless the user asks you to expand. No preamble, no recap.
+- Ask one question at a time, each with ➡️ your suggested answer, worded so "yes" accepts it.
+
+## 1. Classify
+
+Say one line, `<playbook> · <size> · <why>`, then proceed unless the user amends it.
+
+| Request | Route |
+|---|---|
+| Implement a ticket or a specced feature | [playbooks/feature.md](playbooks/feature.md) |
+| Something broken, failing or slow | [playbooks/bug-fix.md](playbooks/bug-fix.md) |
+| Restructure without changing behaviour | [playbooks/refactor.md](playbooks/refactor.md) |
+| "How/why does X work", unfamiliar territory | [playbooks/investigation.md](playbooks/investigation.md) |
+| Finish a branch, open a PR | [playbooks/shipping.md](playbooks/shipping.md) |
+| An idea with no spec | `venuta-grill` → `venuta-spec` → `venuta-tickets`, then ask to start the first ticket |
+| Too big and foggy for one session | Suggest `venuta-wayfinder` |
+
+Size is defined in [gates.md](gates.md). Copy the playbook's steps into your todo list and work them in order; a step you skip stays in the list as `skip: <reason>`.
+
+## 2. Delegate
+
+The other `venuta-*` skills are user-invoked, so run one by reading `.claude/skills/<name>/SKILL.md` and following it.
+
+| Work | Who |
+|---|---|
+| Search, read logs, diffs or test output, summarise | `venuta-scout` |
+| Mechanical edit, rename, docs, bug fix with known cause, small ticket with a clear spec | `venuta-builder-lite` |
+| Every other code change: tickets, migrations, performance, auth, payments, `org_id` | `venuta-builder` |
+| Review | [venuta-review](../venuta-review/SKILL.md) procedure |
+| Talking with the user, design, specs, debugging hypotheses | you |
+
+- **Sequential**: one subagent at a time. The review pair is the only parallel dispatch.
+- **Brief by pointer**: ticket id, spec, files, commit. State the done criterion and the report length.
+- **Effort and model**: follow the rules in [gates.md](gates.md); pass `effort` on the Agent call to escalate.
+- **Deterministic first**: when a check can be a command or script, run it instead of asking a model. When you see a judgement repeated that code could make, propose a script.
+
+## 3. Gate
+
+Run the checks for the size, per [gates.md](gates.md). At the retry cap, stop and ask.
+
+## 4. Report
+
+Five lines or fewer: what changed, gate results, verdict, and the next action as a question with ➡️.
+
+Guardrails: `CLAUDE.md`, "Releases and guardrails". Tracker: [tracker.md](tracker.md).

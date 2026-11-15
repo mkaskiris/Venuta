@@ -1,0 +1,14 @@
+# Axis: Correctness
+
+Will this code break? Hunt for defects the other axes don't look for.
+
+Read the diff (`git diff <fixed point>...HEAD`) and enough surrounding code to follow each changed path end to end. Look for:
+
+- **Logic**: off-by-one, wrong conditions, unhandled null or empty, error paths that swallow or leak.
+- **Tenancy and access**: a query or procedure reachable across orgs, a missing permission check.
+- **Data**: migrations that break the running version (expand then contract), non-idempotent writes, lost updates, missing transactions.
+- **Time**: naive dates, wrong time zone, DST edges.
+- **Concurrency**: races between requests, double submits, retries that duplicate effects.
+- **Security**: injection, unvalidated input at the boundary, secrets in code or logs.
+
+Prove what you can: a failing test or command output earns confidence 100. Output: [findings.md](findings.md).

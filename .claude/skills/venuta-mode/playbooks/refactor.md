@@ -1,0 +1,12 @@
+# Refactor
+
+A behaviour-preserving structural change. Split out any feature or bug fix.
+
+1. **Pin behaviour** with a characterisation test or equivalence harness at the seam. Typecheck and lint are not a pin.
+2. **Name the missing structure**: the reshape must delete branches or invalid states.
+3. **Name the target shape**; if it crosses a module boundary, agree it with the user with ➡️. The global `codebase-design` skill has the vocabulary.
+4. **Subtract first**: delete dead code, then make the smallest change that reaches the target.
+5. **Small steps**, each keeping the pin green. Mechanical edits go to `venuta-builder-lite`. Wide refactors run expand → migrate callers → contract.
+6. **Prove** behaviour is unchanged: the pin and `pnpm verify` on the final tree.
+7. **Keep it only if** it lowers reader load; otherwise revert and say so.
+8. **Gate** per [gates.md](../gates.md), then **report**: what changed, the pin, the proof, what was reverted.
