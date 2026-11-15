@@ -47,9 +47,23 @@ const touchesTenancy =
     .some((f) => TENANCY.test(readFileSync(f, 'utf8')))
 if (touchesTenancy) risks.add('tenancy')
 
+// Docs: only Markdown, or code changes that touch nothing but comments.
+const COMMENT = /^[+-]\s*(\/\/|\/\*|\*|$)/
+const docsOnly =
+  counted.length > 0 &&
+  counted.every(([file]) => {
+    if (file.endsWith('.md')) return true
+    if (untracked.includes(file) || !changes.has(file)) return false
+    return git('diff', '-U0', mergeBase, '--', file)
+      .split('\n')
+      .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l))
+      .every((l) => COMMENT.test(l))
+  })
+
 let size = 'M'
 if (risks.size > 0 || files > 10 || lines > 400) size = 'L'
 else if (files <= 2 && lines <= 100) size = 'S'
+if (docsOnly && !risks.has('ci')) size = 'docs'
 
 console.log(`size: ${size}`)
 console.log(`base: ${base} (${mergeBase.slice(0, 7)})`)

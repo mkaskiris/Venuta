@@ -4,6 +4,7 @@
 
 | Size | Rule |
 |---|---|
+| **docs** | Only Markdown, or code edits that change nothing but comments |
 | **S** | ≤ 2 files, ≤ 100 changed lines, no risk area |
 | **M** | One ticket that is neither S nor L |
 | **L** | > 10 files or > 400 lines, several tickets, or any **risk area**: migrations or schema (`packages/db`), auth, payments, tenancy (`org_id`), `.github/` |
@@ -14,6 +15,7 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 
 | Size | Checks |
 |---|---|
+| **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S** | `pnpm verify` |
 | **M** | `/simplify` (built-in skill), then `pnpm verify`, then review: Standards + Spec |
 | **L** | M, plus the Correctness reviewer, plus Playwright on the touched user journey |

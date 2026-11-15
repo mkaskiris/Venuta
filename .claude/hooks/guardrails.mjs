@@ -2,7 +2,7 @@
 // Claude Code PreToolUse guardrail for Venuta (see docs/STACK.md "Guardrails").
 // GitHub Free has no branch protection, so this hook stops agents from pushing to main,
 // force-pushing, or destroying local work. Deliberately minimal while there are no
-// environments; the stricter release-stage rules are in docs/STACK.md's backlog.
+// environments; the stricter release-stage rules are tracked in Linear VEN-5.
 // Reads the hook payload on stdin; a deny exits 2 with the reason on stderr.
 // Plain Node (no jq, no deps) so it runs the same in Git Bash on Windows and on Linux CI.
 

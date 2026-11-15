@@ -53,7 +53,7 @@ const ALLOWED = [
   'git clean -n',
   'git branch -D old-feature',
   'git branch -d main-fixes',
-  // not guarded yet; see the release-stage backlog in docs/STACK.md
+  // not guarded yet; release-stage rules are tracked in Linear VEN-5
   'git tag v2026.11.14.1',
   'git push origin v2026.11.14.1',
   'wrangler deploy',

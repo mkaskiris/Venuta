@@ -1,6 +1,6 @@
 /**
  * Architecture boundaries. Run with `pnpm depcruise`.
- * See docs/STACK.md "Core architectural rules".
+ * Each rule's comment states the boundary and why; CLAUDE.md "Rules" has the summary.
  * @type {import('dependency-cruiser').IConfiguration}
  */
 module.exports = {
