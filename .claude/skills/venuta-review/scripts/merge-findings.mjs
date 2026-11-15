@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Merges reviewer findings (format: ../findings.md) into one ranked report and a verdict.
 // Usage: node .claude/skills/venuta-review/scripts/merge-findings.mjs <axis.json>...
-import { readFileSync } from 'node:fs'
+// Also appends the reported findings to .claude/tmp/review-log.jsonl for venuta-retro.
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+
+const LOG = '.claude/tmp/review-log.jsonl'
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3']
 const KEEP_AT = 75 // confidence needed to report; P0 is kept from 50
@@ -71,3 +75,20 @@ if (preExisting.length) {
 }
 console.log(`\nDropped below confidence threshold: ${all.length - kept.length}`)
 console.log(`\n**Verdict: ${verdict}**`)
+
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+const context = {
+  date: new Date().toISOString(),
+  branch: git('rev-parse', '--abbrev-ref', 'HEAD'),
+  head: git('rev-parse', '--short', 'HEAD'),
+  verdict,
+}
+mkdirSync('.claude/tmp', { recursive: true })
+appendFileSync(
+  LOG,
+  kept
+    .map(({ severity, confidence, axes, rule, file, preExisting }) =>
+      JSON.stringify({ ...context, severity, confidence, axes, rule, file, preExisting }),
+    )
+    .join('\n') + (kept.length ? '\n' : ''),
+)

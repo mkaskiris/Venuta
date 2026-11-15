@@ -55,4 +55,6 @@ Run the checks for the size, per [gates.md](gates.md). At the retry cap, stop an
 
 Five lines or fewer: what changed, gate results, verdict, and the next action as a question with ➡️.
 
+Add one line suggesting `/venuta-retro` when the retry cap was hit, a review found a P0 or P1, the user corrected you, or the work was size L.
+
 Guardrails: `CLAUDE.md`, "Releases and guardrails". Tracker: [tracker.md](tracker.md).
