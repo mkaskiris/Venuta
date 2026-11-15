@@ -17,7 +17,9 @@ export class LocalMailer implements Mailer {
 
   constructor(options: LocalMailerOptions) {
     this.#baseUrl = options.baseUrl.replace(/\/$/, '')
-    this.#fetch = options.fetch ?? fetch
+    // Wrapped so the global fetch isn't called with `this` = LocalMailer
+    // (Workers throw "Illegal invocation").
+    this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
   }
 
   async send(message: EmailMessage): Promise<void> {

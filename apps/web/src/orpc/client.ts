@@ -6,14 +6,13 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 
+import { createORPCContext } from '#/orpc/context'
 import router from '#/orpc/router'
 
 const getORPCClient = createIsomorphicFn()
   .server(() =>
     createRouterClient(router, {
-      context: () => ({
-        headers: getRequestHeaders(),
-      }),
+      context: () => createORPCContext(getRequestHeaders()),
     }),
   )
   .client((): RouterClient<typeof router> => {

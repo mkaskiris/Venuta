@@ -5,6 +5,7 @@ import { onError } from '@orpc/server'
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
 import { createFileRoute } from '@tanstack/react-router'
 
+import { createORPCContext } from '#/orpc/context'
 import router from '#/orpc/router'
 import { HealthSchema } from '#/orpc/router/health'
 
@@ -55,7 +56,7 @@ const handler = new OpenAPIHandler(router, {
 async function handle({ request }: { request: Request }) {
   const { response } = await handler.handle(request, {
     prefix: '/api',
-    context: {},
+    context: createORPCContext(request.headers),
   })
 
   return response ?? new Response('Not Found', { status: 404 })

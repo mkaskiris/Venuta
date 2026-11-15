@@ -1,14 +1,54 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { Button } from '#/components/ui/button'
+import { authClient } from '#/lib/auth-client'
+import { orpc } from '#/orpc/client'
+import type { Person } from '#/orpc/procedures'
+import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/')({ component: Home })
 
 function Home() {
+  const me = useQuery(orpc.me.queryOptions({ retry: false }))
+
   return (
-    <div className="p-8">
-      <h1 className="text-4xl font-bold">Welcome to TanStack Start</h1>
-      <p className="mt-4 text-lg">
-        Edit <code>src/routes/index.tsx</code> to get started.
-      </p>
+    <main className="mx-auto max-w-2xl space-y-6 p-8">
+      <h1 className="text-4xl font-bold">Venuta</h1>
+      <Session me={me} />
+    </main>
+  )
+}
+
+function Session({ me }: { me: ReturnType<typeof useQuery<Person>> }) {
+  if (me.isPending) return null
+  // A failed refetch (e.g. after sign-out) keeps the old data, so check isSuccess.
+  if (me.isSuccess) return <SignedIn person={me.data} />
+  return (
+    <div className="flex gap-2">
+      <Button asChild>
+        <Link to="/sign-up">{m.auth_sign_up()}</Link>
+      </Button>
+      <Button asChild variant="outline">
+        <Link to="/sign-in">{m.auth_sign_in()}</Link>
+      </Button>
+    </div>
+  )
+}
+
+function SignedIn({ person }: { person: Person }) {
+  const queryClient = useQueryClient()
+
+  async function signOut() {
+    await authClient.signOut()
+    await queryClient.invalidateQueries()
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      <p>{m.auth_signed_in_as({ name: person.name, email: person.email })}</p>
+      <Button variant="outline" onClick={signOut}>
+        {m.auth_sign_out()}
+      </Button>
     </div>
   )
 }

@@ -13,7 +13,8 @@ Event platform for corporate events, communities and professional networking.
 - **Multi-tenant:** every tenant-owned table has `org_id`, and every query on it is scoped by `org_id`.
 - **Migrations are expand-then-contract:** add columns/tables first; drop old ones in a later release.
 - **Email** goes through `Mailer` only. **Times** are stored in UTC with an IANA time zone.
-- **Tests** use real Postgres (`pnpm db:up`, then `pnpm db:migrate`), never Neon. Mailpit's inbox is at http://localhost:8025.
+- **Tests** use real Postgres (`pnpm db:up`, then `pnpm db:migrate`), never Neon; each integration run migrates its own throwaway database (`@venuta/db/testing`). Mailpit's inbox is at http://localhost:8025.
+- **E2E:** `pnpm --filter @venuta/web e2e` runs Playwright (needs `apps/web/.env.local`; first time: `pnpm --filter @venuta/web exec playwright install chromium`).
 - `pnpm verify` is green before every push.
 
 ## Releases and guardrails
