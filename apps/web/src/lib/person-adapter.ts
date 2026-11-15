@@ -55,8 +55,8 @@ export function personAdapter(db: Db): AdapterFactory {
         if (args.model === 'user') {
           const tx = transactions.getStore()
           if (!tx) throw new Error('Person created outside a transaction')
-          const person = created as unknown as { id: string }
-          await tx.insert(schema.profile).values({ personId: person.id })
+          const person = created as unknown as { id: string; name: string }
+          await tx.insert(schema.profile).values({ personId: person.id, name: person.name })
         }
         return created
       }

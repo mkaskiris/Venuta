@@ -31,7 +31,14 @@ describe('sign-up with email and password', () => {
       .select()
       .from(schema.profile)
       .where(eq(schema.profile.personId, person?.id ?? ''))
-    expect(profiles).toEqual([expect.objectContaining({ headline: null, company: null })])
+    expect(profiles).toEqual([
+      expect.objectContaining({
+        name: 'Grace Hopper',
+        headline: null,
+        company: null,
+        avatarUrl: null,
+      }),
+    ])
   })
 
   it('keeps checking the database schema at runtime', async () => {
@@ -46,14 +53,9 @@ describe('sign-up with email and password', () => {
       const { db } = createTestAuth()
       await db.execute(sql`
         create function fail_profile() returns trigger language plpgsql as $$
-        begin
-          if (select name from person where id = new.person_id) = 'Profile Fails' then
-            raise exception 'profile insert failed';
-          end if;
-          return new;
-        end $$;
+        begin raise exception 'profile insert failed'; end $$;
         create trigger fail_profile before insert on profile
-        for each row execute function fail_profile();
+        for each row when (new.name = 'Profile Fails') execute function fail_profile();
       `)
     })
 
@@ -101,7 +103,7 @@ describe('sign-up with email and password', () => {
       .select()
       .from(schema.profile)
       .where(eq(schema.profile.personId, owner?.id ?? ''))
-    expect(profiles).toHaveLength(1)
+    expect(profiles).toEqual([expect.objectContaining({ name: 'Owner' })])
   })
 })
 

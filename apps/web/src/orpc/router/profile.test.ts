@@ -1,7 +1,6 @@
 import { call } from '@orpc/server'
 import { describe, expect, it } from 'vitest'
 import { createTestAuth, signedInPerson, testContext } from '#/testing/auth'
-import { me } from './me'
 import { profile } from './profile'
 
 const changes = {
@@ -35,18 +34,6 @@ describe('profile', () => {
 
     expect(await call(profile.update, changes, { context })).toEqual(changes)
     expect(await call(profile.get, undefined, { context })).toEqual(changes)
-  })
-
-  it('renames the Person and changes their photo everywhere, including the session', async () => {
-    const context = await signedInPerson('Grace')
-
-    await call(profile.update, changes, { context })
-
-    // `me` is Better Auth's getSession user, read fresh for this request.
-    expect(await call(me, undefined, { context })).toMatchObject({
-      name: 'Grace Hopper',
-      image: 'https://example.com/grace.png',
-    })
   })
 
   it("leaves other Persons' Profiles unchanged", async () => {
