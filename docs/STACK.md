@@ -12,7 +12,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Module boundaries | **dependency-cruiser** | Rules and their reasons in `.dependency-cruiser.cjs` |
 | Pre-commit | **Husky + lint-staged** | |
 | Env validation | **t3env** | Fails the build on missing or wrong env vars |
-| Web framework | **TanStack Start**, **Query**, **Router**, **Form**, **Table** | Pinned versions. Use `docs/tanstack-skills.md`, not memory |
+| Web framework | **TanStack Start**, **Query**, **Router**, **Form**, **Table** | Pinned versions. Use `docs/tanstack-skills.md`, not memory. Prefer TanStack CLI add-ons over hand-wiring; not used: `neon` (provisions a throwaway neon.new database and the serverless driver), `clerk`, `prisma`, `convex`, `tRPC`, `eslint` |
 | UI | **Tailwind CSS + shadcn/ui** | Owned components, so orgs can be white-labelled |
 | API | **oRPC** mounted under `/api` | Typed calls plus OpenAPI from the same router; that router is also the future public API. Server functions for web-only UI calls |
 | Validation | **Zod** | Shared by oRPC, forms and env |
@@ -20,7 +20,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Auth | **Better Auth** + organization plugin | Enterprise SSO later via its SSO plugin or WorkOS |
 | Payments | **Stripe Connect** + **Stripe Tax** | Organizers paid out directly; platform fee; EU VAT. Receipts and invoices come from Stripe |
 | Email | **`Mailer`** interface, templates in **React Email** | Adapters picked by env: `LocalMailer` → Mailpit (dev, preview), in-memory (tests), `ResendMailer` (production) |
-| Dates and time zones | **Temporal** (polyfill) or `date-fns-tz` | |
+| Dates and time zones | **Temporal** (polyfill) or `date-fns-tz` | Not chosen yet; decide on first use (VEN-6) |
 | Calendar | `ics` files, Google/Microsoft calendar links | |
 | QR and check-in | `qrcode`; scanning with `BarcodeDetector` + a JS fallback (e.g. `qr-scanner`) | Staff check in from the web app in a phone browser |
 | OG images | **Satori** (e.g. `workers-og`) | Runs inside Workers |
@@ -114,7 +114,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 - Unfinished or risky work merges behind a **PostHog feature flag**, switched off.
 - **Rollback** is code only (`wrangler rollback`, or re-release an older tag); migrations never roll back, which is why they are expand-then-contract.
 - No releases during live events.
-- `/api/health` returns `{ version, commit }`; Sentry `release` and a PostHog event property carry the same version.
+- `/api/health` returns `{ version, commit }`: the tag in production, the commit SHA in staging. Sentry `release` and a PostHog event property carry the same version.
 - Public API (later): major version in the path (`/api/v1/...`), additive changes only within a version.
 - Internal packages are not versioned (`workspace:*`).
 
