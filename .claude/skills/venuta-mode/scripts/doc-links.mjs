@@ -8,9 +8,10 @@ import { dirname, join, normalize } from 'node:path'
 
 const TEXT = /\.(md|mjs|cjs|js|ts|tsx|json|jsonc|ya?ml)$/
 const SKIP = /(^|\/)(node_modules|\.scratch|drizzle\/meta)\/|pnpm-lock\.yaml$|routeTree\.gen\.ts$/
+const SELF = '.claude/skills/venuta-mode/scripts/doc-links.mjs' // its comments show example pointers
 const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
   .split('\n')
-  .filter((f) => f && TEXT.test(f) && !SKIP.test(f) && existsSync(f))
+  .filter((f) => f && f !== SELF && TEXT.test(f) && !SKIP.test(f) && existsSync(f))
 
 const slug = (s) =>
   s

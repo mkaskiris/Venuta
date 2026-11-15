@@ -3,3 +3,4 @@ pnpm depcruise
 pnpm typecheck
 pnpm test
 pnpm test:hooks
+pnpm check:links
