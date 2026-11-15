@@ -6,6 +6,8 @@ Event platform for corporate events, communities and professional networking.
 - **Domain vocabulary:** `docs/CONTEXT.md`. Use its terms in code, tests and PR titles.
 - **TanStack code (Start, Router, Query, Form, Table):** before editing, find the matching entry in `docs/tanstack-skills.md` and run its `intent load` command from `apps/web`. Follow that guidance over memory; TanStack APIs changed recently. Regenerate the map after TanStack upgrades with `pnpm --filter @venuta/web skills:map`.
 
+- **Agent workflow:** start any task with `/venuta-mode`; it routes to the `venuta-*` skills in `.claude/skills/` and the subagents in `.claude/agents/`.
+
 ## Where code goes
 
 - `packages/core` — domain logic and interfaces (`Mailer`, later `JobQueue`, `FileStore`, `Embedder`…). Plain TypeScript only.
