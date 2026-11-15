@@ -2,9 +2,9 @@
 
 New or changed behaviour from a ticket or spec.
 
-1. **Load the ticket**: fetch it via [tracker.md](../tracker.md), state its title, size it.
+1. **Load the ticket**: `git fetch`, and base the ticket branch on (or rebase it onto) `origin/main`. Fetch the ticket via [tracker.md](../tracker.md), state its title, size it.
 2. **Map the area**: `venuta-scout` reports the affected files, existing seams and prior art (skip for S).
-3. **Name the data shape and seams** yourself. If the shape is contested or touches an interface, schema or `org_id` scoping, put it to the user with ➡️ before any code.
+3. **Name the data shape and seams** yourself. If the shape is contested or touches an interface, schema or `org_id` scoping, put it to the user with ➡️ before any code. For a risk area (auth, payments, tenancy, migrations) that uses a library, first write down the library's default flow, read from its source in `node_modules`, and prefer it. Custom behaviour on top needs the user's sign-off, stating the threat or need it addresses.
 4. **Build**: one builder per ticket (tier per the delegate table), briefed with the ticket, data shape, agreed seams, and "done = acceptance criteria met, `pnpm verify` green". It builds test-first with `venuta-tdd`.
 5. **Read the diff** yourself; confirm it matches the brief and nothing else.
 6. **Gate** per [gates.md](../gates.md) at the measured size.
