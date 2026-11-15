@@ -1,13 +1,7 @@
 import { call } from '@orpc/server'
 import { describe, expect, it } from 'vitest'
-import { createTestAuth, newSignUp, signUpVerifiedAndSignIn, testContext } from '#/testing/auth'
+import { createTestAuth, signedInPerson, testContext } from '#/testing/auth'
 import { profile } from './profile'
-
-async function signedInPerson(name: string) {
-  const services = createTestAuth()
-  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
-  return testContext(services, headers)
-}
 
 const changes = {
   name: 'Grace Hopper',

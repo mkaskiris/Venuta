@@ -1,7 +1,7 @@
 import { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
-import type { Profile } from '@venuta/core'
+import { type Profile, profileLimits } from '@venuta/core'
 import { type FormEvent, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -41,19 +41,23 @@ const fieldError: Record<Field, () => string> = {
 }
 
 function ProfilePage() {
-  const { data: profile } = useSuspenseQuery(orpc.profile.get.queryOptions())
+  const { data: profile } = useSuspenseQuery({
+    ...orpc.profile.get.queryOptions(),
+    // The loader just fetched it.
+    refetchOnMount: false,
+  })
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
   const [pending, setPending] = useState(false)
-  const [status, setStatus] = useState<
-    { saved: true } | { invalid: Field[] } | { failed: true } | null
-  >(null)
+  const [invalid, setInvalid] = useState<Field[]>([])
+  const [outcome, setOutcome] = useState<'saved' | 'failed' | null>(null)
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     setPending(true)
-    setStatus(null)
+    setInvalid([])
+    setOutcome(null)
     try {
       const saved = await client.profile.update({
         name: String(data.get('name')),
@@ -62,15 +66,14 @@ function ProfilePage() {
         avatarUrl: String(data.get('avatarUrl')),
       })
       queryClient.setQueryData(orpc.profile.get.queryKey(), saved)
-      setStatus({ saved: true })
+      setOutcome('saved')
     } catch (error) {
-      const invalid = invalidFields(error)
-      setStatus(invalid.length ? { invalid } : { failed: true })
+      const fields = invalidFields(error)
+      setInvalid(fields)
+      setOutcome(fields.length ? null : 'failed')
     }
     setPending(false)
   }
-
-  const invalid = status && 'invalid' in status ? status.invalid : []
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
@@ -96,7 +99,7 @@ function ProfilePage() {
               defaultValue={profile.name}
               invalid={invalid}
               autoComplete="name"
-              maxLength={100}
+              maxLength={profileLimits.name}
               required
             />
             <ProfileField
@@ -104,7 +107,7 @@ function ProfilePage() {
               label={m.profile_headline()}
               defaultValue={profile.headline}
               invalid={invalid}
-              maxLength={120}
+              maxLength={profileLimits.headline}
             />
             <ProfileField
               name="company"
@@ -112,7 +115,7 @@ function ProfilePage() {
               defaultValue={profile.company}
               invalid={invalid}
               autoComplete="organization"
-              maxLength={100}
+              maxLength={profileLimits.company}
             />
             <ProfileField
               name="avatarUrl"
@@ -121,14 +124,14 @@ function ProfilePage() {
               defaultValue={profile.avatarUrl}
               invalid={invalid}
               type="url"
-              maxLength={2048}
+              maxLength={profileLimits.avatarUrl}
             />
-            {status && 'failed' in status ? (
+            {outcome === 'failed' ? (
               <Alert variant="destructive">
                 <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
               </Alert>
             ) : null}
-            {status && 'saved' in status ? (
+            {outcome === 'saved' ? (
               <output className="block text-sm text-muted-foreground">{m.profile_saved()}</output>
             ) : null}
             <Button type="submit" disabled={pending || !hydrated}>

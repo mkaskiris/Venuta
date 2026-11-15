@@ -11,12 +11,15 @@ function optional(schema: z.ZodType<string, string>) {
     .transform((value) => value ?? null)
 }
 
+/** Maximum lengths, shared by the schema and the Profile form. */
+export const profileLimits = { name: 100, headline: 120, company: 100, avatarUrl: 2048 }
+
 /** What a Person may change on their own Profile. */
 export const profileInput = z.object({
-  name: z.string().trim().min(1).max(100),
-  headline: optional(z.string().max(120)),
-  company: optional(z.string().max(100)),
-  avatarUrl: optional(z.url({ protocol: /^https$/ }).max(2048)),
+  name: z.string().trim().min(1).max(profileLimits.name),
+  headline: optional(z.string().max(profileLimits.headline)),
+  company: optional(z.string().max(profileLimits.company)),
+  avatarUrl: optional(z.url({ protocol: /^https$/ }).max(profileLimits.avatarUrl)),
 })
 
 export type ProfileInput = z.input<typeof profileInput>

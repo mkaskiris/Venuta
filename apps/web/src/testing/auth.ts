@@ -85,3 +85,10 @@ export async function signUpVerifiedAndSignIn(
     .join('; ')
   return new Headers({ cookie })
 }
+
+/** The oRPC context of a newly signed-up, verified and signed-in Person. */
+export async function signedInPerson(name: string) {
+  const services = createTestAuth()
+  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
+  return testContext(services, headers)
+}

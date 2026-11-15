@@ -10,12 +10,10 @@ const fields = {
 }
 
 /** The fields of a Profile others see. */
-export interface ProfileFields {
-  name: string
-  headline: string | null
-  company: string | null
-  avatarUrl: string | null
-}
+export type ProfileFields = Pick<
+  typeof profile.$inferSelect,
+  'name' | 'headline' | 'company' | 'avatarUrl'
+>
 
 export async function findByPersonId(db: Db, personId: string): Promise<ProfileFields | undefined> {
   const [row] = await db.select(fields).from(profile).where(eq(profile.personId, personId))
