@@ -109,11 +109,6 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         await mailer.send(verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
-    // Sign-up stores its name and photo in `person` as given and never rejects
-    // them: a registered address gets Better Auth's generic answer before any
-    // check could run, so a check would tell the two apart. personAdapter
-    // cleans them when it seeds the Profile, which is what the app shows.
-    // This holds for well-formed text; NUL and lone surrogates still differ (VEN-18).
     disabledPaths: [
       // The anonymous resend would let anyone send a link that verifies someone
       // else's password. Resending is a sign-in instead (sendOnSignIn).
