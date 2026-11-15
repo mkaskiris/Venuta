@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
-    "./testing": "./src/testing/index.ts"
+    "./testing": "./src/testing/index.ts",
+    "./*.repository": "./src/*.repository.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

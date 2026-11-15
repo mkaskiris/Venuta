@@ -1,5 +1,6 @@
 import { pgTable, text } from 'drizzle-orm/pg-core'
-import { person, timestamps } from './auth.ts'
+import { timestamps } from '../columns.ts'
+import { person } from './auth.schema.ts'
 
 /** What others see of a Person when networking. Created for every new Person at sign-up. */
 export const profile = pgTable('profile', {

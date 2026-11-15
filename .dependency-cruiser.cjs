@@ -16,10 +16,10 @@ module.exports = {
       name: 'core-stays-pure',
       severity: 'error',
       comment:
-        'packages/core is plain TypeScript: no frameworks, runtimes, vendor SDKs, database or other workspace packages. Depend on an interface in core and implement it in packages/adapters.',
+        'packages/core holds services: business rules and Zod schemas (docs/adr/0001-layering.md). At runtime it may import only `zod` and packages/db (repositories and types). Everything else is forbidden, including `drizzle-orm` (queries belong in repositories), frameworks and vendor SDKs; depend on an interface in core and implement it in packages/adapters.',
       from: { path: '^packages/core/src', pathNot: '\\.test\\.ts$' },
       to: {
-        pathNot: ['^packages/core/src'],
+        pathNot: ['^packages/core/src', '^packages/db/src', 'node_modules/zod/'],
         dependencyTypesNot: ['type-only'],
       },
     },
@@ -27,9 +27,46 @@ module.exports = {
       name: 'core-types-stay-pure',
       severity: 'error',
       comment:
-        'Even type-only imports in core may not reach outside core (vitest allowed in tests).',
+        'Even type-only imports in core may not reach apps or adapters; packages/db types are allowed (vitest allowed in tests).',
       from: { path: '^packages/core/src', pathNot: '\\.test\\.ts$' },
-      to: { path: '^(apps|packages/(db|adapters))/' },
+      to: { path: '^(apps|packages/adapters)/' },
+    },
+    {
+      name: 'apps-go-through-core',
+      severity: 'error',
+      comment:
+        'Controllers (oRPC procedures, routes) call core services, never repositories directly (docs/adr/0001-layering.md). Importing packages/db schema, as the Better Auth adapter does, is allowed.',
+      from: { path: '^apps/' },
+      to: { path: '^packages/db/src/.+\\.repository\\.ts$' },
+    },
+    {
+      name: 'modules-import-through-index',
+      severity: 'error',
+      comment:
+        "A module (a folder under packages/core/src or packages/db/src, e.g. identity) may import another module only through that module's index.ts, its public API (docs/adr/0001-layering.md). mail, testing and schema are infrastructure, not modules.",
+      from: {
+        path: '^packages/(core|db)/src/([^/]+)/',
+        pathNot: '^packages/(core|db)/src/(mail|testing|schema)/',
+      },
+      to: {
+        path: '^packages/(core|db)/src/[^/]+/',
+        pathNot: [
+          '^packages/(core|db)/src/$2/',
+          '^packages/(core|db)/src/[^/]+/index\\.ts$',
+          '^packages/(core|db)/src/(mail|testing|schema)/',
+        ],
+      },
+    },
+    {
+      name: 'repositories-owned-by-module',
+      severity: 'error',
+      comment:
+        "Only a module's own core code calls its repositories; other modules go through that module's public functions (docs/adr/0001-layering.md).",
+      from: { path: '^packages/core/src/([^/]+)/' },
+      to: {
+        path: '^packages/db/src/[^/]+/.+\\.repository\\.ts$',
+        pathNot: '^packages/db/src/$1/',
+      },
     },
     {
       name: 'packages-dont-import-apps',
@@ -41,7 +78,8 @@ module.exports = {
     {
       name: 'db-only-depends-on-drivers',
       severity: 'error',
-      comment: 'packages/db holds schema and client only; no domain logic or adapters.',
+      comment:
+        'packages/db holds schema, client, migrations and repositories; no domain logic or adapters.',
       from: { path: '^packages/db/src' },
       to: { path: '^(packages/(core|adapters)|apps)/' },
     },
