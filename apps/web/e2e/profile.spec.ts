@@ -24,6 +24,7 @@ test('a signed-in Person edits their Profile', async ({ page }) => {
   await page.getByRole('link', { name: 'Your profile' }).click()
   await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper')
 
+  await page.getByLabel('Name').fill('Grace Brewster Hopper')
   await page.getByLabel('Headline').fill('Rear admiral')
   await page.getByLabel('Company').fill('US Navy')
   await page.getByLabel('Photo URL').fill('http://example.com/grace.png')
@@ -34,7 +35,12 @@ test('a signed-in Person edits their Profile', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Profile saved.')).toBeVisible()
 
+  await page.getByRole('link', { name: 'Back to home' }).click()
+  await expect(page.getByText('Signed in as Grace Brewster Hopper')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Your profile' }).click()
   await page.reload()
+  await expect(page.getByLabel('Name')).toHaveValue('Grace Brewster Hopper')
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
   await expect(page.getByLabel('Photo URL')).toHaveValue('https://example.com/grace.png')
