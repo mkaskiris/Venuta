@@ -25,10 +25,24 @@ export const profileInput = z.object({
   avatarUrl,
 })
 
+/** Trims `text` and cuts it to `max` characters, without splitting a character in two. */
+function cap(text: string, max: number) {
+  return text
+    .trim()
+    .slice(0, max)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trim()
+}
+
 /**
- * A new Person's name and photo, held to the Profile's rules. A name that
- * breaks them fails; a photo that breaks them is dropped.
+ * A new Person's Profile values, cleaned to the Profile's rules from what they
+ * signed up with. Never fails, so sign-up never rejects a name: a blank name
+ * becomes the email's local part, a long one is cut, a bad photo is dropped.
  */
-export const newPerson = z.object({ name, image: avatarUrl.catch(null) })
+export function startingProfile(person: { name: string; email: string; image?: string | null }) {
+  const localPart = person.email.split('@')[0] ?? ''
+  const name = cap(person.name, profileLimits.name) || cap(localPart, profileLimits.name)
+  return { name, avatarUrl: avatarUrl.catch(null).parse(person.image) }
+}
 
 export type ProfileInput = z.input<typeof profileInput>

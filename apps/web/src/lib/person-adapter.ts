@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { startingProfile } from '@venuta/core'
 import { type Db, schema } from '@venuta/db'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 
@@ -9,9 +10,9 @@ type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 /**
  * Better Auth's Drizzle adapter, extended so that creating a Person also
- * creates their Profile, seeded with the Person's name and photo, in the same
- * database transaction: if the Profile
- * can't be written, no Person remains.
+ * creates their Profile, seeded with the Person's name and photo cleaned to the
+ * Profile's rules, in the same database transaction: if the Profile can't be
+ * written, no Person remains.
  *
  * Better Auth's `databaseHooks.user.create.after` runs after the commit, so it
  * can't give that guarantee. Instead we wrap the adapter's `create`, and find
@@ -56,12 +57,17 @@ export function personAdapter(db: Db): AdapterFactory {
         if (args.model === 'user') {
           const tx = transactions.getStore()
           if (!tx) throw new Error('Person created outside a transaction')
-          // The Profile is what the app shows; it starts from the sign-up's
-          // name and photo, which the user.create.before hook has validated.
-          const person = created as unknown as { id: string; name: string; image: string | null }
+          // The Profile is what the app shows. It starts from the name and
+          // photo person was given at sign-up, cleaned to the Profile's rules.
+          const person = created as unknown as {
+            id: string
+            name: string
+            email: string
+            image: string | null
+          }
           await tx
             .insert(schema.profile)
-            .values({ personId: person.id, name: person.name, avatarUrl: person.image })
+            .values({ personId: person.id, ...startingProfile(person) })
         }
         return created
       }

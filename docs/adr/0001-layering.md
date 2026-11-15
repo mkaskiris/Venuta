@@ -21,7 +21,7 @@ Three layers, enforced by `pnpm depcruise`:
 ### Modules (a light modular monolith)
 
 - A module is a business area. It has one folder per layer: `packages/core/src/<module>/` and `packages/db/src/<module>/`. The db folder holds the module's schema (`*.schema.ts`) and repositories (`*.repository.ts`). The first module is `identity` (Person, Profile); its Better Auth and Profile tables moved there as a pure file move, with no change to the generated SQL.
-- In `identity`, `person` is Better Auth's table: the app never writes it and never displays its name or image; the Profile (seeded at sign-up) is what the app shows.
+- In `identity`, `person` is Better Auth's table: the app never writes it and never displays its name or image; the Profile is what the app shows. Sign-up never rejects a name, so its answer can't reveal whether an address is registered: `person` keeps the name and photo as given, and the Profile's starting values are cleaned to its rules when it is seeded (`startingProfile`).
 - Each module's `index.ts` is its public API. Other modules and `apps/web` import a module only through it.
 - A module owns its data. Only its own core code calls its repositories. Other modules read through its public functions, never by joining its tables. Any exception needs a comment explaining why.
 - `mail` in core is an infrastructure port, not a module, and so are `testing` and db's `schema`.

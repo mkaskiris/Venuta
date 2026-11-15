@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newPerson, profileInput } from './profile-input.ts'
+import { profileInput, startingProfile } from './profile-input.ts'
 
 const valid = {
   name: 'Grace Hopper',
@@ -56,12 +56,36 @@ describe('profileInput', () => {
   })
 })
 
-describe('newPerson', () => {
-  it('trims the name and keeps an https photo', () => {
-    expect(newPerson.parse({ name: '  Grace  ', image: valid.avatarUrl })).toEqual({
-      name: 'Grace',
-      image: valid.avatarUrl,
+describe('startingProfile', () => {
+  const email = 'grace@example.com'
+
+  it("starts the Profile from the Person's trimmed name and https photo", () => {
+    expect(startingProfile({ name: '  Grace Hopper ', email, image: valid.avatarUrl })).toEqual({
+      name: 'Grace Hopper',
+      avatarUrl: valid.avatarUrl,
     })
+  })
+
+  it.each([
+    ['empty', ''],
+    ['whitespace-only', '   '],
+  ])("uses the email's local part for a name that is %s", (_, name) => {
+    expect(startingProfile({ name, email: 'Grace.H@example.com' }).name).toBe('Grace.H')
+  })
+
+  it.each([
+    ['a name', { name: 'a'.repeat(101), email }],
+    ["an email's local part", { name: ' ', email: `${'a'.repeat(101)}@example.com` }],
+  ])('cuts %s over 100 characters to 100', (_, person) => {
+    expect(startingProfile(person).name).toBe('a'.repeat(100))
+  })
+
+  it('trims a name that ends in a space once cut to 100 characters', () => {
+    expect(startingProfile({ name: `${'a'.repeat(99)} b`, email }).name).toBe('a'.repeat(99))
+  })
+
+  it("doesn't cut a character in half", () => {
+    expect(startingProfile({ name: `${'a'.repeat(99)}😀`, email }).name).toBe('a'.repeat(99))
   })
 
   it.each([
@@ -69,15 +93,9 @@ describe('newPerson', () => {
     ['null', null],
     ['an http URL', 'http://example.com/grace.png'],
     ['not a URL', 'grace.png'],
+    ['a javascript: URL', 'javascript:alert(1)'],
     ['over 2048 characters', `https://example.com/${'a'.repeat(2029)}`],
-  ])('drops a photo that is %s', (_, image) => {
-    expect(newPerson.parse({ name: 'Grace', image })).toEqual({ name: 'Grace', image: null })
-  })
-
-  it.each([
-    ['blank', '   '],
-    ['over 100 characters', 'a'.repeat(101)],
-  ])('rejects a name that is %s', (_, name) => {
-    expect(newPerson.safeParse({ name, image: null }).success).toBe(false)
+  ])('starts without a photo when it is %s', (_, image) => {
+    expect(startingProfile({ name: 'Grace', email, image }).avatarUrl).toBeNull()
   })
 })

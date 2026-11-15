@@ -1,7 +1,6 @@
-import { type Mailer, newPerson } from '@venuta/core'
+import type { Mailer } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { betterAuth } from 'better-auth'
-import { APIError } from 'better-auth/api'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
 import { minPasswordLength } from './password'
@@ -110,22 +109,10 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         await mailer.send(verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
-    databaseHooks: {
-      user: {
-        create: {
-          // A new Person's name and photo follow the Profile's rules: a bad
-          // name refuses the sign-up, a bad photo is dropped. Runs inside the
-          // sign-up transaction, before personAdapter seeds the Profile with them.
-          before: async (person) => {
-            const result = newPerson.safeParse(person)
-            if (!result.success) {
-              throw APIError.from('BAD_REQUEST', { message: 'Invalid name', code: 'INVALID_NAME' })
-            }
-            return { data: result.data }
-          },
-        },
-      },
-    },
+    // Sign-up stores its name and photo in `person` as given and never rejects
+    // them: a registered address gets Better Auth's generic answer before any
+    // check could run, so a check would tell the two apart. personAdapter
+    // cleans them when it seeds the Profile, which is what the app shows.
     disabledPaths: [
       // The anonymous resend would let anyone send a link that verifies someone
       // else's password. Resending is a sign-in instead (sendOnSignIn).

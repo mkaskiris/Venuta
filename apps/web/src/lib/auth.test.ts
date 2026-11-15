@@ -107,35 +107,78 @@ describe('sign-up with email and password', () => {
   })
 })
 
-// A Person's name and photo follow the Profile's rules, however they're written.
+// person keeps what sign-up was given (the app never shows it); the Profile
+// starts from it, cleaned to the Profile's rules. Sign-up never rejects a name,
+// so its answer can't tell whether an address is registered.
 describe("a new Person's name and photo", () => {
-  it.each([
-    ['drops an http photo', 'http://example.com/ada.png', null],
-    ['keeps an https photo', 'https://example.com/ada.png', 'https://example.com/ada.png'],
-  ])('%s and seeds the Profile with them', async (_, image, stored) => {
-    const { auth, db } = createTestAuth()
-    const input = newSignUp('Ada Lovelace')
+  const signUps: [string, { name?: string; image?: string }][] = [
+    ['a name over 100 characters', { name: 'a'.repeat(101) }],
+    ['a blank name', { name: '   ' }],
+    ['a padded name', { name: '  Ada ' }],
+    ['an http photo', { image: 'http://example.com/ada.png' }],
+  ]
 
-    const response = await authPost(auth, '/sign-up/email', { ...input, image })
+  /** The response body as text, with the values that differ for any two sign-ups masked. */
+  async function maskedBody(response: Response) {
+    const body = await response.json()
+    for (const field of ['id', 'email', 'createdAt', 'updatedAt']) body.user[field] = field
+    return JSON.stringify(body)
+  }
+
+  it.each(
+    signUps,
+  )('with %s, answers a registered address exactly like a new one', async (_, change) => {
+    const { auth } = createTestAuth()
+    const registered = newSignUp()
+    await auth.api.signUpEmail({ body: registered })
+
+    const duplicate = await authPost(auth, '/sign-up/email', { ...registered, ...change })
+    const fresh = await authPost(auth, '/sign-up/email', { ...newSignUp(), ...change })
+
+    expect(duplicate.status).toBe(200)
+    expect(fresh.status).toBe(200)
+    expect(await maskedBody(duplicate)).toBe(await maskedBody(fresh))
+  })
+
+  it.each<[string, { name?: string; image?: string }, string, string | null]>([
+    ['a name over 100 characters', { name: 'a'.repeat(101) }, 'a'.repeat(100), null],
+    ['a padded name', { name: '  Ada ' }, 'Ada', null],
+    ['an http photo', { image: 'http://example.com/ada.png' }, 'Ada Lovelace', null],
+    [
+      'an https photo',
+      { image: 'https://example.com/ada.png' },
+      'Ada Lovelace',
+      'https://example.com/ada.png',
+    ],
+  ])('with %s, seeds a cleaned Profile and keeps person as given', async (_, change, name, avatarUrl) => {
+    const { auth, db } = createTestAuth()
+    const input = { ...newSignUp('Ada Lovelace'), ...change }
+
+    const response = await authPost(auth, '/sign-up/email', input)
 
     expect(response.status).toBe(200)
     const person = await personByEmail(db, input.email)
-    expect(person?.image).toBe(stored)
+    expect(person).toMatchObject({ name: input.name, image: input.image ?? null })
     const profiles = await db
       .select()
       .from(schema.profile)
       .where(eq(schema.profile.personId, person?.id ?? ''))
-    expect(profiles).toEqual([expect.objectContaining({ name: 'Ada Lovelace', avatarUrl: stored })])
+    expect(profiles).toEqual([expect.objectContaining({ name, avatarUrl })])
   })
 
-  it('refuses a sign-up with a name over 100 characters and creates no Person', async () => {
+  it("names the Profile after the email's local part when the name is blank", async () => {
     const { auth, db } = createTestAuth()
-    const input = newSignUp('a'.repeat(101))
+    const input = { ...newSignUp('   '), email: 'blank.name@example.com' }
 
-    const response = await authPost(auth, '/sign-up/email', input)
+    await authPost(auth, '/sign-up/email', input)
 
-    expect(response.status).toBe(400)
-    expect(await personByEmail(db, input.email)).toBeUndefined()
+    const person = await personByEmail(db, input.email)
+    expect(person?.name).toBe('   ')
+    const profiles = await db
+      .select()
+      .from(schema.profile)
+      .where(eq(schema.profile.personId, person?.id ?? ''))
+    expect(profiles).toEqual([expect.objectContaining({ name: 'blank.name' })])
   })
 
   it("can't be changed through Better Auth's update-user (the app never writes person)", async () => {
