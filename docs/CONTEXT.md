@@ -8,9 +8,10 @@ The shared vocabulary for code, tests, issues and PRs. When a term changes, chan
 | **Organization (Org)** | A tenant: the company or community that runs events. Owns events, communities and its members' roles. Every tenant-owned record carries `org_id`. |
 | **Member** | A Person's membership in an Org, with a role (owner, admin, staff). |
 | **Event** | A conference, meetup or other gathering run by an Org. Has a time zone, venue or online location, and an agenda. |
-| **Session** | One item on an Event's agenda (talk, workshop, panel), with time, room and speakers. |
-| **Ticket Type** | A kind of admission to an Event (e.g. Early Bird, VIP), with price and capacity. |
-| **Registration** | A Person's sign-up for an Event, usually via a Ticket Type. The link between a Person and an Event. |
+| **Session** | One item on an Event's agenda (talk, workshop, panel), with time, room and Speakers. |
+| **Speaker** | A person presenting at Sessions, owned by an Org, with its own bio and photo for Event pages. May be linked to a Person, but need not be (organizers add speakers who never sign up). |
+| **Ticket Type** | A kind of admission to an Event (e.g. Early Bird, VIP), with price and capacity. Every Event has at least one; a free Event has a default Ticket Type priced at 0. |
+| **Registration** | A Person's sign-up for an Event via a Ticket Type (always one). The link between a Person and an Event. Attendees are Persons with a Registration, not Members. |
 | **Check-in** | Marking a Registration as attended, typically by scanning its QR code. |
 | **Connection** | A networking link between two Persons, persisting across Events. |
 | **Community** | A persistent group run by an Org that outlives individual Events. |
@@ -18,5 +19,4 @@ The shared vocabulary for code, tests, issues and PRs. When a term changes, chan
 
 Open questions (resolve and record here):
 
-- Is a speaker a role on a Session, or a separate entity?
-- Can a Registration exist without a Ticket Type (free events)?
+- None open.
