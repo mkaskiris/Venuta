@@ -4,7 +4,7 @@ The shared vocabulary for code, tests, issues and PRs. When a term changes, chan
 
 | Term | Meaning |
 |---|---|
-| **Person** | A human using Venuta. Global: one Person across all events and organizations. Has a **Profile** (professional details used for networking). |
+| **Person** | A human using Venuta. Global: one Person across all events and organizations. Has a **Profile**: what Venuta shows of them (display name, photo, headline and company), seeded from the sign-up and used for networking. |
 | **Organization (Org)** | A tenant: the company or community that runs events. Owns events, communities and its members' roles. Every tenant-owned record carries `org_id`. |
 | **Member** | A Person's membership in an Org, with a role (owner, admin, staff). |
 | **Event** | A conference, meetup or other gathering run by an Org. Has a time zone, venue or online location, and an agenda. |
