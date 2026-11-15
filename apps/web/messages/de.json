@@ -72,6 +72,7 @@
   "org_new_title": "Organisation erstellen",
   "org_new_description": "Das Unternehmen oder die Community, die deine Events veranstaltet. Du wirst ihr Owner.",
   "org_name": "Name",
+  "org_name_invalid": "Gib einen Namen mit höchstens 100 Zeichen ein.",
   "org_slug": "URL",
   "org_slug_hint": "3 bis 48 Kleinbuchstaben, Ziffern und Bindestriche. Die Seite deiner Organisation ist /<slug>. Sie kann später nicht geändert werden.",
   "org_slug_invalid": "Verwende 3 bis 48 Kleinbuchstaben, Ziffern und einzelne Bindestriche, kein reserviertes Wort.",

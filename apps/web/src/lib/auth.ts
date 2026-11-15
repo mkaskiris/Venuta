@@ -2,7 +2,7 @@
 // Use its default flows and documented extension points (config, disabledPaths,
 // databaseHooks); app code reads its tables but never writes them (ADR 0001).
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
-import { createProfile, type Mailer, orgSlug } from '@venuta/core'
+import { createProfile, type Mailer, orgName, orgNameLimits, orgSlug } from '@venuta/core'
 import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -205,6 +205,21 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
                   'The slug must be 3 to 48 lowercase letters, digits and single hyphens, and not a reserved word.',
               })
             }
+            const name = orgName.safeParse(organization.name)
+            if (!name.success) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'INVALID_ORG_NAME',
+                message: `The name must be 1 to ${orgNameLimits.max} characters, not counting spaces around it.`,
+              })
+            }
+            // Nothing reads an Org's metadata yet, so nothing may write it.
+            if (organization.metadata !== undefined) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'ORG_METADATA_NOT_SUPPORTED',
+                message: 'Org metadata is not supported.',
+              })
+            }
+            return { data: { name: name.data } }
           },
         },
       }),

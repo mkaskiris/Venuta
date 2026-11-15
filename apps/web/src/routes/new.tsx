@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { orgSlugLimits, orgSlugPattern } from '@venuta/core'
+import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core'
 import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
@@ -24,6 +24,8 @@ export const Route = createFileRoute('/new')({
 
 function createError(error: { status: number; code?: string }) {
   switch (error.code) {
+    case 'INVALID_ORG_NAME':
+      return m.org_name_invalid()
     case 'INVALID_ORG_SLUG':
       return m.org_slug_invalid()
     case 'ORGANIZATION_ALREADY_EXISTS':
@@ -50,7 +52,13 @@ function NewOrg() {
       <AuthForm form={form} submitLabel={m.org_create()} pendingLabel={m.org_creating()}>
         <div className="space-y-2">
           <Label htmlFor="name">{m.org_name()}</Label>
-          <Input id="name" name="name" autoComplete="organization" required />
+          <Input
+            id="name"
+            name="name"
+            autoComplete="organization"
+            required
+            maxLength={orgNameLimits.max}
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor="slug">{m.org_slug()}</Label>

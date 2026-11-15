@@ -69,6 +69,50 @@ describe('creating an Org', () => {
     expect(await orgsWithSlug(context, slug)).toEqual([])
   })
 
+  it('stores the name trimmed', async () => {
+    const context = await signedInPerson('Trim')
+    const slug = newSlug()
+
+    await createOrg(context, { name: '  Acme Events  ', slug })
+
+    expect(await orgsWithSlug(context, slug)).toEqual([
+      expect.objectContaining({ name: 'Acme Events' }),
+    ])
+  })
+
+  // Better Auth's own body schema already rejects an empty name, as a plain 400.
+  it.each([
+    ['empty', '', { status: 400 }],
+    ['only whitespace', '   ', { status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_NAME' } }],
+    [
+      'over 100 characters',
+      'a'.repeat(101),
+      { status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_NAME' } },
+    ],
+  ])('rejects a name that is %s and creates nothing', async (_, name, error) => {
+    const context = await signedInPerson('Grace')
+    const slug = newSlug()
+
+    await expect(createOrg(context, { name, slug })).rejects.toMatchObject(error)
+    expect(await orgsWithSlug(context, slug)).toEqual([])
+  })
+
+  it('rejects metadata and creates nothing', async () => {
+    const context = await signedInPerson('Grace')
+    const slug = newSlug()
+
+    await expect(
+      context.getAuth().api.createOrganization({
+        body: { name: 'Acme', slug, metadata: { plan: 'pro' } },
+        headers: context.headers,
+      }),
+    ).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'ORG_METADATA_NOT_SUPPORTED' },
+    })
+    expect(await orgsWithSlug(context, slug)).toEqual([])
+  })
+
   it('refuses anonymous calls', async () => {
     const { auth } = createTestAuth()
 
