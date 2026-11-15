@@ -1,19 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import path from 'node:path'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { linkInEmailTo } from './mailpit'
 import { signIn, useOwnClientIp } from './session'
-
-/** Saves numbered screenshots of each step into `$SHOTS` when it is set. */
-function screenshots(page: Page) {
-  let step = 0
-  return async (name: string) => {
-    const dir = process.env.SHOTS
-    if (!dir) return
-    step++
-    await page.screenshot({ path: path.join(dir, `${String(step).padStart(2, '0')}-${name}.png`) })
-  }
-}
+import { screenshots } from './shots'
 
 test('a Person who forgot their password resets it by email and signs in with the new one', async ({
   page,
