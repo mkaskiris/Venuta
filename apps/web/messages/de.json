@@ -67,5 +67,19 @@
   "profile_headline_invalid": "Verwende bis zu 120 Zeichen.",
   "profile_company_invalid": "Verwende bis zu 100 Zeichen.",
   "profile_avatar_url_invalid": "Gib einen Link ein, der mit https:// beginnt (bis zu 2048 Zeichen).",
-  "profile_back_home": "Zurück zur Startseite"
+  "profile_back_home": "Zurück zur Startseite",
+  "org_new_link": "Organisation erstellen",
+  "org_new_title": "Organisation erstellen",
+  "org_new_description": "Das Unternehmen oder die Community, die deine Events veranstaltet. Du wirst ihr Owner.",
+  "org_name": "Name",
+  "org_slug": "URL",
+  "org_slug_hint": "3 bis 48 Kleinbuchstaben, Ziffern und Bindestriche. Die Seite deiner Organisation ist /<slug>. Sie kann später nicht geändert werden.",
+  "org_slug_invalid": "Verwende 3 bis 48 Kleinbuchstaben, Ziffern und einzelne Bindestriche, kein reserviertes Wort.",
+  "org_slug_taken": "Diese URL ist vergeben. Versuche eine andere.",
+  "org_create": "Organisation erstellen",
+  "org_creating": "Wird erstellt…",
+  "org_switcher_label": "Deine Organisationen",
+  "org_role": "Deine Rolle in dieser Organisation: {role}.",
+  "org_not_found_title": "Organisation nicht gefunden",
+  "org_not_found_description": "Sie existiert nicht, oder du bist kein Mitglied."
 }

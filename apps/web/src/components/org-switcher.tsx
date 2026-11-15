@@ -1,0 +1,30 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { orpc } from '#/orpc/client'
+import { m } from '#/paraglide/messages'
+
+/** Links to each of the signed-in Person's Orgs, marking the current one. */
+export function OrgSwitcher() {
+  const orgs = useQuery(orpc.org.list.queryOptions())
+  if (!orgs.data?.length) return null
+
+  return (
+    <nav aria-label={m.org_switcher_label()} className="space-y-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{m.org_switcher_label()}</h2>
+      <ul className="space-y-1">
+        {orgs.data.map((org) => (
+          <li key={org.slug}>
+            <Link
+              to="/$orgSlug"
+              params={{ orgSlug: org.slug }}
+              className="underline"
+              activeProps={{ 'aria-current': 'page', className: 'font-semibold no-underline' }}
+            >
+              {org.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}

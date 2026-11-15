@@ -1,0 +1,77 @@
+import { ORPCError } from '@orpc/client'
+import { useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { orgSlugLimits } from '@venuta/core'
+import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
+import { authClient } from '#/lib/auth-client'
+import { orpc } from '#/orpc/client'
+import { m } from '#/paraglide/messages'
+
+/** Creates an Org; its creator becomes the owner Member. `new` is a reserved slug. */
+export const Route = createFileRoute('/new')({
+  loader: async ({ context }) => {
+    try {
+      await context.queryClient.fetchQuery(orpc.me.queryOptions())
+    } catch (error) {
+      if (error instanceof ORPCError && error.code === 'UNAUTHORIZED') {
+        throw redirect({ to: '/sign-in' })
+      }
+      throw error
+    }
+  },
+  component: NewOrg,
+})
+
+function createError(error: { status: number; code?: string }) {
+  switch (error.code) {
+    case 'INVALID_ORG_SLUG':
+      return m.org_slug_invalid()
+    case 'ORGANIZATION_ALREADY_EXISTS':
+      return m.org_slug_taken()
+    default:
+      return m.auth_something_wrong()
+  }
+}
+
+function NewOrg() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const form = useAuthForm(async (data) => {
+    const slug = String(data.get('slug'))
+    const { error } = await authClient.organization.create({ name: String(data.get('name')), slug })
+    if (error) return createError(error)
+    await queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() })
+    await navigate({ to: '/$orgSlug', params: { orgSlug: slug } })
+    return null
+  })
+
+  return (
+    <AuthCard title={m.org_new_title()} description={m.org_new_description()}>
+      <AuthForm form={form} submitLabel={m.org_create()} pendingLabel={m.org_creating()}>
+        <div className="space-y-2">
+          <Label htmlFor="name">{m.org_name()}</Label>
+          <Input id="name" name="name" autoComplete="organization" required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="slug">{m.org_slug()}</Label>
+          <Input
+            id="slug"
+            name="slug"
+            required
+            minLength={orgSlugLimits.min}
+            maxLength={orgSlugLimits.max}
+            pattern="[a-z0-9]+(-[a-z0-9]+)*"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-describedby="slug-hint"
+          />
+          <p id="slug-hint" className="text-sm text-muted-foreground">
+            {m.org_slug_hint()}
+          </p>
+        </div>
+      </AuthForm>
+    </AuthCard>
+  )
+}

@@ -4,7 +4,9 @@ import { linkInEmailTo } from './mailpit'
 import { signIn, useOwnClientIp } from './session'
 import { screenshots } from './shots'
 
-test('a visitor signs up, verifies their email, signs in and signs out', async ({ page }) => {
+test('a visitor signs up, verifies their email, signs in, creates an Org and signs out', async ({
+  page,
+}) => {
   const email = `${randomUUID()}@example.com`
   const password = 'correct horse battery staple'
   const shot = screenshots(page)
@@ -35,6 +37,31 @@ test('a visitor signs up, verifies their email, signs in and signs out', async (
   await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
   await shot('signed-in')
 
+  // A new Person creates an Org, becomes its owner and lands on its page.
+  const slug = `acme-${randomUUID().slice(0, 8)}`
+  await page.getByRole('link', { name: 'Create an organization' }).click()
+  await page.getByLabel('Name').fill('Acme Events')
+  await page.getByLabel('URL').fill('sign-in')
+  await page.getByRole('button', { name: 'Create organization' }).click()
+  await expect(page.getByText('not a reserved word')).toBeVisible()
+  await shot('reserved-slug-rejected')
+
+  await page.getByLabel('URL').fill(slug)
+  await page.getByRole('button', { name: 'Create organization' }).click()
+  await expect(page).toHaveURL(new RegExp(`/${slug}$`))
+  await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
+  await expect(page.getByText('You are owner of this organization.')).toBeVisible()
+  const switcher = page.getByRole('navigation', { name: 'Your organizations' })
+  await expect(switcher.getByRole('link', { name: 'Acme Events' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await shot('org-created')
+
+  await page.goto('/')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+
+  await page.goto(`/${slug}`)
+  await expect(page).toHaveURL(/\/sign-in/)
 })

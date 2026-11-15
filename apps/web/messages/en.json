@@ -67,5 +67,19 @@
   "profile_headline_invalid": "Use up to 120 characters.",
   "profile_company_invalid": "Use up to 100 characters.",
   "profile_avatar_url_invalid": "Enter a link starting with https://, up to 2048 characters.",
-  "profile_back_home": "Back to home"
+  "profile_back_home": "Back to home",
+  "org_new_link": "Create an organization",
+  "org_new_title": "Create an organization",
+  "org_new_description": "The company or community that runs your events. You'll be its owner.",
+  "org_name": "Name",
+  "org_slug": "URL",
+  "org_slug_hint": "3 to 48 lowercase letters, digits and hyphens. Your organization's page is /<slug>. It can't be changed later.",
+  "org_slug_invalid": "Use 3 to 48 lowercase letters, digits and single hyphens, not a reserved word.",
+  "org_slug_taken": "That URL is taken. Try another.",
+  "org_create": "Create organization",
+  "org_creating": "Creating…",
+  "org_switcher_label": "Your organizations",
+  "org_role": "You are {role} of this organization.",
+  "org_not_found_title": "Organization not found",
+  "org_not_found_description": "It doesn't exist, or you aren't a member."
 }
