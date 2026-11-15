@@ -5,19 +5,19 @@ import { me } from './me'
 
 describe('me (a procedure that requires a session)', () => {
   it('refuses anonymous calls', async () => {
-    const { auth } = createTestAuth()
-
-    await expect(call(me, undefined, { context: testContext(auth) })).rejects.toMatchObject({
+    await expect(
+      call(me, undefined, { context: testContext(createTestAuth()) }),
+    ).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     })
   })
 
   it("returns the session's Person", async () => {
-    const { auth, mailer } = createTestAuth()
+    const services = createTestAuth()
     const input = newSignUp('Katherine Johnson')
-    const headers = await signUpVerifiedAndSignIn(auth, mailer, input)
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
 
-    const person = await call(me, undefined, { context: testContext(auth, headers) })
+    const person = await call(me, undefined, { context: testContext(services, headers) })
 
     expect(person).toMatchObject({
       name: 'Katherine Johnson',

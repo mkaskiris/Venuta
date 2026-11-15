@@ -18,8 +18,11 @@ export function createTestAuth() {
 }
 
 /** The oRPC context for a call made with `headers`. */
-export function testContext(auth: Auth, headers = new Headers()): ORPCContext {
-  return { getAuth: () => auth, headers }
+export function testContext(
+  { auth, db }: { auth: Auth; db: Db },
+  headers = new Headers(),
+): ORPCContext {
+  return { getDb: () => db, getAuth: () => auth, headers }
 }
 
 type SignUpInput = ReturnType<typeof newSignUp>

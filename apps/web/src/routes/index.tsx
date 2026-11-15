@@ -46,6 +46,9 @@ function SignedIn({ person }: { person: Person }) {
   return (
     <div className="flex items-center gap-4">
       <p>{m.auth_signed_in_as({ name: person.name, email: person.email })}</p>
+      <Button asChild variant="outline">
+        <Link to="/profile">{m.profile_link()}</Link>
+      </Button>
       <Button variant="outline" onClick={signOut}>
         {m.auth_sign_out()}
       </Button>

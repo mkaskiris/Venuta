@@ -36,6 +36,8 @@ describe('request scope', () => {
           .api.signInEmail({ body: { email: newSignUp().email, password: 'whatever-password' } })
           .catch(() => {})
       }
+      // Procedures query through the same connection.
+      await scope.getDb().execute(sql`select 1`)
       expect(scope.getAuth()).toBe(scope.getAuth())
       expect(await openConnections()).toBe(1)
       await scope.close()
@@ -44,7 +46,7 @@ describe('request scope', () => {
     await expect.poll(openConnections).toBe(0)
   })
 
-  it('opens no connection when auth is never used', async () => {
+  it('opens no connection when the database is never used', async () => {
     const scope = createRequestScope({
       databaseUrl: 'postgres://nobody@127.0.0.1:1/none',
       mailer: new InMemoryMailer(),

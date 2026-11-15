@@ -1,9 +1,12 @@
 import { ORPCError, os } from '@orpc/server'
+import type { Db } from '@venuta/db'
 import type { Auth } from '#/lib/auth'
 
 /** What every oRPC call starts with. Build it with `createORPCContext` (#/orpc/context). */
 export interface ORPCContext {
   headers: Headers
+  /** The request's database connection, opened on first use. Pass it to core services. */
+  getDb: () => Db
   /** The request's auth instance, created on first use. */
   getAuth: () => Auth
 }

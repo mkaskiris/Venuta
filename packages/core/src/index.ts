@@ -1,5 +1,8 @@
-// Domain logic and the interfaces ("ports") it depends on.
-// Rule: nothing in this package imports a framework, runtime or vendor SDK.
-// Implementations of these interfaces live in @venuta/adapters.
+// Services: business rules and Zod schemas, one folder per module, on top of
+// the module's @venuta/db repositories (docs/adr/0001-layering.md), plus the
+// interfaces ("ports") they depend on, such as Mailer.
+// Rule: nothing in this package imports drizzle-orm, a framework, runtime or vendor SDK.
+// Implementations of the interfaces live in @venuta/adapters.
 
+export * from './identity/index.ts'
 export type { EmailAddress, EmailMessage, Mailer } from './mail/mailer.ts'
