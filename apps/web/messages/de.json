@@ -51,5 +51,21 @@
   "auth_reset_link_invalid_description": "Dieser Link funktioniert nicht mehr. Fordere einen neuen an.",
   "auth_request_new_link": "Neuen Link anfordern",
   "auth_password_changed_title": "Passwort geändert",
-  "auth_password_changed_description": "Melde dich mit deinem neuen Passwort an. Alle anderen Sitzungen wurden abgemeldet."
+  "auth_password_changed_description": "Melde dich mit deinem neuen Passwort an. Alle anderen Sitzungen wurden abgemeldet.",
+  "profile_link": "Dein Profil",
+  "profile_title": "Dein Profil",
+  "profile_description": "Was andere sehen, wenn ihr euch auf Events trefft.",
+  "profile_name": "Name",
+  "profile_headline": "Überschrift",
+  "profile_company": "Unternehmen",
+  "profile_avatar_url": "Foto-URL",
+  "profile_avatar_url_hint": "Ein Link zu einem Bild, beginnend mit https://",
+  "profile_save": "Speichern",
+  "profile_saving": "Wird gespeichert…",
+  "profile_saved": "Profil gespeichert.",
+  "profile_name_invalid": "Gib einen Namen mit bis zu 100 Zeichen ein.",
+  "profile_headline_invalid": "Verwende bis zu 120 Zeichen.",
+  "profile_company_invalid": "Verwende bis zu 100 Zeichen.",
+  "profile_avatar_url_invalid": "Gib einen Link ein, der mit https:// beginnt (bis zu 2048 Zeichen).",
+  "profile_back_home": "Zurück zur Startseite"
 }

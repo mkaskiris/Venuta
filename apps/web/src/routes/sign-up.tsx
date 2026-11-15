@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { profileLimits } from '@venuta/core'
 import { useState } from 'react'
 import {
   AuthCard,
@@ -67,7 +68,13 @@ function SignUp() {
       <AuthForm form={form} submitLabel={m.auth_sign_up()} pendingLabel={m.auth_signing_up()}>
         <div className="space-y-2">
           <Label htmlFor="name">{m.auth_name()}</Label>
-          <Input id="name" name="name" autoComplete="name" required />
+          <Input
+            id="name"
+            name="name"
+            autoComplete="name"
+            maxLength={profileLimits.name}
+            required
+          />
         </div>
         <EmailField />
         <PasswordField isNew />

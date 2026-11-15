@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Mailer } from '@venuta/core'
-import { openRequestDb } from '@venuta/db'
+import { type Db, openRequestDb } from '@venuta/db'
 import { type Auth, createAuth } from './auth'
 
 export interface RequestScopeConfig {
@@ -17,20 +17,23 @@ export interface RequestScopeConfig {
  * Workers a connection can't outlive its request (Hyperdrive pools later).
  */
 export interface RequestScope {
+  getDb(): Db
   getAuth(): Auth
   close(): Promise<void>
 }
 
 export function createRequestScope(config: RequestScopeConfig): RequestScope {
-  let opened: { auth: Auth; close: () => Promise<void> } | undefined
+  let opened: { db: Db; auth: Auth; close: () => Promise<void> } | undefined
+  function open() {
+    if (!opened) {
+      const { db, close } = openRequestDb(config.databaseUrl)
+      opened = { db, auth: createAuth({ ...config, db }), close }
+    }
+    return opened
+  }
   return {
-    getAuth() {
-      if (!opened) {
-        const { db, close } = openRequestDb(config.databaseUrl)
-        opened = { auth: createAuth({ ...config, db }), close }
-      }
-      return opened.auth
-    },
+    getDb: () => open().db,
+    getAuth: () => open().auth,
     async close() {
       await opened?.close()
     },

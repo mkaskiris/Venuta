@@ -18,8 +18,11 @@ export function createTestAuth() {
 }
 
 /** The oRPC context for a call made with `headers`. */
-export function testContext(auth: Auth, headers = new Headers()): ORPCContext {
-  return { getAuth: () => auth, headers }
+export function testContext(
+  { auth, db }: { auth: Auth; db: Db },
+  headers = new Headers(),
+): ORPCContext {
+  return { getDb: () => db, getAuth: () => auth, headers }
 }
 
 type SignUpInput = ReturnType<typeof newSignUp>
@@ -81,4 +84,11 @@ export async function signUpVerifiedAndSignIn(
     .map((c) => c.split(';')[0])
     .join('; ')
   return new Headers({ cookie })
+}
+
+/** The oRPC context of a newly signed-up, verified and signed-in Person. */
+export async function signedInPerson(name: string) {
+  const services = createTestAuth()
+  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
+  return testContext(services, headers)
 }

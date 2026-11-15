@@ -76,7 +76,8 @@ const walk = (d) =>
   })
 
 try {
-  const t = spawnSync('pnpm', ['exec', 'playwright', 'test', '-c', cfgPath], {
+  // Relative to cwd: on Windows the shell would split an absolute path at a space.
+  const t = spawnSync('pnpm', ['exec', 'playwright', 'test', '-c', basename(cfgPath)], {
     cwd: appDir,
     stdio: 'inherit',
     shell: process.platform === 'win32',

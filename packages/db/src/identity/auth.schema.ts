@@ -1,19 +1,11 @@
 import { bigint, boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { timestamps } from '../columns.ts'
 
 // Better Auth tables (email and password). Better Auth's `user` model is our
 // Person: it is renamed with `user.modelName: 'person'` and the foreign keys
 // with `fields.userId: 'personId'` in apps/web/src/lib/auth.ts. Keep the two in
 // sync; Better Auth checks this schema at runtime. Better Auth's `session` model
 // (a login session) is `auth_session`, so `session` stays free for event sessions.
-
-/** `created_at` / `updated_at` in UTC (timestamptz). */
-export const timestamps = {
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-}
 
 /** A Person: one global account, shared across Organizations and Events. */
 export const person = pgTable('person', {

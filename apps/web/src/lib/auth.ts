@@ -109,9 +109,14 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         await mailer.send(verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
-    // The anonymous resend would let anyone send a link that verifies someone
-    // else's password. Resending is a sign-in instead (sendOnSignIn).
-    disabledPaths: ['/send-verification-email'],
+    disabledPaths: [
+      // The anonymous resend would let anyone send a link that verifies someone
+      // else's password. Resending is a sign-in instead (sendOnSignIn).
+      '/send-verification-email',
+      // The app never writes `person` (Better Auth's table). A Person edits
+      // their name and photo on their Profile, through profile.update (oRPC).
+      '/update-user',
+    ],
     rateLimit: {
       // Better Auth only enables it in production by default. Its built-in
       // sign-in rule (3 per 10s per IP) also limits resends.

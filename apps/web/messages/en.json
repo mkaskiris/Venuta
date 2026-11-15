@@ -51,5 +51,21 @@
   "auth_reset_link_invalid_description": "This reset link no longer works. Ask for a new one.",
   "auth_request_new_link": "Request a new link",
   "auth_password_changed_title": "Password changed",
-  "auth_password_changed_description": "Sign in with your new password. Any other sessions were signed out."
+  "auth_password_changed_description": "Sign in with your new password. Any other sessions were signed out.",
+  "profile_link": "Your profile",
+  "profile_title": "Your profile",
+  "profile_description": "What other people see when you meet at events.",
+  "profile_name": "Name",
+  "profile_headline": "Headline",
+  "profile_company": "Company",
+  "profile_avatar_url": "Photo URL",
+  "profile_avatar_url_hint": "A link to an image, starting with https://",
+  "profile_save": "Save",
+  "profile_saving": "Saving…",
+  "profile_saved": "Profile saved.",
+  "profile_name_invalid": "Enter a name of up to 100 characters.",
+  "profile_headline_invalid": "Use up to 120 characters.",
+  "profile_company_invalid": "Use up to 100 characters.",
+  "profile_avatar_url_invalid": "Enter a link starting with https://, up to 2048 characters.",
+  "profile_back_home": "Back to home"
 }

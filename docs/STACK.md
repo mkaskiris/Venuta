@@ -9,7 +9,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Language | **TypeScript** (strict) everywhere | |
 | Repo | **pnpm** workspaces + **Turborepo** | |
 | Lint + format | **Biome** | |
-| Module boundaries | **dependency-cruiser** | Rules and their reasons in `.dependency-cruiser.cjs` |
+| Module boundaries | **dependency-cruiser** | Rules and their reasons in `.dependency-cruiser.cjs`; the layering and modules are described in [ADR 0001](adr/0001-layering.md) |
 | Pre-commit | **Husky + lint-staged** | |
 | Env validation | **t3env** | Fails the build on missing or wrong env vars |
 | Web framework | **TanStack Start**, **Query**, **Router**, **Form**, **Table** | Pinned versions. Use `docs/tanstack-skills.md`, not memory. Prefer TanStack CLI add-ons over hand-wiring; not used: `neon` (provisions a throwaway neon.new database and the serverless driver), `clerk`, `prisma`, `convex`, `tRPC`, `eslint` |
