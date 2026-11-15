@@ -1,7 +1,14 @@
 import { call } from '@orpc/server'
 import { describe, expect, it } from 'vitest'
-import { createTestAuth, newSignUp, signUpVerifiedAndSignIn, testContext } from '#/testing/auth'
+import {
+  createTestAuth,
+  newSignUp,
+  signedInPerson,
+  signUpVerifiedAndSignIn,
+  testContext,
+} from '#/testing/auth'
 import { me } from './me'
+import { profile } from './profile'
 
 describe('me (a procedure that requires a session)', () => {
   it('refuses anonymous calls', async () => {
@@ -19,10 +26,26 @@ describe('me (a procedure that requires a session)', () => {
 
     const person = await call(me, undefined, { context: testContext(services, headers) })
 
-    expect(person).toMatchObject({
-      name: 'Katherine Johnson',
+    expect(person).toEqual({
+      id: expect.any(String),
       email: input.email,
-      emailVerified: true,
+      name: 'Katherine Johnson',
+      avatarUrl: null,
+    })
+  })
+
+  it("shows the Person's name and photo from their Profile", async () => {
+    const context = await signedInPerson('Grace')
+
+    await call(
+      profile.update,
+      { name: 'Grace Hopper', avatarUrl: 'https://example.com/grace.png' },
+      { context },
+    )
+
+    expect(await call(me, undefined, { context })).toMatchObject({
+      name: 'Grace Hopper',
+      avatarUrl: 'https://example.com/grace.png',
     })
   })
 })

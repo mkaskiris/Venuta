@@ -1,6 +1,9 @@
 import { call } from '@orpc/server'
+import { schema } from '@venuta/db'
+import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createTestAuth, signedInPerson, testContext } from '#/testing/auth'
+import { me } from './me'
 import { profile } from './profile'
 
 const changes = {
@@ -34,6 +37,20 @@ describe('profile', () => {
 
     expect(await call(profile.update, changes, { context })).toEqual(changes)
     expect(await call(profile.get, undefined, { context })).toEqual(changes)
+  })
+
+  it("never writes Better Auth's person", async () => {
+    const context = await signedInPerson('Grace')
+    const { id } = await call(me, undefined, { context })
+
+    await call(profile.update, changes, { context })
+
+    const [person] = await context
+      .getDb()
+      .select({ name: schema.person.name, image: schema.person.image })
+      .from(schema.person)
+      .where(eq(schema.person.id, id))
+    expect(person).toEqual({ name: 'Grace', image: null })
   })
 
   it("leaves other Persons' Profiles unchanged", async () => {
