@@ -10,5 +10,6 @@ Read the diff (`git diff <fixed point>...HEAD`) and enough surrounding code to f
 - **Time**: naive dates, wrong time zone, DST edges.
 - **Concurrency**: races between requests, double submits, retries that duplicate effects.
 - **Security**: injection, unvalidated input at the boundary, secrets in code or logs.
+- **Email to a typed address** (reset, invite, duplicate sign-up): capped per recipient, with the cap recorded only after the send succeeds.
 
 Prove what you can: a failing test or command output earns confidence 100. Output: [findings.md](findings.md).

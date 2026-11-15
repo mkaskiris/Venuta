@@ -4,9 +4,9 @@ New or changed behaviour from a ticket or spec.
 
 1. **Load the ticket**: `git fetch`, then check out the ticket branch from `origin/main` in the current checkout (or rebase it onto `origin/main`). A worktree is only for changes running in parallel. Fetch the ticket via [tracker.md](../tracker.md), state its title, size it.
 2. **Map the area**: `venuta-scout` reports the affected files, existing seams and prior art (skip for S).
-3. **Name the data shape and seams** yourself. If the shape is contested or touches an interface, schema or `org_id` scoping, put it to the user with ➡️ before any code. For a risk area (auth, payments, tenancy, migrations) that uses a library, first write down the library's default flow, read from its source in `node_modules`, and prefer it. Custom behaviour on top needs the user's sign-off, stating the threat or need it addresses.
+3. **Name the data shape and seams** yourself. If the shape is contested or touches an interface, schema or `org_id` scoping, put it to the user with ➡️ before any code. For a risk area (auth, payments, tenancy, migrations) that uses a library, first write down the library's default flow, read from its source in `node_modules`, and prefer it. Custom behaviour on top needs the user's sign-off, stating the threat or need it addresses and why the library's default differs, from its source (including how its sibling flows handle the same case).
 4. **Build**: one builder per ticket (tier per the delegate table), briefed with the ticket, data shape, agreed seams, and "done = acceptance criteria met, `pnpm verify` green". It builds test-first with `venuta-tdd`.
 5. **Read the diff** yourself; confirm it matches the brief and nothing else.
-6. **Gate** per [gates.md](../gates.md) at the measured size.
-7. **Commit** small, ordered commits with Conventional Commit titles (ask first).
+6. **Commit** small, ordered local commits with Conventional Commit titles, so the gate and reviewers run on `HEAD`.
+7. **Gate** per [gates.md](../gates.md) at the measured size; fixes land as further commits.
 8. **Report**: what was built, the choices and why, gate results, open decisions. Offer [shipping.md](shipping.md).

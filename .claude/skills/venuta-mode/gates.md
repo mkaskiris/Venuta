@@ -34,6 +34,7 @@ No Playwright setup yet? Report the gap; scaffold it only when the user asks.
 - Each failing gate gets **two** fix attempts. Attempt 2 escalates: `venuta-builder-lite` → `venuta-builder`, or `medium` → `high`.
 - Then stop: what failed, what you tried, ➡️ suggested next step.
 - A subagent that reports a blocker or a design question ends the attempt: ask the user rather than retrying.
+- A run lost to an API or infrastructure error isn't an attempt: redispatch it.
 
 ## Model rules
 
