@@ -2,12 +2,12 @@ import type { Mailer } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { betterAuth } from 'better-auth'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
-import { existingAccountEmail, verificationEmail } from './emails'
+import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
 import { minPasswordLength } from './password'
 import { personAdapter } from './person-adapter'
 
-/** At most one existing-account email per Person in this window. */
-const existingAccountEmailWindowMs = 15 * 60 * 1000
+/** At most one existing-account email, and one password reset email, per Person in this window. */
+const emailWindowMs = 15 * 60 * 1000
 
 export interface CreateAuthOptions {
   db: Db
@@ -22,6 +22,24 @@ export interface CreateAuthOptions {
  * (table `person`); its Profile is created in the same transaction.
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
+  /**
+   * Sends at most one `kind` of email to a Person per window, so repeated
+   * requests can't flood a mailbox. Recorded in the verification table only
+   * once the send succeeds, so a failed send doesn't block the retry.
+   */
+  async function sendOncePerWindow(kind: string, personId: string, send: () => Promise<void>) {
+    const { internalAdapter } = await auth.$context
+    const identifier = `${kind}:${personId}`
+    const last = await internalAdapter.findVerificationValue(identifier)
+    if (last && last.expiresAt > new Date()) return
+    await send()
+    await internalAdapter.createVerificationValue({
+      identifier,
+      value: personId,
+      expiresAt: new Date(Date.now() + emailWindowMs),
+    })
+  }
+
   const auth = betterAuth({
     baseURL: baseUrl,
     secret,
@@ -42,16 +60,39 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // Throttled through the verification table, so repeated sign-ups can't
       // flood a mailbox; the response stays the same either way.
       onExistingUserSignUp: async ({ user }): Promise<void> => {
+        await sendOncePerWindow('existing-account-email', user.id, () =>
+          mailer.send(
+            existingAccountEmail({
+              to: user.email,
+              signInUrl: `${baseUrl}/sign-in`,
+              forgotPasswordUrl: `${baseUrl}/forgot-password`,
+            }),
+          ),
+        )
+      },
+      // Better Auth's default reset flow: the same answer for any address, a
+      // single-use link that expires in 1 hour, 3 requests per minute per IP.
+      // On top, at most one reset email per Person per 15 minutes, so requests
+      // from many IPs can't flood a mailbox. Better Auth still answers the same
+      // and stores a token for each request, but only the first is emailed;
+      // that link keeps working for its hour.
+      // Accepted residual (VEN-16): awaiting the Mailer makes a known address
+      // answer slower than an unknown one.
+      sendResetPassword: async ({ user, url }) => {
+        await sendOncePerWindow('reset-password-email', user.id, () =>
+          mailer.send(passwordResetEmail({ to: user.email, url })),
+        )
+      },
+      // Resetting is how a mailbox owner takes back an address someone else
+      // signed up with first, so it signs out everyone else.
+      revokeSessionsOnPasswordReset: true,
+      // Opening the link proves the mailbox, as Better Auth's own email-OTP
+      // reset does. The token is tied to the Person id, not the address, so a
+      // future change-email flow must invalidate pending reset tokens.
+      onPasswordReset: async ({ user }) => {
+        if (user.emailVerified) return
         const { internalAdapter } = await auth.$context
-        const identifier = `existing-account-email:${user.id}`
-        const last = await internalAdapter.findVerificationValue(identifier)
-        if (last && last.expiresAt > new Date()) return
-        await internalAdapter.createVerificationValue({
-          identifier,
-          value: user.id,
-          expiresAt: new Date(Date.now() + existingAccountEmailWindowMs),
-        })
-        await mailer.send(existingAccountEmail({ to: user.email, signInUrl: `${baseUrl}/sign-in` }))
+        await internalAdapter.updateUser(user.id, { emailVerified: true })
       },
     },
     emailVerification: {

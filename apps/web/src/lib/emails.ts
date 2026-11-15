@@ -22,16 +22,30 @@ export function verificationEmail({ to, url }: { to: string; url: string }): Ema
 export function existingAccountEmail({
   to,
   signInUrl,
+  forgotPasswordUrl,
 }: {
   to: string
   signInUrl: string
+  forgotPasswordUrl: string
 }): EmailMessage {
   return message(to, 'You already have a Venuta account', [
     'Hi,',
     'Someone tried to sign up for Venuta with this email address. You already have an account, so sign in instead:',
     { link: signInUrl, label: 'Sign in' },
-    // TODO(VEN-10): link "forgot password" here once password reset exists.
+    'Forgot your password?',
+    { link: forgotPasswordUrl, label: 'Reset password' },
     "If this wasn't you, you can ignore this email. Your account hasn't changed.",
+  ])
+}
+
+/** The link a Person asked for to set a new password. */
+export function passwordResetEmail({ to, url }: { to: string; url: string }): EmailMessage {
+  return message(to, 'Reset your Venuta password', [
+    'Hi,',
+    'Someone asked to reset the password for your Venuta account. Set a new one here:',
+    { link: url, label: 'Reset password' },
+    'The link works once and expires in 1 hour.',
+    "If you didn't ask for this, ignore this email. Your password hasn't changed.",
   ])
 }
 
