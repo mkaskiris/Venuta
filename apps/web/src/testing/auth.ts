@@ -1,0 +1,84 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import { InMemoryMailer } from '@venuta/core/testing'
+import { createDb, type Db, schema } from '@venuta/db'
+import { eq } from 'drizzle-orm'
+import { inject } from 'vitest'
+import { type Auth, createAuth } from '#/lib/auth'
+import type { ORPCContext } from '#/orpc/procedures'
+
+export const testBaseUrl = 'http://localhost:3000'
+export const testSecret = 'test-secret-at-least-32-chars-long!!'
+
+/** A real Better Auth instance on the test database, with mail recorded in memory. */
+export function createTestAuth() {
+  const db = createDb(inject('databaseUrl'))
+  const mailer = new InMemoryMailer()
+  const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
+  return { auth, db, mailer }
+}
+
+/** The oRPC context for a call made with `headers`. */
+export function testContext(auth: Auth, headers = new Headers()): ORPCContext {
+  return { getAuth: () => auth, headers }
+}
+
+type SignUpInput = ReturnType<typeof newSignUp>
+
+/** A sign-up input with an address no other test uses. */
+export function newSignUp(name = 'Ada Lovelace') {
+  return { name, email: `${randomUUID()}@example.com`, password: 'correct horse battery staple' }
+}
+
+/** A client IP no other test uses, so rate limits don't leak between tests. */
+export function newClientIp() {
+  return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`
+}
+
+/** A JSON POST to a Better Auth endpoint through its HTTP handler (rate limits apply). */
+export function authPost(auth: Auth, path: string, body: unknown, ip = newClientIp()) {
+  return auth.handler(
+    new Request(`${testBaseUrl}/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: testBaseUrl, 'cf-connecting-ip': ip },
+      body: JSON.stringify(body),
+    }),
+  )
+}
+
+export async function personByEmail(db: Db, email: string) {
+  const [person] = await db.select().from(schema.person).where(eq(schema.person.email, email))
+  return person
+}
+
+/** Every email sent to `email`, oldest first. */
+export function sentTo(mailer: InMemoryMailer, email: string) {
+  return mailer.sent.filter((m) => m.to.some((to) => to.email === email))
+}
+
+/** The link in the most recent email sent to `email`. */
+export function lastLinkSentTo(mailer: InMemoryMailer, email: string): string {
+  const link = sentTo(mailer, email)
+    .at(-1)
+    ?.text?.match(/https?:\/\/\S+/)?.[0]
+  if (!link) throw new Error(`No link sent to ${email}`)
+  return link
+}
+
+/** Signs up, opens the emailed verification link and signs in. Returns the session's request headers. */
+export async function signUpVerifiedAndSignIn(
+  auth: Auth,
+  mailer: InMemoryMailer,
+  input: SignUpInput,
+): Promise<Headers> {
+  await auth.api.signUpEmail({ body: input })
+  await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
+  const { headers } = await auth.api.signInEmail({
+    body: { email: input.email, password: input.password },
+    returnHeaders: true,
+  })
+  const cookie = headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
+  return new Headers({ cookie })
+}

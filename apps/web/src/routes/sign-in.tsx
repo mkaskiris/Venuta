@@ -1,0 +1,70 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import {
+  AuthCard,
+  AuthForm,
+  type Credentials,
+  EmailField,
+  isEmailNotVerified,
+  PasswordField,
+  ResendVerification,
+  useAuthForm,
+  useFinishSignIn,
+} from '#/components/auth-card'
+import { authClient } from '#/lib/auth-client'
+import { m } from '#/paraglide/messages'
+
+export const Route = createFileRoute('/sign-in')({ component: SignIn })
+
+/** Sign-in errors, worded so they don't reveal whether an address has an account. */
+function signInError(error: { status: number; code?: string }) {
+  if (isEmailNotVerified(error)) return m.auth_verify_first()
+  switch (error.status) {
+    case 401:
+      return m.auth_wrong_credentials()
+    case 429:
+      return m.auth_too_many_attempts()
+    default:
+      return m.auth_something_wrong()
+  }
+}
+
+function SignIn() {
+  const finishSignIn = useFinishSignIn()
+  // Kept for resending the verification email, which takes the password.
+  const [unverified, setUnverified] = useState<Credentials | null>(null)
+  const form = useAuthForm(async (data) => {
+    const credentials = { email: String(data.get('email')), password: String(data.get('password')) }
+    setUnverified(null)
+    // An unverified Person is sent a fresh link (sendOnSignIn).
+    const { error } = await authClient.signIn.email(credentials)
+    if (error) {
+      if (isEmailNotVerified(error)) setUnverified(credentials)
+      return signInError(error)
+    }
+    await finishSignIn()
+    return null
+  })
+
+  return (
+    <AuthCard
+      title={m.auth_sign_in_title()}
+      footer={
+        <span>
+          {m.auth_new_here()}{' '}
+          <Link to="/sign-up" className="underline">
+            {m.auth_create_account()}
+          </Link>
+        </span>
+      }
+    >
+      <div className="space-y-4">
+        <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
+          <EmailField />
+          <PasswordField />
+        </AuthForm>
+        {unverified ? <ResendVerification credentials={unverified} /> : null}
+      </div>
+    </AuthCard>
+  )
+}

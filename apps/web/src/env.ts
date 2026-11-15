@@ -4,6 +4,13 @@ import { z } from 'zod'
 export const env = createEnv({
   server: {
     SERVER_URL: z.url().optional(),
+    /** Postgres connection string (local docker-compose; Hyperdrive later). */
+    DATABASE_URL: z.string().min(1),
+    /** Public app URL; verification links point here. */
+    BETTER_AUTH_URL: z.url(),
+    BETTER_AUTH_SECRET: z.string().min(32),
+    /** Local Mailpit inbox. Unset where no Mailer exists yet (sending then throws). */
+    MAILPIT_URL: z.url().optional(),
   },
 
   /**
@@ -17,10 +24,16 @@ export const env = createEnv({
   },
 
   /**
-   * What object holds the environment variables at runtime. This is usually
-   * `process.env` or `import.meta.env`.
+   * Server vars come from `process.env`: on Workers, `nodejs_compat` (compat
+   * date >= 2025-04-01) populates it from vars and secrets, and `wrangler dev` /
+   * the Cloudflare Vite plugin from `.env.local`. `import.meta.env` only holds
+   * the `VITE_` vars Vite inlines. Copied, because `emptyStringAsUndefined`
+   * deletes keys from the object it is given.
    */
-  runtimeEnv: import.meta.env,
+  runtimeEnv: {
+    ...(typeof process === 'undefined' ? {} : process.env),
+    ...import.meta.env,
+  },
 
   /**
    * By default, this library will feed the environment variables directly to
