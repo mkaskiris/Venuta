@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+// Records a Playwright spec and publishes screenshots plus a GIF for a PR body.
+// Usage: node .claude/skills/venuta-mode/scripts/pr-screenshots.mjs <spec> <slug> [--dry-run]
+// <spec>: Playwright spec path from the repo root; it saves PNGs into process.env.SHOTS.
+// Publishes to <slug>/ on the orphan branch `pr-assets` via a temporary worktree and a plain
+// push. Leaves the current branch alone. --dry-run records and prints the block, publishes nothing.
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+
+const args = process.argv.slice(2)
+const dry = args.includes('--dry-run')
+const [spec, slug] = args.filter((a) => !a.startsWith('--'))
+if (!spec || !slug) {
+  console.error('usage: pr-screenshots.mjs <spec> <slug> [--dry-run]')
+  process.exit(2)
+}
+if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) {
+  console.error('slug: lowercase letters, digits, ".", "_" and "-" only')
+  process.exit(2)
+}
+
+const run = (cmd, a, opts = {}) =>
+  execFileSync(cmd, a, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    shell: process.platform === 'win32' && cmd === 'pnpm',
+    ...opts,
+  })
+const git = (a, opts) => run('git', a, opts).trim()
+
+const root = git(['rev-parse', '--show-toplevel'])
+const specPath = resolve(root, spec)
+if (!existsSync(specPath)) {
+  console.error(`spec not found: ${spec}`)
+  process.exit(2)
+}
+const appDir = resolve(root, 'apps/web')
+const work = mkdtempSync(join(tmpdir(), 'pr-shots-'))
+const shots = join(work, 'shots')
+const results = join(work, 'results')
+mkdirSync(shots)
+
+// Temporary Playwright config next to the app's own, so it resolves the app's dependencies.
+const cfgPath = join(appDir, `.pr-shots.${process.pid}.config.mjs`)
+writeFileSync(
+  cfgPath,
+  `import { defineConfig, devices } from '@playwright/test'
+export default defineConfig({
+  testDir: ${JSON.stringify(dirname(specPath))},
+  testMatch: ${JSON.stringify(basename(specPath))},
+  outputDir: ${JSON.stringify(results)},
+  reporter: 'list',
+  workers: 1,
+  use: { baseURL: 'http://localhost:3000', viewport: { width: 1280, height: 800 }, video: { mode: 'on', size: { width: 1280, height: 800 } } },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } }],
+  webServer: { command: 'pnpm dev', url: 'http://localhost:3000', reuseExistingServer: true, timeout: 120_000 },
+})
+`,
+)
+
+const walk = (d) =>
+  readdirSync(d).flatMap((f) => {
+    const p = join(d, f)
+    return statSync(p).isDirectory() ? walk(p) : [p]
+  })
+
+try {
+  const t = spawnSync('pnpm', ['exec', 'playwright', 'test', '-c', cfgPath], {
+    cwd: appDir,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    env: { ...process.env, SHOTS: shots },
+  })
+  if (t.status !== 0) {
+    console.error('spec failed; nothing published')
+    process.exit(1)
+  }
+} finally {
+  rmSync(cfgPath, { force: true })
+}
+
+const out = join(work, 'out')
+mkdirSync(out)
+const files = []
+for (const f of readdirSync(shots)
+  .filter((f) => f.endsWith('.png'))
+  .sort()) {
+  copyFileSync(join(shots, f), join(out, f))
+  files.push(f)
+}
+
+const video = walk(results).find((f) => f.endsWith('.webm'))
+if (video) {
+  // npx puts the fetched package's node_modules/.bin on PATH; require it from there.
+  const locate =
+    "const p=require('path'),d=process.env.PATH.split(p.delimiter).find(x=>require('fs').existsSync(p.join(x,'..','ffmpeg-static')));console.log(require(p.join(d,'..','ffmpeg-static')))"
+  const ffmpeg = run('npx', ['-y', '-p', 'ffmpeg-static', 'node', '-e', JSON.stringify(locate)], {
+    shell: process.platform === 'win32',
+  }).trim()
+  const gif = `${basename(specPath).replace(/\.[^.]+$/, '')}.gif`
+  const r = spawnSync(
+    ffmpeg,
+    [
+      '-y',
+      '-i',
+      video,
+      '-filter_complex',
+      'fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse',
+      join(out, gif),
+    ],
+    { stdio: ['ignore', 'ignore', 'inherit'] },
+  )
+  if (r.status === 0) files.push(gif)
+  else console.error('ffmpeg failed; continuing without GIF')
+}
+if (!files.length) {
+  console.error('no PNGs or video produced; nothing to publish')
+  process.exit(1)
+}
+
+const remoteUrl = git(['remote', 'get-url', 'origin'])
+const m = remoteUrl.match(/github\.com[:/]([^/]+)\/(.+?)(?:\.git)?$/)
+if (!m) {
+  console.error(`origin is not a GitHub remote: ${remoteUrl}`)
+  process.exit(1)
+}
+const [, owner, repo] = m
+
+if (dry) {
+  console.error(
+    `dry run: would publish ${files.length} file(s) from ${out} to ${slug}/ on pr-assets`,
+  )
+} else {
+  const wt = join(work, 'wt')
+  const inWt = (a) => git(['-C', wt, ...a])
+  const exists = git(['ls-remote', '--heads', 'origin', 'pr-assets']) !== ''
+  try {
+    if (exists) {
+      git(['fetch', 'origin', 'pr-assets'])
+      git(['worktree', 'add', '--detach', wt, 'FETCH_HEAD'])
+    } else {
+      git(['worktree', 'add', '--detach', wt])
+      inWt(['switch', '--orphan', 'pr-assets'])
+    }
+    const dest = join(wt, slug)
+    rmSync(dest, { recursive: true, force: true })
+    mkdirSync(dest, { recursive: true })
+    for (const f of files) copyFileSync(join(out, f), join(dest, f))
+    inWt(['add', '--', slug])
+    inWt(['commit', '-m', `docs: screenshots for ${slug}`])
+    inWt(['push', 'origin', 'HEAD:refs/heads/pr-assets'])
+  } finally {
+    try {
+      git(['worktree', 'remove', '--force', wt])
+    } catch {}
+  }
+}
+
+const base = `https://github.com/${owner}/${repo}/blob/pr-assets/${slug}`
+const lines = files.map((f) =>
+  f.endsWith('.gif')
+    ? `![${f}](${base}/${f}?raw=true)`
+    : `![${f.replace(/\.png$/, '')}](${base}/${f}?raw=true)`,
+)
+console.log(`## Screenshots\n\n${lines.join('\n\n')}\n`)
+if (dry) console.error(`dry run: files kept in ${out}`)
+else rmSync(work, { recursive: true, force: true })

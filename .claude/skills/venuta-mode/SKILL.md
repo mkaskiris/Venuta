@@ -57,4 +57,6 @@ Five lines or fewer: what changed, gate results, verdict, and the next action as
 
 Add one line suggesting `/venuta-retro` when the retry cap was hit, a review found a P0 or P1, the user corrected you, or the work was size L.
 
+One ticket per thread: after the report, offer to launch the next ticket in a fresh T3 thread, briefed by pointers only (ticket id, base branch, the playbook).
+
 Guardrails: `CLAUDE.md`, "Releases and guardrails". Tracker: [tracker.md](tracker.md).

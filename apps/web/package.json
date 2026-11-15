@@ -13,7 +13,8 @@
     "cf-typegen": "wrangler types",
     "skills:map": "intent install --map && node -e \"require('fs').renameSync('AGENTS.md','../../docs/tanstack-skills.md')\"",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "ui:add": "pnpm dlx shadcn@4.23.0 add"
   },
   "dependencies": {
     "@orpc/client": "^1.13.6",

@@ -11,7 +11,7 @@ Independent reviewers, blind to each other, each judging one **axis**. You dispa
 
 ## 1. Pin the fixed point
 
-Default `main`. Check it resolves (`git rev-parse`) and the diff is non-empty before dispatching anything. Note the size from `node .claude/skills/venuta-mode/scripts/size.mjs <fixed point>`.
+Default `main`. Check it resolves (`git rev-parse`) and the diff is non-empty before dispatching anything. Reviewers diff against `git merge-base <fixed point> HEAD`; for an uncommitted change they include the working tree and untracked files. Note the size from `node .claude/skills/venuta-mode/scripts/size.mjs <fixed point>`.
 
 ## 2. Find the spec
 
@@ -19,7 +19,7 @@ In order: a ticket id in the commit messages or branch name (fetch via [tracker.
 
 ## 3. Dispatch in parallel
 
-One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location.
+One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location. Reviewers cannot reach Linear, so paste the spec's acceptance criteria, plus any decisions the user made since, into the Spec brief.
 
 | Axis | Brief | Model | When |
 |---|---|---|---|
