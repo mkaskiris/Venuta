@@ -1,3 +1,7 @@
+// Better Auth owns `person`, sessions, accounts and its /api/auth endpoints.
+// Use its default flows and documented extension points (config, disabledPaths,
+// databaseHooks); app code reads its tables but never writes them (ADR 0001).
+// An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
 import type { Mailer } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { betterAuth } from 'better-auth'
