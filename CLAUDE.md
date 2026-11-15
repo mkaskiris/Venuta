@@ -7,6 +7,14 @@ Event platform for corporate events, communities and professional networking.
 - **TanStack code (Start, Router, Query, Form, Table):** before editing, find the matching entry in `docs/tanstack-skills.md` and run its `intent load` command from `apps/web`. Follow that guidance over memory; TanStack APIs changed recently. Regenerate the map after TanStack upgrades with `pnpm --filter @venuta/web skills:map`.
 - **Agent workflow:** start any task with `/venuta-mode`; it routes to the `venuta-*` skills in `.claude/skills/` and the subagents in `.claude/agents/`.
 
+## A note from the author
+
+I like ambitious ideas, simple systems, and software that feels obvious. Do not preserve complexity just because it already exists. Do not introduce machinery because it looks architecturally impressive. Understand the real constraint, then fight for the smallest model that makes the correct behavior unsurprising.
+
+Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to honor the dev's intent in both a minimal and realistic fashion.
+
+The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
+
 ## Rules
 
 - **Thin edges:** domain logic lives in `packages/core`; routes and oRPC procedures in `apps/web` stay thin and call it. When `pnpm depcruise` fails, move the code rather than loosen the rule.
