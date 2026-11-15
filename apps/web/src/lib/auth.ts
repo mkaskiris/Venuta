@@ -1,6 +1,7 @@
-import type { Mailer } from '@venuta/core'
+import { type Mailer, newPerson } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { betterAuth } from 'better-auth'
+import { APIError } from 'better-auth/api'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
 import { minPasswordLength } from './password'
@@ -109,9 +110,30 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         await mailer.send(verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
-    // The anonymous resend would let anyone send a link that verifies someone
-    // else's password. Resending is a sign-in instead (sendOnSignIn).
-    disabledPaths: ['/send-verification-email'],
+    databaseHooks: {
+      user: {
+        create: {
+          // A new Person's name and photo follow the Profile's rules: a bad
+          // name refuses the sign-up, a bad photo is dropped. Runs inside the
+          // sign-up transaction, before personAdapter creates the Profile.
+          before: async (person) => {
+            const result = newPerson.safeParse(person)
+            if (!result.success) {
+              throw APIError.from('BAD_REQUEST', { message: 'Invalid name', code: 'INVALID_NAME' })
+            }
+            return { data: result.data }
+          },
+        },
+      },
+    },
+    disabledPaths: [
+      // The anonymous resend would let anyone send a link that verifies someone
+      // else's password. Resending is a sign-in instead (sendOnSignIn).
+      '/send-verification-email',
+      // profile.update (oRPC) is the only writer of a Person's name and photo,
+      // so they always follow the Profile's rules.
+      '/update-user',
+    ],
     rateLimit: {
       // Better Auth only enables it in production by default. Its built-in
       // sign-in rule (3 per 10s per IP) also limits resends.

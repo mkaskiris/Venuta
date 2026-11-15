@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { profileInput } from './profile-input.ts'
+import { newPerson, profileInput } from './profile-input.ts'
 
 const valid = {
   name: 'Grace Hopper',
@@ -53,5 +53,31 @@ describe('profileInput', () => {
       avatarUrl: `https://example.com/${'a'.repeat(2028)}`,
     }
     expect(profileInput.parse(longest)).toEqual(longest)
+  })
+})
+
+describe('newPerson', () => {
+  it('trims the name and keeps an https photo', () => {
+    expect(newPerson.parse({ name: '  Grace  ', image: valid.avatarUrl })).toEqual({
+      name: 'Grace',
+      image: valid.avatarUrl,
+    })
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['an http URL', 'http://example.com/grace.png'],
+    ['not a URL', 'grace.png'],
+    ['over 2048 characters', `https://example.com/${'a'.repeat(2029)}`],
+  ])('drops a photo that is %s', (_, image) => {
+    expect(newPerson.parse({ name: 'Grace', image })).toEqual({ name: 'Grace', image: null })
+  })
+
+  it.each([
+    ['blank', '   '],
+    ['over 100 characters', 'a'.repeat(101)],
+  ])('rejects a name that is %s', (_, name) => {
+    expect(newPerson.safeParse({ name, image: null }).success).toBe(false)
   })
 })

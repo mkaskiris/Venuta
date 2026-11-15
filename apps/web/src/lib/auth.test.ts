@@ -105,6 +105,53 @@ describe('sign-up with email and password', () => {
   })
 })
 
+// A Person's name and photo follow the Profile's rules, however they're written.
+describe("a new Person's name and photo", () => {
+  it.each([
+    ['drops an http photo', 'http://example.com/ada.png', null],
+    ['keeps an https photo', 'https://example.com/ada.png', 'https://example.com/ada.png'],
+  ])('%s', async (_, image, stored) => {
+    const { auth, db } = createTestAuth()
+    const input = newSignUp()
+
+    const response = await authPost(auth, '/sign-up/email', { ...input, image })
+
+    expect(response.status).toBe(200)
+    expect((await personByEmail(db, input.email))?.image).toBe(stored)
+  })
+
+  it('refuses a sign-up with a name over 100 characters and creates no Person', async () => {
+    const { auth, db } = createTestAuth()
+    const input = newSignUp('a'.repeat(101))
+
+    const response = await authPost(auth, '/sign-up/email', input)
+
+    expect(response.status).toBe(400)
+    expect(await personByEmail(db, input.email)).toBeUndefined()
+  })
+
+  it("can't be changed through Better Auth's update-user (profile.update is the only writer)", async () => {
+    const { auth, db, mailer } = createTestAuth()
+    const input = newSignUp()
+    const headers = await signUpVerifiedAndSignIn(auth, mailer, input)
+
+    const response = await auth.handler(
+      new Request(`${testBaseUrl}/api/auth/update-user`, {
+        method: 'POST',
+        headers: {
+          ...Object.fromEntries(headers),
+          'content-type': 'application/json',
+          origin: testBaseUrl,
+        },
+        body: JSON.stringify({ name: '', image: 'javascript:alert(1)' }),
+      }),
+    )
+
+    expect(response.status).toBe(404)
+    expect(await personByEmail(db, input.email)).toMatchObject({ name: input.name, image: null })
+  })
+})
+
 describe('the existing-account email', () => {
   it('links to the forgot-password page', async () => {
     const { auth, mailer } = createTestAuth()
