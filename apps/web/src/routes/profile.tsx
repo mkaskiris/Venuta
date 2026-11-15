@@ -1,4 +1,4 @@
-import { ORPCError } from '@orpc/client'
+import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
 import { type Profile, profileLimits } from '@venuta/core'
@@ -15,6 +15,7 @@ import {
 } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { isCode } from '#/lib/orpc-errors'
 import { client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -190,10 +191,6 @@ function ProfileField({
       ) : null}
     </div>
   )
-}
-
-function isCode(error: unknown, code: string) {
-  return error instanceof ORPCError && error.code === code
 }
 
 /** The Profile fields the server rejected, from oRPC's input validation error. */

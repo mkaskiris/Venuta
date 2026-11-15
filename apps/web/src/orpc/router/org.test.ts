@@ -4,7 +4,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { createTestAuth, signedInPerson, testContext } from '#/testing/auth'
+import { createTestAuth, signedInPerson, testBaseUrl, testContext } from '#/testing/auth'
 import { org } from './org'
 
 /** A valid slug no other test uses. */
@@ -87,12 +87,19 @@ describe('an Org slug', () => {
     const slug = newSlug()
     const created = await createOrg(context, { name: 'Acme', slug })
 
-    await expect(
-      context.getAuth().api.updateOrganization({
-        body: { organizationId: created?.id, data: { slug: newSlug() } },
-        headers: context.headers,
+    const response = await context.getAuth().handler(
+      new Request(`${testBaseUrl}/api/auth/organization/update`, {
+        method: 'POST',
+        headers: {
+          ...Object.fromEntries(context.headers),
+          'content-type': 'application/json',
+          origin: testBaseUrl,
+        },
+        body: JSON.stringify({ organizationId: created?.id, data: { slug: newSlug() } }),
       }),
-    ).rejects.toMatchObject({ status: 'BAD_REQUEST', body: { code: 'ORG_SLUG_IMMUTABLE' } })
+    )
+
+    expect(response.status).toBe(404)
     expect(await call(org.get, { orgSlug: slug }, { context })).toMatchObject({ slug })
   })
 })

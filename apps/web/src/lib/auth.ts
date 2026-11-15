@@ -174,6 +174,9 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // The app never writes `person` (Better Auth's table). A Person edits
       // their name and photo on their Profile, through profile.update (oRPC).
       '/update-user',
+      // `/<slug>` links must keep working, so a slug never changes, and nothing
+      // renames an Org yet.
+      '/organization/update',
     ],
     rateLimit: {
       // Better Auth only enables it in production by default. Its built-in
@@ -200,15 +203,6 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
                 code: 'INVALID_ORG_SLUG',
                 message:
                   'The slug must be 3 to 48 lowercase letters, digits and single hyphens, and not a reserved word.',
-              })
-            }
-          },
-          // `/<slug>` links must keep working, so a slug is set once.
-          beforeUpdateOrganization: async ({ organization }) => {
-            if (organization.slug !== undefined) {
-              throw APIError.from('BAD_REQUEST', {
-                code: 'ORG_SLUG_IMMUTABLE',
-                message: "An Org's slug can't be changed.",
               })
             }
           },

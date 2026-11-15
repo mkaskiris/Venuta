@@ -1,11 +1,11 @@
-import { ORPCError } from '@orpc/client'
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { orgSlugLimits } from '@venuta/core'
+import { orgSlugLimits, orgSlugPattern } from '@venuta/core'
 import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { authClient } from '#/lib/auth-client'
+import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -15,9 +15,7 @@ export const Route = createFileRoute('/new')({
     try {
       await context.queryClient.fetchQuery(orpc.me.queryOptions())
     } catch (error) {
-      if (error instanceof ORPCError && error.code === 'UNAUTHORIZED') {
-        throw redirect({ to: '/sign-in' })
-      }
+      if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
       throw error
     }
   },
@@ -62,7 +60,7 @@ function NewOrg() {
             required
             minLength={orgSlugLimits.min}
             maxLength={orgSlugLimits.max}
-            pattern="[a-z0-9]+(-[a-z0-9]+)*"
+            pattern={orgSlugPattern}
             autoCapitalize="none"
             spellCheck={false}
             aria-describedby="slug-hint"

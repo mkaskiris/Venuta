@@ -1,7 +1,7 @@
-import { ORPCError } from '@orpc/client'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
+import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -14,11 +14,9 @@ export const Route = createFileRoute('/$orgSlug')({
         context.queryClient.fetchQuery(orpc.org.list.queryOptions()),
       ])
     } catch (error) {
-      if (error instanceof ORPCError && error.code === 'UNAUTHORIZED') {
-        throw redirect({ to: '/sign-in' })
-      }
+      if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
       // An unknown slug and someone else's Org look the same.
-      if (error instanceof ORPCError && error.code === 'NOT_FOUND') throw notFound()
+      if (isCode(error, 'NOT_FOUND')) throw notFound()
       throw error
     }
   },

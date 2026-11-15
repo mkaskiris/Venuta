@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
@@ -7,8 +7,20 @@ const fields = { id: organization.id, name: organization.name, slug: organizatio
 /** What the app shows of an Org. */
 export type OrgFields = { id: string; name: string; slug: string }
 
-export async function findBySlug(db: Db, slug: string): Promise<OrgFields | undefined> {
-  const [row] = await db.select(fields).from(organization).where(eq(organization.slug, slug))
+/**
+ * The Org at `slug` and the Person's Member role in it, or undefined when there
+ * is no such Org or the Person isn't its Member.
+ */
+export async function findMembership(
+  db: Db,
+  slug: string,
+  personId: string,
+): Promise<{ org: OrgFields; role: string } | undefined> {
+  const [row] = await db
+    .select({ org: fields, role: member.role })
+    .from(organization)
+    .innerJoin(member, eq(member.organizationId, organization.id))
+    .where(and(eq(organization.slug, slug), eq(member.personId, personId)))
   return row
 }
 
