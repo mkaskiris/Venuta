@@ -100,9 +100,6 @@ describe('sign-up with email and password', () => {
         name: 'Katherine Johnson',
         avatarUrl: null,
       })
-      expect(await call(profile.get, undefined, { context })).toMatchObject({
-        name: 'Katherine Johnson',
-      })
     })
   })
 

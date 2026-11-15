@@ -5,7 +5,7 @@ import { type ProfileInput, profileInput, startingProfile } from './profile-inpu
 export type { ProfileFields as Profile } from '@venuta/db/identity/profile.repository'
 
 /** The Person a Profile starts from: Better Auth's user, as the session returns it. */
-type Person = { id: string; name: string; email: string; image?: string | null }
+type Person = Parameters<typeof startingProfile>[0] & { id: string }
 
 /**
  * Creates the Person's Profile from what they signed up with (`startingProfile`).
