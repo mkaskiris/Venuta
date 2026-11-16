@@ -17,7 +17,7 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 |---|---|
 | **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S** | `pnpm verify` |
-| **M** | `/simplify` (built-in skill), then `pnpm verify`, then review: Standards + Spec |
+| **M** | `/simplify` (built-in skill, briefed with the ticket's decisions as settled), then `pnpm verify`, then review: Standards + Spec |
 | **L** | M, plus the Correctness reviewer, plus Playwright on the touched user journey |
 
 A `/simplify` fix that changes fetching, caching or navigation is a behaviour change: prove it with the e2e spec for that journey before you keep it.
