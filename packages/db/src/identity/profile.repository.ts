@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { profile } from './profile.schema.ts'
 
-const fields = {
+const fields: Pick<typeof profile, 'name' | 'headline' | 'company' | 'avatarUrl'> = {
   name: profile.name,
   headline: profile.headline,
   company: profile.company,

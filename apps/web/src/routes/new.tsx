@@ -4,7 +4,7 @@ import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core'
 import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
-import { authClient } from '#/lib/auth-client'
+import { type AuthClientError, authClient } from '#/lib/auth-client'
 import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/new')({
   component: NewOrg,
 })
 
-function createError(error: { status: number; code?: string }) {
+function createError(error: AuthClientError) {
   switch (error.code) {
     case 'INVALID_ORG_NAME':
       return m.org_name_invalid()

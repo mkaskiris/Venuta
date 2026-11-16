@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
-const fields = {
+const fields: Pick<typeof organization, 'id' | 'name' | 'slug' | 'logo'> = {
   id: organization.id,
   name: organization.name,
   slug: organization.slug,
