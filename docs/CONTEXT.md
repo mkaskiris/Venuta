@@ -7,6 +7,7 @@ The shared vocabulary for code, tests, issues and PRs. When a term changes, chan
 | **Person** | A human using Venuta. Global: one Person across all events and organizations. Has a **Profile**: what Venuta shows of them (display name, photo, headline and company), seeded from the sign-up and used for networking. |
 | **Organization (Org)** | A tenant: the company or community that runs events. Owns events, communities and its members' roles. Every tenant-owned record carries `org_id`. |
 | **Member** | A Person's membership in an Org, with a role (owner, admin, staff). |
+| **Invitation** | An owner's or admin's offer, sent to an email address, to become a Member of their Org as admin or staff. Only a Person signed in with that address can accept it; it expires after 48 hours and can be revoked while pending. |
 | **Event** | A conference, meetup or other gathering run by an Org. Has a time zone, venue or online location, and an agenda. |
 | **Session** | One item on an Event's agenda (talk, workshop, panel), with time, room and Speakers. |
 | **Speaker** | A person presenting at Sessions, owned by an Org, with its own bio and photo for Event pages. May be linked to a Person, but need not be (organizers add speakers who never sign up). |

@@ -1,0 +1,182 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { useState } from 'react'
+import { AuthForm, useAuthForm } from '#/components/auth-card'
+import { LoadMore } from '#/components/load-more'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { authClient } from '#/lib/auth-client'
+import { formatExpiry, orgInvitationsQuery, roleLabel } from '#/lib/invitations'
+import { canInvite, invitableRoles } from '#/lib/org-roles'
+import { isCode } from '#/lib/orpc-errors'
+import { orpc } from '#/orpc/client'
+import { m } from '#/paraglide/messages'
+
+/** An owner or admin invites Members and sees and revokes the pending invitations. */
+export const Route = createFileRoute('/$orgSlug_/members')({
+  loader: async ({ context, params: { orgSlug } }) => {
+    const org = await context.queryClient
+      .fetchQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
+      .catch((error) => {
+        if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
+        // The Org page shows the same not-found for an unknown slug and someone else's Org.
+        if (isCode(error, 'NOT_FOUND')) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
+        throw error
+      })
+    if (!canInvite(org.role)) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
+  },
+  component: OrgMembers,
+})
+
+function OrgMembers() {
+  const { orgSlug } = Route.useParams()
+  const { data: org } = useSuspenseQuery({
+    ...orpc.org.get.queryOptions({ input: { orgSlug } }),
+    // The loader just fetched it.
+    refetchOnMount: false,
+  })
+
+  return (
+    <main className="mx-auto max-w-2xl space-y-6 p-8">
+      <header className="space-y-1">
+        <h1 className="text-3xl font-bold">{m.members_title()}</h1>
+        <p className="text-muted-foreground">{m.members_description()}</p>
+      </header>
+      <InviteForm organizationId={org.id} orgSlug={orgSlug} />
+      <PendingInvitations orgSlug={orgSlug} />
+      <Link to="/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
+        {m.org_back()}
+      </Link>
+    </main>
+  )
+}
+
+function inviteError(error: { code?: string }) {
+  switch (error.code) {
+    case 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION':
+      return m.members_already_member()
+    default:
+      return m.auth_something_wrong()
+  }
+}
+
+function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSlug: string }) {
+  const queryClient = useQueryClient()
+  const [invited, setInvited] = useState<string | null>(null)
+  // A new key clears the form after each invitation.
+  const [formKey, setFormKey] = useState(0)
+  const form = useAuthForm(async (data) => {
+    setInvited(null)
+    const email = String(data.get('email'))
+    const { error } = await authClient.organization.inviteMember({
+      email,
+      role: String(data.get('role')) as (typeof invitableRoles)[number],
+      organizationId,
+    })
+    if (error) return inviteError(error)
+    void queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(orgSlug).queryKey })
+    setInvited(email)
+    setFormKey((key) => key + 1)
+    return null
+  })
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{m.members_invite_title()}</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <AuthForm
+          key={formKey}
+          form={form}
+          submitLabel={m.members_invite()}
+          pendingLabel={m.members_inviting()}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="email">{m.members_email()}</Label>
+            <Input id="email" name="email" type="email" autoComplete="off" required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="role">{m.members_role()}</Label>
+            <NativeSelect id="role" name="role" defaultValue="staff">
+              {invitableRoles.map((role) => (
+                <NativeSelectOption key={role} value={role}>
+                  {roleLabel(role)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        </AuthForm>
+        {invited ? (
+          <output className="block text-sm text-muted-foreground">
+            {m.members_invited({ email: invited })}
+          </output>
+        ) : null}
+      </CardContent>
+    </Card>
+  )
+}
+
+function PendingInvitations({ orgSlug }: { orgSlug: string }) {
+  const queryClient = useQueryClient()
+  const query = orgInvitationsQuery(orgSlug)
+  const invitations = useInfiniteQuery(query)
+  const revoke = useMutation({
+    mutationFn: async (invitationId: string) => {
+      const { error } = await authClient.organization.cancelInvitation({ invitationId })
+      if (error) throw error
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: query.queryKey }),
+  })
+  const items = invitations.data?.pages.flatMap((page) => page.items)
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-semibold">{m.members_pending_title()}</h2>
+      {invitations.isError || revoke.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+        </Alert>
+      ) : null}
+      {items &&
+        (items.length ? (
+          <ul className="divide-y rounded-md border">
+            {items.map((invitation) => (
+              <li key={invitation.id} className="flex items-center justify-between gap-4 p-3">
+                <span className="text-sm">
+                  {m.members_pending_item({
+                    email: invitation.email,
+                    role: roleLabel(invitation.role),
+                    expires: formatExpiry(invitation.expiresAt),
+                  })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={revoke.isPending}
+                  onClick={() => revoke.mutate(invitation.id)}
+                  aria-label={m.members_revoke_label({ email: invitation.email })}
+                >
+                  {m.members_revoke()}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{m.members_pending_empty()}</p>
+        ))}
+      <LoadMore query={invitations} />
+    </section>
+  )
+}

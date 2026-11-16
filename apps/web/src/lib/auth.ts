@@ -15,33 +15,25 @@ import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError } from 'better-auth/api'
-import { createAccessControl } from 'better-auth/plugins/access'
 import { organization } from 'better-auth/plugins/organization'
-import {
-  adminAc,
-  defaultStatements,
-  memberAc,
-  ownerAc,
-} from 'better-auth/plugins/organization/access'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
-import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
+import {
+  existingAccountEmail,
+  invitationEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from './emails'
+import { invitableRoles, memberRoles } from './org-roles'
 import { minPasswordLength } from './password'
 
-const ac = createAccessControl(defaultStatements)
-
 /**
- * A Member's role in an Org, as the organization plugin checks it: owner (the
- * creator; everything), admin (manages the Org and its Members but can't
- * delete the Org) and staff (no Org management).
+ * Limits on emails to one recipient, so repeated requests can't flood a
+ * mailbox: one existing-account email, and one password reset email, per
+ * Person per 15 minutes; three invitation emails per address per hour, across
+ * all Orgs.
  */
-const memberRoles = {
-  owner: ac.newRole(ownerAc.statements),
-  admin: ac.newRole(adminAc.statements),
-  staff: ac.newRole(memberAc.statements),
-}
-
-/** At most one existing-account email, and one password reset email, per Person in this window. */
-const emailWindowMs = 15 * 60 * 1000
+const onePer15Minutes = { max: 1, windowMs: 15 * 60 * 1000 }
+const invitationEmailLimit = { max: 3, windowMs: 60 * 60 * 1000 }
 
 export interface CreateAuthOptions {
   db: Db
@@ -61,20 +53,32 @@ export interface CreateAuthOptions {
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
   /**
-   * Sends at most one `kind` of email to a Person per window, so repeated
-   * requests can't flood a mailbox. Recorded in the verification table only
-   * once the send succeeds, so a failed send doesn't block the retry.
+   * Sends a `kind` of email to `recipient` (e.g. a Person id) only while fewer
+   * than `limit.max` were sent to it in the last `limit.windowMs`. Each send is
+   * recorded in the verification table only once it succeeds, so a failed send
+   * doesn't count against the retry.
    */
-  async function sendOncePerWindow(kind: string, personId: string, send: () => Promise<void>) {
-    const { internalAdapter } = await auth.$context
-    const identifier = `${kind}:${personId}`
-    const last = await internalAdapter.findVerificationValue(identifier)
-    if (last && last.expiresAt > new Date()) return
+  async function sendWithinLimit(
+    kind: string,
+    recipient: string,
+    limit: { max: number; windowMs: number },
+    send: () => Promise<void>,
+  ) {
+    const { adapter, internalAdapter } = await auth.$context
+    const identifier = `${kind}:${recipient}`
+    const sent = await adapter.count({
+      model: 'verification',
+      where: [
+        { field: 'identifier', value: identifier },
+        { field: 'expiresAt', operator: 'gt', value: new Date() },
+      ],
+    })
+    if (sent >= limit.max) return
     await send()
     await internalAdapter.createVerificationValue({
       identifier,
-      value: personId,
-      expiresAt: new Date(Date.now() + emailWindowMs),
+      value: recipient,
+      expiresAt: new Date(Date.now() + limit.windowMs),
     })
   }
 
@@ -126,7 +130,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // Throttled through the verification table, so repeated sign-ups can't
       // flood a mailbox; the response stays the same either way.
       onExistingUserSignUp: async ({ user }): Promise<void> => {
-        await sendOncePerWindow('existing-account-email', user.id, () =>
+        await sendWithinLimit('existing-account-email', user.id, onePer15Minutes, () =>
           mailer.send(
             existingAccountEmail({
               to: user.email,
@@ -145,7 +149,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // Accepted residual (VEN-16): awaiting the Mailer makes a known address
       // answer slower than an unknown one.
       sendResetPassword: async ({ user, url }) => {
-        await sendOncePerWindow('reset-password-email', user.id, () =>
+        await sendWithinLimit('reset-password-email', user.id, onePer15Minutes, () =>
           mailer.send(passwordResetEmail({ to: user.email, url })),
         )
       },
@@ -201,6 +205,25 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         roles: memberRoles,
         creatorRole: 'owner',
         schema: { member: { fields: { userId: 'personId' } } },
+        // Invitations use the plugin's flow as shipped: owners and admins invite
+        // and revoke (`invitation: ["create", "cancel"]`), an invitation expires
+        // after 48 hours, and only a Person signed in with the invited address
+        // can accept it. The emailed link opens /invitations/<id>.
+        // An address has at most one pending invitation per Org: inviting it
+        // again cancels the old one, whose link then shows "no longer valid".
+        cancelPendingInvitationsOnReInvite: true,
+        // At most 3 invitation emails per address per hour, across all Orgs, so
+        // owners of many Orgs can't flood a mailbox. Over the limit the
+        // invitation is still created; the invitee finds it on the home page
+        // once signed in.
+        // Accepted residual: a failed send is only logged (the plugin's
+        // runInBackgroundOrAwait catches it), and the invite still succeeds.
+        // The invitation exists and the invitee sees it on the home page.
+        sendInvitationEmail: async ({ id, email, role }) => {
+          await sendWithinLimit('invitation-email', email.toLowerCase(), invitationEmailLimit, () =>
+            mailer.send(invitationEmail({ to: email, role, url: `${baseUrl}/invitations/${id}` })),
+          )
+        },
         organizationHooks: {
           beforeCreateOrganization: async ({ organization }) => {
             if (!orgSlug.safeParse(organization.slug).success) {
@@ -216,6 +239,16 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             const data: { name: string; logo?: string | null } = { name }
             if (organization.logo != null) data.logo = validLogo(organization.logo)
             return { data }
+          },
+          // The plugin lets the owner invite another owner; Venuta doesn't. Runs
+          // after the plugin's permission checks.
+          beforeCreateInvitation: async ({ invitation }) => {
+            if (!(invitableRoles as readonly string[]).includes(invitation.role)) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'INVITATION_ROLE_NOT_ALLOWED',
+                message: 'An invitation can make someone an admin or staff.',
+              })
+            }
           },
           // Owners and admins only: the plugin checks `organization: ["update"]`.
           beforeUpdateOrganization: async ({ organization }) => {

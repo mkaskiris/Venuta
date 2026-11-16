@@ -38,7 +38,11 @@ export const member = pgTable(
   ],
 )
 
-/** An invitation to become a Member. Required by the plugin; no flow uses it yet. */
+/**
+ * An Invitation to become a Member of an Org with a role (admin or staff), sent
+ * to an email address. Pending until accepted, rejected, revoked (`canceled`)
+ * or past `expiresAt`.
+ */
 export const invitation = pgTable(
   'invitation',
   {

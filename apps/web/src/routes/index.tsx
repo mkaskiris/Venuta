@@ -1,8 +1,11 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { LoadMore } from '#/components/load-more'
 import { OrgSwitcher } from '#/components/org-switcher'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { authClient } from '#/lib/auth-client'
+import { myInvitationsQuery, roleLabel, useAnswerInvitation } from '#/lib/invitations'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -57,10 +60,53 @@ function SignedIn({ person }: { person: Me }) {
           {m.auth_sign_out()}
         </Button>
       </div>
+      <MyInvitations />
       <OrgSwitcher />
       <Button asChild>
         <Link to="/new">{m.org_new_link()}</Link>
       </Button>
     </div>
+  )
+}
+
+/**
+ * The signed-in Person's open invitations. A Person who signs up after being
+ * invited finds theirs here.
+ */
+function MyInvitations() {
+  const invitations = useInfiniteQuery(myInvitationsQuery())
+  const accept = useAnswerInvitation()
+  const items = invitations.data?.pages.flatMap((page) => page.items)
+  if (!items?.length) return null
+
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{m.home_invitations_title()}</h2>
+      {accept.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
+        </Alert>
+      ) : null}
+      <ul className="space-y-2">
+        {items.map((invitation) => (
+          <li key={invitation.id} className="flex items-center justify-between gap-4">
+            <span>
+              {m.home_invitation_item({
+                org: invitation.orgName,
+                role: roleLabel(invitation.role),
+              })}
+            </span>
+            <Button
+              size="sm"
+              disabled={accept.isPending}
+              onClick={() => accept.mutate({ invitationId: invitation.id, answer: 'accept' })}
+            >
+              {m.invitation_accept()}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <LoadMore query={invitations} />
+    </section>
   )
 }
