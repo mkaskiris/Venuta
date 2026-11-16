@@ -29,6 +29,11 @@ export const authSession = pgTable(
     personId: text('person_id')
       .notNull()
       .references(() => person.id, { onDelete: 'cascade' }),
+    /**
+     * Better Auth organization plugin's active Org. The app ignores it: the URL
+     * slug says which Org a page is about.
+     */
+    activeOrganizationId: text('active_organization_id'),
     ...timestamps,
   },
   (table) => [index('auth_session_person_id_idx').on(table.personId)],

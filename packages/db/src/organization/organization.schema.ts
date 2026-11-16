@@ -1,0 +1,62 @@
+import { index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { timestamps } from '../columns.ts'
+import { person } from '../identity/index.ts'
+
+// Better Auth organization plugin tables. Its `organizationId` field is the
+// tenant column `org_id`; its `userId` is `personId`, renamed with
+// `schema.member.fields.userId: 'personId'` in apps/web/src/lib/auth.ts. Keep
+// the two in sync; Better Auth checks this schema at runtime.
+
+/** An Org: the tenant that runs events. `/<slug>` is its home; the slug never changes. */
+export const organization = pgTable('organization', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  logo: text('logo'),
+  /** JSON, as Better Auth stores it. */
+  metadata: text('metadata'),
+  ...timestamps,
+})
+
+/** A Member: a Person's membership in an Org, with a role (owner, admin or staff). */
+export const member = pgTable(
+  'member',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    personId: text('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('member_org_id_person_id_idx').on(table.organizationId, table.personId),
+    index('member_person_id_idx').on(table.personId),
+  ],
+)
+
+/** An invitation to become a Member. Required by the plugin; no flow uses it yet. */
+export const invitation = pgTable(
+  'invitation',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role'),
+    status: text('status').notNull().default('pending'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    inviterId: text('inviter_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('invitation_org_id_idx').on(table.organizationId),
+    index('invitation_email_idx').on(table.email),
+  ],
+)

@@ -2,13 +2,35 @@
 // Use its default flows and documented extension points (config, disabledPaths,
 // databaseHooks); app code reads its tables but never writes them (ADR 0001).
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
-import { createProfile, type Mailer } from '@venuta/core'
+import { createProfile, type Mailer, orgName, orgNameLimits, orgSlug } from '@venuta/core'
 import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { APIError } from 'better-auth/api'
+import { createAccessControl } from 'better-auth/plugins/access'
+import { organization } from 'better-auth/plugins/organization'
+import {
+  adminAc,
+  defaultStatements,
+  memberAc,
+  ownerAc,
+} from 'better-auth/plugins/organization/access'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
 import { minPasswordLength } from './password'
+
+const ac = createAccessControl(defaultStatements)
+
+/**
+ * A Member's role in an Org, as the organization plugin checks it: owner (the
+ * creator; everything), admin (manages the Org and its Members but can't
+ * delete the Org) and staff (no Org management).
+ */
+const memberRoles = {
+  owner: ac.newRole(ownerAc.statements),
+  admin: ac.newRole(adminAc.statements),
+  staff: ac.newRole(memberAc.statements),
+}
 
 /** At most one existing-account email, and one password reset email, per Person in this window. */
 const emailWindowMs = 15 * 60 * 1000
@@ -60,6 +82,9 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         account: schema.account,
         verification: schema.verification,
         rateLimit: schema.rateLimit,
+        organization: schema.organization,
+        member: schema.member,
+        invitation: schema.invitation,
       },
     }),
     databaseHooks: {
@@ -149,6 +174,9 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // The app never writes `person` (Better Auth's table). A Person edits
       // their name and photo on their Profile, through profile.update (oRPC).
       '/update-user',
+      // `/<slug>` links must keep working, so a slug never changes, and nothing
+      // renames an Org yet.
+      '/organization/update',
     ],
     rateLimit: {
       // Better Auth only enables it in production by default. Its built-in
@@ -161,7 +189,42 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // clients share one bucket per path.
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
-    plugins: [tanstackStartCookies()],
+    plugins: [
+      // An Org and its Members. The URL slug, not the session's active Org,
+      // says which Org a page is about; org-scoped oRPC procedures resolve it.
+      organization({
+        roles: memberRoles,
+        creatorRole: 'owner',
+        schema: { member: { fields: { userId: 'personId' } } },
+        organizationHooks: {
+          beforeCreateOrganization: async ({ organization }) => {
+            if (!orgSlug.safeParse(organization.slug).success) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'INVALID_ORG_SLUG',
+                message:
+                  'The slug must be 3 to 48 lowercase letters, digits and single hyphens, and not a reserved word.',
+              })
+            }
+            const name = orgName.safeParse(organization.name)
+            if (!name.success) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'INVALID_ORG_NAME',
+                message: `The name must be 1 to ${orgNameLimits.max} characters, not counting spaces around it.`,
+              })
+            }
+            // Nothing reads an Org's metadata yet, so nothing may write it.
+            if (organization.metadata !== undefined) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'ORG_METADATA_NOT_SUPPORTED',
+                message: 'Org metadata is not supported.',
+              })
+            }
+            return { data: { name: name.data } }
+          },
+        },
+      }),
+      tanstackStartCookies(),
+    ],
   })
   return auth
 }

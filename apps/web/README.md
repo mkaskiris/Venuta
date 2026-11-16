@@ -61,27 +61,17 @@ pnpm dlx shadcn@latest add button
 
 2. Visit the [Better Auth documentation](https://www.better-auth.com) to unlock the full potential of authentication in your app.
 
-### Adding a Database (Optional)
+### Database schema
 
-Better Auth can work in stateless mode, but to persist user data, add a database:
-
-```typescript
-// src/lib/auth.ts
-import { betterAuth } from "better-auth";
-import { Pool } from "pg";
-
-export const auth = betterAuth({
-  database: new Pool({
-    connectionString: process.env.DATABASE_URL,
-  }),
-  // ... rest of config
-});
-```
-
-Then run migrations:
+Better Auth's tables (Person, sessions, accounts, and the organization plugin's
+Org, Member and invitation) are hand-written Drizzle tables in
+`packages/db/src/<module>/*.schema.ts`, passed to the Drizzle adapter in
+`src/lib/auth.ts`. Don't use `@better-auth/cli generate` or `migrate`. After
+changing a table or adding a plugin, update the Drizzle schema to match, then:
 
 ```bash
-pnpm dlx @better-auth/cli migrate
+pnpm db:generate   # writes an additive migration to packages/db/drizzle
+pnpm db:migrate
 ```
 
 

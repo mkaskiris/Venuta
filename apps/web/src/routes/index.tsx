@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { OrgSwitcher } from '#/components/org-switcher'
 import { Button } from '#/components/ui/button'
 import { authClient } from '#/lib/auth-client'
 import { type client, orpc } from '#/orpc/client'
@@ -46,13 +47,19 @@ function SignedIn({ person }: { person: Me }) {
   }
 
   return (
-    <div className="flex items-center gap-4">
-      <p>{m.auth_signed_in_as({ name: person.name, email: person.email })}</p>
-      <Button asChild variant="outline">
-        <Link to="/profile">{m.profile_link()}</Link>
-      </Button>
-      <Button variant="outline" onClick={signOut}>
-        {m.auth_sign_out()}
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <p>{m.auth_signed_in_as({ name: person.name, email: person.email })}</p>
+        <Button asChild variant="outline">
+          <Link to="/profile">{m.profile_link()}</Link>
+        </Button>
+        <Button variant="outline" onClick={signOut}>
+          {m.auth_sign_out()}
+        </Button>
+      </div>
+      <OrgSwitcher />
+      <Button asChild>
+        <Link to="/new">{m.org_new_link()}</Link>
       </Button>
     </div>
   )
