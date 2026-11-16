@@ -148,8 +148,10 @@ if (dry) {
   const exists = git(['ls-remote', '--heads', 'origin', 'pr-assets']) !== ''
   try {
     if (exists) {
-      git(['fetch', 'origin', 'pr-assets'])
-      git(['worktree', 'add', '--detach', wt, 'FETCH_HEAD'])
+      // A named ref, not FETCH_HEAD: a background `git fetch` (e.g. the IDE's) can
+      // overwrite FETCH_HEAD in between and publish the current branch instead.
+      git(['fetch', 'origin', '+pr-assets:refs/remotes/origin/pr-assets'])
+      git(['worktree', 'add', '--detach', wt, 'refs/remotes/origin/pr-assets'])
     } else {
       git(['worktree', 'add', '--detach', wt])
       inWt(['switch', '--orphan', 'pr-assets'])
