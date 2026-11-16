@@ -13,6 +13,14 @@ The red → green loop, plus the rules that make its tests worth keeping.
 - **One purpose per test**: if you can't say what bug it would catch that no other test catches, don't write it.
 - **No duplicates**: same behaviour, different inputs → one parameterised test (`it.each` / `test.each`) with a table of cases.
 - **Independent expected values**: literals from the spec or a worked example, never recomputed the way the code computes them.
+- **Test what can break**: business rules, permission and tenancy checks, persistence and migrations, parsing outside formats, race fixes, and the logic a bug fix changed. Leave out what types already guarantee, trivial logic, copy text, and mocks that only mirror calls.
+- **Extend before you add**: when an existing test or table covers the behaviour, add a row or an assertion there. Write a new `it` only when no case fits.
+- **No waiting on time**: no sleeps, polling loops, per-test timeouts or retries. Await the promise or event that marks the milestone, or advance fake timers. A flaky test is fixed, never retried.
+
+## Bug fixes
+
+- Logic, data and permission bugs: first the fewest tests that fail on `main` for that reason, then the fix.
+- Purely visual bugs (spacing, colour, alignment): before/after screenshots are the proof, with no test.
 
 ## The pyramid
 

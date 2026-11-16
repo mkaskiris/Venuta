@@ -19,7 +19,12 @@ The rest of this document is meant to help you navigate the codebase and make ch
 
 ## Taste
 
-- Inferred types over annotations. any is the enemy.
+- Inferred types over annotations, and `any` is the enemy. Derive types from their source (`z.infer` on the Zod schema, Drizzle's inferred row types) instead of writing them twice. One exception: a function that can fail in an expected way declares its `Result` return type ([ADR 0002](docs/adr/0002-expected-failures-are-returned-values.md)).
+- Make mistakes fail to compile. When a rule can be a type, a `satisfies` check or a lint rule, make it one instead of writing it down.
+- Default to no comment. Write one for what the code can't show: a constraint, a quirk of an outside library or API, an invariant, or why the obvious approach is wrong here. One line where you can, four at most. Don't restate names or signatures, narrate steps, record history or explain the fix you just made; the PR carries that.
+- React effects are for syncing with something outside React. Derive values during render and act in event handlers instead of syncing state.
+- `apps/web/src/components/ui` components own their look. Pick a `variant` or `size` instead of restyling one with `className`. If none fits and the look is generic, add a variant; a look that belongs to one feature stays in that feature's component. Layout classes (width, flex, margin, position) go on the parent.
+- If a rule here fights the task in front of you, say so plainly and get the developer's sign-off before breaking it.
 
 ## Rules
 
@@ -30,6 +35,30 @@ The rest of this document is meant to help you navigate the codebase and make ch
 - **Tests** use real Postgres (`pnpm db:up`, then `pnpm db:migrate`), never Neon; each integration run migrates its own throwaway database (`@venuta/db/testing`). Mailpit's inbox is at http://localhost:8025.
 - **E2E:** `pnpm --filter @venuta/web e2e` runs Playwright (needs `apps/web/.env.local`; first time: `pnpm --filter @venuta/web exec playwright install chromium`).
 - `pnpm verify` is green before every push.
+
+## Hit every surface
+
+The easiest defect to ship is a change that works on the path you tested and is missing everywhere else. Before calling work done, walk this list and say which entries applied:
+
+- **Roles.** Owner, admin and staff Members see and may do different things, and so do signed-in Persons who are not Members and signed-out visitors. Check each one the change reaches.
+- **Tenancy.** A second Org must not see or touch the first one's data. New queries are scoped by `org_id`.
+- **Reverse states.** If you added a way in, add the way out and a way to see it. Invite needs revoke, cancel needs reopen. A one-way door is a bug.
+- **Side effects.** A change that should notify someone sends its email through `Mailer`; check it lands in Mailpit.
+- **Text.** New user-facing strings go through Paraglide so they can be translated.
+- **Docs.** Check whether the change makes `docs/CONTEXT.md`, `docs/STACK.md` or an ADR inaccurate.
+
+## Ways to hurt yourself
+
+1. **Killing by name.** Never `taskkill /IM node.exe`, `Stop-Process -Name node`, `pkill node` or kill a PID found by matching a name or path. T3 Code, the app driving you, runs on Node on this machine. Stop only a process whose PID you captured when you started it, or use your harness's own stop for background tasks.
+2. **Touching the agent's own state.** `~/.t3` holds the developer's live T3 Code data. Never write to it or clean it up.
+3. **Leaving servers behind.** Run dev servers from your own shell so they end with your session, and stop what you started before you finish.
+
+## Docs and work artifacts
+
+- Most code changes need no doc change; agents can read the code. A doc records decisions and their reasons, constraints that span modules, and traps the source doesn't reveal. Before adding a paragraph, ask what someone would get wrong without it.
+- When a documented decision changes, rewrite or remove the affected text. Don't append a second account of the new behavior.
+- A reason local to one spot goes in a short code comment, not a doc.
+- Don't commit implementation plans, research notes or scratch files. Keep them outside the repo, or in the gitignored `.claude/tmp`. The Linear issue and the merged PR are the record.
 
 ## Releases and guardrails
 
