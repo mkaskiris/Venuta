@@ -212,7 +212,10 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             }
             const name = validName(organization.name)
             rejectMetadata(organization.metadata)
-            return { data: { name } }
+            // The plugin stores `{ ...body, ...data }`, so a logo is checked here too.
+            const data: { name: string; logo?: string | null } = { name }
+            if (organization.logo != null) data.logo = validLogo(organization.logo)
+            return { data }
           },
           // Owners and admins only: the plugin checks `organization: ["update"]`.
           beforeUpdateOrganization: async ({ organization }) => {
@@ -252,16 +255,17 @@ function validName(name: unknown) {
   return parsed.data
 }
 
-/** An Org's logo URL; null clears it. Anything else is a BAD_REQUEST with INVALID_ORG_LOGO. */
+/** An Org's logo URL, trimmed; null clears it. Anything else is a BAD_REQUEST with INVALID_ORG_LOGO. */
 function validLogo(logo: string | null) {
   if (logo === null) return null
-  if (!imageUrl.safeParse(logo).success) {
+  const parsed = imageUrl.safeParse(logo)
+  if (!parsed.success) {
     throw APIError.from('BAD_REQUEST', {
       code: 'INVALID_ORG_LOGO',
       message: `The logo must be an http or https URL of up to ${imageUrlLimits.max} characters.`,
     })
   }
-  return logo
+  return parsed.data
 }
 
 /** Nothing reads an Org's metadata yet, so nothing may write it. */
