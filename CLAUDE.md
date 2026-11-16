@@ -2,6 +2,8 @@
 
 Event platform for corporate events, communities and professional networking.
 
+This app is in active development locally. There are no users and its not even deployed so dont be afraid to make big changes if necessary.
+
 - **Stack:** `docs/STACK.md` records the chosen tool for each concern and the infrastructure plan. Check it before adding a dependency, service or environment; deviating needs an ADR in `docs/adr/`.
 - **Domain vocabulary:** `docs/CONTEXT.md`. Use its terms in code, tests and PR titles.
 - **TanStack code (Start, Router, Query, Form, Table):** before editing, find the matching entry in `docs/tanstack-skills.md` and run its `intent load` command from `apps/web`. Follow that guidance over memory; TanStack APIs changed recently. Regenerate the map after TanStack upgrades with `pnpm --filter @venuta/web skills:map`.
