@@ -26,7 +26,7 @@ export const Route = createFileRoute('/$orgSlug_/settings')({
   component: OrgSettings,
 })
 
-function saveError(error: { code?: string }) {
+function saveError(error: { code?: string | undefined }) {
   switch (error.code) {
     case 'INVALID_ORG_NAME':
       return m.org_name_invalid()

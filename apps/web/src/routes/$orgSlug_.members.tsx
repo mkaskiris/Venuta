@@ -60,7 +60,7 @@ function OrgMembers() {
   )
 }
 
-function inviteError(error: { code?: string }) {
+function inviteError(error: { code?: string | undefined }) {
   switch (error.code) {
     case 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION':
       return m.members_already_member()

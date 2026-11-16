@@ -17,7 +17,7 @@ import { m } from '#/paraglide/messages'
 export const Route = createFileRoute('/sign-in')({ component: SignIn })
 
 /** Sign-in errors, worded so they don't reveal whether an address has an account. */
-function signInError(error: { status: number; code?: string }) {
+function signInError(error: { status: number; code?: string | undefined }) {
   if (isEmailNotVerified(error)) return m.auth_verify_first()
   switch (error.status) {
     case 401:

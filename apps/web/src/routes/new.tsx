@@ -22,7 +22,7 @@ export const Route = createFileRoute('/new')({
   component: NewOrg,
 })
 
-function createError(error: { status: number; code?: string }) {
+function createError(error: { status: number; code?: string | undefined }) {
   switch (error.code) {
     case 'INVALID_ORG_NAME':
       return m.org_name_invalid()

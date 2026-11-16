@@ -6,7 +6,7 @@ import { invitation, organization } from './organization.schema.ts'
 export type Page<T> = { items: T[]; nextCursor: string | null }
 
 /** Where a page starts: after the invitation `cursor` (an id), `limit` rows at most. */
-export type PageRequest = { cursor?: string; limit: number }
+export type PageRequest = { cursor?: string | undefined; limit: number }
 
 /** An open invitation as the Org's invitation list shows it. */
 export type OrgInvitation = Pick<

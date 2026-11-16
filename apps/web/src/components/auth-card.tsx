@@ -95,7 +95,7 @@ export function AuthForm({
 }
 
 /** Better Auth's error code when the right password meets an unverified address. */
-export function isEmailNotVerified(error: { code?: string } | null) {
+export function isEmailNotVerified(error: { code?: string | undefined } | null) {
   return error?.code === 'EMAIL_NOT_VERIFIED'
 }
 

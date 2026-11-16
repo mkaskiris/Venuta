@@ -44,7 +44,11 @@ function cap(text: string, max: number) {
  * signed up with. Never fails, so sign-up never rejects a name: a blank name
  * becomes the email's local part, a long one is cut, a bad photo is dropped.
  */
-export function startingProfile(person: { name: string; email: string; image?: string | null }) {
+export function startingProfile(person: {
+  name: string
+  email: string
+  image?: string | null | undefined
+}) {
   const localPart = person.email.split('@')[0] ?? ''
   const name = cap(person.name, profileLimits.name) || cap(localPart, profileLimits.name)
   return { name, avatarUrl: avatarUrl.catch(null).parse(person.image) }
