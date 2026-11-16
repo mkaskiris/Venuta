@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { authClient } from '#/lib/auth-client'
-import { myInvitationsQuery, roleLabel } from '#/lib/invitations'
+import { myInvitationsQuery, roleLabel, useAnswerInvitation } from '#/lib/invitations'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -73,20 +73,8 @@ function SignedIn({ person }: { person: Me }) {
  * invited finds theirs here.
  */
 function MyInvitations() {
-  const queryClient = useQueryClient()
   const invitations = useQuery(myInvitationsQuery())
-  const accept = useMutation({
-    mutationFn: async (invitationId: string) => {
-      const { error } = await authClient.organization.acceptInvitation({ invitationId })
-      if (error) throw error
-    },
-    // The new Org shows in the Org switcher.
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: myInvitationsQuery().queryKey }),
-        queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() }),
-      ]),
-  })
+  const accept = useAnswerInvitation()
   if (!invitations.data?.length) return null
 
   return (
@@ -109,7 +97,7 @@ function MyInvitations() {
             <Button
               size="sm"
               disabled={accept.isPending}
-              onClick={() => accept.mutate(invitation.id)}
+              onClick={() => accept.mutate({ invitationId: invitation.id, answer: 'accept' })}
             >
               {m.invitation_accept()}
             </Button>

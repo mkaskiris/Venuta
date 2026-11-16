@@ -23,20 +23,20 @@ export const memberRoles = {
 /** The roles an invitation may give. Only an Org's creator is its owner. */
 export const invitableRoles = ['admin', 'staff'] as const
 
-/**
- * Whether a Member with `role` may edit the Org's name and logo. Mirrors the
- * organization plugin's `organization: ["update"]` permission (owner and admin),
- * which is what the server enforces.
- */
-export function canEditOrg(role: string) {
-  return role === 'owner' || role === 'admin'
+type Permissions = Parameters<(typeof memberRoles)['owner']['authorize']>[0]
+
+/** Whether a Member with `role` holds `permissions`, as the organization plugin checks them. */
+function hasPermission(role: string, permissions: Permissions) {
+  if (!Object.hasOwn(memberRoles, role)) return false
+  return memberRoles[role as keyof typeof memberRoles].authorize(permissions).success
 }
 
-/**
- * Whether a Member with `role` may invite Members and see and revoke pending
- * invitations. Mirrors the plugin's `invitation: ["create", "cancel"]`
- * permission (owner and admin), which is what the server enforces.
- */
+/** Whether a Member with `role` may edit the Org's name and logo. */
+export function canEditOrg(role: string) {
+  return hasPermission(role, { organization: ['update'] })
+}
+
+/** Whether a Member with `role` may invite Members and see and revoke pending invitations. */
 export function canInvite(role: string) {
-  return role === 'owner' || role === 'admin'
+  return hasPermission(role, { invitation: ['create', 'cancel'] })
 }

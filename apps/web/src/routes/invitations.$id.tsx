@@ -1,11 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, Link, useHydrated, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AuthCard } from '#/components/auth-card'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { authClient } from '#/lib/auth-client'
-import { myInvitationsQuery, roleLabel } from '#/lib/invitations'
+import { invitationQuery, roleLabel, useAnswerInvitation } from '#/lib/invitations'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -17,11 +15,7 @@ export const Route = createFileRoute('/invitations/$id')({ component: Invitation
 function InvitationPage() {
   const { id } = Route.useParams()
   // In the browser only (no loader): authClient calls /api/auth from the page.
-  const invitation = useQuery({
-    queryKey: ['invitations', 'one', id],
-    queryFn: () => authClient.organization.getInvitation({ query: { id } }),
-    retry: false,
-  })
+  const invitation = useQuery(invitationQuery(id))
 
   if (!invitation.data) return null
   const { data, error } = invitation.data
@@ -66,29 +60,24 @@ function AcceptInvitation({
   inviter: string
   role: string
 }) {
-  const hydrated = useHydrated()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const [pending, setPending] = useState<'accept' | 'decline' | null>(null)
-  const [failed, setFailed] = useState(false)
+  const answer = useAnswerInvitation()
+  // Still busy after success, until the navigation lands.
+  const busy = answer.isPending || answer.isSuccess
+  const accepting = busy && answer.variables.answer === 'accept'
 
-  async function answer(action: 'accept' | 'decline') {
-    setPending(action)
-    setFailed(false)
-    const { error } =
-      action === 'accept'
-        ? await authClient.organization.acceptInvitation({ invitationId: id })
-        : await authClient.organization.rejectInvitation({ invitationId: id })
-    if (error) {
-      setFailed(true)
-      setPending(null)
-      return
-    }
-    // So the home page doesn't show it from the cache while refetching. The Org
-    // page's loader refetches the Org list.
-    queryClient.removeQueries({ queryKey: myInvitationsQuery().queryKey })
-    if (action === 'accept') await navigate({ to: '/$orgSlug', params: { orgSlug: slug } })
-    else await navigate({ to: '/' })
+  function accept() {
+    answer.mutate(
+      { invitationId: id, answer: 'accept' },
+      { onSuccess: () => navigate({ to: '/$orgSlug', params: { orgSlug: slug } }) },
+    )
+  }
+
+  function decline() {
+    answer.mutate(
+      { invitationId: id, answer: 'decline' },
+      { onSuccess: () => navigate({ to: '/' }) },
+    )
   }
 
   return (
@@ -97,25 +86,16 @@ function AcceptInvitation({
       description={m.invitation_description({ inviter, org, role: roleLabel(role) })}
     >
       <div className="space-y-4">
-        {failed ? (
+        {answer.isError ? (
           <Alert variant="destructive">
             <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
           </Alert>
         ) : null}
         <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            disabled={!hydrated || pending !== null}
-            onClick={() => answer('accept')}
-          >
-            {pending === 'accept' ? m.invitation_accepting() : m.invitation_accept()}
+          <Button className="flex-1" disabled={busy} onClick={accept}>
+            {accepting ? m.invitation_accepting() : m.invitation_accept()}
           </Button>
-          <Button
-            variant="outline"
-            className="flex-1"
-            disabled={!hydrated || pending !== null}
-            onClick={() => answer('decline')}
-          >
+          <Button variant="outline" className="flex-1" disabled={busy} onClick={decline}>
             {m.invitation_decline()}
           </Button>
         </div>

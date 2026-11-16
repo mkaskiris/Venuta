@@ -79,7 +79,7 @@ function InviteForm({ organizationId }: { organizationId: string }) {
       organizationId,
     })
     if (error) return inviteError(error)
-    await queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(organizationId).queryKey })
+    void queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(organizationId).queryKey })
     setInvited(email)
     setFormKey((key) => key + 1)
     return null
@@ -144,33 +144,33 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
-      {invitations.data?.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{m.members_pending_empty()}</p>
-      ) : null}
-      {invitations.data?.length ? (
-        <ul className="divide-y rounded-md border">
-          {invitations.data?.map((invitation) => (
-            <li key={invitation.id} className="flex items-center justify-between gap-4 p-3">
-              <span className="text-sm">
-                {m.members_pending_item({
-                  email: invitation.email,
-                  role: roleLabel(invitation.role),
-                  expires: formatExpiry(invitation.expiresAt),
-                })}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={revoke.isPending}
-                onClick={() => revoke.mutate(invitation.id)}
-                aria-label={m.members_revoke_label({ email: invitation.email })}
-              >
-                {m.members_revoke()}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {invitations.data &&
+        (invitations.data.length ? (
+          <ul className="divide-y rounded-md border">
+            {invitations.data.map((invitation) => (
+              <li key={invitation.id} className="flex items-center justify-between gap-4 p-3">
+                <span className="text-sm">
+                  {m.members_pending_item({
+                    email: invitation.email,
+                    role: roleLabel(invitation.role),
+                    expires: formatExpiry(invitation.expiresAt),
+                  })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={revoke.isPending}
+                  onClick={() => revoke.mutate(invitation.id)}
+                  aria-label={m.members_revoke_label({ email: invitation.email })}
+                >
+                  {m.members_revoke()}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{m.members_pending_empty()}</p>
+        ))}
     </section>
   )
 }
