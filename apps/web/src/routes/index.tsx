@@ -1,5 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { LoadMore } from '#/components/load-more'
 import { OrgSwitcher } from '#/components/org-switcher'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -73,9 +74,10 @@ function SignedIn({ person }: { person: Me }) {
  * invited finds theirs here.
  */
 function MyInvitations() {
-  const invitations = useQuery(myInvitationsQuery())
+  const invitations = useInfiniteQuery(myInvitationsQuery())
   const accept = useAnswerInvitation()
-  if (!invitations.data?.length) return null
+  const items = invitations.data?.pages.flatMap((page) => page.items)
+  if (!items?.length) return null
 
   return (
     <section className="space-y-2">
@@ -86,11 +88,11 @@ function MyInvitations() {
         </Alert>
       ) : null}
       <ul className="space-y-2">
-        {invitations.data.map((invitation) => (
+        {items.map((invitation) => (
           <li key={invitation.id} className="flex items-center justify-between gap-4">
             <span>
               {m.home_invitation_item({
-                org: invitation.organizationName,
+                org: invitation.orgName,
                 role: roleLabel(invitation.role),
               })}
             </span>
@@ -104,6 +106,7 @@ function MyInvitations() {
           </li>
         ))}
       </ul>
+      <LoadMore query={invitations} />
     </section>
   )
 }

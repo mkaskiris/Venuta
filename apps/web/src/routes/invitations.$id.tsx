@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { AuthCard } from '#/components/auth-card'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -40,10 +41,14 @@ function InvitationPage() {
     )
   }
   return (
-    <Refusal
-      title={m.invitation_invalid_title()}
-      description={m.invitation_invalid_description()}
-    />
+    <Refusal title={m.invitation_invalid_title()} description={m.invitation_invalid_description()}>
+      <p className="text-sm text-muted-foreground">
+        {m.invitation_invalid_home_hint()}{' '}
+        <Link to="/" className="underline">
+          {m.invitation_invalid_home_link()}
+        </Link>
+      </p>
+    </Refusal>
   )
 }
 
@@ -122,7 +127,15 @@ function SignedOut() {
   )
 }
 
-function Refusal({ title, description }: { title: string; description: string }) {
+function Refusal({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description: string
+  children?: ReactNode
+}) {
   return (
     <AuthCard
       title={title}
@@ -132,6 +145,8 @@ function Refusal({ title, description }: { title: string; description: string })
           {m.profile_back_home()}
         </Link>
       }
-    />
+    >
+      {children}
+    </AuthCard>
   )
 }

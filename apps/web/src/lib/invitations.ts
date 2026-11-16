@@ -4,37 +4,29 @@ import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
-// Invitations are read and written through the organization plugin's
-// endpoints (authClient), in the browser only: these queries have no loader.
+// Invitations are written through the organization plugin's endpoints
+// (authClient) and read through oRPC, a page at a time, in the browser only:
+// these queries have no loader.
 
-/** Whether an invitation can still be accepted. The plugin lists expired and answered ones too. */
-function isOpen(invitation: { status: string; expiresAt: Date | string }) {
-  return invitation.status === 'pending' && new Date(invitation.expiresAt) > new Date()
+/** Cursor paging shared by both lists: each page names where the next starts. */
+const paging = {
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor ?? undefined,
 }
 
 /** The Org's open invitations, for its owners and admins. */
-export function orgInvitationsQuery(organizationId: string) {
-  return queryOptions({
-    queryKey: ['invitations', 'org', organizationId],
-    queryFn: async () => {
-      const { data, error } = await authClient.organization.listInvitations({
-        query: { organizationId },
-      })
-      if (error) throw error
-      return data.filter(isOpen)
-    },
+export function orgInvitationsQuery(orgSlug: string) {
+  return orpc.invitation.listOfOrg.infiniteOptions({
+    input: (cursor: string | undefined) => ({ orgSlug, cursor }),
+    ...paging,
   })
 }
 
 /** The signed-in Person's open invitations, to any Org. */
 export function myInvitationsQuery() {
-  return queryOptions({
-    queryKey: ['invitations', 'mine'],
-    queryFn: async () => {
-      const { data, error } = await authClient.organization.listUserInvitations()
-      if (error) throw error
-      return data.filter(isOpen)
-    },
+  return orpc.invitation.listMine.infiniteOptions({
+    input: (cursor: string | undefined) => ({ cursor }),
+    ...paging,
     retry: false,
   })
 }
@@ -42,7 +34,7 @@ export function myInvitationsQuery() {
 /**
  * One invitation, for the page its email links to. Resolves to the plugin's
  * `{ data, error }` so the page can tell signed-out (401) and someone else's
- * (403) apart. Not under the `invitations` prefix: answering it navigates away.
+ * (403) apart. Not under the invitation lists' key: answering it navigates away.
  */
 export function invitationQuery(id: string) {
   return queryOptions({
@@ -71,25 +63,33 @@ export function useAnswerInvitation() {
     },
     // Drop it from the cached list now, so the home page doesn't show it while refetching.
     onSuccess: (_data, { invitationId }) => {
-      queryClient.setQueryData(myInvitationsQuery().queryKey, (invitations) =>
-        invitations?.filter((invitation) => invitation.id !== invitationId),
+      queryClient.setQueryData(
+        myInvitationsQuery().queryKey,
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((invitation) => invitation.id !== invitationId),
+            })),
+          },
       )
     },
     // On failure too: the invitation may have expired or been revoked. An accepted
     // Org shows in the Org switcher.
     onSettled: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['invitations'] }),
+        queryClient.invalidateQueries({ queryKey: orpc.invitation.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() }),
       ]),
   })
 }
 
 /** A role's name, as the invite form and the invitations show it. */
-export function roleLabel(role: string) {
+export function roleLabel(role: string | null) {
   if (role === 'admin') return m.role_admin()
   if (role === 'staff') return m.role_staff()
-  return role
+  return role ?? ''
 }
 
 export function formatExpiry(expiresAt: Date | string) {

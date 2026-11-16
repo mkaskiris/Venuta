@@ -1,7 +1,13 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthForm, useAuthForm } from '#/components/auth-card'
+import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
@@ -45,8 +51,8 @@ function OrgMembers() {
         <h1 className="text-3xl font-bold">{m.members_title()}</h1>
         <p className="text-muted-foreground">{m.members_description()}</p>
       </header>
-      <InviteForm organizationId={org.id} />
-      <PendingInvitations organizationId={org.id} />
+      <InviteForm organizationId={org.id} orgSlug={orgSlug} />
+      <PendingInvitations orgSlug={orgSlug} />
       <Link to="/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>
@@ -58,14 +64,12 @@ function inviteError(error: { code?: string }) {
   switch (error.code) {
     case 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION':
       return m.members_already_member()
-    case 'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION':
-      return m.members_already_invited()
     default:
       return m.auth_something_wrong()
   }
 }
 
-function InviteForm({ organizationId }: { organizationId: string }) {
+function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSlug: string }) {
   const queryClient = useQueryClient()
   const [invited, setInvited] = useState<string | null>(null)
   // A new key clears the form after each invitation.
@@ -79,7 +83,7 @@ function InviteForm({ organizationId }: { organizationId: string }) {
       organizationId,
     })
     if (error) return inviteError(error)
-    void queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(organizationId).queryKey })
+    void queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(orgSlug).queryKey })
     setInvited(email)
     setFormKey((key) => key + 1)
     return null
@@ -124,10 +128,10 @@ function InviteForm({ organizationId }: { organizationId: string }) {
   )
 }
 
-function PendingInvitations({ organizationId }: { organizationId: string }) {
+function PendingInvitations({ orgSlug }: { orgSlug: string }) {
   const queryClient = useQueryClient()
-  const query = orgInvitationsQuery(organizationId)
-  const invitations = useQuery(query)
+  const query = orgInvitationsQuery(orgSlug)
+  const invitations = useInfiniteQuery(query)
   const revoke = useMutation({
     mutationFn: async (invitationId: string) => {
       const { error } = await authClient.organization.cancelInvitation({ invitationId })
@@ -135,6 +139,7 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: query.queryKey }),
   })
+  const items = invitations.data?.pages.flatMap((page) => page.items)
 
   return (
     <section className="space-y-3">
@@ -144,10 +149,10 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
-      {invitations.data &&
-        (invitations.data.length ? (
+      {items &&
+        (items.length ? (
           <ul className="divide-y rounded-md border">
-            {invitations.data.map((invitation) => (
+            {items.map((invitation) => (
               <li key={invitation.id} className="flex items-center justify-between gap-4 p-3">
                 <span className="text-sm">
                   {m.members_pending_item({
@@ -171,6 +176,7 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
         ) : (
           <p className="text-sm text-muted-foreground">{m.members_pending_empty()}</p>
         ))}
+      <LoadMore query={invitations} />
     </section>
   )
 }

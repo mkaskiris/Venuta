@@ -104,7 +104,6 @@
   "members_inviting": "Wird gesendet…",
   "members_invited": "Einladung an {email} gesendet.",
   "members_already_member": "Diese Person ist bereits Mitglied.",
-  "members_already_invited": "Für diese Adresse gibt es bereits eine offene Einladung.",
   "members_pending_title": "Offene Einladungen",
   "members_pending_empty": "Keine offenen Einladungen.",
   "members_pending_item": "{email} als {role}, läuft ab am {expires}",
@@ -119,8 +118,12 @@
   "invitation_wrong_email_title": "Diese Einladung ist für jemand anderen",
   "invitation_wrong_email_description": "Du bist mit einer anderen E-Mail-Adresse angemeldet. Melde dich mit der Adresse an, an die diese Einladung gesendet wurde.",
   "invitation_invalid_title": "Einladung nicht mehr gültig",
-  "invitation_invalid_description": "Sie ist abgelaufen, wurde zurückgezogen oder schon beantwortet. Bitte die Organisation um eine neue.",
+  "invitation_invalid_description": "Sie ist abgelaufen, wurde zurückgezogen oder durch eine neuere ersetzt, oder schon beantwortet. Bitte die Organisation um eine neue.",
   "home_invitations_title": "Deine Einladungen",
   "home_invitation_item": "{org} hat dich als {role} eingeladen.",
-  "members_revoke_label": "Einladung für {email} zurückziehen"
+  "members_revoke_label": "Einladung für {email} zurückziehen",
+  "invitation_invalid_home_hint": "Deine offenen Einladungen findest du auf der Startseite, sobald du angemeldet bist.",
+  "invitation_invalid_home_link": "Zu deinen Einladungen",
+  "load_more": "Mehr laden",
+  "load_more_loading": "Wird geladen…"
 }

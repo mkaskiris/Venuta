@@ -85,7 +85,12 @@ export async function signUpVerifiedAndSignIn(
   input: SignUpInput,
 ): Promise<Headers> {
   await auth.api.signUpEmail({ body: input })
-  await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
+  // Its own client IP, so the suite's many sign-ups don't share one rate-limit bucket.
+  await auth.handler(
+    new Request(lastLinkSentTo(mailer, input.email), {
+      headers: { 'cf-connecting-ip': newClientIp() },
+    }),
+  )
   const { headers } = await auth.api.signInEmail({
     body: { email: input.email, password: input.password },
     returnHeaders: true,

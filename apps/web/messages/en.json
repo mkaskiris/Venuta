@@ -104,7 +104,6 @@
   "members_inviting": "Sending…",
   "members_invited": "Invitation sent to {email}.",
   "members_already_member": "That person is already a member.",
-  "members_already_invited": "That address already has a pending invitation.",
   "members_pending_title": "Pending invitations",
   "members_pending_empty": "No pending invitations.",
   "members_pending_item": "{email} as {role}, expires {expires}",
@@ -119,8 +118,12 @@
   "invitation_wrong_email_title": "This invitation is for someone else",
   "invitation_wrong_email_description": "You're signed in with another email address. Sign in with the address this invitation was sent to.",
   "invitation_invalid_title": "Invitation no longer valid",
-  "invitation_invalid_description": "It expired, was revoked, or was already answered. Ask the organization for a new one.",
+  "invitation_invalid_description": "It expired, was revoked or replaced by a newer one, or was already answered. Ask the organization for a new one.",
   "home_invitations_title": "Your invitations",
   "home_invitation_item": "{org} invited you as {role}.",
-  "members_revoke_label": "Revoke the invitation for {email}"
+  "members_revoke_label": "Revoke the invitation for {email}",
+  "invitation_invalid_home_hint": "Your open invitations are listed on the home page once you're signed in.",
+  "invitation_invalid_home_link": "See your invitations",
+  "load_more": "Load more",
+  "load_more_loading": "Loading…"
 }

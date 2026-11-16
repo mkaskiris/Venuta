@@ -32,15 +32,23 @@ export const authed = pub.use(({ context, next }) => {
 })
 
 /**
- * Procedures about one Org, named by its URL slug (`orgSlug` input). Resolves
- * the Org and the caller's Member role on the server: `context.org`,
- * `context.role`. An unknown slug and an Org the caller isn't a Member of both
- * fail with the same NOT_FOUND, so slugs can't be probed.
+ * Procedures about one Org, named by its URL slug (`orgSlug` input), that take
+ * the rest of `shape` as input too. Resolves the Org and the caller's Member
+ * role on the server: `context.org`, `context.role`. An unknown slug and an
+ * Org the caller isn't a Member of both fail with the same NOT_FOUND, so slugs
+ * can't be probed.
  */
-export const orgScoped = authed
-  .input(z.object({ orgSlug: z.string() }))
-  .use(async ({ context, next }, { orgSlug }) => {
-    const membership = await findOrgMembership(context.getDb(), orgSlug, context.person.id)
-    if (!membership) throw new ORPCError('NOT_FOUND')
-    return next({ context: { org: membership.org, role: membership.role } })
-  })
+export function orgScopedWith<T extends z.ZodRawShape>(shape: T) {
+  return authed
+    .input(z.object({ ...shape, orgSlug: z.string() }))
+    .use(async ({ context, next }, input) => {
+      // The schema above has orgSlug; TypeScript loses it in the generic shape.
+      const { orgSlug } = input as { orgSlug: string }
+      const membership = await findOrgMembership(context.getDb(), orgSlug, context.person.id)
+      if (!membership) throw new ORPCError('NOT_FOUND')
+      return next({ context: { org: membership.org, role: membership.role } })
+    })
+}
+
+/** Procedures about one Org that take only its slug as input. See `orgScopedWith`. */
+export const orgScoped = orgScopedWith({})

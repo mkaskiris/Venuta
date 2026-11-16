@@ -35,6 +35,12 @@ function accept(context: ORPCContext, invitationId: string) {
     .api.acceptInvitation({ body: { invitationId }, headers: context.headers })
 }
 
+function decline(context: ORPCContext, invitationId: string) {
+  return context
+    .getAuth()
+    .api.rejectInvitation({ body: { invitationId }, headers: context.headers })
+}
+
 function revoke(context: ORPCContext, invitationId: string) {
   return context
     .getAuth()
@@ -116,18 +122,47 @@ describe('inviting a Member', () => {
     expect(mailer.sent).toEqual([])
   })
 
-  it('emails an address at most once per Org per 15 minutes, however many invitations', async () => {
-    const acme = await ownedOrg()
-    const other = await ownedOrg()
+  it('emails an address at most 3 times an hour across all Orgs, and still creates the 4th invitation', async () => {
+    const first = await ownedOrg()
+    const second = await ownedOrg()
+    const third = await ownedOrg()
+    const fourth = await ownedOrg()
     const email = newSignUp().email
-    const first = await invite(acme.owner, acme.orgId, email, 'staff')
-    await revoke(acme.owner, first.id)
 
-    await invite(acme.owner, acme.orgId, email.toUpperCase(), 'admin')
-    await invite(other.owner, other.orgId, email, 'staff')
+    await invite(first.owner, first.orgId, email, 'staff')
+    await invite(second.owner, second.orgId, email.toUpperCase(), 'staff')
+    await invite(third.owner, third.orgId, email, 'admin')
+    await invite(fourth.owner, fourth.orgId, email, 'staff')
 
-    expect(sentTo(acme.mailer, email)).toHaveLength(1)
-    expect(sentTo(other.mailer, email)).toHaveLength(1)
+    const orgs = [first, second, third, fourth]
+    expect(orgs.map(({ mailer }) => sentTo(mailer, email).length)).toEqual([1, 1, 1, 0])
+    expect(await invitationsOf(fourth.owner, fourth.orgId)).toEqual([
+      expect.objectContaining({ email, status: 'pending' }),
+    ])
+  })
+
+  it('replaces the pending invitation when the address is invited again, so the old one can no longer be accepted', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+    const invitee = await signedInPerson('Invitee')
+    const email = await emailOf(invitee)
+    const old = await invite(owner, orgId, email, 'staff')
+
+    const replacement = await invite(owner, orgId, email, 'admin')
+
+    expect(await invitationsOf(owner, orgId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: old.id, status: 'canceled' }),
+        expect.objectContaining({ id: replacement.id, status: 'pending' }),
+      ]),
+    )
+    await expect(accept(invitee, old.id)).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'INVITATION_NOT_FOUND' },
+    })
+    await accept(invitee, replacement.id)
+    expect(await call(org.get, { orgSlug: slug }, { context: invitee })).toMatchObject({
+      role: 'admin',
+    })
   })
 })
 
@@ -177,6 +212,27 @@ describe('accepting an invitation', () => {
     const invitation = await invite(owner, orgId, await emailOf(invitee), 'admin')
     await makeUnusable(owner, invitation.id)
 
+    await expect(accept(invitee, invitation.id)).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'INVITATION_NOT_FOUND' },
+    })
+    await expect(call(org.get, { orgSlug: slug }, { context: invitee })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+  })
+})
+
+describe('declining an invitation', () => {
+  it('marks it rejected, and it can no longer be accepted', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+    const invitee = await signedInPerson('Invitee')
+    const invitation = await invite(owner, orgId, await emailOf(invitee), 'admin')
+
+    await decline(invitee, invitation.id)
+
+    expect(await invitationsOf(owner, orgId)).toEqual([
+      expect.objectContaining({ id: invitation.id, status: 'rejected' }),
+    ])
     await expect(accept(invitee, invitation.id)).rejects.toMatchObject({
       status: 'BAD_REQUEST',
       body: { code: 'INVITATION_NOT_FOUND' },

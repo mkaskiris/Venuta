@@ -93,6 +93,7 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
   await signInPage(invitee, 'Ivy Invitee', email)
   await invitee.goto(`/invitations/${invitation.id}`)
   await expect(invitee.getByRole('heading', { name: 'Invitation no longer valid' })).toBeVisible()
+  await expect(invitee.getByRole('link', { name: 'See your invitations' })).toBeVisible()
   await screenshots(invitee)('link-refused')
 })
 
