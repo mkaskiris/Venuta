@@ -1,5 +1,5 @@
-import { os } from '@orpc/server'
 import * as z from 'zod'
+import { base } from '#/orpc/procedures'
 
 export const HealthSchema = z.object({
   status: z.literal('ok'),
@@ -9,7 +9,7 @@ export const HealthSchema = z.object({
 })
 
 /** GET /api/health — used by CI smoke tests to confirm which build is live. */
-export const health = os
+export const health = base
   .route({ method: 'GET', path: '/health' })
   .output(HealthSchema)
   .handler(() => ({

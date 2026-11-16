@@ -24,3 +24,4 @@ export function openRequestDb(connectionString: string): { db: Db; close: () => 
 }
 
 export { schema }
+export { type BusinessErrorCode, fail, ok, type Result } from './result.ts'

@@ -123,5 +123,11 @@
   "invitation_invalid_home_hint": "Your open invitations are listed on the home page once you're signed in.",
   "invitation_invalid_home_link": "See your invitations",
   "load_more": "Load more",
-  "load_more_loading": "Loading…"
+  "load_more_loading": "Loading…",
+  "app_error_title": "Something went wrong",
+  "app_error_description": "This page couldn't load. Try again, or go back home.",
+  "app_error_try_again": "Try again",
+  "app_not_found_title": "Page not found",
+  "app_not_found_description": "There's no page at this address.",
+  "app_home": "Home"
 }
