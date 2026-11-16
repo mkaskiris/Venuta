@@ -16,7 +16,22 @@ export interface ORPCContext {
 /** The signed-in Person, as Better Auth returns it. */
 export type Person = Auth['$Infer']['Session']['user']
 
-const base = os.$context<ORPCContext>()
+/**
+ * Every procedure starts here, so every caller (the HTTP endpoints and SSR's
+ * in-process client) logs its bugs: errors that become a 5xx, thrown or from
+ * output validation. A 4xx `ORPCError` is an expected outcome and isn't logged.
+ * Use it directly only for procedures that need no session, like `health`.
+ */
+export const base = os.$context<ORPCContext>().use(async ({ next, path }) => {
+  try {
+    return await next()
+  } catch (error) {
+    if (!(error instanceof ORPCError) || error.status >= 500) {
+      console.error(`oRPC procedure ${path.join('.')} failed:`, error)
+    }
+    throw error
+  }
+})
 
 /** Procedures that may be called anonymously; `context.person` is the session's Person or null. */
 export const pub = base.use(async ({ context, next }) => {
