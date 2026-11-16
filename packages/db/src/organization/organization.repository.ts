@@ -2,10 +2,15 @@ import { and, asc, eq } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
-const fields = { id: organization.id, name: organization.name, slug: organization.slug }
+const fields = {
+  id: organization.id,
+  name: organization.name,
+  slug: organization.slug,
+  logo: organization.logo,
+}
 
 /** What the app shows of an Org. */
-export type OrgFields = { id: string; name: string; slug: string }
+export type OrgFields = { id: string; name: string; slug: string; logo: string | null }
 
 /**
  * The Org at `slug` and the Person's Member role in it, or undefined when there

@@ -63,7 +63,7 @@ describe('profile', () => {
   })
 
   it.each([
-    ['an http avatar URL', { avatarUrl: 'http://example.com/grace.png' }, 'avatarUrl'],
+    ['a javascript: avatar URL', { avatarUrl: 'javascript:alert(1)' }, 'avatarUrl'],
     ['a name over 100 characters', { name: 'a'.repeat(101) }, 'name'],
   ])('rejects %s and keeps the Profile', async (_, change, field) => {
     const context = await signedInPerson('Dorothy Vaughan')

@@ -38,11 +38,22 @@ export function newClientIp() {
 }
 
 /** A JSON POST to a Better Auth endpoint through its HTTP handler (rate limits apply). */
-export function authPost(auth: Auth, path: string, body: unknown, ip = newClientIp()) {
+export function authPost(
+  auth: Auth,
+  path: string,
+  body: unknown,
+  ip = newClientIp(),
+  headers?: Headers,
+) {
   return auth.handler(
     new Request(`${testBaseUrl}/api/auth${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: testBaseUrl, 'cf-connecting-ip': ip },
+      headers: {
+        ...Object.fromEntries(headers ?? []),
+        'content-type': 'application/json',
+        origin: testBaseUrl,
+        'cf-connecting-ip': ip,
+      },
       body: JSON.stringify(body),
     }),
   )
@@ -91,4 +102,17 @@ export async function signedInPerson(name: string) {
   const services = createTestAuth()
   const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
   return testContext(services, headers)
+}
+
+/**
+ * A newly signed-up, verified and signed-in Person, added to the Org as a
+ * Member with `role` through the organization plugin's server-only addMember.
+ */
+export async function signedInMember(organizationId: string, role: 'admin' | 'staff') {
+  const context = await signedInPerson(`An ${role}`)
+  const auth = context.getAuth()
+  const session = await auth.api.getSession({ headers: context.headers })
+  if (!session) throw new Error('Not signed in')
+  await auth.api.addMember({ body: { userId: session.user.id, role, organizationId } })
+  return context
 }

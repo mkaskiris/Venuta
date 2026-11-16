@@ -33,10 +33,10 @@ test('a signed-in Person edits their Profile', async ({ page }) => {
   await page.getByLabel('Name').fill('Grace Brewster Hopper')
   await page.getByLabel('Headline').fill('Rear admiral')
   await page.getByLabel('Company').fill('US Navy')
-  await page.getByLabel('Photo URL').fill('http://example.com/grace.png')
+  await page.getByLabel('Photo URL').fill('javascript:alert(1)')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('Enter a link starting with https://')).toBeVisible()
-  await shot('http-photo-rejected')
+  await expect(page.getByText('Enter a link starting with http:// or https://')).toBeVisible()
+  await shot('invalid-photo-rejected')
 
   await page.getByLabel('Photo URL').fill('https://example.com/grace.png')
   await page.getByRole('button', { name: 'Save' }).click()

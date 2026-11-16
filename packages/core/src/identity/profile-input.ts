@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { imageUrl } from '../image-url.ts'
 
 /** An optional text field: trimmed, and blank or missing becomes null. */
 function optional(schema: z.ZodType<string, string>) {
@@ -12,10 +13,14 @@ function optional(schema: z.ZodType<string, string>) {
 }
 
 /** Maximum lengths, shared by the schema and the Profile form. */
-export const profileLimits = { name: 100, headline: 120, company: 100, avatarUrl: 2048 }
+export const profileLimits = {
+  name: 100,
+  headline: 120,
+  company: 100,
+}
 
 const name = z.string().trim().min(1).max(profileLimits.name)
-const avatarUrl = optional(z.url({ protocol: /^https$/ }).max(profileLimits.avatarUrl))
+const avatarUrl = optional(imageUrl)
 
 /** What a Person may change on their own Profile. */
 export const profileInput = z.object({

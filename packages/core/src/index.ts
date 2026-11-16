@@ -5,5 +5,6 @@
 // Implementations of the interfaces live in @venuta/adapters.
 
 export * from './identity/index.ts'
+export * from './image-url.ts'
 export type { EmailAddress, EmailMessage, Mailer } from './mail/mailer.ts'
 export * from './organization/index.ts'

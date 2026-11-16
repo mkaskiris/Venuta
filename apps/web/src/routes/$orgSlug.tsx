@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
+import { canEditOrg } from '#/lib/org-roles'
 import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -43,6 +44,11 @@ function OrgPage() {
       <section className="space-y-2">
         <h1 className="text-3xl font-bold">{org.name}</h1>
         <p className="text-muted-foreground">{m.org_role({ role: org.role })}</p>
+        {canEditOrg(org.role) ? (
+          <Link to="/$orgSlug/settings" params={{ orgSlug }} className="block text-sm underline">
+            {m.org_settings_link()}
+          </Link>
+        ) : null}
       </section>
     </main>
   )

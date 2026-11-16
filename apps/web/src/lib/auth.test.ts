@@ -149,7 +149,7 @@ describe("a new Person's name and photo", () => {
     ['a name over 100 characters', { name: 'a'.repeat(101) }],
     ['a blank name', { name: '   ' }],
     ['a padded name', { name: '  Ada ' }],
-    ['an http photo', { image: 'http://example.com/ada.png' }],
+    ['a javascript: photo', { image: 'javascript:alert(1)' }],
   ]
 
   /** The response body as text, with the values that differ for any two sign-ups masked. */
@@ -177,7 +177,7 @@ describe("a new Person's name and photo", () => {
   it.each<[string, { name?: string; image?: string }, string, string | null]>([
     ['a name over 100 characters', { name: 'a'.repeat(101) }, 'a'.repeat(100), null],
     ['a padded name', { name: '  Ada ' }, 'Ada', null],
-    ['an http photo', { image: 'http://example.com/ada.png' }, 'Ada Lovelace', null],
+    ['a javascript: photo', { image: 'javascript:alert(1)' }, 'Ada Lovelace', null],
     [
       'an https photo',
       { image: 'https://example.com/ada.png' },

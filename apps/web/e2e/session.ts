@@ -1,11 +1,14 @@
 import { randomInt } from 'node:crypto'
 import type { Page } from '@playwright/test'
 
+/** A client IP for `cf-connecting-ip` that no other test uses. */
+export function newClientIp() {
+  return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`
+}
+
 /** Gives the page its own client IP, so a rerun isn't rate limited by the last one. */
 export async function useOwnClientIp(page: Page) {
-  await page.setExtraHTTPHeaders({
-    'cf-connecting-ip': `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`,
-  })
+  await page.setExtraHTTPHeaders({ 'cf-connecting-ip': newClientIp() })
 }
 
 /** Fills in and submits the sign-in form on the current page. */
