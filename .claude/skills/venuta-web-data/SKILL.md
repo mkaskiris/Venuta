@@ -18,3 +18,9 @@ Put the saved value into the query cache with `queryClient.setQueryData`, then n
 A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`, with a stable order and a "Load more". Prior art: `invitation.listOfOrg` in `apps/web/src/orpc/router/invitation.ts`, `packages/db/src/organization/invitation.repository.ts`.
 
 **Why:** a library's list endpoint returns every row it holds and stops silently at its default limit (Better Auth: 100), so a client-side filter on top hides live rows once history grows. VEN-14's Members page shipped this before review caught it.
+
+## A failed mutation shows an inline Alert
+
+Each mutation shows its own inline destructive `Alert`: a business error's message when the procedure declared the error (`isDefinedError` from `@orpc/client`), the generic "something went wrong" text for anything else. There is no global mutation error handler. Business errors are returned as `Result`s and declared per procedure from the catalog in `apps/web/src/lib/business-errors.ts` (`errorsFor`, `orThrow`); see [ADR 0002](../../../docs/adr/0002-expected-failures-are-returned-values.md).
+
+**Why:** only the form knows where its error belongs, and a catalog the compiler checks means a business failure can't reach the person as a generic 500.
