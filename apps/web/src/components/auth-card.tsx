@@ -13,7 +13,7 @@ import {
 } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
-import { authClient } from '#/lib/auth-client'
+import { type AuthClientError, authClient } from '#/lib/auth-client'
 import { minPasswordLength } from '#/lib/password'
 import { m } from '#/paraglide/messages'
 
@@ -95,7 +95,7 @@ export function AuthForm({
 }
 
 /** Better Auth's error code when the right password meets an unverified address. */
-export function isEmailNotVerified(error: { code?: string | undefined } | null) {
+export function isEmailNotVerified(error: AuthClientError | null) {
   return error?.code === 'EMAIL_NOT_VERIFIED'
 }
 
