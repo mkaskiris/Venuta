@@ -73,7 +73,8 @@ try {
   // Relative to cwd: on Windows the shell would split an absolute path at a space.
   const t = spawnSync('pnpm', ['exec', 'playwright', 'test', '-c', basename(cfgPath)], {
     cwd: appDir,
-    stdio: 'inherit',
+    // Playwright's report goes to stderr: stdout carries only the Markdown for the PR body.
+    stdio: ['inherit', process.stderr, 'inherit'],
     shell: process.platform === 'win32',
     env: { ...process.env, SHOTS: shots },
   })

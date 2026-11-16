@@ -20,8 +20,6 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | **M** | `/simplify` (built-in skill), then `pnpm verify`, then review: Standards + Spec |
 | **L** | M, plus the Correctness reviewer, plus Playwright on the touched user journey |
 
-No Playwright setup yet? Report the gap; scaffold it only when the user asks.
-
 A `/simplify` fix that changes fetching, caching or navigation is a behaviour change: prove it with the e2e spec for that journey before you keep it.
 
 ## Proof
