@@ -4,7 +4,13 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { createTestAuth, signedInPerson, testBaseUrl, testContext } from '#/testing/auth'
+import {
+  createTestAuth,
+  signedInMember,
+  signedInPerson,
+  testBaseUrl,
+  testContext,
+} from '#/testing/auth'
 import { org } from './org'
 
 /** A valid slug no other test uses. */
@@ -30,11 +36,13 @@ describe('creating an Org', () => {
     const context = await signedInPerson('Ada Lovelace')
     const slug = newSlug('acme')
 
-    await createOrg(context, { name: 'Acme Events', slug })
+    const created = await createOrg(context, { name: 'Acme Events', slug })
 
     expect(await call(org.get, { orgSlug: slug }, { context })).toEqual({
+      id: created?.id,
       name: 'Acme Events',
       slug,
+      logo: null,
       role: 'owner',
     })
   })
@@ -125,26 +133,151 @@ describe('creating an Org', () => {
   })
 })
 
-describe('an Org slug', () => {
-  it("can't be changed, even by the owner", async () => {
-    const context = await signedInPerson('Owner')
-    const slug = newSlug()
-    const created = await createOrg(context, { name: 'Acme', slug })
+/** Creates an Org owned by a new signed-in Person; returns the owner's context and the Org. */
+async function ownedOrg() {
+  const owner = await signedInPerson('Owner')
+  const slug = newSlug()
+  const created = await createOrg(owner, { name: 'Acme', slug })
+  if (!created) throw new Error('Org not created')
+  return { owner, orgId: created.id, slug }
+}
 
-    const response = await context.getAuth().handler(
+/** Edits the Org as the context's Person, through Better Auth's endpoint. */
+function updateOrg(context: ORPCContext, organizationId: string, data: Record<string, unknown>) {
+  return context
+    .getAuth()
+    .api.updateOrganization({ body: { organizationId, data }, headers: context.headers })
+}
+
+describe('editing an Org', () => {
+  it('lets the owner change the name and logo, over HTTP', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    const response = await owner.getAuth().handler(
       new Request(`${testBaseUrl}/api/auth/organization/update`, {
         method: 'POST',
         headers: {
-          ...Object.fromEntries(context.headers),
+          ...Object.fromEntries(owner.headers),
           'content-type': 'application/json',
           origin: testBaseUrl,
         },
-        body: JSON.stringify({ organizationId: created?.id, data: { slug: newSlug() } }),
+        body: JSON.stringify({
+          organizationId: orgId,
+          data: { name: 'Acme Events', logo: 'https://example.com/acme.png' },
+        }),
       }),
     )
 
-    expect(response.status).toBe(404)
-    expect(await call(org.get, { orgSlug: slug }, { context })).toMatchObject({ slug })
+    expect(response.status).toBe(200)
+    expect(await orgsWithSlug(owner, slug)).toEqual([
+      expect.objectContaining({ name: 'Acme Events', logo: 'https://example.com/acme.png' }),
+    ])
+  })
+
+  it('lets an admin change the name', async () => {
+    const { orgId, slug } = await ownedOrg()
+    const admin = await signedInMember(orgId, 'admin')
+
+    await updateOrg(admin, orgId, { name: 'Renamed by admin' })
+
+    expect(await orgsWithSlug(admin, slug)).toEqual([
+      expect.objectContaining({ name: 'Renamed by admin' }),
+    ])
+  })
+
+  it('refuses staff and changes nothing', async () => {
+    const { orgId, slug } = await ownedOrg()
+    const staff = await signedInMember(orgId, 'staff')
+
+    await expect(updateOrg(staff, orgId, { name: 'Renamed by staff' })).rejects.toMatchObject({
+      status: 'FORBIDDEN',
+    })
+    expect(await orgsWithSlug(staff, slug)).toEqual([expect.objectContaining({ name: 'Acme' })])
+  })
+
+  it('refuses anonymous calls', async () => {
+    const { orgId } = await ownedOrg()
+    const { auth } = createTestAuth()
+
+    await expect(
+      auth.api.updateOrganization({
+        body: { organizationId: orgId, data: { name: 'Anonymous' } },
+        headers: new Headers(),
+      }),
+    ).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
+  })
+
+  it('stores the name trimmed', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    await updateOrg(owner, orgId, { name: '  Acme Events  ' })
+
+    expect(await orgsWithSlug(owner, slug)).toEqual([
+      expect.objectContaining({ name: 'Acme Events' }),
+    ])
+  })
+
+  // Better Auth's own body schema already rejects an empty name, as a plain 400.
+  it.each([
+    ['empty', '', { status: 400 }],
+    ['only whitespace', '   ', { status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_NAME' } }],
+    [
+      'over 100 characters',
+      'a'.repeat(101),
+      { status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_NAME' } },
+    ],
+  ])('rejects a name that is %s and changes nothing', async (_, name, error) => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    await expect(updateOrg(owner, orgId, { name })).rejects.toMatchObject(error)
+    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ name: 'Acme' })])
+  })
+
+  // `/<slug>` links must keep working. A slug another Org has fails earlier, in
+  // the plugin, with ORGANIZATION_SLUG_ALREADY_TAKEN.
+  it.each([
+    ['a free slug', () => newSlug('free')],
+    ['its own slug', (own: string) => own],
+  ])("rejects any slug, even the owner's, even %s", async (_, slugOf) => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    await expect(
+      updateOrg(owner, orgId, { name: 'Renamed', slug: slugOf(slug) }),
+    ).rejects.toMatchObject({ status: 'BAD_REQUEST', body: { code: 'ORG_SLUG_IMMUTABLE' } })
+    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ name: 'Acme' })])
+  })
+
+  it('rejects metadata and changes nothing', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    await expect(updateOrg(owner, orgId, { metadata: { plan: 'pro' } })).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'ORG_METADATA_NOT_SUPPORTED' },
+    })
+    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ metadata: null })])
+  })
+
+  it.each([
+    ['not a URL', 'acme.png'],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['over 2048 characters', `https://example.com/${'a'.repeat(2029)}`],
+  ])('rejects a logo that is %s and changes nothing', async (_, logo) => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    await expect(updateOrg(owner, orgId, { logo })).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'INVALID_ORG_LOGO' },
+    })
+    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ logo: null })])
+  })
+
+  it('clears the logo when it is null', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+    await updateOrg(owner, orgId, { logo: 'http://localhost:9000/logos/acme.png' })
+
+    await updateOrg(owner, orgId, { logo: null })
+
+    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ logo: null })])
   })
 })
 

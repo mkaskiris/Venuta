@@ -92,3 +92,16 @@ export async function signedInPerson(name: string) {
   const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
   return testContext(services, headers)
 }
+
+/**
+ * A newly signed-up, verified and signed-in Person, added to the Org as a
+ * Member with `role` through the organization plugin's server-only addMember.
+ */
+export async function signedInMember(organizationId: string, role: 'admin' | 'staff') {
+  const context = await signedInPerson(`An ${role}`)
+  const auth = context.getAuth()
+  const session = await auth.api.getSession({ headers: context.headers })
+  if (!session) throw new Error('Not signed in')
+  await auth.api.addMember({ body: { userId: session.user.id, role, organizationId } })
+  return context
+}
