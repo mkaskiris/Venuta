@@ -1,6 +1,6 @@
 ---
 name: venuta-web-data
-description: Venuta's rules for data flow in apps/web. Use when writing or changing a route loader, a TanStack Query query, a list read, or what a form does after a save (cache writes, invalidation, navigation).
+description: Venuta's rules for data flow in apps/web. Use when writing or changing a route loader, a TanStack Query query, a list read, an oRPC procedure or middleware, or what a form does after a save (cache writes, invalidation, navigation).
 ---
 
 # Venuta web data
@@ -12,6 +12,12 @@ Lessons this codebase learned about loaders, the query cache and mutations. For 
 Put the saved value into the query cache with `queryClient.setQueryData`, then navigate. Prior art: `apps/web/src/routes/profile.tsx` and `apps/web/src/routes/$orgSlug_.settings.tsx`.
 
 **Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. VEN-19 shipped this as an intermittent "old Org name after save" that only an e2e test caught.
+
+## Cross-cutting procedure behaviour goes in middleware on `base`
+
+A procedure has three callers: `/api/rpc` (the app's client), `/api` (REST) and, during server rendering, an in-process client (`apps/web/src/orpc/client.ts`) that bypasses both HTTP handlers. Logging, auth and anything else every call needs goes in middleware on `base` in `apps/web/src/orpc/procedures.ts`, which all three pass through.
+
+**Why:** VEN-26 first logged bugs in the two HTTP handlers, so every bug in a server-rendered loader went unlogged until review caught it.
 
 ## Lists are paged and filtered on the server
 

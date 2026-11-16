@@ -19,7 +19,9 @@ if (files.length === 0) {
 }
 
 const raw = files.flatMap((path) => {
-  const { axis, findings } = JSON.parse(readFileSync(path, 'utf8'))
+  // Reviewers return a fenced json block; accept the file with or without the fence.
+  const text = readFileSync(path, 'utf8').replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')
+  const { axis, findings } = JSON.parse(text)
   return (findings ?? []).map((f) => ({ ...f, axes: [axis] }))
 })
 
@@ -62,7 +64,7 @@ const preExisting = kept.filter((f) => f.preExisting).sort(rank)
 
 const row = (f, i) =>
   `${i + 1}. **${f.severity}** (${f.confidence}, ${f.axes.join('+')}) \`${f.file}:${f.line}\`: ` +
-  `${f.issues.join(' / ')}\n   rule: ${f.rule}\n   fix: ${f.fix}`
+  `${f.issues.join(' / ')}\n   rule: ${f.rule}\n   cause: ${f.cause ?? '(none given)'}\n   fix: ${f.fix}`
 
 const has = (s) => fresh.some((f) => f.severity === s)
 const verdict = has('P0') || has('P1') ? 'Not ready' : has('P2') ? 'Ready with fixes' : 'Ready'

@@ -17,6 +17,7 @@ You are the **orchestrator**: you talk to the user, make the judgement calls, an
 ## Talk tersely
 
 - Replies of five lines or fewer unless the user asks you to expand. No preamble, no recap.
+- Explain a finding by what a person would see go wrong, in plain words; name the file after.
 - Ask one question at a time, each with ➡️ your suggested answer, worded so "yes" accepts it.
 
 ## 1. Classify
@@ -55,6 +56,8 @@ The other `venuta-*` skills are user-invoked, so run one by reading `.claude/ski
 ## 3. Gate
 
 Run the checks for the size, per [gates.md](gates.md). At the retry cap, stop and ask.
+
+Before a fix goes to a builder, ask whether the same bug could recur at another call site. If it could, the fix goes at the cause, or the cause becomes a ticket.
 
 ## 4. Report
 
