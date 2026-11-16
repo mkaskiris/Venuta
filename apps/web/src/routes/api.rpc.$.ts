@@ -1,9 +1,9 @@
-import { RPCHandler } from '@orpc/server/fetch'
 import { createFileRoute } from '@tanstack/react-router'
 import { createORPCContext } from '#/orpc/context'
+import { createRPCHandler } from '#/orpc/handlers'
 import router from '#/orpc/router'
 
-const handler = new RPCHandler(router)
+const handler = createRPCHandler(router)
 
 async function handle({ request }: { request: Request }) {
   const { response } = await handler.handle(request, {
