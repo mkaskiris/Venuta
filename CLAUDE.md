@@ -17,6 +17,10 @@ Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to ho
 
 The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
 
+## Taste
+
+- Inferred types over annotations. any is the enemy.
+
 ## Rules
 
 - **Thin edges:** oRPC procedures in `apps/web` (controllers) call services in `packages/core/src/<module>/` (business rules, Zod schemas), which call their own module's repositories in `packages/db/src/<module>/` (all Drizzle queries). Modules talk only through each other's `index.ts`; see [ADR 0001](docs/adr/0001-layering.md). When `pnpm depcruise` fails, move the code rather than loosen the rule.
