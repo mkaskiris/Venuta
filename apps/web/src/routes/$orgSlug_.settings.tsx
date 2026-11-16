@@ -1,4 +1,4 @@
-import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { imageUrlLimits, orgNameLimits } from '@venuta/core'
 import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
@@ -13,17 +13,15 @@ import { m } from '#/paraglide/messages'
 /** An owner or admin edits the Org's name and logo. The slug never changes. */
 export const Route = createFileRoute('/$orgSlug_/settings')({
   loader: async ({ context, params: { orgSlug } }) => {
-    try {
-      const org = await context.queryClient.fetchQuery(
-        orpc.org.get.queryOptions({ input: { orgSlug } }),
-      )
-      if (!canEditOrg(org.role)) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
-    } catch (error) {
-      if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
-      // The Org page shows the same not-found for an unknown slug and someone else's Org.
-      if (isCode(error, 'NOT_FOUND')) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
-      throw error
-    }
+    const org = await context.queryClient
+      .fetchQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
+      .catch((error) => {
+        if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
+        // The Org page shows the same not-found for an unknown slug and someone else's Org.
+        if (isCode(error, 'NOT_FOUND')) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
+        throw error
+      })
+    if (!canEditOrg(org.role)) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
   },
   component: OrgSettings,
 })
@@ -47,7 +45,6 @@ function OrgSettings() {
     refetchOnMount: false,
   })
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const form = useAuthForm(async (data) => {
     const { error } = await authClient.organization.update({
       organizationId: org.id,
@@ -55,10 +52,7 @@ function OrgSettings() {
       data: { name: String(data.get('name')), logo: String(data.get('logo')).trim() || null },
     })
     if (error) return saveError(error)
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.org.get.queryKey({ input: { orgSlug } }) }),
-      queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() }),
-    ])
+    // The Org page's loader refetches org.get and org.list (staleTime is 0).
     await navigate({ to: '/$orgSlug', params: { orgSlug } })
     return null
   })

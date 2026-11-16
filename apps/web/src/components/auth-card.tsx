@@ -17,7 +17,7 @@ import { authClient } from '#/lib/auth-client'
 import { minPasswordLength } from '#/lib/password'
 import { m } from '#/paraglide/messages'
 
-/** Centered card used by the sign-up, sign-in, email verification and password reset pages. */
+/** Centered card and form for the auth pages and other single-form pages, such as Org settings. */
 export function AuthCard({
   title,
   description,

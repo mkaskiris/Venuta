@@ -32,12 +32,6 @@ describe('profileInput', () => {
     ['a headline over 120 characters', { headline: 'a'.repeat(121) }, 'headline'],
     ['a company over 100 characters', { company: 'a'.repeat(101) }, 'company'],
     ['an avatar that is not a URL', { avatarUrl: 'grace.png' }, 'avatarUrl'],
-    ['a javascript: avatar URL', { avatarUrl: 'javascript:alert(1)' }, 'avatarUrl'],
-    [
-      'an avatar URL over 2048 characters',
-      { avatarUrl: `https://example.com/${'a'.repeat(2029)}` },
-      'avatarUrl',
-    ],
   ])('rejects %s', (_, change, field) => {
     const result = profileInput.safeParse({ ...valid, ...change })
     expect(result.success).toBe(false)
@@ -101,8 +95,6 @@ describe('startingProfile', () => {
     ['missing', undefined],
     ['null', null],
     ['not a URL', 'grace.png'],
-    ['a javascript: URL', 'javascript:alert(1)'],
-    ['over 2048 characters', `https://example.com/${'a'.repeat(2029)}`],
   ])('starts without a photo when it is %s', (_, image) => {
     expect(startingProfile({ name: 'Grace', email, image }).avatarUrl).toBeNull()
   })

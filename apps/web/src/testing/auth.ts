@@ -38,11 +38,22 @@ export function newClientIp() {
 }
 
 /** A JSON POST to a Better Auth endpoint through its HTTP handler (rate limits apply). */
-export function authPost(auth: Auth, path: string, body: unknown, ip = newClientIp()) {
+export function authPost(
+  auth: Auth,
+  path: string,
+  body: unknown,
+  ip = newClientIp(),
+  headers?: Headers,
+) {
   return auth.handler(
     new Request(`${testBaseUrl}/api/auth${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: testBaseUrl, 'cf-connecting-ip': ip },
+      headers: {
+        ...Object.fromEntries(headers ?? []),
+        'content-type': 'application/json',
+        origin: testBaseUrl,
+        'cf-connecting-ip': ip,
+      },
       body: JSON.stringify(body),
     }),
   )

@@ -1,7 +1,7 @@
 import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
-import { type Profile, profileLimits } from '@venuta/core'
+import { imageUrlLimits, type Profile, profileLimits } from '@venuta/core'
 import { type FormEvent, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -127,7 +127,7 @@ function ProfilePage() {
               defaultValue={profile.avatarUrl}
               invalid={invalid}
               type="url"
-              maxLength={profileLimits.avatarUrl}
+              maxLength={imageUrlLimits.max}
             />
             {outcome === 'failed' ? (
               <Alert variant="destructive">

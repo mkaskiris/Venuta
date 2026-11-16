@@ -5,10 +5,10 @@ import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  authPost,
   createTestAuth,
   signedInMember,
   signedInPerson,
-  testBaseUrl,
   testContext,
 } from '#/testing/auth'
 import { org } from './org'
@@ -23,12 +23,13 @@ function createOrg(context: ORPCContext, body: { name: string; slug: string }) {
   return context.getAuth().api.createOrganization({ body, headers: context.headers })
 }
 
-async function orgsWithSlug(context: ORPCContext, slug: string) {
-  return context
+async function orgWithSlug(context: ORPCContext, slug: string) {
+  const [row] = await context
     .getDb()
     .select()
     .from(schema.organization)
     .where(eq(schema.organization.slug, slug))
+  return row
 }
 
 describe('creating an Org', () => {
@@ -56,9 +57,7 @@ describe('creating an Org', () => {
     await expect(createOrg(second, { name: 'Second Org', slug })).rejects.toMatchObject({
       status: 'BAD_REQUEST',
     })
-    expect(await orgsWithSlug(second, slug)).toEqual([
-      expect.objectContaining({ name: 'First Org' }),
-    ])
+    expect(await orgWithSlug(second, slug)).toMatchObject({ name: 'First Org' })
   })
 
   it.each([
@@ -74,7 +73,7 @@ describe('creating an Org', () => {
       status: 'BAD_REQUEST',
       body: { code: 'INVALID_ORG_SLUG' },
     })
-    expect(await orgsWithSlug(context, slug)).toEqual([])
+    expect(await orgWithSlug(context, slug)).toBeUndefined()
   })
 
   it('stores the name trimmed', async () => {
@@ -83,9 +82,7 @@ describe('creating an Org', () => {
 
     await createOrg(context, { name: '  Acme Events  ', slug })
 
-    expect(await orgsWithSlug(context, slug)).toEqual([
-      expect.objectContaining({ name: 'Acme Events' }),
-    ])
+    expect(await orgWithSlug(context, slug)).toMatchObject({ name: 'Acme Events' })
   })
 
   // Better Auth's own body schema already rejects an empty name, as a plain 400.
@@ -102,7 +99,7 @@ describe('creating an Org', () => {
     const slug = newSlug()
 
     await expect(createOrg(context, { name, slug })).rejects.toMatchObject(error)
-    expect(await orgsWithSlug(context, slug)).toEqual([])
+    expect(await orgWithSlug(context, slug)).toBeUndefined()
   })
 
   it('rejects metadata and creates nothing', async () => {
@@ -118,7 +115,7 @@ describe('creating an Org', () => {
       status: 'BAD_REQUEST',
       body: { code: 'ORG_METADATA_NOT_SUPPORTED' },
     })
-    expect(await orgsWithSlug(context, slug)).toEqual([])
+    expect(await orgWithSlug(context, slug)).toBeUndefined()
   })
 
   it('refuses anonymous calls', async () => {
@@ -153,25 +150,22 @@ describe('editing an Org', () => {
   it('lets the owner change the name and logo, over HTTP', async () => {
     const { owner, orgId, slug } = await ownedOrg()
 
-    const response = await owner.getAuth().handler(
-      new Request(`${testBaseUrl}/api/auth/organization/update`, {
-        method: 'POST',
-        headers: {
-          ...Object.fromEntries(owner.headers),
-          'content-type': 'application/json',
-          origin: testBaseUrl,
-        },
-        body: JSON.stringify({
-          organizationId: orgId,
-          data: { name: 'Acme Events', logo: 'https://example.com/acme.png' },
-        }),
-      }),
+    const response = await authPost(
+      owner.getAuth(),
+      '/organization/update',
+      {
+        organizationId: orgId,
+        data: { name: 'Acme Events', logo: 'https://example.com/acme.png' },
+      },
+      undefined,
+      owner.headers,
     )
 
     expect(response.status).toBe(200)
-    expect(await orgsWithSlug(owner, slug)).toEqual([
-      expect.objectContaining({ name: 'Acme Events', logo: 'https://example.com/acme.png' }),
-    ])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({
+      name: 'Acme Events',
+      logo: 'https://example.com/acme.png',
+    })
   })
 
   it('lets an admin change the name', async () => {
@@ -180,9 +174,7 @@ describe('editing an Org', () => {
 
     await updateOrg(admin, orgId, { name: 'Renamed by admin' })
 
-    expect(await orgsWithSlug(admin, slug)).toEqual([
-      expect.objectContaining({ name: 'Renamed by admin' }),
-    ])
+    expect(await orgWithSlug(admin, slug)).toMatchObject({ name: 'Renamed by admin' })
   })
 
   it('refuses staff and changes nothing', async () => {
@@ -192,7 +184,7 @@ describe('editing an Org', () => {
     await expect(updateOrg(staff, orgId, { name: 'Renamed by staff' })).rejects.toMatchObject({
       status: 'FORBIDDEN',
     })
-    expect(await orgsWithSlug(staff, slug)).toEqual([expect.objectContaining({ name: 'Acme' })])
+    expect(await orgWithSlug(staff, slug)).toMatchObject({ name: 'Acme' })
   })
 
   it('refuses anonymous calls', async () => {
@@ -212,9 +204,7 @@ describe('editing an Org', () => {
 
     await updateOrg(owner, orgId, { name: '  Acme Events  ' })
 
-    expect(await orgsWithSlug(owner, slug)).toEqual([
-      expect.objectContaining({ name: 'Acme Events' }),
-    ])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ name: 'Acme Events' })
   })
 
   // Better Auth's own body schema already rejects an empty name, as a plain 400.
@@ -230,7 +220,7 @@ describe('editing an Org', () => {
     const { owner, orgId, slug } = await ownedOrg()
 
     await expect(updateOrg(owner, orgId, { name })).rejects.toMatchObject(error)
-    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ name: 'Acme' })])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ name: 'Acme' })
   })
 
   // `/<slug>` links must keep working. A slug another Org has fails earlier, in
@@ -244,7 +234,7 @@ describe('editing an Org', () => {
     await expect(
       updateOrg(owner, orgId, { name: 'Renamed', slug: slugOf(slug) }),
     ).rejects.toMatchObject({ status: 'BAD_REQUEST', body: { code: 'ORG_SLUG_IMMUTABLE' } })
-    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ name: 'Acme' })])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ name: 'Acme' })
   })
 
   it('rejects metadata and changes nothing', async () => {
@@ -254,7 +244,7 @@ describe('editing an Org', () => {
       status: 'BAD_REQUEST',
       body: { code: 'ORG_METADATA_NOT_SUPPORTED' },
     })
-    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ metadata: null })])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ metadata: null })
   })
 
   it.each([
@@ -268,7 +258,7 @@ describe('editing an Org', () => {
       status: 'BAD_REQUEST',
       body: { code: 'INVALID_ORG_LOGO' },
     })
-    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ logo: null })])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ logo: null })
   })
 
   it('clears the logo when it is null', async () => {
@@ -277,7 +267,7 @@ describe('editing an Org', () => {
 
     await updateOrg(owner, orgId, { logo: null })
 
-    expect(await orgsWithSlug(owner, slug)).toEqual([expect.objectContaining({ logo: null })])
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ logo: null })
   })
 })
 

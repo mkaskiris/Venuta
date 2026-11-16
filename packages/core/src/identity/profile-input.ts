@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { imageUrl, imageUrlLimits } from '../image-url.ts'
+import { imageUrl } from '../image-url.ts'
 
 /** An optional text field: trimmed, and blank or missing becomes null. */
 function optional(schema: z.ZodType<string, string>) {
@@ -17,7 +17,6 @@ export const profileLimits = {
   name: 100,
   headline: 120,
   company: 100,
-  avatarUrl: imageUrlLimits.max,
 }
 
 const name = z.string().trim().min(1).max(profileLimits.name)
