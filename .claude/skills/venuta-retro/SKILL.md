@@ -1,13 +1,13 @@
 ---
 name: venuta-retro
-description: Retrospective on a Venuta session - propose improvements to the agent environment (checks, standards, skills, agents, pointers), each routed to its single home, applied only on the user's approval.
+description: Retrospective on a Venuta session - propose improvements to the agent environment (checks, standards, skills, agents, pointers), each routed to its single home, and prune stale rules; applied only on the user's approval.
 disable-model-invocation: true
 argument-hint: "[session to review, default the current one]"
 ---
 
 # Venuta retro
 
-Improve the **environment** future runs work in, not the code. Every change waits for the user's approval; nothing here edits a skill or agent on its own.
+Improve the **environment** future runs work in, not the code. A retro both adds rules and cuts stale ones. Every change waits for the user's approval; nothing here edits a skill or agent on its own.
 
 1. **Load the style guide**: call the Skill tool with `writing-for-agents`.
 2. **Gather evidence**:
@@ -19,18 +19,28 @@ Improve the **environment** future runs work in, not the code. Every change wait
    - A term mix-up.
    - The wrong playbook, size, model or delegation.
    - Time lost finding something.
-   - An instruction that changed nothing, or that went stale: **prune** it.
    - An expensive tool call, or information the agent couldn't reach.
-4. **Route each candidate** to its single home; never to a learnings log:
+4. **Classify each candidate**:
+   - **Area**: it holds only when working in one library or one part of the code (TanStack Query, Better Auth, `apps/web/e2e`, a `packages/core` module).
+   - **General**: it holds for any task (workflow, routing, gates, delegation, review).
+5. **Route each candidate** to its single home; never to a learnings log:
 
    | Candidate | Home |
    |---|---|
    | Mechanical | A check that runs as code: Biome or dependency-cruiser rule, test, script, hook. Default here |
-   | Judgement call for review | `CODING_STANDARDS.md` (create lazily; the Standards reviewer reads it, builders don't carry it) |
+   | Area | That area's skill, `.claude/skills/venuta-<area>/SKILL.md` (e.g. `venuta-web-data`, `venuta-e2e`). Create one lazily. Its `description` names the paths or library that trigger it, and its body holds only Venuta-specific lessons, with a pointer to the library's own guidance |
+   | General judgement call for review | `CODING_STANDARDS.md` (create lazily; the Standards reviewer reads it, builders don't carry it) |
    | Domain term | `docs/CONTEXT.md` via `venuta-domain` |
    | Routing, size, model, gate | `.claude/skills/venuta-mode/` (`SKILL.md`, `gates.md`, a playbook) |
    | Agent behaviour | `.claude/agents/venuta-*.md`; model and effort only via `venuta-setup-models` |
    | Navigation | A one-line pointer in the doc the agent was already reading; `CLAUDE.md` only as a last resort |
 
-5. **Propose** them most severe first, one line each: the evidence, the home, the change. End with ➡️ which ones you'd apply. Wait for the user to choose.
-6. **Apply** the chosen ones, run `pnpm verify`, and commit as `chore(agents): <summary>` after the user confirms.
+6. **Prune**: read, line by line, every skill, playbook and agent file the session loaded, plus the area skills for the areas it touched. Mark a line as a cut when it is:
+   - **Stale**: it names a file, command, flag or behaviour that no longer exists. Check with Grep or by running it.
+   - **A no-op**: the agent did the right thing without it, or ignored it with no harm.
+   - **A duplicate**: the same meaning has another home; keep the single source of truth.
+   - **Misplaced**: an area rule sitting in a general file, or the reverse; move it.
+
+   Done when every file has cuts or is named as "no cuts".
+7. **Propose** in three groups, most severe first, one line each with the evidence, the home and the change: **General**, **Area**, **Cuts**. End with ➡️ which ones you'd apply. Wait for the user to choose.
+8. **Apply** the chosen ones, run `pnpm verify`, and commit as `chore(agents): <summary>` after the user confirms.
