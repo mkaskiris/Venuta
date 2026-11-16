@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { imageUrlLimits, orgNameLimits } from '@venuta/core'
 import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
@@ -45,14 +45,21 @@ function OrgSettings() {
     refetchOnMount: false,
   })
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const form = useAuthForm(async (data) => {
-    const { error } = await authClient.organization.update({
+    const { data: saved, error } = await authClient.organization.update({
       organizationId: org.id,
       // A blank logo clears it.
       data: { name: String(data.get('name')), logo: String(data.get('logo')).trim() || null },
     })
     if (error) return saveError(error)
-    // The Org page's loader refetches org.get and org.list (staleTime is 0).
+    // Cache the saved Org before leaving: unmounting this page can cancel the Org
+    // page loader's refetch of org.get, which then reverts to the cached value.
+    queryClient.setQueryData(orpc.org.get.queryKey({ input: { orgSlug } }), {
+      ...org,
+      name: saved.name,
+      logo: saved.logo ?? null,
+    })
     await navigate({ to: '/$orgSlug', params: { orgSlug } })
     return null
   })
