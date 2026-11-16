@@ -1,0 +1,46 @@
+import type { BusinessErrorCode } from '@venuta/db'
+
+/** The statuses a business error may have: client errors only, never a 5xx. */
+export type ClientErrorStatus = 400 | 403 | 404 | 409 | 410 | 422 | 429
+
+/** Each code's status and the client-safe message the person sees. */
+export type BusinessErrorCatalog<C extends string> = Record<
+  C,
+  { status: ClientErrorStatus; message: string }
+>
+
+/**
+ * One entry per `BusinessErrorCode`: a missing, extra or misspelt entry, or a
+ * non-client status, fails to compile. See
+ * docs/adr/0002-expected-failures-are-returned-values.md.
+ */
+export const businessErrors = {} satisfies BusinessErrorCatalog<BusinessErrorCode>
+
+/** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */
+export function errorsFrom<C extends BusinessErrorCatalog<string>>(
+  catalog: C,
+): <K extends keyof C & string>(...codes: K[]) => Pick<C, K> {
+  return <K extends keyof C & string>(...codes: K[]): Pick<C, K> =>
+    // Object.fromEntries loses the keys' types; `codes` are exactly K.
+    Object.fromEntries(codes.map((code) => [code, catalog[code]])) as Pick<C, K>
+}
+
+/**
+ * The catalog entries a procedure can fail with, for oRPC's `.errors()`:
+ * `.errors(errorsFor('ALREADY_MEMBER'))`.
+ */
+export const errorsFor = errorsFrom(businessErrors)
+
+/**
+ * The value of an ok result; for a failure, throws the procedure's declared
+ * error for its reason. `errors` is the handler's `errors`, and must cover
+ * every reason the result's type can carry, so a procedure that misses one
+ * fails to compile.
+ */
+export function orThrow<T, R extends string>(
+  result: { ok: true; value: T } | { ok: false; reason: R },
+  errors: NoInfer<Record<R, () => Error>>,
+): T {
+  if (result.ok) return result.value
+  throw errors[result.reason]()
+}
