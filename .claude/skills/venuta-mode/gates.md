@@ -22,6 +22,8 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 
 No Playwright setup yet? Report the gap; scaffold it only when the user asks.
 
+A `/simplify` fix that changes fetching, caching or navigation is a behaviour change: prove it with the e2e spec for that journey before you keep it.
+
 ## Proof
 
 - **Prove it works** on the real artifact: show the command you ran and its output. "Should work" and "it compiles" are not proof.

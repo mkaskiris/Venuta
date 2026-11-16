@@ -5,7 +5,7 @@ description: Test-first development for Venuta. Use when building a feature or f
 
 # Venuta TDD
 
-The red → green loop, plus the rules that make its tests worth keeping. First version: refine it as the codebase teaches us.
+The red → green loop, plus the rules that make its tests worth keeping.
 
 ## Every test earns its place
 
@@ -20,7 +20,7 @@ The red → green loop, plus the rules that make its tests worth keeping. First 
 |---|---|---|---|
 | **Unit** | Pure `core` logic, no I/O | `packages/core` | Most |
 | **Integration** | `core` with real Postgres through `packages/db`, oRPC procedures, adapters | `packages/*`, `apps/web` | Some: each seam that crosses I/O |
-| **E2E** | Critical user journeys in the browser (Playwright) | `apps/web` | Few: L work only |
+| **E2E** | Critical user journeys in the browser (Playwright), per `venuta-e2e` | `apps/web/e2e` | Few: L work only |
 
 Push each test to the lowest level that can catch its bug.
 
@@ -28,7 +28,7 @@ Push each test to the lowest level that can catch its bug.
 
 - **Prefer in-memory implementations** of `core` interfaces (`Mailer` and later `JobQueue`, `FileStore`) over mock libraries; they assert on what was sent, not on calls.
 - **Mock true external boundaries** when there is no in-memory version: Stripe, the network, the clock (`vi.useFakeTimers`), randomness.
-- **Never mock** your own modules or the database. Integration tests use real Postgres in a rolled-back transaction or a per-worker database.
+- **Never mock** your own modules or the database.
 
 ## Seams
 

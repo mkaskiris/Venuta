@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Records a Playwright spec and publishes screenshots plus a GIF for a PR body.
+// Records a Playwright spec and publishes a GIF and screenshots per test for a PR body.
 // Usage: node .claude/skills/venuta-mode/scripts/pr-screenshots.mjs <spec> <slug> [--dry-run]
-// <spec>: Playwright spec path from the repo root; it saves PNGs into process.env.SHOTS.
+// <spec>: Playwright spec path from the repo root; it saves JPEG screenshots into process.env.SHOTS.
 // Publishes to <slug>/ on the orphan branch `pr-assets` via a temporary worktree and a plain
 // push. Leaves the current branch alone. --dry-run records and prints the block, publishes nothing.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -11,8 +11,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -60,7 +60,7 @@ export default defineConfig({
   testDir: ${JSON.stringify(dirname(specPath))},
   testMatch: ${JSON.stringify(basename(specPath))},
   outputDir: ${JSON.stringify(results)},
-  reporter: 'list',
+  reporter: [['list'], ['json', { outputFile: ${JSON.stringify(join(work, 'report.json'))} }]],
   workers: 1,
   use: { baseURL: 'http://localhost:3000', viewport: { width: 1280, height: 800 }, video: { mode: 'on', size: { width: 1280, height: 800 } } },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } }],
@@ -68,12 +68,6 @@ export default defineConfig({
 })
 `,
 )
-
-const walk = (d) =>
-  readdirSync(d).flatMap((f) => {
-    const p = join(d, f)
-    return statSync(p).isDirectory() ? walk(p) : [p]
-  })
 
 try {
   // Relative to cwd: on Windows the shell would split an absolute path at a space.
@@ -93,40 +87,66 @@ try {
 
 const out = join(work, 'out')
 mkdirSync(out)
-const files = []
-for (const f of readdirSync(shots)
-  .filter((f) => f.endsWith('.png'))
-  .sort()) {
-  copyFileSync(join(shots, f), join(out, f))
-  files.push(f)
+
+// Each test, in spec order, with its video. The slug matches the screenshot prefix
+// from apps/web/e2e/shots.ts, so a test's GIF and screenshots share a name.
+const slugOf = (title) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+const tests = []
+const collect = (suite) => {
+  for (const s of suite.specs ?? []) {
+    const video = s.tests
+      .flatMap((t) => t.results.at(-1)?.attachments ?? [])
+      .find((a) => a.name === 'video')?.path
+    tests.push({ slug: slugOf(s.title), video })
+  }
+  for (const child of suite.suites ?? []) collect(child)
+}
+for (const suite of JSON.parse(readFileSync(join(work, 'report.json'), 'utf8')).suites)
+  collect(suite)
+
+const stills = []
+const allStills = readdirSync(shots).filter((f) => f.endsWith('.jpg'))
+for (const { slug } of tests) {
+  for (const f of allStills.filter((f) => f.startsWith(`${slug}-`)).sort()) {
+    copyFileSync(join(shots, f), join(out, f))
+    stills.push(f)
+  }
 }
 
-const video = walk(results).find((f) => f.endsWith('.webm'))
-if (video) {
+const gifs = []
+const videos = tests.filter((t) => t.video && existsSync(t.video))
+if (videos.length) {
   // npx puts the fetched package's node_modules/.bin on PATH; require it from there.
   const locate =
     "const p=require('path'),d=process.env.PATH.split(p.delimiter).find(x=>require('fs').existsSync(p.join(x,'..','ffmpeg-static')));console.log(require(p.join(d,'..','ffmpeg-static')))"
   const ffmpeg = run('npx', ['-y', '-p', 'ffmpeg-static', 'node', '-e', JSON.stringify(locate)], {
     shell: process.platform === 'win32',
   }).trim()
-  const gif = `${basename(specPath).replace(/\.[^.]+$/, '')}.gif`
-  const r = spawnSync(
-    ffmpeg,
-    [
-      '-y',
-      '-i',
-      video,
-      '-filter_complex',
-      'fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse',
-      join(out, gif),
-    ],
-    { stdio: ['ignore', 'ignore', 'inherit'] },
-  )
-  if (r.status === 0) files.push(gif)
-  else console.error('ffmpeg failed; continuing without GIF')
+  for (const { slug, video } of videos) {
+    const gif = `${slug}.gif`
+    const r = spawnSync(
+      ffmpeg,
+      [
+        '-y',
+        '-i',
+        video,
+        '-filter_complex',
+        'fps=8,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse',
+        join(out, gif),
+      ],
+      { stdio: ['ignore', 'ignore', 'inherit'] },
+    )
+    if (r.status === 0) gifs.push(gif)
+    else console.error(`ffmpeg failed on ${video}; continuing without its GIF`)
+  }
 }
+const files = [...gifs, ...stills]
 if (!files.length) {
-  console.error('no PNGs or video produced; nothing to publish')
+  console.error('no screenshots or video produced; nothing to publish')
   process.exit(1)
 }
 
@@ -171,11 +191,16 @@ if (dry) {
 }
 
 const base = `https://github.com/${owner}/${repo}/blob/pr-assets/${slug}`
-const lines = files.map((f) =>
-  f.endsWith('.gif')
-    ? `![${f}](${base}/${f}?raw=true)`
-    : `![${f.replace(/\.png$/, '')}](${base}/${f}?raw=true)`,
-)
-console.log(`## Screenshots\n\n${lines.join('\n\n')}\n`)
+const image = (f) => `![${f.replace(/\.(jpg|gif)$/, '')}](${base}/${f}?raw=true)`
+const list = (fs) => fs.map(image).join('\n\n')
+const blocks = []
+if (gifs.length) blocks.push(`## Video\n\n${list(gifs)}\n`)
+// Still frames repeat the GIFs, so they stay folded until a reviewer wants one.
+if (stills.length) {
+  blocks.push(
+    `## Screenshots\n\n<details>\n<summary>${stills.length} screenshots</summary>\n\n${list(stills)}\n\n</details>\n`,
+  )
+}
+console.log(blocks.join('\n'))
 if (dry) console.error(`dry run: files kept in ${out}`)
 else rmSync(work, { recursive: true, force: true })
