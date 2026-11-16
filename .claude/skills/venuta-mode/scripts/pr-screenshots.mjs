@@ -192,12 +192,15 @@ if (dry) {
 
 const base = `https://github.com/${owner}/${repo}/blob/pr-assets/${slug}`
 const image = (f) => `![${f.replace(/\.(png|gif)$/, '')}](${base}/${f}?raw=true)`
-const sections = [
-  ['Video', gifs],
-  ['Screenshots', pngs],
-].filter(([, list]) => list.length)
-console.log(
-  sections.map(([title, list]) => `## ${title}\n\n${list.map(image).join('\n\n')}\n`).join('\n'),
-)
+const list = (fs) => fs.map(image).join('\n\n')
+const blocks = []
+if (gifs.length) blocks.push(`## Video\n\n${list(gifs)}\n`)
+// Still frames repeat the GIFs, so they stay folded until a reviewer wants one.
+if (pngs.length) {
+  blocks.push(
+    `## Screenshots\n\n<details>\n<summary>${pngs.length} screenshots</summary>\n\n${list(pngs)}\n\n</details>\n`,
+  )
+}
+console.log(blocks.join('\n'))
 if (dry) console.error(`dry run: files kept in ${out}`)
 else rmSync(work, { recursive: true, force: true })
