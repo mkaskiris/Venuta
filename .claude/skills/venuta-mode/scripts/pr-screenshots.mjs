@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Records a Playwright spec and publishes a GIF and screenshots per test for a PR body.
 // Usage: node .claude/skills/venuta-mode/scripts/pr-screenshots.mjs <spec> <slug> [--dry-run]
-// <spec>: Playwright spec path from the repo root; it saves PNGs into process.env.SHOTS.
+// <spec>: Playwright spec path from the repo root; it saves JPEG screenshots into process.env.SHOTS.
 // Publishes to <slug>/ on the orphan branch `pr-assets` via a temporary worktree and a plain
 // push. Leaves the current branch alone. --dry-run records and prints the block, publishes nothing.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -89,7 +89,7 @@ const out = join(work, 'out')
 mkdirSync(out)
 
 // Each test, in spec order, with its video. The slug matches the screenshot prefix
-// from apps/web/e2e/shots.ts, so a test's GIF and PNGs share a name.
+// from apps/web/e2e/shots.ts, so a test's GIF and screenshots share a name.
 const slugOf = (title) =>
   title
     .toLowerCase()
@@ -108,12 +108,12 @@ const collect = (suite) => {
 for (const suite of JSON.parse(readFileSync(join(work, 'report.json'), 'utf8')).suites)
   collect(suite)
 
-const pngs = []
-const allPngs = readdirSync(shots).filter((f) => f.endsWith('.png'))
+const stills = []
+const allStills = readdirSync(shots).filter((f) => f.endsWith('.jpg'))
 for (const { slug } of tests) {
-  for (const f of allPngs.filter((f) => f.startsWith(`${slug}-`)).sort()) {
+  for (const f of allStills.filter((f) => f.startsWith(`${slug}-`)).sort()) {
     copyFileSync(join(shots, f), join(out, f))
-    pngs.push(f)
+    stills.push(f)
   }
 }
 
@@ -144,9 +144,9 @@ if (videos.length) {
     else console.error(`ffmpeg failed on ${video}; continuing without its GIF`)
   }
 }
-const files = [...gifs, ...pngs]
+const files = [...gifs, ...stills]
 if (!files.length) {
-  console.error('no PNGs or video produced; nothing to publish')
+  console.error('no screenshots or video produced; nothing to publish')
   process.exit(1)
 }
 
@@ -191,14 +191,14 @@ if (dry) {
 }
 
 const base = `https://github.com/${owner}/${repo}/blob/pr-assets/${slug}`
-const image = (f) => `![${f.replace(/\.(png|gif)$/, '')}](${base}/${f}?raw=true)`
+const image = (f) => `![${f.replace(/\.(jpg|gif)$/, '')}](${base}/${f}?raw=true)`
 const list = (fs) => fs.map(image).join('\n\n')
 const blocks = []
 if (gifs.length) blocks.push(`## Video\n\n${list(gifs)}\n`)
 // Still frames repeat the GIFs, so they stay folded until a reviewer wants one.
-if (pngs.length) {
+if (stills.length) {
   blocks.push(
-    `## Screenshots\n\n<details>\n<summary>${pngs.length} screenshots</summary>\n\n${list(pngs)}\n\n</details>\n`,
+    `## Screenshots\n\n<details>\n<summary>${stills.length} screenshots</summary>\n\n${list(stills)}\n\n</details>\n`,
   )
 }
 console.log(blocks.join('\n'))
