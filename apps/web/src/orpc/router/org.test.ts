@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -6,22 +5,15 @@ import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   authPost,
+  createOrg,
   createTestAuth,
+  newSlug,
+  ownedOrg,
   signedInMember,
   signedInPerson,
   testContext,
 } from '#/testing/auth'
 import { org } from './org'
-
-/** A valid slug no other test uses. */
-function newSlug(prefix = 'org') {
-  return `${prefix}-${randomUUID().slice(0, 8)}`
-}
-
-/** Creates an Org as the signed-in Person, through Better Auth's endpoint. */
-function createOrg(context: ORPCContext, body: { name: string; slug: string }) {
-  return context.getAuth().api.createOrganization({ body, headers: context.headers })
-}
 
 async function orgWithSlug(context: ORPCContext, slug: string) {
   const [row] = await context
@@ -159,15 +151,6 @@ describe('creating an Org', () => {
     ).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
   })
 })
-
-/** Creates an Org owned by a new signed-in Person; returns the owner's context and the Org. */
-async function ownedOrg() {
-  const owner = await signedInPerson('Owner')
-  const slug = newSlug()
-  const created = await createOrg(owner, { name: 'Acme', slug })
-  if (!created) throw new Error('Org not created')
-  return { owner, orgId: created.id, slug }
-}
 
 /** Edits the Org as the context's Person, through Better Auth's endpoint. */
 function updateOrg(context: ORPCContext, organizationId: string, data: Record<string, unknown>) {

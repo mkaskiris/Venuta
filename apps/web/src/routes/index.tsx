@@ -1,8 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { authClient } from '#/lib/auth-client'
+import { myInvitationsQuery, roleLabel } from '#/lib/invitations'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -57,10 +59,63 @@ function SignedIn({ person }: { person: Me }) {
           {m.auth_sign_out()}
         </Button>
       </div>
+      <MyInvitations />
       <OrgSwitcher />
       <Button asChild>
         <Link to="/new">{m.org_new_link()}</Link>
       </Button>
     </div>
+  )
+}
+
+/**
+ * The signed-in Person's open invitations. A Person who signs up after being
+ * invited finds theirs here.
+ */
+function MyInvitations() {
+  const queryClient = useQueryClient()
+  const invitations = useQuery(myInvitationsQuery())
+  const accept = useMutation({
+    mutationFn: async (invitationId: string) => {
+      const { error } = await authClient.organization.acceptInvitation({ invitationId })
+      if (error) throw error
+    },
+    // The new Org shows in the Org switcher.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: myInvitationsQuery().queryKey }),
+        queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() }),
+      ]),
+  })
+  if (!invitations.data?.length) return null
+
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{m.home_invitations_title()}</h2>
+      {accept.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
+        </Alert>
+      ) : null}
+      <ul className="space-y-2">
+        {invitations.data.map((invitation) => (
+          <li key={invitation.id} className="flex items-center justify-between gap-4">
+            <span>
+              {m.home_invitation_item({
+                org: invitation.organizationName,
+                role: roleLabel(invitation.role),
+              })}
+            </span>
+            <Button
+              size="sm"
+              disabled={accept.isPending}
+              onClick={() => accept.mutate(invitation.id)}
+            >
+              {m.invitation_accept()}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

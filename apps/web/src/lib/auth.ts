@@ -15,32 +15,21 @@ import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError } from 'better-auth/api'
-import { createAccessControl } from 'better-auth/plugins/access'
 import { organization } from 'better-auth/plugins/organization'
-import {
-  adminAc,
-  defaultStatements,
-  memberAc,
-  ownerAc,
-} from 'better-auth/plugins/organization/access'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
-import { existingAccountEmail, passwordResetEmail, verificationEmail } from './emails'
+import {
+  existingAccountEmail,
+  invitationEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from './emails'
+import { invitableRoles, memberRoles } from './org-roles'
 import { minPasswordLength } from './password'
 
-const ac = createAccessControl(defaultStatements)
-
 /**
- * A Member's role in an Org, as the organization plugin checks it: owner (the
- * creator; everything), admin (manages the Org and its Members but can't
- * delete the Org) and staff (no Org management).
+ * At most one existing-account email, and one password reset email, per Person
+ * in this window; at most one invitation email per address per Org.
  */
-const memberRoles = {
-  owner: ac.newRole(ownerAc.statements),
-  admin: ac.newRole(adminAc.statements),
-  staff: ac.newRole(memberAc.statements),
-}
-
-/** At most one existing-account email, and one password reset email, per Person in this window. */
 const emailWindowMs = 15 * 60 * 1000
 
 export interface CreateAuthOptions {
@@ -61,19 +50,20 @@ export interface CreateAuthOptions {
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
   /**
-   * Sends at most one `kind` of email to a Person per window, so repeated
-   * requests can't flood a mailbox. Recorded in the verification table only
-   * once the send succeeds, so a failed send doesn't block the retry.
+   * Sends at most one `kind` of email per `recipient` (e.g. a Person id) per
+   * window, so repeated requests can't flood a mailbox. Recorded in the
+   * verification table only once the send succeeds, so a failed send doesn't
+   * block the retry.
    */
-  async function sendOncePerWindow(kind: string, personId: string, send: () => Promise<void>) {
+  async function sendOncePerWindow(kind: string, recipient: string, send: () => Promise<void>) {
     const { internalAdapter } = await auth.$context
-    const identifier = `${kind}:${personId}`
+    const identifier = `${kind}:${recipient}`
     const last = await internalAdapter.findVerificationValue(identifier)
     if (last && last.expiresAt > new Date()) return
     await send()
     await internalAdapter.createVerificationValue({
       identifier,
-      value: personId,
+      value: recipient,
       expiresAt: new Date(Date.now() + emailWindowMs),
     })
   }
@@ -201,6 +191,23 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         roles: memberRoles,
         creatorRole: 'owner',
         schema: { member: { fields: { userId: 'personId' } } },
+        // Invitations use the plugin's flow as shipped: owners and admins invite
+        // and revoke (`invitation: ["create", "cancel"]`), an invitation expires
+        // after 48 hours, and only a Person signed in with the invited address
+        // can accept it. The emailed link opens /invitations/<id>.
+        // Throttled per address and Org like the other emails to a typed
+        // address. A throttled invite still creates the invitation; the invitee
+        // finds it on the home page once signed in.
+        sendInvitationEmail: async ({ id, email, role, organization }) => {
+          await sendOncePerWindow(
+            'invitation-email',
+            `${organization.id}:${email.toLowerCase()}`,
+            () =>
+              mailer.send(
+                invitationEmail({ to: email, role, url: `${baseUrl}/invitations/${id}` }),
+              ),
+          )
+        },
         organizationHooks: {
           beforeCreateOrganization: async ({ organization }) => {
             if (!orgSlug.safeParse(organization.slug).success) {
@@ -216,6 +223,16 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             const data: { name: string; logo?: string | null } = { name }
             if (organization.logo != null) data.logo = validLogo(organization.logo)
             return { data }
+          },
+          // The plugin lets the owner invite another owner; Venuta doesn't. Runs
+          // after the plugin's permission checks.
+          beforeCreateInvitation: async ({ invitation }) => {
+            if (!(invitableRoles as readonly string[]).includes(invitation.role)) {
+              throw APIError.from('BAD_REQUEST', {
+                code: 'INVITATION_ROLE_NOT_ALLOWED',
+                message: 'An invitation can make someone an admin or staff.',
+              })
+            }
           },
           // Owners and admins only: the plugin checks `organization: ["update"]`.
           beforeUpdateOrganization: async ({ organization }) => {

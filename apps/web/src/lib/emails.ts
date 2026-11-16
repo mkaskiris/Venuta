@@ -49,6 +49,29 @@ export function passwordResetEmail({ to, url }: { to: string; url: string }): Em
   ])
 }
 
+/**
+ * An invitation to become a Member of an Org. It names no Org or inviter: those
+ * are typed by whoever invites, and anyone can create an Org. The invitation
+ * page shows them once the invitee signs in with this address.
+ */
+export function invitationEmail({
+  to,
+  role,
+  url,
+}: {
+  to: string
+  role: string
+  url: string
+}): EmailMessage {
+  return message(to, "You're invited to join an organization on Venuta", [
+    'Hi,',
+    `You're invited to join an organization on Venuta as ${role}. Sign in or sign up with this email address, then accept the invitation:`,
+    { link: url, label: 'View invitation' },
+    'The invitation expires in 48 hours.',
+    "If you weren't expecting this, ignore this email.",
+  ])
+}
+
 function message(to: string, subject: string, paragraphs: Paragraph[]): EmailMessage {
   return { from, to: [{ email: to }], subject, ...render(paragraphs) }
 }

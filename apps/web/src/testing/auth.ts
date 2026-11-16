@@ -116,3 +116,35 @@ export async function signedInMember(organizationId: string, role: 'admin' | 'st
   await auth.api.addMember({ body: { userId: session.user.id, role, organizationId } })
   return context
 }
+
+/** The email address of the context's signed-in Person. */
+export async function emailOf(context: ORPCContext) {
+  const session = await context.getAuth().api.getSession({ headers: context.headers })
+  if (!session) throw new Error('Not signed in')
+  return session.user.email
+}
+
+/** A valid Org slug no other test uses. */
+export function newSlug(prefix = 'org') {
+  return `${prefix}-${randomUUID().slice(0, 8)}`
+}
+
+/** Creates an Org as the context's Person, through Better Auth's endpoint. */
+export function createOrg(context: ORPCContext, body: { name: string; slug: string }) {
+  return context.getAuth().api.createOrganization({ body, headers: context.headers })
+}
+
+/**
+ * An Org named Acme, owned by a new signed-in Person. `mailer` records what
+ * the owner's requests send, starting empty.
+ */
+export async function ownedOrg() {
+  const services = createTestAuth()
+  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp('Owner'))
+  const owner = testContext(services, headers)
+  const slug = newSlug()
+  const created = await createOrg(owner, { name: 'Acme', slug })
+  if (!created) throw new Error('Org not created')
+  services.mailer.clear()
+  return { owner, mailer: services.mailer, orgId: created.id, slug }
+}

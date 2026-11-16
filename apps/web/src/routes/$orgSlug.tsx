@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
-import { canEditOrg } from '#/lib/org-roles'
+import { canEditOrg, canInvite } from '#/lib/org-roles'
 import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -47,6 +47,11 @@ function OrgPage() {
         {canEditOrg(org.role) ? (
           <Link to="/$orgSlug/settings" params={{ orgSlug }} className="block text-sm underline">
             {m.org_settings_link()}
+          </Link>
+        ) : null}
+        {canInvite(org.role) ? (
+          <Link to="/$orgSlug/members" params={{ orgSlug }} className="block text-sm underline">
+            {m.org_members_link()}
           </Link>
         ) : null}
       </section>
