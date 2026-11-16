@@ -34,7 +34,7 @@ export function AppNotFound(): ReactElement {
   )
 }
 
-function HomeLink() {
+function HomeLink(): ReactElement {
   return (
     <Button asChild variant="outline">
       <Link to="/">{m.app_home()}</Link>

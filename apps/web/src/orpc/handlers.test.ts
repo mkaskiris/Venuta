@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOpenAPIHandler, createRPCHandler } from './handlers'
 import type { ORPCContext } from './procedures'
 
+type Procedure = 'bug' | 'expected'
+
 const bug = new Error('a bug')
 
 // Throwing procedures exist only here, never in the production router.
@@ -33,14 +35,14 @@ const endpoints = [
     name: 'RPC',
     handler: createRPCHandler(testRouter),
     prefix: '/api/rpc',
-    url: (procedure: 'bug' | 'expected') => `http://localhost/api/rpc/broken/${procedure}`,
+    url: (procedure: Procedure) => `http://localhost/api/rpc/broken/${procedure}`,
     method: 'POST',
   },
   {
     name: 'REST',
     handler: createOpenAPIHandler(testRouter),
     prefix: '/api',
-    url: (procedure: 'bug' | 'expected') => `http://localhost/api/broken/${procedure}`,
+    url: (procedure: Procedure) => `http://localhost/api/broken/${procedure}`,
     method: 'GET',
   },
 ] as const
@@ -50,7 +52,7 @@ describe.each(endpoints)('the $name endpoint', ({ handler, prefix, url, method }
     vi.restoreAllMocks()
   })
 
-  async function request(procedure: 'bug' | 'expected'): Promise<number | undefined> {
+  async function request(procedure: Procedure): Promise<number | undefined> {
     const { response } = await handler.handle(new Request(url(procedure), { method }), {
       prefix,
       context,
