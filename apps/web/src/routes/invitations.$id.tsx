@@ -74,7 +74,7 @@ function AcceptInvitation({
   function accept() {
     answer.mutate(
       { invitationId: id, answer: 'accept' },
-      { onSuccess: () => navigate({ to: '/$orgSlug', params: { orgSlug: slug } }) },
+      { onSuccess: () => navigate({ to: '/orgs/$orgSlug', params: { orgSlug: slug } }) },
     )
   }
 

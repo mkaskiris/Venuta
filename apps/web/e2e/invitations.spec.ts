@@ -15,7 +15,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   const shot = screenshots(page)
   const email = newEmail()
 
-  await page.goto(`/${org.slug}`)
+  await page.goto(`/orgs/${org.slug}`)
   await page.getByRole('link', { name: 'Members' }).click()
   await expect(page.getByRole('heading', { name: 'Invite a member' })).toBeVisible()
   await shot('members-page')
@@ -43,7 +43,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   await inviteeShot('invitation')
 
   await invitee.getByRole('button', { name: 'Accept' }).click()
-  await expect(invitee).toHaveURL(new RegExp(`/${org.slug}$`))
+  await expect(invitee).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await expect(invitee.getByText('You are admin of this organization.')).toBeVisible()
   await inviteeShot('member-of-org')
 
@@ -81,7 +81,7 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
   const invitation = await invite(owner, org, email, 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}/members`)
+  await page.goto(`/orgs/${org.slug}/members`)
   await expect(page.getByText(`${email} as staff`)).toBeVisible()
   await shot('invitation-pending')
 
@@ -117,12 +117,12 @@ test('staff have no Members page, and are sent back to the Org page', async ({ p
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}`)
+  await page.goto(`/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0)
   await shot('org-page-no-members-link')
 
-  await page.goto(`/${org.slug}/members`)
-  await expect(page).toHaveURL(new RegExp(`/${org.slug}$`))
+  await page.goto(`/orgs/${org.slug}/members`)
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await shot('members-redirects-to-org-page')
 })

@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as OrgSlugRouteImport } from './routes/$orgSlug'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -18,21 +17,17 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
-import { Route as OrgSlugMembersRouteImport } from './routes/$orgSlug_.members'
-import { Route as OrgSlugSettingsRouteImport } from './routes/$orgSlug_.settings'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as InvitationsIdRouteImport } from './routes/invitations.$id'
+import { Route as OrgsOrgSlugRouteImport } from './routes/orgs.$orgSlug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api.rpc.$'
+import { Route as OrgsOrgSlugMembersRouteImport } from './routes/orgs.$orgSlug_.members'
+import { Route as OrgsOrgSlugSettingsRouteImport } from './routes/orgs.$orgSlug_.settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OrgSlugRoute = OrgSlugRouteImport.update({
-  id: '/$orgSlug',
-  path: '/$orgSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -70,16 +65,6 @@ const VerifyEmailRoute = VerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrgSlugMembersRoute = OrgSlugMembersRouteImport.update({
-  id: '/$orgSlug_/members',
-  path: '/$orgSlug/members',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OrgSlugSettingsRoute = OrgSlugSettingsRouteImport.update({
-  id: '/$orgSlug_/settings',
-  path: '/$orgSlug/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
@@ -88,6 +73,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
 const InvitationsIdRoute = InvitationsIdRouteImport.update({
   id: '/invitations/$id',
   path: '/invitations/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgsOrgSlugRoute = OrgsOrgSlugRouteImport.update({
+  id: '/orgs/$orgSlug',
+  path: '/orgs/$orgSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -100,10 +90,19 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgsOrgSlugMembersRoute = OrgsOrgSlugMembersRouteImport.update({
+  id: '/orgs/$orgSlug_/members',
+  path: '/orgs/$orgSlug/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgsOrgSlugSettingsRoute = OrgsOrgSlugSettingsRouteImport.update({
+  id: '/orgs/$orgSlug_/settings',
+  path: '/orgs/$orgSlug/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/$orgSlug': typeof OrgSlugRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/new': typeof NewRoute
   '/profile': typeof ProfileRoute
@@ -111,16 +110,16 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/$orgSlug/members': typeof OrgSlugMembersRoute
-  '/$orgSlug/settings': typeof OrgSlugSettingsRoute
   '/api/$': typeof ApiSplatRoute
   '/invitations/$id': typeof InvitationsIdRoute
+  '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
+  '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/$orgSlug': typeof OrgSlugRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/new': typeof NewRoute
   '/profile': typeof ProfileRoute
@@ -128,17 +127,17 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/$orgSlug/members': typeof OrgSlugMembersRoute
-  '/$orgSlug/settings': typeof OrgSlugSettingsRoute
   '/api/$': typeof ApiSplatRoute
   '/invitations/$id': typeof InvitationsIdRoute
+  '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
+  '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/$orgSlug': typeof OrgSlugRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/new': typeof NewRoute
   '/profile': typeof ProfileRoute
@@ -146,18 +145,18 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/$orgSlug_/members': typeof OrgSlugMembersRoute
-  '/$orgSlug_/settings': typeof OrgSlugSettingsRoute
   '/api/$': typeof ApiSplatRoute
   '/invitations/$id': typeof InvitationsIdRoute
+  '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/orgs/$orgSlug_/members': typeof OrgsOrgSlugMembersRoute
+  '/orgs/$orgSlug_/settings': typeof OrgsOrgSlugSettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/$orgSlug'
     | '/forgot-password'
     | '/new'
     | '/profile'
@@ -165,16 +164,16 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify-email'
-    | '/$orgSlug/members'
-    | '/$orgSlug/settings'
     | '/api/$'
     | '/invitations/$id'
+    | '/orgs/$orgSlug'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/orgs/$orgSlug/members'
+    | '/orgs/$orgSlug/settings'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/$orgSlug'
     | '/forgot-password'
     | '/new'
     | '/profile'
@@ -182,16 +181,16 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify-email'
-    | '/$orgSlug/members'
-    | '/$orgSlug/settings'
     | '/api/$'
     | '/invitations/$id'
+    | '/orgs/$orgSlug'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/orgs/$orgSlug/members'
+    | '/orgs/$orgSlug/settings'
   id:
     | '__root__'
     | '/'
-    | '/$orgSlug'
     | '/forgot-password'
     | '/new'
     | '/profile'
@@ -199,17 +198,17 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify-email'
-    | '/$orgSlug_/members'
-    | '/$orgSlug_/settings'
     | '/api/$'
     | '/invitations/$id'
+    | '/orgs/$orgSlug'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/orgs/$orgSlug_/members'
+    | '/orgs/$orgSlug_/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  OrgSlugRoute: typeof OrgSlugRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   NewRoute: typeof NewRoute
   ProfileRoute: typeof ProfileRoute
@@ -217,12 +216,13 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
-  OrgSlugMembersRoute: typeof OrgSlugMembersRoute
-  OrgSlugSettingsRoute: typeof OrgSlugSettingsRoute
   ApiSplatRoute: typeof ApiSplatRoute
   InvitationsIdRoute: typeof InvitationsIdRoute
+  OrgsOrgSlugRoute: typeof OrgsOrgSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  OrgsOrgSlugMembersRoute: typeof OrgsOrgSlugMembersRoute
+  OrgsOrgSlugSettingsRoute: typeof OrgsOrgSlugSettingsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -232,13 +232,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$orgSlug': {
-      id: '/$orgSlug'
-      path: '/$orgSlug'
-      fullPath: '/$orgSlug'
-      preLoaderRoute: typeof OrgSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -290,20 +283,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/$orgSlug_/members': {
-      id: '/$orgSlug_/members'
-      path: '/$orgSlug/members'
-      fullPath: '/$orgSlug/members'
-      preLoaderRoute: typeof OrgSlugMembersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$orgSlug_/settings': {
-      id: '/$orgSlug_/settings'
-      path: '/$orgSlug/settings'
-      fullPath: '/$orgSlug/settings'
-      preLoaderRoute: typeof OrgSlugSettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -316,6 +295,13 @@ declare module '@tanstack/react-router' {
       path: '/invitations/$id'
       fullPath: '/invitations/$id'
       preLoaderRoute: typeof InvitationsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orgs/$orgSlug': {
+      id: '/orgs/$orgSlug'
+      path: '/orgs/$orgSlug'
+      fullPath: '/orgs/$orgSlug'
+      preLoaderRoute: typeof OrgsOrgSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -332,12 +318,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/orgs/$orgSlug_/members': {
+      id: '/orgs/$orgSlug_/members'
+      path: '/orgs/$orgSlug/members'
+      fullPath: '/orgs/$orgSlug/members'
+      preLoaderRoute: typeof OrgsOrgSlugMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orgs/$orgSlug_/settings': {
+      id: '/orgs/$orgSlug_/settings'
+      path: '/orgs/$orgSlug/settings'
+      fullPath: '/orgs/$orgSlug/settings'
+      preLoaderRoute: typeof OrgsOrgSlugSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  OrgSlugRoute: OrgSlugRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   NewRoute: NewRoute,
   ProfileRoute: ProfileRoute,
@@ -345,12 +344,13 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   VerifyEmailRoute: VerifyEmailRoute,
-  OrgSlugMembersRoute: OrgSlugMembersRoute,
-  OrgSlugSettingsRoute: OrgSlugSettingsRoute,
   ApiSplatRoute: ApiSplatRoute,
   InvitationsIdRoute: InvitationsIdRoute,
+  OrgsOrgSlugRoute: OrgsOrgSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
+  OrgsOrgSlugMembersRoute: OrgsOrgSlugMembersRoute,
+  OrgsOrgSlugSettingsRoute: OrgsOrgSlugSettingsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

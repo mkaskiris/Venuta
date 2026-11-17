@@ -7,7 +7,7 @@ import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /** An Org's home. The slug in the URL says which Org; the server checks membership. */
-export const Route = createFileRoute('/$orgSlug')({
+export const Route = createFileRoute('/orgs/$orgSlug')({
   loader: async ({ context, params: { orgSlug } }) => {
     try {
       await Promise.all([
@@ -45,12 +45,20 @@ function OrgPage() {
         <h1 className="text-3xl font-bold">{org.name}</h1>
         <p className="text-muted-foreground">{m.org_role({ role: org.role })}</p>
         {canEditOrg(org.role) ? (
-          <Link to="/$orgSlug/settings" params={{ orgSlug }} className="block text-sm underline">
+          <Link
+            to="/orgs/$orgSlug/settings"
+            params={{ orgSlug }}
+            className="block text-sm underline"
+          >
             {m.org_settings_link()}
           </Link>
         ) : null}
         {canInvite(org.role) ? (
-          <Link to="/$orgSlug/members" params={{ orgSlug }} className="block text-sm underline">
+          <Link
+            to="/orgs/$orgSlug/members"
+            params={{ orgSlug }}
+            className="block text-sm underline"
+          >
             {m.org_members_link()}
           </Link>
         ) : null}

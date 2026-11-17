@@ -41,14 +41,9 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   const slug = `acme-${randomUUID().slice(0, 8)}`
   await page.getByRole('link', { name: 'Create an organization' }).click()
   await page.getByLabel('Name').fill('Acme Events')
-  await page.getByLabel('URL').fill('sign-in')
-  await page.getByRole('button', { name: 'Create organization' }).click()
-  await expect(page.getByText('not a reserved word')).toBeVisible()
-  await shot('reserved-slug-rejected')
-
   await page.getByLabel('URL').fill(slug)
   await page.getByRole('button', { name: 'Create organization' }).click()
-  await expect(page).toHaveURL(new RegExp(`/${slug}$`))
+  await expect(page).toHaveURL(new RegExp(`/orgs/${slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
   await expect(page.getByText('You are owner of this organization.')).toBeVisible()
   const switcher = page.getByRole('navigation', { name: 'Your organizations' })
@@ -62,6 +57,6 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
 
-  await page.goto(`/${slug}`)
+  await page.goto(`/orgs/${slug}`)
   await expect(page).toHaveURL(/\/sign-in/)
 })
