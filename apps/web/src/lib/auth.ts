@@ -251,7 +251,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           },
           // Owners and admins only: the plugin checks `organization: ["update"]`.
           beforeUpdateOrganization: async ({ organization }) => {
-            // `/<slug>` links must keep working, so a slug never changes, even
+            // `/orgs/<slug>` links must keep working, so a slug never changes, even
             // to itself. A slug another Org has fails earlier, in the plugin.
             if ('slug' in organization) {
               throw APIError.from('BAD_REQUEST', {

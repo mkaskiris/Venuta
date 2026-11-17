@@ -234,7 +234,7 @@ describe('editing an Org', () => {
     expect(await orgWithSlug(owner, slug)).toMatchObject({ name: 'Acme' })
   })
 
-  // `/<slug>` links must keep working. A slug another Org has fails earlier, in
+  // `/orgs/<slug>` links must keep working. A slug another Org has fails earlier, in
   // the plugin, with ORGANIZATION_SLUG_ALREADY_TAKEN.
   it.each([
     ['a free slug', () => newSlug('free')],
