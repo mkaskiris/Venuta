@@ -229,8 +229,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             if (!orgSlug.safeParse(organization.slug).success) {
               throw APIError.from('BAD_REQUEST', {
                 code: 'INVALID_ORG_SLUG',
-                message:
-                  'The slug must be 3 to 48 lowercase letters, digits and single hyphens, and not a reserved word.',
+                message: 'The slug must be 3 to 48 lowercase letters, digits and single hyphens.',
               })
             }
             const name = validName(organization.name)

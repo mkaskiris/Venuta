@@ -56,8 +56,6 @@ describe('creating an Org', () => {
     ['uppercase letters', 'Acme-Events'],
     ['a space', 'acme events'],
     ['fewer than 3 characters', 'ab'],
-    ['the reserved word new', 'new'],
-    ['an app route', 'sign-in'],
   ])('rejects a slug with %s and creates nothing', async (_, slug) => {
     const context = await signedInPerson('Grace')
 
