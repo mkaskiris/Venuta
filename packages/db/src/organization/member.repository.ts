@@ -4,8 +4,8 @@ import type { Db } from '../index.ts'
 import { member } from './organization.schema.ts'
 import { type Page, type PageRequest, toPage } from './paging.ts'
 
-/** A Member as the Org's Member list shows it; `id` is the Member's, not the Person's. */
-export type OrgMember = Pick<typeof member.$inferSelect, 'id' | 'role'> &
+/** A Member as the Org's Member list shows it; `id` is the Member's, `personId` the Person's. */
+export type OrgMember = Pick<typeof member.$inferSelect, 'id' | 'personId' | 'role'> &
   Pick<typeof person.$inferSelect, 'name' | 'email'>
 
 /**
@@ -27,7 +27,13 @@ export async function listForOrg(
 ): Promise<Page<OrgMember>> {
   const scope = eq(member.organizationId, orgId)
   const rows = await db
-    .select({ id: member.id, name: person.name, email: person.email, role: member.role })
+    .select({
+      id: member.id,
+      personId: member.personId,
+      name: person.name,
+      email: person.email,
+      role: member.role,
+    })
     .from(member)
     .innerJoin(person, eq(person.id, member.personId))
     .where(and(scope, after(cursor, scope)))

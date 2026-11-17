@@ -16,6 +16,9 @@ test("an owner changes a Member's role and removes them", async ({ page, request
   await page.goto(`/orgs/${org.slug}/members`)
   const role = page.getByLabel('Role of Stacy Staff')
   await expect(role).toHaveValue('staff')
+  await expect(memberRow(page, owner.email).getByText('owner', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Role of Olive Owner')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Remove Olive Owner' })).toHaveCount(0)
   await shot('members-list')
 
   await role.selectOption('admin')
@@ -43,6 +46,8 @@ test("an admin manages staff but can't change the owner", async ({ page, request
   await expect(page.getByRole('button', { name: 'Remove Olive Owner' })).toHaveCount(0)
   const staffRole = page.getByLabel('Role of Stacy Staff')
   await expect(staffRole.getByRole('option')).toHaveText(['admin', 'staff'])
+  await expect(page.getByLabel('Role of Adam Admin')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Remove Adam Admin' })).toHaveCount(0)
   await shot('admin-view')
 
   await staffRole.selectOption('admin')

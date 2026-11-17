@@ -38,6 +38,7 @@ export const Route = createFileRoute('/orgs/$orgSlug_/members')({
         throw error
       })
     if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
+    await context.queryClient.ensureQueryData(orpc.me.queryOptions())
   },
   component: OrgMembers,
 })
@@ -50,13 +51,20 @@ function OrgMembers() {
     refetchOnMount: false,
   })
 
+  const { data: me } = useSuspenseQuery(orpc.me.queryOptions())
+
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-bold">{m.members_title()}</h1>
         <p className="text-muted-foreground">{m.members_description()}</p>
       </header>
-      <MemberList organizationId={org.id} orgSlug={orgSlug} viewerRole={org.role} />
+      <MemberList
+        organizationId={org.id}
+        orgSlug={orgSlug}
+        viewerRole={org.role}
+        viewerId={me.id}
+      />
       <InviteForm organizationId={org.id} orgSlug={orgSlug} />
       <PendingInvitations orgSlug={orgSlug} />
       <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
@@ -70,10 +78,12 @@ function MemberList({
   organizationId,
   orgSlug,
   viewerRole,
+  viewerId,
 }: {
   organizationId: string
   orgSlug: string
   viewerRole: string
+  viewerId: string
 }) {
   const members = useInfiniteQuery(orgMembersQuery(orgSlug))
   const { changeRole, remove } = useManageMember(organizationId, orgSlug)
@@ -99,7 +109,9 @@ function MemberList({
         <ul className="divide-y rounded-md border">
           {items.map((member) => {
             // Shown only where the plugin would allow it; the plugin still decides.
-            const roles = assignableRoles(viewerRole, member.role)
+            // Leave is how you remove yourself; another owner demotes an owner.
+            const roles =
+              member.personId === viewerId ? [] : assignableRoles(viewerRole, member.role)
             return (
               <li key={member.id} className="flex items-center justify-between gap-4 p-3">
                 <span className="text-sm">

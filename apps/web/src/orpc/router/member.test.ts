@@ -32,8 +32,20 @@ describe("member.listOfOrg: an Org's Members", () => {
 
     expect(page.nextCursor).toBeNull()
     expect(page.items).toEqual([
-      { id: expect.any(String), name: 'Owner', email: await emailOf(owner), role: 'owner' },
-      { id: expect.any(String), name: 'An staff', email: await emailOf(staff), role: 'staff' },
+      {
+        id: expect.any(String),
+        personId: expect.any(String),
+        name: 'Owner',
+        email: await emailOf(owner),
+        role: 'owner',
+      },
+      {
+        id: expect.any(String),
+        personId: expect.any(String),
+        name: 'An staff',
+        email: await emailOf(staff),
+        role: 'staff',
+      },
     ])
   })
 
