@@ -22,17 +22,18 @@ import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /** An owner or admin invites Members and sees and revokes the pending invitations. */
-export const Route = createFileRoute('/$orgSlug_/members')({
+export const Route = createFileRoute('/orgs/$orgSlug_/members')({
   loader: async ({ context, params: { orgSlug } }) => {
     const org = await context.queryClient
       .fetchQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
       .catch((error) => {
         if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
         // The Org page shows the same not-found for an unknown slug and someone else's Org.
-        if (isCode(error, 'NOT_FOUND')) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
+        if (isCode(error, 'NOT_FOUND'))
+          throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
         throw error
       })
-    if (!canInvite(org.role)) throw redirect({ to: '/$orgSlug', params: { orgSlug } })
+    if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
   },
   component: OrgMembers,
 })
@@ -53,7 +54,7 @@ function OrgMembers() {
       </header>
       <InviteForm organizationId={org.id} orgSlug={orgSlug} />
       <PendingInvitations orgSlug={orgSlug} />
-      <Link to="/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
+      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>
     </main>

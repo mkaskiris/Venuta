@@ -56,8 +56,6 @@ describe('creating an Org', () => {
     ['uppercase letters', 'Acme-Events'],
     ['a space', 'acme events'],
     ['fewer than 3 characters', 'ab'],
-    ['the reserved word new', 'new'],
-    ['an app route', 'sign-in'],
   ])('rejects a slug with %s and creates nothing', async (_, slug) => {
     const context = await signedInPerson('Grace')
 
@@ -236,7 +234,7 @@ describe('editing an Org', () => {
     expect(await orgWithSlug(owner, slug)).toMatchObject({ name: 'Acme' })
   })
 
-  // `/<slug>` links must keep working. A slug another Org has fails earlier, in
+  // `/orgs/<slug>` links must keep working. A slug another Org has fails earlier, in
   // the plugin, with ORGANIZATION_SLUG_ALREADY_TAKEN.
   it.each([
     ['a free slug', () => newSlug('free')],

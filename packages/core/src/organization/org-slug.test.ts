@@ -28,21 +28,4 @@ describe('orgSlug', () => {
   ])('rejects a slug with %s', (_, slug) => {
     expect(orgSlug.safeParse(slug).success).toBe(false)
   })
-
-  // Every top-level app route, so an Org's page can never shadow one.
-  it.each([
-    'api',
-    'sign-in',
-    'sign-up',
-    'profile',
-    'forgot-password',
-    'reset-password',
-    'verify-email',
-    'new',
-    'settings',
-    'admin',
-    'app',
-  ])('rejects the reserved word %s', (slug) => {
-    expect(orgSlug.safeParse(slug).success).toBe(false)
-  })
 })

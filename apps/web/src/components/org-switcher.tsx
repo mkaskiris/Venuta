@@ -15,7 +15,7 @@ export function OrgSwitcher() {
         {orgs.data.map((org) => (
           <li key={org.slug}>
             <Link
-              to="/$orgSlug"
+              to="/orgs/$orgSlug"
               params={{ orgSlug: org.slug }}
               className="underline"
               activeProps={{ 'aria-current': 'page', className: 'font-semibold no-underline' }}

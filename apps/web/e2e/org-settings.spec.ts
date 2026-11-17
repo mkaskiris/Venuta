@@ -8,7 +8,7 @@ test('an owner edits the Org name and logo in its settings', async ({ page }) =>
   const org = await createOrg(owner, { name: 'Acme', logo: 'https://example.com/acme.png' })
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}`)
+  await page.goto(`/orgs/${org.slug}`)
   await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible()
   await shot('org-page-settings-link')
 
@@ -25,7 +25,7 @@ test('an owner edits the Org name and logo in its settings', async ({ page }) =>
   await page.getByLabel('Name').fill('Acme Events')
   await page.getByLabel('Logo URL').fill('https://example.com/acme-events.png')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page).toHaveURL(new RegExp(`/${org.slug}$`))
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
   await shot('org-page-new-name')
 })
@@ -36,14 +36,14 @@ test('an admin edits the Org name in its settings', async ({ page, request }) =>
   await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}`)
+  await page.goto(`/orgs/${org.slug}`)
   await expect(page.getByText('You are admin of this organization.')).toBeVisible()
   await shot('org-page-settings-link')
 
   await page.getByRole('link', { name: 'Organization settings' }).click()
   await page.getByLabel('Name').fill('Renamed by admin')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page).toHaveURL(new RegExp(`/${org.slug}$`))
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await expect(page.getByRole('heading', { name: 'Renamed by admin' })).toBeVisible()
   await shot('org-page-new-name')
 })
@@ -54,13 +54,13 @@ test('staff have no settings, and are sent back to the Org page', async ({ page,
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}`)
+  await page.goto(`/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Organization settings' })).toHaveCount(0)
   await shot('org-page-no-settings-link')
 
-  await page.goto(`/${org.slug}/settings`)
-  await expect(page).toHaveURL(new RegExp(`/${org.slug}$`))
+  await page.goto(`/orgs/${org.slug}/settings`)
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible()
   await shot('settings-redirects-to-org-page')
 })
@@ -74,7 +74,7 @@ test("a non-member gets Organization not found for an Org's settings", async ({
   await signInPage(page, 'Nora Stranger')
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}/settings`)
+  await page.goto(`/orgs/${org.slug}/settings`)
   await expect(page.getByRole('heading', { name: 'Organization not found' })).toBeVisible()
   await shot('not-found')
 })
@@ -88,7 +88,7 @@ test("a signed-out visitor is sent to sign in from an Org's settings", async ({
   await useOwnClientIp(page)
   const shot = screenshots(page)
 
-  await page.goto(`/${org.slug}/settings`)
+  await page.goto(`/orgs/${org.slug}/settings`)
   await expect(page).toHaveURL(/\/sign-in/)
   await shot('sign-in')
 })

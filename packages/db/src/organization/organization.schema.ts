@@ -7,7 +7,7 @@ import { person } from '../identity/index.ts'
 // `schema.member.fields.userId: 'personId'` in apps/web/src/lib/auth.ts. Keep
 // the two in sync; Better Auth checks this schema at runtime.
 
-/** An Org: the tenant that runs events. `/<slug>` is its home; the slug never changes. */
+/** An Org: the tenant that runs events. `/orgs/<slug>` is its home; the slug never changes. */
 export const organization = pgTable('organization', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

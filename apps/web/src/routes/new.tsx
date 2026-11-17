@@ -9,7 +9,7 @@ import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** Creates an Org; its creator becomes the owner Member. `new` is a reserved slug. */
+/** Creates an Org; its creator becomes the owner Member. */
 export const Route = createFileRoute('/new')({
   loader: async ({ context }) => {
     try {
@@ -43,7 +43,7 @@ function NewOrg() {
     const { error } = await authClient.organization.create({ name: String(data.get('name')), slug })
     if (error) return createError(error)
     await queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() })
-    await navigate({ to: '/$orgSlug', params: { orgSlug: slug } })
+    await navigate({ to: '/orgs/$orgSlug', params: { orgSlug: slug } })
     return null
   })
 
