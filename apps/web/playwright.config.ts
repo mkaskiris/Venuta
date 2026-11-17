@@ -13,10 +13,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // The built app, not `vite dev`: dev compiles modules on first request, which
+  // under parallel workers outlasts expect timeouts on client-fetched data.
   webServer: {
-    command: 'pnpm dev',
+    command: 'pnpm build && dotenv -e .env.local -- vite preview --port 3000',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 300_000,
   },
 })
