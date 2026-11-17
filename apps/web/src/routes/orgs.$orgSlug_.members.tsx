@@ -4,7 +4,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthForm, useAuthForm } from '#/components/auth-card'
 import { LoadMore } from '#/components/load-more'
@@ -78,7 +78,8 @@ function MemberList({
   const members = useInfiniteQuery(orgMembersQuery(orgSlug))
   const { changeRole, remove } = useManageMember(organizationId, orgSlug)
   const failed = changeRole.error ?? remove.error
-  const pending = changeRole.isPending || remove.isPending
+  // Server-rendered, so a click before hydration would do nothing.
+  const disabled = !useHydrated() || changeRole.isPending || remove.isPending
   const items = members.data?.pages.flatMap((page) => page.items)
 
   return (
@@ -109,7 +110,7 @@ function MemberList({
                     <NativeSelect
                       size="sm"
                       value={member.role}
-                      disabled={pending}
+                      disabled={disabled}
                       aria-label={m.members_role_label({ name: member.name })}
                       onChange={(event) => {
                         const role = roles.find((option) => option === event.target.value)
@@ -127,7 +128,7 @@ function MemberList({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={pending}
+                      disabled={disabled}
                       onClick={() => {
                         changeRole.reset()
                         remove.mutate(member.id)

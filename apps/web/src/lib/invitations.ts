@@ -1,5 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authClient } from '#/lib/auth-client'
+import { isMemberRole, type MemberRole } from '#/lib/org-roles'
+import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -7,12 +9,6 @@ import { getLocale } from '#/paraglide/runtime'
 // Invitations are written through the organization plugin's endpoints
 // (authClient) and read through oRPC, a page at a time, in the browser only:
 // these queries have no loader.
-
-/** Cursor paging shared by the Org's lists: each page names where the next starts. */
-export const paging = {
-  initialPageParam: undefined as string | undefined,
-  getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor ?? undefined,
-}
 
 /** The Org's open invitations, for its owners and admins. */
 export function orgInvitationsQuery(orgSlug: string) {
@@ -87,11 +83,15 @@ export function useAnswerInvitation() {
 
 /** A role's name, as the Org's pages show it. */
 export function roleLabel(role: string | null) {
-  if (role === 'owner') return m.role_owner()
-  if (role === 'admin') return m.role_admin()
-  if (role === 'staff') return m.role_staff()
-  return role ?? ''
+  if (role === null) return ''
+  return isMemberRole(role) ? roleLabels[role]() : role
 }
+
+const roleLabels = {
+  owner: m.role_owner,
+  admin: m.role_admin,
+  staff: m.role_staff,
+} satisfies Record<MemberRole, () => string>
 
 export function formatExpiry(expiresAt: Date | string) {
   return new Date(expiresAt).toLocaleString(getLocale(), {

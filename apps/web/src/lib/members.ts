@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type AuthClientError, authClient } from '#/lib/auth-client'
-import { paging } from '#/lib/invitations'
 import type { MemberRole } from '#/lib/org-roles'
+import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

@@ -25,6 +25,10 @@ export const invitableRoles = ['admin', 'staff'] as const
 
 export type MemberRole = keyof typeof memberRoles
 
+export function isMemberRole(role: string): role is MemberRole {
+  return Object.hasOwn(memberRoles, role)
+}
+
 type Permissions = Parameters<(typeof memberRoles)['owner']['authorize']>[0]
 
 /** Whether a Member with `role` holds `permissions`, as the organization plugin checks them. */
