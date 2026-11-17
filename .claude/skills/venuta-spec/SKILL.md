@@ -10,7 +10,7 @@ Synthesise what's already been discussed; don't interview.
 
 1. **Ground it**: if the area is unfamiliar, `venuta-scout` maps the current code and prior art. Use `docs/CONTEXT.md` terms and respect `docs/adr/`.
 2. **Seams**: propose the test seams in one question with ➡️ (highest existing seam first; fewer is better). See `venuta-tdd`.
-3. **Write** the spec with the template below and publish it per [tracker.md](../venuta-mode/tracker.md), labelled `ready-for-agent`. Report the link.
+3. **Write** the spec with the template below and publish it per [tracker.md](../venuta-mode/tracker.md) as a Project: the spec is its description. Report the link.
 
 ```md
 ## Problem
