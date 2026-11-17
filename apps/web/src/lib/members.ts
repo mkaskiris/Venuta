@@ -1,5 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type AuthClientError, authClient } from '#/lib/auth-client'
+import {
+  type AuthClientError,
+  type AuthErrorCode,
+  authClient,
+  authErrorCode,
+} from '#/lib/auth-client'
 import type { MemberRole } from '#/lib/org-roles'
 import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
@@ -18,13 +23,13 @@ export function orgMembersQuery(orgSlug: string) {
 
 /** A plugin call's refusal, thrown so a mutation's error keeps the plugin's code. */
 class AuthClientFailure extends Error {
-  constructor(readonly code: string | undefined) {
+  constructor(readonly code: AuthErrorCode | undefined) {
     super(code ?? 'Auth client call failed')
   }
 }
 
 function orThrow({ error }: { error: AuthClientError | null }) {
-  if (error) throw new AuthClientFailure(error.code)
+  if (error) throw new AuthClientFailure(authErrorCode(error))
 }
 
 /** What a failed role change, removal or leave says to the person. */

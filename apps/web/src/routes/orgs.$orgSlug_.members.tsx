@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { type AuthClientError, authClient } from '#/lib/auth-client'
+import { type AuthClientError, authClient, authErrorCode } from '#/lib/auth-client'
 import { formatExpiry, orgInvitationsQuery, roleLabel } from '#/lib/invitations'
 import { memberError, orgMembersQuery, useManageMember } from '#/lib/members'
 import { assignableRoles, canInvite, invitableRoles } from '#/lib/org-roles'
@@ -164,7 +164,7 @@ function MemberList({
 }
 
 function inviteError(error: AuthClientError) {
-  switch (error.code) {
+  switch (authErrorCode(error)) {
     case 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION':
       return m.members_already_member()
     default:

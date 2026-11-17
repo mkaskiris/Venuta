@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { AuthCard, AuthForm, PasswordField, useAuthForm } from '#/components/auth-card'
 import { Button } from '#/components/ui/button'
-import { authClient } from '#/lib/auth-client'
+import { authClient, authErrorCode } from '#/lib/auth-client'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -46,7 +46,7 @@ function NewPasswordForm({ token }: { token: string }) {
       newPassword: String(data.get('password')),
       token,
     })
-    if (error?.code === 'INVALID_TOKEN') {
+    if (authErrorCode(error) === 'INVALID_TOKEN') {
       // The same page Better Auth redirects to for a link that no longer works.
       await navigate({ to: '/reset-password', search: { error: 'INVALID_TOKEN' } })
     } else if (error) {
