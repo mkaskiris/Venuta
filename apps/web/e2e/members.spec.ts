@@ -1,0 +1,88 @@
+import { expect, type Page, test } from '@playwright/test'
+import { addMember, createOrg, signedInPerson, signInPage } from './arrange'
+import { screenshots } from './shots'
+
+function memberRow(page: Page, email: string) {
+  return page.getByRole('listitem').filter({ hasText: email })
+}
+
+test("an owner changes a Member's role and removes them", async ({ page, request }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const staff = await signedInPerson(request, 'Stacy Staff')
+  await addMember(owner, org, staff, 'staff')
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/members`)
+  const role = page.getByLabel('Role of Stacy Staff')
+  await expect(role).toHaveValue('staff')
+  await shot('members-list')
+
+  await role.selectOption('admin')
+  await expect(role).toHaveValue('admin')
+  await page.reload()
+  await expect(page.getByLabel('Role of Stacy Staff')).toHaveValue('admin')
+  await shot('role-changed')
+
+  await page.getByRole('button', { name: 'Remove Stacy Staff' }).click()
+  await expect(memberRow(page, staff.email)).toHaveCount(0)
+  await shot('member-removed')
+})
+
+test("an admin manages staff but can't change the owner", async ({ page, request, browser }) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
+  // Its own browser context: a second sign-in on `request` would replace the owner's cookies.
+  await addMember(owner, org, await signInPage(await browser.newPage(), 'Stacy Staff'), 'staff')
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/members`)
+  await expect(memberRow(page, owner.email).getByText('owner', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Role of Olive Owner')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Remove Olive Owner' })).toHaveCount(0)
+  const staffRole = page.getByLabel('Role of Stacy Staff')
+  await expect(staffRole.getByRole('option')).toHaveText(['admin', 'staff'])
+  await shot('admin-view')
+
+  await staffRole.selectOption('admin')
+  await expect(staffRole).toHaveValue('admin')
+  await shot('staff-promoted')
+})
+
+test('the last owner is refused leaving', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}`)
+  await page.getByRole('button', { name: 'Leave organization' }).click()
+  await expect(
+    page.getByText('An organization needs at least one owner. Make someone else an owner first.'),
+  ).toBeVisible()
+  await shot('leave-refused')
+})
+
+test('a staff Member leaves the Org', async ({ page, request }) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}`)
+  await expect(page.getByText('You are staff of this organization.')).toBeVisible()
+  await shot('org-page')
+
+  await page.getByRole('button', { name: 'Leave organization' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Your organizations' })
+      .getByRole('link', { name: 'Acme' }),
+  ).toHaveCount(0)
+  await shot('left')
+
+  await page.goto(`/orgs/${org.slug}`)
+  await expect(page.getByRole('heading', { name: 'Organization not found' })).toBeVisible()
+  await shot('org-refused')
+})

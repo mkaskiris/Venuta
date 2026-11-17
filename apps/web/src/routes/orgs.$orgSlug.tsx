@@ -1,6 +1,17 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  redirect,
+  useHydrated,
+  useNavigate,
+} from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
+import { roleLabel } from '#/lib/invitations'
+import { memberError, useLeaveOrg } from '#/lib/members'
 import { canEditOrg, canInvite } from '#/lib/org-roles'
 import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
@@ -43,7 +54,7 @@ function OrgPage() {
       </aside>
       <section className="space-y-2">
         <h1 className="text-3xl font-bold">{org.name}</h1>
-        <p className="text-muted-foreground">{m.org_role({ role: org.role })}</p>
+        <p className="text-muted-foreground">{m.org_role({ role: roleLabel(org.role) })}</p>
         {canEditOrg(org.role) ? (
           <Link
             to="/orgs/$orgSlug/settings"
@@ -62,8 +73,35 @@ function OrgPage() {
             {m.org_members_link()}
           </Link>
         ) : null}
+        <LeaveOrg organizationId={org.id} orgSlug={orgSlug} />
       </section>
     </main>
+  )
+}
+
+/** Any Member may leave, except the last owner, whom the plugin refuses. */
+function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug: string }) {
+  const navigate = useNavigate()
+  const leave = useLeaveOrg(organizationId, orgSlug)
+  // The page is server-rendered, so a click before hydration would do nothing.
+  const hydrated = useHydrated()
+
+  return (
+    <div className="space-y-2 pt-4">
+      {leave.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{memberError(leave.error)}</AlertDescription>
+        </Alert>
+      ) : null}
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!hydrated || leave.isPending}
+        onClick={() => leave.mutate(undefined, { onSuccess: () => navigate({ to: '/' }) })}
+      >
+        {leave.isPending ? m.org_leaving() : m.org_leave()}
+      </Button>
+    </div>
   )
 }
 

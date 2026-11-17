@@ -23,6 +23,8 @@ export const memberRoles = {
 /** The roles an invitation may give. Only an Org's creator is its owner. */
 export const invitableRoles = ['admin', 'staff'] as const
 
+export type MemberRole = keyof typeof memberRoles
+
 type Permissions = Parameters<(typeof memberRoles)['owner']['authorize']>[0]
 
 /** Whether a Member with `role` holds `permissions`, as the organization plugin checks them. */
@@ -39,4 +41,20 @@ export function canEditOrg(role: string) {
 /** Whether a Member with `role` may invite Members and see and revoke pending invitations. */
 export function canInvite(role: string) {
   return hasPermission(role, { invitation: ['create', 'cancel'] })
+}
+
+/** Whether a Member with `role` may see the Org's Members, change their roles and remove them. */
+export function canManageMembers(role: string) {
+  return hasPermission(role, { member: ['update', 'delete'] })
+}
+
+/**
+ * The roles a Member with `role` may give another Member whose role is
+ * `targetRole`, or none: owners give any role to anyone, admins give admin or
+ * staff to non-owners. Mirrors the plugin's update and remove rules, for the UI.
+ */
+export function assignableRoles(role: string, targetRole: string): readonly MemberRole[] {
+  if (role === 'owner') return ['owner', ...invitableRoles]
+  if (!canManageMembers(role) || targetRole === 'owner') return []
+  return invitableRoles
 }

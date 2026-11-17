@@ -8,8 +8,8 @@ import { getLocale } from '#/paraglide/runtime'
 // (authClient) and read through oRPC, a page at a time, in the browser only:
 // these queries have no loader.
 
-/** Cursor paging shared by both lists: each page names where the next starts. */
-const paging = {
+/** Cursor paging shared by the Org's lists: each page names where the next starts. */
+export const paging = {
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor ?? undefined,
 }
@@ -85,8 +85,9 @@ export function useAnswerInvitation() {
   })
 }
 
-/** A role's name, as the invite form and the invitations show it. */
+/** A role's name, as the Org's pages show it. */
 export function roleLabel(role: string | null) {
+  if (role === 'owner') return m.role_owner()
   if (role === 'admin') return m.role_admin()
   if (role === 'staff') return m.role_staff()
   return role ?? ''
