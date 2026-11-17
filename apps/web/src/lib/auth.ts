@@ -227,10 +227,10 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         organizationHooks: {
           beforeCreateOrganization: async ({ organization }) => {
             if (!orgSlug.safeParse(organization.slug).success) {
-              throw APIError.from('BAD_REQUEST', {
-                code: 'INVALID_ORG_SLUG',
-                message: 'The slug must be 3 to 48 lowercase letters, digits and single hyphens.',
-              })
+              throw hookError(
+                'INVALID_ORG_SLUG',
+                'The slug must be 3 to 48 lowercase letters, digits and single hyphens.',
+              )
             }
             const name = validName(organization.name)
             rejectMetadata(organization.metadata)
@@ -243,10 +243,10 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           // after the plugin's permission checks.
           beforeCreateInvitation: async ({ invitation }) => {
             if (!(invitableRoles as readonly string[]).includes(invitation.role)) {
-              throw APIError.from('BAD_REQUEST', {
-                code: 'INVITATION_ROLE_NOT_ALLOWED',
-                message: 'An invitation can make someone an admin or staff.',
-              })
+              throw hookError(
+                'INVITATION_ROLE_NOT_ALLOWED',
+                'An invitation can make someone an admin or staff.',
+              )
             }
           },
           // Owners and admins only: the plugin checks `organization: ["update"]`.
@@ -254,10 +254,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             // `/orgs/<slug>` links must keep working, so a slug never changes, even
             // to itself. A slug another Org has fails earlier, in the plugin.
             if ('slug' in organization) {
-              throw APIError.from('BAD_REQUEST', {
-                code: 'ORG_SLUG_IMMUTABLE',
-                message: "An Org's slug can't be changed.",
-              })
+              throw hookError('ORG_SLUG_IMMUTABLE', "An Org's slug can't be changed.")
             }
             rejectMetadata(organization.metadata)
             const data: { name?: string; logo?: string | null } = {}
@@ -275,14 +272,27 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
 
 export type Auth = ReturnType<typeof createAuth>
 
+/** The codes our hooks below throw, beside the plugin's own. */
+export type HookErrorCode =
+  | 'INVALID_ORG_NAME'
+  | 'INVALID_ORG_SLUG'
+  | 'INVALID_ORG_LOGO'
+  | 'ORG_METADATA_NOT_SUPPORTED'
+  | 'ORG_SLUG_IMMUTABLE'
+  | 'INVITATION_ROLE_NOT_ALLOWED'
+
+function hookError(code: HookErrorCode, message: string) {
+  return APIError.from('BAD_REQUEST', { code, message })
+}
+
 /** An Org's name, trimmed, or a BAD_REQUEST with INVALID_ORG_NAME. */
 function validName(name: unknown) {
   const parsed = orgName.safeParse(name)
   if (!parsed.success) {
-    throw APIError.from('BAD_REQUEST', {
-      code: 'INVALID_ORG_NAME',
-      message: `The name must be 1 to ${orgNameLimits.max} characters, not counting spaces around it.`,
-    })
+    throw hookError(
+      'INVALID_ORG_NAME',
+      `The name must be 1 to ${orgNameLimits.max} characters, not counting spaces around it.`,
+    )
   }
   return parsed.data
 }
@@ -292,10 +302,10 @@ function validLogo(logo: string | null) {
   if (logo === null) return null
   const parsed = imageUrl.safeParse(logo)
   if (!parsed.success) {
-    throw APIError.from('BAD_REQUEST', {
-      code: 'INVALID_ORG_LOGO',
-      message: `The logo must be an http or https URL of up to ${imageUrlLimits.max} characters.`,
-    })
+    throw hookError(
+      'INVALID_ORG_LOGO',
+      `The logo must be an http or https URL of up to ${imageUrlLimits.max} characters.`,
+    )
   }
   return parsed.data
 }
@@ -303,9 +313,6 @@ function validLogo(logo: string | null) {
 /** Nothing reads an Org's metadata yet, so nothing may write it. */
 function rejectMetadata(metadata: unknown) {
   if (metadata !== undefined) {
-    throw APIError.from('BAD_REQUEST', {
-      code: 'ORG_METADATA_NOT_SUPPORTED',
-      message: 'Org metadata is not supported.',
-    })
+    throw hookError('ORG_METADATA_NOT_SUPPORTED', 'Org metadata is not supported.')
   }
 }
