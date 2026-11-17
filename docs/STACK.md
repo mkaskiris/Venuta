@@ -48,7 +48,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Uptime and on-call | **Better Stack** |
 | Product analytics and feature flags | **PostHog** |
 
-Specs and planning live in **Linear** (issues are specs, cut as vertical slices).
+Specs and planning live in **Linear**: a spec is a Project, and its tickets are vertical slices.
 
 ## Infrastructure
 
