@@ -91,10 +91,11 @@
   "org_saving": "Saving…",
   "org_back": "Back to the organization",
   "org_members_link": "Members",
+  "role_owner": "owner",
   "role_admin": "admin",
   "role_staff": "staff",
   "members_title": "Members",
-  "members_description": "Invite people to help run this organization.",
+  "members_description": "Invite people to help run this organization, and change who they are in it.",
   "members_invite_title": "Invite a member",
   "members_email": "Email",
   "members_role": "Role",
@@ -129,5 +130,14 @@
   "app_error_try_again": "Try again",
   "app_not_found_title": "Page not found",
   "app_not_found_description": "There's no page at this address.",
-  "app_home": "Home"
+  "app_home": "Home",
+  "members_list_title": "Current members",
+  "members_item": "{name} · {email}",
+  "members_role_label": "Role of {name}",
+  "members_remove": "Remove",
+  "members_remove_label": "Remove {name}",
+  "members_last_owner": "An organization needs at least one owner. Make someone else an owner first.",
+  "members_not_allowed": "You aren't allowed to change this member.",
+  "org_leave": "Leave organization",
+  "org_leaving": "Leaving…"
 }

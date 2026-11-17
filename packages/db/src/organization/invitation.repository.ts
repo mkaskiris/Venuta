@@ -1,12 +1,7 @@
 import { and, desc, eq, gt, lt, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { invitation, organization } from './organization.schema.ts'
-
-/** A page of rows, newest first, and the cursor for the next page (null on the last). */
-export type Page<T> = { items: T[]; nextCursor: string | null }
-
-/** Where a page starts: after the invitation `cursor` (an id), `limit` rows at most. */
-export type PageRequest = { cursor?: string | undefined; limit: number }
+import { type Page, type PageRequest, toPage } from './paging.ts'
 
 /** An open invitation as the Org's invitation list shows it. */
 export type OrgInvitation = Pick<
@@ -38,11 +33,6 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
     lt(invitation.createdAt, at),
     and(eq(invitation.createdAt, at), lt(invitation.id, cursor)),
   )
-}
-
-function toPage<T extends { id: string }>(rows: T[], limit: number): Page<T> {
-  const items = rows.slice(0, limit)
-  return { items, nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null }
 }
 
 /** The Org's open invitations, newest first. */

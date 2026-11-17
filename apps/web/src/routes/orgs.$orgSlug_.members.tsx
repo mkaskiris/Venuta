@@ -4,7 +4,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthForm, useAuthForm } from '#/components/auth-card'
 import { LoadMore } from '#/components/load-more'
@@ -16,12 +16,16 @@ import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { type AuthClientError, authClient } from '#/lib/auth-client'
 import { formatExpiry, orgInvitationsQuery, roleLabel } from '#/lib/invitations'
-import { canInvite, invitableRoles } from '#/lib/org-roles'
+import { memberError, orgMembersQuery, useManageMember } from '#/lib/members'
+import { assignableRoles, canInvite, invitableRoles } from '#/lib/org-roles'
 import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** An owner or admin invites Members and sees and revokes the pending invitations. */
+/**
+ * An owner or admin sees the Org's Members, changes their roles and removes
+ * them, invites Members, and sees and revokes the pending invitations.
+ */
 export const Route = createFileRoute('/orgs/$orgSlug_/members')({
   loader: async ({ context, params: { orgSlug } }) => {
     const org = await context.queryClient
@@ -34,6 +38,7 @@ export const Route = createFileRoute('/orgs/$orgSlug_/members')({
         throw error
       })
     if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
+    await context.queryClient.ensureQueryData(orpc.me.queryOptions())
   },
   component: OrgMembers,
 })
@@ -46,18 +51,115 @@ function OrgMembers() {
     refetchOnMount: false,
   })
 
+  const { data: me } = useSuspenseQuery(orpc.me.queryOptions())
+
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-bold">{m.members_title()}</h1>
         <p className="text-muted-foreground">{m.members_description()}</p>
       </header>
+      <MemberList
+        organizationId={org.id}
+        orgSlug={orgSlug}
+        viewerRole={org.role}
+        viewerId={me.id}
+      />
       <InviteForm organizationId={org.id} orgSlug={orgSlug} />
       <PendingInvitations orgSlug={orgSlug} />
       <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>
     </main>
+  )
+}
+
+function MemberList({
+  organizationId,
+  orgSlug,
+  viewerRole,
+  viewerId,
+}: {
+  organizationId: string
+  orgSlug: string
+  viewerRole: string
+  viewerId: string
+}) {
+  const members = useInfiniteQuery(orgMembersQuery(orgSlug))
+  const { changeRole, remove } = useManageMember(organizationId, orgSlug)
+  const failed = changeRole.error ?? remove.error
+  // Server-rendered, so a click before hydration would do nothing.
+  const disabled = !useHydrated() || changeRole.isPending || remove.isPending
+  const items = members.data?.pages.flatMap((page) => page.items)
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-semibold">{m.members_list_title()}</h2>
+      {members.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+        </Alert>
+      ) : null}
+      {failed ? (
+        <Alert variant="destructive">
+          <AlertDescription>{memberError(failed)}</AlertDescription>
+        </Alert>
+      ) : null}
+      {items?.length ? (
+        <ul className="divide-y rounded-md border">
+          {items.map((member) => {
+            // Shown only where the plugin would allow it; the plugin still decides.
+            // Leave is how you remove yourself; another owner demotes an owner.
+            const roles =
+              member.personId === viewerId ? [] : assignableRoles(viewerRole, member.role)
+            return (
+              <li key={member.id} className="flex items-center justify-between gap-4 p-3">
+                <span className="text-sm">
+                  {m.members_item({ name: member.name, email: member.email })}
+                </span>
+                {roles.length ? (
+                  <div className="flex items-center gap-2">
+                    <NativeSelect
+                      size="sm"
+                      value={member.role}
+                      disabled={disabled}
+                      aria-label={m.members_role_label({ name: member.name })}
+                      onChange={(event) => {
+                        const role = roles.find((option) => option === event.target.value)
+                        if (!role) return
+                        remove.reset()
+                        changeRole.mutate({ memberId: member.id, role })
+                      }}
+                    >
+                      {roles.map((role) => (
+                        <NativeSelectOption key={role} value={role}>
+                          {roleLabel(role)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() => {
+                        changeRole.reset()
+                        remove.mutate(member.id)
+                      }}
+                      aria-label={m.members_remove_label({ name: member.name })}
+                    >
+                      {m.members_remove()}
+                    </Button>
+                  </div>
+                ) : (
+                  <span className="text-sm text-muted-foreground">{roleLabel(member.role)}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+      <LoadMore query={members} />
+    </section>
   )
 }
 
