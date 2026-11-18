@@ -55,6 +55,22 @@ const listFields = {
 /** An Event as the Org's Event list shows it. */
 export type ListedEvent = RowOf<typeof listFields>
 
+// No online_url: the public page never reads the join link.
+const publishedFields = {
+  title: event.title,
+  description: event.description,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  venueName: event.venueName,
+  venueAddress: event.venueAddress,
+  shortCode: event.shortCode,
+  organizationId: event.organizationId,
+} as const
+
+/** A Published Event as anyone may see it, with the id of the Org that runs it. */
+export type PublishedEventRow = RowOf<typeof publishedFields>
+
 /**
  * Inserts the Event and its one Ticket Type, holding `capacity`, in one
  * transaction. Returns false, inserting nothing, when another Event already
@@ -94,6 +110,42 @@ export async function findByShortCode(
     )
     .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
   return row
+}
+
+/**
+ * The Published Event with `shortCode`, in any Org, or undefined. A public
+ * read: it filters to Published itself, so no other Event ever leaves it.
+ */
+export async function findPublishedByShortCode(
+  db: Db,
+  shortCode: string,
+): Promise<PublishedEventRow | undefined> {
+  const [row] = await db
+    .select(publishedFields)
+    .from(event)
+    .where(and(eq(event.shortCode, shortCode), eq(event.status, 'published')))
+  return row
+}
+
+/**
+ * Moves the Org's Event with `shortCode` from status `from` to `to`. Returns
+ * false when the Org has no such Event or it is no longer in `from`.
+ */
+export async function updateStatus(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  from: EventDetails['status'],
+  to: EventDetails['status'],
+): Promise<boolean> {
+  const updated = await db
+    .update(event)
+    .set({ status: to })
+    .where(
+      and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode), eq(event.status, from)),
+    )
+    .returning({ id: event.id })
+  return updated.length > 0
 }
 
 /**

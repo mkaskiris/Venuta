@@ -374,6 +374,192 @@ describe('event.listOfOrg', () => {
   })
 })
 
+/** Sets the stored status directly, for a status no procedure reaches yet. */
+function setStatus(context: ORPCContext, eventId: string, status: 'cancelled') {
+  return context.getDb().update(schema.event).set({ status }).where(eq(schema.event.id, eventId))
+}
+
+describe('event.changeStatus', () => {
+  it('publishes a Draft Event and moves it back to Draft', async () => {
+    const { owner, slug, created } = await orgWithEvent()
+    const code = created.shortCode
+
+    const published = await call(
+      event.changeStatus,
+      { orgSlug: slug, code, status: 'published' },
+      { context: owner },
+    )
+    const drafted = await call(
+      event.changeStatus,
+      { orgSlug: slug, code, status: 'draft' },
+      { context: owner },
+    )
+
+    expect(published).toEqual({ ...created, status: 'published' })
+    expect(drafted).toEqual({ ...created, status: 'draft' })
+  })
+
+  it.each([
+    ['publish a Published Event', 'published', 'published'],
+    ['move a Draft Event to Draft', null, 'draft'],
+    ['publish a Cancelled Event', 'cancelled', 'published'],
+    ['move a Cancelled Event to Draft', 'cancelled', 'draft'],
+  ] as const)('refuses to %s with EVENT_STATUS_CONFLICT', async (_, from, to) => {
+    const { owner, orgId, slug, created } = await orgWithEvent()
+    const code = created.shortCode
+    if (from === 'published') {
+      await call(event.changeStatus, { orgSlug: slug, code, status: from }, { context: owner })
+    }
+    if (from === 'cancelled') await setStatus(owner, created.id, from)
+
+    await expect(
+      call(event.changeStatus, { orgSlug: slug, code, status: to }, { context: owner }),
+    ).rejects.toMatchObject({ code: 'EVENT_STATUS_CONFLICT', status: 409, defined: true })
+    const [stored] = await eventsOfOrg(owner, orgId)
+    expect(stored?.status).toBe(from ?? 'draft')
+  })
+
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const org = await orgWithEvent()
+    const context = await contextOf(caller, org)
+
+    const changed = call(
+      event.changeStatus,
+      { orgSlug: org.slug, code: org.created.shortCode, status: 'published' },
+      { context },
+    )
+
+    if (refusal) await expect(changed).rejects.toMatchObject({ code: refusal })
+    else await expect(changed).resolves.toMatchObject({ status: 'published' })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored?.status).toBe(refusal ? 'draft' : 'published')
+  })
+
+  it("can't publish another Org's Event, even as that Org's owner by its code", async () => {
+    const acme = await orgWithEvent()
+    const other = await ownedOrg()
+
+    await expect(
+      call(
+        event.changeStatus,
+        { orgSlug: other.slug, code: acme.created.shortCode, status: 'published' },
+        { context: other.owner },
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    const [stored] = await eventsOfOrg(acme.owner, acme.orgId)
+    expect(stored?.status).toBe('draft')
+  })
+})
+
+describe('event.getPublished', () => {
+  const joinLink = 'https://meet.example.com/summit'
+
+  /** An Org with one Published online Event. */
+  async function orgWithPublishedEvent() {
+    const org = await orgWithEvent({ location: { kind: 'online', url: joinLink } })
+    await call(
+      event.changeStatus,
+      { orgSlug: org.slug, code: org.created.shortCode, status: 'published' },
+      { context: org.owner },
+    )
+    return org
+  }
+
+  it('shows a Published Event to a signed-out visitor, without its join link', async () => {
+    const { slug, created } = await orgWithPublishedEvent()
+
+    const page = await call(
+      event.getPublished,
+      { code: created.shortCode },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(page).toEqual({
+      event: {
+        title: 'Tech Summit',
+        description: 'Talks and workshops.',
+        startsAt: new Date('2026-07-01T07:00:00Z'),
+        endsAt: new Date('2026-07-01T15:00:00Z'),
+        timeZone: 'Europe/Athens',
+        location: { kind: 'online' },
+        shortCode: created.shortCode,
+        slug: created.slug,
+        org: { name: 'Acme', slug },
+      },
+      member: null,
+    })
+  })
+
+  it('shows an in-person Event with its venue', async () => {
+    const { owner, slug, created } = await orgWithEvent()
+    await call(
+      event.changeStatus,
+      { orgSlug: slug, code: created.shortCode, status: 'published' },
+      { context: owner },
+    )
+
+    const page = await call(
+      event.getPublished,
+      { code: created.shortCode },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(page.event.location).toEqual(summit.location)
+  })
+
+  it.each([
+    ['the owner', 'owner', { joinLink }],
+    ['a staff Member', 'staff', { joinLink }],
+    ['a signed-in non-Member', 'non-Member', null],
+    ["another Org's owner", 'other owner', null],
+    ['a signed-out visitor', 'signed out', null],
+  ] as const)('gives %s the join link only as a Member', async (_, caller, member) => {
+    const org = await orgWithPublishedEvent()
+    const context =
+      caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
+
+    const page = await call(event.getPublished, { code: org.created.shortCode }, { context })
+
+    expect(page.member).toEqual(member)
+  })
+
+  it.each([
+    [
+      'a Draft Event',
+      async () => {
+        const { owner, created } = await orgWithEvent()
+        return { owner, code: created.shortCode }
+      },
+    ],
+    [
+      'a Cancelled Event',
+      async () => {
+        const { owner, created } = await orgWithPublishedEvent()
+        await setStatus(owner, created.id, 'cancelled')
+        return { owner, code: created.shortCode }
+      },
+    ],
+    [
+      'an Event moved back to Draft',
+      async () => {
+        const { owner, slug, created } = await orgWithPublishedEvent()
+        const code = created.shortCode
+        await call(event.changeStatus, { orgSlug: slug, code, status: 'draft' }, { context: owner })
+        return { owner, code }
+      },
+    ],
+    ['an unknown code', async () => ({ owner: (await ownedOrg()).owner, code: 'abcdefgh' })],
+  ])('answers NOT_FOUND for %s, even to its owner', async (_, arrange) => {
+    const { owner, code } = await arrange()
+
+    for (const context of [owner, testContext(createTestAuth())]) {
+      await expect(call(event.getPublished, { code }, { context })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      })
+    }
+  })
+})
+
 describe('the event table', () => {
   it.each([
     ['a venue and a join link', { onlineUrl: 'https://meet.example.com' }],

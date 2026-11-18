@@ -3,6 +3,11 @@ import * as orgs from '@venuta/db/organization/organization.repository'
 
 export type { OrgFields as Org } from '@venuta/db/organization/organization.repository'
 
+/** The Org with `orgId`, or undefined. */
+export function findOrg(db: Db, orgId: string) {
+  return orgs.findById(db, orgId)
+}
+
 /**
  * The Org at `orgSlug` and the Person's role in it, or undefined when there is
  * no such Org or the Person isn't its Member. Callers answer both cases the

@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
+import { createEvent, createOrg, publishEvent, signedInPerson, signInPage } from './arrange'
+import { screenshots } from './shots'
+
+const joinLink = 'https://meet.example.com/summit'
+
+test('an owner publishes an Event, the public sees it without the join link, and it goes back to Draft', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    location: { kind: 'online', url: joinLink },
+  })
+  const visitorContext = await browser.newContext({ timezoneId: 'America/New_York' })
+  const visitor = await visitorContext.newPage()
+  const shot = screenshots(page)
+  const visitorShot = screenshots(visitor)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  await shot('draft')
+
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
+  await shot('published')
+
+  await page.getByRole('link', { name: 'View public page' }).click()
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await expect(page.getByText(joinLink)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Manage' })).toBeVisible()
+  await shot('public-page-as-member')
+
+  await visitor.goto(`/events/${slug}`)
+  await expect(visitor.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await expect(visitor.getByText('Hosted by Acme')).toBeVisible()
+  await expect(visitor.getByText(/^Your time: /).first()).toBeVisible()
+  await expect(visitor.getByText(joinLink)).toHaveCount(0)
+  await expect(visitor.getByRole('link', { name: 'Manage' })).toHaveCount(0)
+  await visitorShot('public-page-signed-out')
+
+  const stale = await request.get(`/events/an-old-title-${shortCodeOf(slug)}`, { maxRedirects: 0 })
+  expect(stale.status()).toBe(301)
+  expect(stale.headers().location).toMatch(new RegExp(`/events/${slug}$`))
+  await visitor.goto(`/events/${shortCodeOf(slug)}`)
+  await expect(visitor).toHaveURL(new RegExp(`/events/${slug}$`))
+
+  await page.getByRole('link', { name: 'Manage' }).click()
+  await page.getByRole('button', { name: 'Move to Draft' }).click()
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'View public page' })).toHaveCount(0)
+  await shot('back-to-draft')
+
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+  await visitorShot('draft-not-found')
+  await visitorContext.close()
+})
+
+test('a signed-out visitor sees that a Published Event has ended', async ({ page, request }) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Last Year Summit',
+    startsAt: '2025-05-20T09:00',
+    endsAt: '2025-05-20T17:00',
+  })
+  await publishEvent(owner, org, slug)
+  const shot = screenshots(page)
+
+  await page.goto(`/events/${slug}`)
+  await expect(page.getByRole('heading', { name: 'Last Year Summit' })).toBeVisible()
+  await expect(page.getByText('Ended', { exact: true })).toBeVisible()
+  await expect(page.getByText('Megaron')).toBeVisible()
+  await shot('ended')
+})
