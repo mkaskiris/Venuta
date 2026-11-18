@@ -19,12 +19,20 @@ module.exports = {
       name: 'core-stays-pure',
       severity: 'error',
       comment:
-        'packages/core holds services: business rules and Zod schemas (docs/adr/0001-layering.md). At runtime it may import only `zod` and packages/db (repositories and types). Everything else is forbidden, including `drizzle-orm` (queries belong in repositories), frameworks and vendor SDKs; depend on an interface in core and implement it in packages/adapters.',
+        'packages/core holds services: business rules and Zod schemas (docs/adr/0001-layering.md). At runtime it may import packages/db (repositories and types) and pure libraries without I/O that docs/STACK.md lists, added to pathNot below (today only `zod`). Everything else is forbidden, including `drizzle-orm` (queries belong in repositories), frameworks and vendor SDKs; depend on an interface in core and implement it in packages/adapters.',
       from: { path: '^packages/core/src', pathNot: '\\.test\\.ts$' },
       to: {
         pathNot: ['^packages/core/src', '^packages/db/src', 'node_modules/zod/'],
         dependencyTypesNot: ['type-only'],
       },
+    },
+    {
+      name: 'rules-stay-off-the-server',
+      severity: 'error',
+      comment:
+        'Browser code imports `@venuta/core/rules` (docs/adr/0001-layering.md), so nothing it reaches, even by a type-only import, may lead to packages/db. The web build separately denies the core root and packages/db in browser code (apps/web/vite.config.ts).',
+      from: { path: '^packages/core/src/rules\\.ts$' },
+      to: { path: '^packages/db/', reachable: true },
     },
     {
       name: 'core-types-stay-pure',

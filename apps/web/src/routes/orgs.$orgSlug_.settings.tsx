@@ -1,6 +1,6 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
-import { imageUrlLimits, orgNameLimits } from '@venuta/core'
+import { imageUrlLimits, orgNameLimits } from '@venuta/core/rules'
 import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'

@@ -18,7 +18,7 @@
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "depcruise": "depcruise apps/web/src packages --config .dependency-cruiser.cjs",
-    "verify": "pnpm check && pnpm depcruise && pnpm typecheck && pnpm test && pnpm test:hooks && pnpm check:links && pnpm check:shots && pnpm check:ssr",
+    "verify": "pnpm check && pnpm depcruise && pnpm typecheck && pnpm build && pnpm test && pnpm test:hooks && pnpm check:links && pnpm check:shots && pnpm check:ssr",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @venuta/db db:generate",

@@ -1,5 +1,6 @@
 import { useForm } from '@tanstack/react-form'
-import { type Event, eventLimits } from '@venuta/core'
+import type { Event } from '@venuta/core'
+import { eventLimits } from '@venuta/core/rules'
 import type { ComponentProps, ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
-import { type Event, shortCodeOf } from '@venuta/core'
+import type { Event } from '@venuta/core'
+import { shortCodeOf } from '@venuta/core/rules'
 import { EventForm, eventValues } from '#/components/event-form'
 import { cacheEvent, eventQuery, statusLabel } from '#/lib/events'
 import { loadMembership } from '#/lib/org-guard'

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { profileLimits } from '@venuta/core'
+import { profileLimits } from '@venuta/core/rules'
 import { useState } from 'react'
 import {
   AuthCard,

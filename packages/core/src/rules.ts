@@ -1,0 +1,16 @@
+// The browser-safe part of core: schemas, limits and pure functions, with no
+// path to @venuta/db at runtime (depcruise `rules-stay-off-the-server`).
+// Browser code imports only this entry; the root `@venuta/core` is server-only.
+
+export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
+export { eventSlug, shortCodeOf } from './event/short-code.ts'
+export {
+  type ProfileInput,
+  profileInput,
+  profileLimits,
+  startingProfile,
+} from './identity/profile-input.ts'
+export { imageUrl, imageUrlLimits } from './image-url.ts'
+export { orgName, orgNameLimits } from './organization/org-name.ts'
+export { orgSlug, orgSlugLimits, orgSlugPattern } from './organization/org-slug.ts'
+export { type PageInput, pageInput } from './page.ts'
