@@ -1,5 +1,4 @@
 import { useForm } from '@tanstack/react-form'
-import { useHydrated } from '@tanstack/react-router'
 import { type Event, eventLimits } from '@venuta/core'
 import type { ComponentProps, ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -124,8 +123,6 @@ export function EventForm({
   error: string | null
   onSave: (input: EventFormInput) => void
 }) {
-  // Server-rendered, so a submit before hydration would post the form natively.
-  const hydrated = useHydrated()
   const form = useForm({
     defaultValues,
     validators: { onSubmit: validate },
@@ -288,7 +285,7 @@ export function EventForm({
           ) : null
         }}
       </form.Subscribe>
-      <Button type="submit" disabled={!hydrated || pending}>
+      <Button type="submit" disabled={pending}>
         {pending ? pendingLabel : submitLabel}
       </Button>
     </form>
