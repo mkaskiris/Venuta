@@ -23,6 +23,14 @@ describe('eventInput', () => {
     ).toMatchObject({ description: '', capacity: null, location: online })
   })
 
+  it('accepts times from the start of 1900 to the end of 9000', () => {
+    const range = {
+      startsAt: new Date('1900-01-01T00:00:00Z'),
+      endsAt: new Date('9000-12-31T23:59:00Z'),
+    }
+    expect(eventInput.parse({ ...valid, ...range })).toMatchObject(range)
+  })
+
   it.each([
     'UTC',
     'America/New_York',
@@ -38,6 +46,8 @@ describe('eventInput', () => {
     ['a description over 5000 characters', { description: 'a'.repeat(5001) }, 'description'],
     ['an end before the start', { endsAt: new Date('2026-03-29T07:59:00Z') }, 'endsAt'],
     ['an end equal to the start', { endsAt: valid.startsAt }, 'endsAt'],
+    ['a start before 1900', { startsAt: new Date('1899-12-31T23:59:00Z') }, 'startsAt'],
+    ['an end after 9000', { endsAt: new Date('9001-01-01T00:00:00Z') }, 'endsAt'],
     ['an unknown time zone', { timeZone: 'Mars/Olympus_Mons' }, 'timeZone'],
     ['a UTC offset instead of a time zone', { timeZone: '+02:00' }, 'timeZone'],
     ['a capacity of 0', { capacity: 0 }, 'capacity'],

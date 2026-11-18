@@ -1,7 +1,7 @@
 import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/lib/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
@@ -121,6 +121,8 @@ describe('event.create', () => {
     ['an end before the start', { endsAt: '2026-07-01T09:00' }],
     ['an end equal to the start', { endsAt: summit.startsAt }],
     ['a date that does not exist', { startsAt: '2026-02-30T10:00' }],
+    ['a start in year 0', { startsAt: '0000-01-01T10:00' }],
+    ['an end in year 10000 in UTC', { endsAt: '9999-12-31T23:00', timeZone: 'America/New_York' }],
     ['an unknown time zone', { timeZone: 'Mars/Olympus_Mons' }],
     ['a venue and a join link', { location: { ...summit.location, url: 'https://x.example' } }],
     ['no location', { location: { kind: 'online' } }],
@@ -136,6 +138,56 @@ describe('event.create', () => {
       ),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     expect(await eventsOfOrg(owner, orgId)).toEqual([])
+  })
+
+  describe('when the short code is taken', () => {
+    /**
+     * Fills each next random buffer with one byte, so each next short code
+     * repeats one letter of its alphabet: 0 reads as "aaaaaaaa", 1 as "bbbbbbbb".
+     */
+    function nextRandomBytes(...bytes: number[]) {
+      const random = vi.spyOn(crypto, 'getRandomValues')
+      for (const byte of bytes) {
+        random.mockImplementationOnce((array) => {
+          if (array) new Uint8Array(array.buffer, array.byteOffset, array.byteLength).fill(byte)
+          return array
+        })
+      }
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it("retries with a new one, even when another Org's Event holds it", async () => {
+      const other = await ownedOrg()
+      const { owner, slug } = await ownedOrg()
+      nextRandomBytes(0)
+      const taken = await call(
+        event.create,
+        { orgSlug: other.slug, event: summit },
+        { context: other.owner },
+      )
+
+      nextRandomBytes(0, 1)
+      const created = await call(event.create, { orgSlug: slug, event: summit }, { context: owner })
+
+      expect(taken.shortCode).toBe('aaaaaaaa')
+      expect(created.shortCode).toBe('bbbbbbbb')
+    })
+
+    it('gives up after 5 tries and creates nothing', async () => {
+      const other = await ownedOrg()
+      const { owner, orgId, slug } = await ownedOrg()
+      nextRandomBytes(2)
+      await call(event.create, { orgSlug: other.slug, event: summit }, { context: other.owner })
+
+      nextRandomBytes(2, 2, 2, 2, 2, 3)
+      const created = call(event.create, { orgSlug: slug, event: summit }, { context: owner })
+
+      await expect(created).rejects.toThrow('No free Event short code after 5 tries')
+      expect(await eventsOfOrg(owner, orgId)).toEqual([])
+    })
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {

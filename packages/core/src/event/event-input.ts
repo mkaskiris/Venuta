@@ -24,6 +24,12 @@ const timeZone = z.string().refine((zone) => {
   }
 })
 
+/** An instant from 1900 through 9000: wide enough for any Event, and within what Postgres stores. */
+const instant = z
+  .date()
+  .min(new Date('1900-01-01T00:00:00Z'))
+  .max(new Date('9000-12-31T23:59:59.999Z'))
+
 const text = (max: number) => z.string().trim().min(1).max(max)
 
 /** Where an Event happens: exactly one of a venue (name and free-text address) or a join link. */
@@ -47,8 +53,8 @@ export const eventInput = z
   .object({
     title: text(eventLimits.title),
     description: z.string().trim().max(eventLimits.description).default(''),
-    startsAt: z.date(),
-    endsAt: z.date(),
+    startsAt: instant,
+    endsAt: instant,
     timeZone,
     location: eventLocation,
     /** The most Registrations the Event takes; null for no limit. */

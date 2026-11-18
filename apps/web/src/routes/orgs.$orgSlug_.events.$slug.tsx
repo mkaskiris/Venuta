@@ -15,6 +15,8 @@ import { m } from '#/paraglide/messages'
  * short code after the last hyphen finds it; a stale title goes to the current slug.
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
+  // Rendered in the browser only: Node's time zone list differs from the browser's.
+  ssr: 'data-only',
   loader: async ({ context, params: { orgSlug, slug } }) => {
     await loadMembership(context.queryClient, orgSlug)
     const code = shortCodeOf(slug)
