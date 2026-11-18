@@ -1,6 +1,6 @@
 ---
 name: venuta-auth
-description: Venuta's lessons on Better Auth and its organization plugin. Use when changing apps/web/src/lib/auth.ts, an auth email, or an Org, Member or invitation flow.
+description: Venuta's lessons on Better Auth and its organization plugin. Use when changing apps/web/src/auth/auth.server.ts, an auth email, or an Org, Member or invitation flow.
 ---
 
 # Venuta auth

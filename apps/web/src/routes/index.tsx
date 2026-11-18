@@ -1,11 +1,15 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { authClient } from '#/auth/auth-client'
 import { LoadMore } from '#/components/load-more'
-import { OrgSwitcher } from '#/components/org-switcher'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { authClient } from '#/lib/auth-client'
-import { myInvitationsQuery, roleLabel, useAnswerInvitation } from '#/lib/invitations'
+import {
+  myInvitationsQuery,
+  roleLabel,
+  useAnswerInvitation,
+} from '#/modules/organization/invitation.queries'
+import { OrgSwitcher } from '#/modules/organization/org-switcher'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

@@ -2,7 +2,7 @@ import { ORPCError, os } from '@orpc/server'
 import { findOrgMembership } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { z } from 'zod'
-import type { Auth } from '#/lib/auth'
+import type { Auth } from '#/auth/auth.server'
 
 /** What every oRPC call starts with. Build it with `createORPCContext` (#/orpc/context). */
 export interface ORPCContext {

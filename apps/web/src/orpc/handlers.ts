@@ -26,24 +26,6 @@ export function createOpenAPIHandler(router: AppRouter): OpenAPIHandler<ORPCCont
             Health: { schema: HealthSchema },
             UndefinedError: { error: 'UndefinedError' },
           },
-          security: [{ bearerAuth: [] }],
-          components: {
-            securitySchemes: {
-              bearerAuth: {
-                type: 'http',
-                scheme: 'bearer',
-              },
-            },
-          },
-        },
-        docsConfig: {
-          authentication: {
-            securitySchemes: {
-              bearerAuth: {
-                token: 'default-token',
-              },
-            },
-          },
         },
       }),
     ],
