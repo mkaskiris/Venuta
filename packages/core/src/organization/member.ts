@@ -1,6 +1,6 @@
 import type { Db } from '@venuta/db'
 import * as members from '@venuta/db/organization/member.repository'
-import type { PageInput } from './page.ts'
+import type { PageInput } from '../page.ts'
 
 /**
  * The Org's Members with their name, email and role, in the order they

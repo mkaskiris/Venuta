@@ -62,3 +62,8 @@ export function assignableRoles(role: string, targetRole: string): readonly Memb
   if (!canManageMembers(role) || targetRole === 'owner') return []
   return invitableRoles
 }
+
+/** Whether a Member with `role` may create and edit the Org's Events. Every Member may see them. */
+export function canManageEvents(role: string) {
+  return role === 'owner' || role === 'admin'
+}

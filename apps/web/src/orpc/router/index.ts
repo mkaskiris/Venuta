@@ -1,3 +1,4 @@
+import { event } from './event'
 import { health } from './health'
 import { invitation } from './invitation'
 import { me } from './me'
@@ -6,6 +7,7 @@ import { org } from './org'
 import { profile } from './profile'
 
 export default {
+  event,
   health,
   invitation,
   me,

@@ -10,6 +10,8 @@ import { newClientIp } from './session'
 export interface ApiPerson {
   email: string
   post: <T = unknown>(path: string, data: unknown) => Promise<T>
+  /** Calls the oRPC procedure at `path` (e.g. `event/create`) through /api/rpc. */
+  rpc: <T = unknown>(path: string, input: unknown) => Promise<T>
 }
 
 /** An email address no other test uses. */
@@ -32,13 +34,16 @@ export async function signedInPerson(
   const password = 'correct horse battery staple'
   const headers = { origin, 'cf-connecting-ip': ip }
 
-  async function post<T>(path: string, data: unknown): Promise<T> {
-    const response = await request.post(`/api/auth${path}`, { data, headers })
+  async function send(path: string, data: unknown): Promise<unknown> {
+    const response = await request.post(path, { data, headers })
     if (!response.ok()) {
-      throw new Error(`POST /api/auth${path}: ${response.status()} ${await response.text()}`)
+      throw new Error(`POST ${path}: ${response.status()} ${await response.text()}`)
     }
-    return (await response.json()) as T
+    return response.json()
   }
+  const post = async <T>(path: string, data: unknown) => (await send(`/api/auth${path}`, data)) as T
+  const rpc = async <T>(path: string, input: unknown) =>
+    ((await send(`/api/rpc/${path}`, { json: input })) as { json: T }).json
 
   await post('/sign-up/email', { name, email, password })
   // Better Auth verifies, then redirects to the confirmation page; no need to load it.
@@ -47,7 +52,7 @@ export async function signedInPerson(
     maxRedirects: 0,
   })
   await post('/sign-in/email', { email, password })
-  return { email, post }
+  return { email, post, rpc }
 }
 
 /**
@@ -94,4 +99,25 @@ export async function addMember(
 ) {
   const invitation = await invite(owner, org, person.email, role)
   await person.post('/organization/accept-invitation', { invitationId: invitation.id })
+}
+
+/** `manager` (an owner or admin) creates a Draft Event in the Org; returns its URL segment. */
+export async function createEvent(
+  manager: ApiPerson,
+  org: ApiOrg,
+  event: { title: string; capacity?: number | null },
+) {
+  const created = await manager.rpc<{ slug: string }>('event/create', {
+    orgSlug: org.slug,
+    event: {
+      description: '',
+      startsAt: '2027-05-20T09:00',
+      endsAt: '2027-05-20T17:00',
+      timeZone: 'Europe/Athens',
+      location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
+      capacity: null,
+      ...event,
+    },
+  })
+  return created.slug
 }

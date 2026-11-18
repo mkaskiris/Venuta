@@ -1,8 +1,8 @@
 import { and, asc, eq, gt, or, type SQL, sql } from 'drizzle-orm'
 import { person } from '../identity/index.ts'
 import type { Db } from '../index.ts'
+import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { member } from './organization.schema.ts'
-import { type Page, type PageRequest, toPage } from './paging.ts'
 
 /** A Member as the Org's Member list shows it; `id` is the Member's, `personId` the Person's. */
 export type OrgMember = Pick<typeof member.$inferSelect, 'id' | 'personId' | 'role'> &

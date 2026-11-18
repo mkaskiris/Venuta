@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, lt, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
+import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { invitation, organization } from './organization.schema.ts'
-import { type Page, type PageRequest, toPage } from './paging.ts'
 
 /** An open invitation as the Org's invitation list shows it. */
 export type OrgInvitation = Pick<

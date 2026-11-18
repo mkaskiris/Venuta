@@ -24,6 +24,9 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api.rpc.$'
 import { Route as OrgsOrgSlugMembersRouteImport } from './routes/orgs.$orgSlug_.members'
 import { Route as OrgsOrgSlugSettingsRouteImport } from './routes/orgs.$orgSlug_.settings'
+import { Route as OrgsOrgSlugEventsIndexRouteImport } from './routes/orgs.$orgSlug_.events.index'
+import { Route as OrgsOrgSlugEventsSlugRouteImport } from './routes/orgs.$orgSlug_.events.$slug'
+import { Route as OrgsOrgSlugEventsNewRouteImport } from './routes/orgs.$orgSlug_.events.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -100,6 +103,21 @@ const OrgsOrgSlugSettingsRoute = OrgsOrgSlugSettingsRouteImport.update({
   path: '/orgs/$orgSlug/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgsOrgSlugEventsIndexRoute = OrgsOrgSlugEventsIndexRouteImport.update({
+  id: '/orgs/$orgSlug_/events/',
+  path: '/orgs/$orgSlug/events/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgsOrgSlugEventsSlugRoute = OrgsOrgSlugEventsSlugRouteImport.update({
+  id: '/orgs/$orgSlug_/events/$slug',
+  path: '/orgs/$orgSlug/events/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgsOrgSlugEventsNewRoute = OrgsOrgSlugEventsNewRouteImport.update({
+  id: '/orgs/$orgSlug_/events/new',
+  path: '/orgs/$orgSlug/events/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -117,6 +135,9 @@ export interface FileRoutesByFullPath {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
+  '/orgs/$orgSlug/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
+  '/orgs/$orgSlug/events/new': typeof OrgsOrgSlugEventsNewRoute
+  '/orgs/$orgSlug/events/': typeof OrgsOrgSlugEventsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -134,6 +155,9 @@ export interface FileRoutesByTo {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
+  '/orgs/$orgSlug/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
+  '/orgs/$orgSlug/events/new': typeof OrgsOrgSlugEventsNewRoute
+  '/orgs/$orgSlug/events': typeof OrgsOrgSlugEventsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -152,6 +176,9 @@ export interface FileRoutesById {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/orgs/$orgSlug_/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug_/settings': typeof OrgsOrgSlugSettingsRoute
+  '/orgs/$orgSlug_/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
+  '/orgs/$orgSlug_/events/new': typeof OrgsOrgSlugEventsNewRoute
+  '/orgs/$orgSlug_/events/': typeof OrgsOrgSlugEventsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -171,6 +198,9 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
+    | '/orgs/$orgSlug/events/$slug'
+    | '/orgs/$orgSlug/events/new'
+    | '/orgs/$orgSlug/events/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -188,6 +218,9 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
+    | '/orgs/$orgSlug/events/$slug'
+    | '/orgs/$orgSlug/events/new'
+    | '/orgs/$orgSlug/events'
   id:
     | '__root__'
     | '/'
@@ -205,6 +238,9 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/orgs/$orgSlug_/members'
     | '/orgs/$orgSlug_/settings'
+    | '/orgs/$orgSlug_/events/$slug'
+    | '/orgs/$orgSlug_/events/new'
+    | '/orgs/$orgSlug_/events/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -223,6 +259,9 @@ export interface RootRouteChildren {
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   OrgsOrgSlugMembersRoute: typeof OrgsOrgSlugMembersRoute
   OrgsOrgSlugSettingsRoute: typeof OrgsOrgSlugSettingsRoute
+  OrgsOrgSlugEventsSlugRoute: typeof OrgsOrgSlugEventsSlugRoute
+  OrgsOrgSlugEventsNewRoute: typeof OrgsOrgSlugEventsNewRoute
+  OrgsOrgSlugEventsIndexRoute: typeof OrgsOrgSlugEventsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -332,6 +371,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgsOrgSlugSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/orgs/$orgSlug_/events/': {
+      id: '/orgs/$orgSlug_/events/'
+      path: '/orgs/$orgSlug/events'
+      fullPath: '/orgs/$orgSlug/events/'
+      preLoaderRoute: typeof OrgsOrgSlugEventsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orgs/$orgSlug_/events/$slug': {
+      id: '/orgs/$orgSlug_/events/$slug'
+      path: '/orgs/$orgSlug/events/$slug'
+      fullPath: '/orgs/$orgSlug/events/$slug'
+      preLoaderRoute: typeof OrgsOrgSlugEventsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orgs/$orgSlug_/events/new': {
+      id: '/orgs/$orgSlug_/events/new'
+      path: '/orgs/$orgSlug/events/new'
+      fullPath: '/orgs/$orgSlug/events/new'
+      preLoaderRoute: typeof OrgsOrgSlugEventsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -351,6 +411,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   OrgsOrgSlugMembersRoute: OrgsOrgSlugMembersRoute,
   OrgsOrgSlugSettingsRoute: OrgsOrgSlugSettingsRoute,
+  OrgsOrgSlugEventsSlugRoute: OrgsOrgSlugEventsSlugRoute,
+  OrgsOrgSlugEventsNewRoute: OrgsOrgSlugEventsNewRoute,
+  OrgsOrgSlugEventsIndexRoute: OrgsOrgSlugEventsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
