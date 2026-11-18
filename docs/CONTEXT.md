@@ -8,11 +8,11 @@ The shared vocabulary for code, tests, issues and PRs. When a term changes, chan
 | **Organization (Org)** | A tenant: the company or community that runs events. Owns events, communities and its members' roles. Every tenant-owned record carries `org_id`. |
 | **Member** | A Person's membership in an Org, with a role (owner, admin, staff). |
 | **Invitation** | An owner's or admin's offer, sent to an email address, to become a Member of their Org as admin or staff. Only a Person signed in with that address can accept it; it expires after 48 hours and can be revoked while pending. |
-| **Event** | A conference, meetup or other gathering run by an Org. Has a time zone, venue or online location, and an agenda. |
+| **Event** | A conference, meetup or other gathering run by an Org. Has a time zone, a venue or an online join link (shown only to registered Persons), and an agenda. It is **Draft** (seen only by Members), **Published** (public, open for Registration until it starts) or **Cancelled** (can be reopened); "ended" follows from its end time. Owners and admins manage Events; staff see them. |
 | **Session** | One item on an Event's agenda (talk, workshop, panel), with time, room and Speakers. |
 | **Speaker** | A person presenting at Sessions, owned by an Org, with its own bio and photo for Event pages. May be linked to a Person, but need not be (organizers add speakers who never sign up). |
 | **Ticket Type** | A kind of admission to an Event (e.g. Early Bird, VIP), with price and capacity. Every Event has at least one; a free Event has a default Ticket Type priced at 0. |
-| **Registration** | A Person's sign-up for an Event via a Ticket Type (always one). The link between a Person and an Event. Attendees are Persons with a Registration, not Members. |
+| **Registration** | A Person's sign-up for an Event via a Ticket Type (always one). The link between a Person and an Event. Attendees are Persons with a Registration, not Members. Only a verified email address can hold one. Either the attendee or an organizer can cancel it. |
 | **Check-in** | Marking a Registration as attended, typically by scanning its QR code. |
 | **Connection** | A networking link between two Persons, persisting across Events. |
 | **Community** | A persistent group run by an Org that outlives individual Events. |
