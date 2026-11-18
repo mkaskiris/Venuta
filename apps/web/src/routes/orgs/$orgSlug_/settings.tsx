@@ -5,8 +5,8 @@ import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-cli
 import { canEditOrg } from '#/auth/roles'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
-import { AuthCard, AuthForm, useAuthForm } from '#/identity/auth-card'
-import { loadMembership } from '#/organization/org-guard'
+import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
+import { loadMembership } from '#/modules/organization/org-guard'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

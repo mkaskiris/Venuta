@@ -4,8 +4,8 @@ import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core/rules
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
-import { AuthCard, AuthForm, useAuthForm } from '#/identity/auth-card'
 import { isCode } from '#/lib/orpc-errors'
+import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

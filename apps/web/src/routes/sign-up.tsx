@@ -12,7 +12,7 @@ import {
   PasswordField,
   ResendVerification,
   useAuthForm,
-} from '#/identity/auth-card'
+} from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/sign-up')({ ssr: 'data-only', component: SignUp })

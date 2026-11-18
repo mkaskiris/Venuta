@@ -15,10 +15,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { AuthForm, useAuthForm } from '#/identity/auth-card'
-import { formatExpiry, orgInvitationsQuery, roleLabel } from '#/organization/invitation.queries'
-import { memberError, orgMembersQuery, useManageMember } from '#/organization/member.queries'
-import { loadMembership } from '#/organization/org-guard'
+import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
+import {
+  formatExpiry,
+  orgInvitationsQuery,
+  roleLabel,
+} from '#/modules/organization/invitation.queries'
+import {
+  memberError,
+  orgMembersQuery,
+  useManageMember,
+} from '#/modules/organization/member.queries'
+import { loadMembership } from '#/modules/organization/org-guard'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

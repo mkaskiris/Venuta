@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { authClient, authErrorCode } from '#/auth/auth-client'
 import { Button } from '#/components/ui/button'
-import { AuthCard, AuthForm, PasswordField, useAuthForm } from '#/identity/auth-card'
+import { AuthCard, AuthForm, PasswordField, useAuthForm } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
 /**

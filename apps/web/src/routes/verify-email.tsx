@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Button } from '#/components/ui/button'
-import { AuthCard } from '#/identity/auth-card'
+import { AuthCard } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
 /** Landing page for the emailed verification link; Better Auth adds `?error=` when it fails. */

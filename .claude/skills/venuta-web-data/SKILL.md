@@ -21,7 +21,7 @@ A procedure has three callers: `/api/rpc` (the app's client), `/api` (REST) and,
 
 ## Lists are paged and filtered on the server
 
-A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`, with a stable order and a "Load more". Prior art: `invitation.listOfOrg` in `apps/web/src/organization/invitation.router.ts`, `packages/db/src/organization/invitation.repository.ts`.
+A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`, with a stable order and a "Load more". Prior art: `invitation.listOfOrg` in `apps/web/src/modules/organization/invitation.router.ts`, `packages/db/src/organization/invitation.repository.ts`.
 
 **Why:** a library's list endpoint returns every row it holds and stops silently at its default limit (Better Auth: 100), so a client-side filter on top hides live rows once history grows. VEN-14's Members page shipped this before review caught it.
 

@@ -3,8 +3,12 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { AuthCard } from '#/identity/auth-card'
-import { invitationQuery, roleLabel, useAnswerInvitation } from '#/organization/invitation.queries'
+import { AuthCard } from '#/modules/identity/auth-card'
+import {
+  invitationQuery,
+  roleLabel,
+  useAnswerInvitation,
+} from '#/modules/organization/invitation.queries'
 import { m } from '#/paraglide/messages'
 
 /**

@@ -2,7 +2,7 @@ import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { org } from '#/organization/org.router'
+import { org } from '#/modules/organization/org.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   emailOf,

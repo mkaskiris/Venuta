@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { authClient } from '#/auth/auth-client'
-import { AuthCard, AuthForm, EmailField, useAuthForm } from '#/identity/auth-card'
+import { AuthCard, AuthForm, EmailField, useAuthForm } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/forgot-password')({

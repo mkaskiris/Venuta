@@ -2,7 +2,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { AuthCard } from '#/identity/auth-card'
+import { AuthCard } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
 /** The router's default error screen: a page failed to load or render. */

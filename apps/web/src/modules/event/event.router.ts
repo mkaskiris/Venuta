@@ -2,7 +2,7 @@ import { ORPCError } from '@orpc/server'
 import { createEvent, findEvent, listEventsOfOrg, pageInput, updateEvent } from '@venuta/core'
 import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
-import { eventFormInput } from '#/event/event-input'
+import { eventFormInput } from '#/modules/event/event-input'
 import { orgScopedWith } from '#/orpc/procedures'
 
 const code = z.string()

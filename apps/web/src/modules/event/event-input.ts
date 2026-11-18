@@ -1,6 +1,6 @@
 import { eventInput } from '@venuta/core/rules'
 import { z } from 'zod'
-import { toInstant, wallClockPattern } from '#/event/wall-clock'
+import { toInstant, wallClockPattern } from '#/modules/event/wall-clock'
 
 /** A wall-clock time that exists on the calendar (no 30 February). */
 const wallClock = z

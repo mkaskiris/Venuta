@@ -1,9 +1,9 @@
-import { event } from '#/event/event.router'
-import { me } from '#/identity/me.router'
-import { profile } from '#/identity/profile.router'
-import { invitation } from '#/organization/invitation.router'
-import { member } from '#/organization/member.router'
-import { org } from '#/organization/org.router'
+import { event } from '#/modules/event/event.router'
+import { me } from '#/modules/identity/me.router'
+import { profile } from '#/modules/identity/profile.router'
+import { invitation } from '#/modules/organization/invitation.router'
+import { member } from '#/modules/organization/member.router'
+import { org } from '#/modules/organization/org.router'
 import { health } from './health'
 
 export default {

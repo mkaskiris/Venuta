@@ -8,8 +8,8 @@ import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { Textarea } from '#/components/ui/textarea'
-import { type EventFormInput, eventFormInput } from '#/event/event-input'
-import { toWallClock } from '#/event/wall-clock'
+import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
+import { toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 const blankValues = {

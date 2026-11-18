@@ -8,8 +8,8 @@ import {
   myInvitationsQuery,
   roleLabel,
   useAnswerInvitation,
-} from '#/organization/invitation.queries'
-import { OrgSwitcher } from '#/organization/org-switcher'
+} from '#/modules/organization/invitation.queries'
+import { OrgSwitcher } from '#/modules/organization/org-switcher'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
