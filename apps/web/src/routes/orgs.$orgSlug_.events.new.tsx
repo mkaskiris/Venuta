@@ -9,7 +9,6 @@ import { m } from '#/paraglide/messages'
 
 /** An owner or admin creates a Draft Event. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/new')({
-  // Rendered in the browser only: the time zone defaults to the browser's.
   ssr: 'data-only',
   loader: async ({ context, params: { orgSlug } }) => {
     const org = await loadMembership(context.queryClient, orgSlug)

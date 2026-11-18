@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useHydrated, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -49,11 +49,9 @@ export function AuthCard({
 
 /**
  * Submit state shared by the auth forms. `submit` returns an error message or
- * null. The submit button stays disabled until hydration so an early click
- * can't post the form natively.
+ * null.
  */
 export function useAuthForm(submit: (form: FormData) => Promise<string | null>) {
-  const hydrated = useHydrated()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,7 +63,7 @@ export function useAuthForm(submit: (form: FormData) => Promise<string | null>) 
     setPending(false)
   }
 
-  return { onSubmit, error, disabled: pending || !hydrated, pending }
+  return { onSubmit, error, pending }
 }
 
 export function AuthForm({
@@ -87,7 +85,7 @@ export function AuthForm({
           <AlertDescription>{form.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" className="w-full" disabled={form.disabled}>
+      <Button type="submit" className="w-full" disabled={form.pending}>
         {form.pending ? pendingLabel : submitLabel}
       </Button>
     </form>
@@ -123,7 +121,6 @@ export interface Credentials {
  * signed in. Sign-in's rate limit applies.
  */
 export function ResendVerification({ credentials }: { credentials: Credentials }) {
-  const hydrated = useHydrated()
   const finishSignIn = useFinishSignIn()
   const [status, setStatus] = useState<'idle' | 'pending' | 'sent' | 'limited' | 'failed'>('idle')
 
@@ -148,7 +145,7 @@ export function ResendVerification({ credentials }: { credentials: Credentials }
         type="button"
         variant="outline"
         className="w-full"
-        disabled={!hydrated || status === 'pending'}
+        disabled={status === 'pending'}
         onClick={resend}
       >
         {m.auth_resend()}

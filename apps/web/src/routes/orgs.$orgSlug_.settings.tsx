@@ -12,6 +12,7 @@ import { m } from '#/paraglide/messages'
 
 /** An owner or admin edits the Org's name and logo. The slug never changes. */
 export const Route = createFileRoute('/orgs/$orgSlug_/settings')({
+  ssr: 'data-only',
   loader: async ({ context, params: { orgSlug } }) => {
     const org = await loadMembership(context.queryClient, orgSlug)
     if (!canEditOrg(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })

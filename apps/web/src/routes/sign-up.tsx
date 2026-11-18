@@ -15,7 +15,7 @@ import { Label } from '#/components/ui/label'
 import { authClient } from '#/lib/auth-client'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/sign-up')({ component: SignUp })
+export const Route = createFileRoute('/sign-up')({ ssr: 'data-only', component: SignUp })
 
 function SignUp() {
   // Kept for resending the verification email, which takes the password.

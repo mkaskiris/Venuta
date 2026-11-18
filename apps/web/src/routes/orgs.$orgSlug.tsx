@@ -1,12 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import {
-  createFileRoute,
-  Link,
-  notFound,
-  redirect,
-  useHydrated,
-  useNavigate,
-} from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import { OrgSwitcher } from '#/components/org-switcher'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -19,6 +12,7 @@ import { m } from '#/paraglide/messages'
 
 /** An Org's home. The slug in the URL says which Org; the server checks membership. */
 export const Route = createFileRoute('/orgs/$orgSlug')({
+  ssr: 'data-only',
   loader: async ({ context, params: { orgSlug } }) => {
     try {
       await Promise.all([
@@ -86,8 +80,6 @@ function OrgPage() {
 function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug: string }) {
   const navigate = useNavigate()
   const leave = useLeaveOrg(organizationId, orgSlug)
-  // The page is server-rendered, so a click before hydration would do nothing.
-  const hydrated = useHydrated()
 
   return (
     <div className="space-y-2 pt-4">
@@ -99,7 +91,7 @@ function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug
       <Button
         variant="outline"
         size="sm"
-        disabled={!hydrated || leave.isPending}
+        disabled={leave.isPending}
         onClick={() => leave.mutate(undefined, { onSuccess: () => navigate({ to: '/' }) })}
       >
         {leave.isPending ? m.org_leaving() : m.org_leave()}

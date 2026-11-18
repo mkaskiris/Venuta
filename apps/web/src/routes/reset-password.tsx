@@ -11,6 +11,7 @@ import { m } from '#/paraglide/messages'
  * redirects here with `?token=` when it works or `?error=INVALID_TOKEN` when not.
  */
 export const Route = createFileRoute('/reset-password')({
+  ssr: 'data-only',
   validateSearch: z.object({
     token: z.string().optional().catch(undefined),
     error: z.string().optional().catch(undefined),

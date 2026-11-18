@@ -11,6 +11,7 @@ import { m } from '#/paraglide/messages'
 
 /** Creates an Org; its creator becomes the owner Member. */
 export const Route = createFileRoute('/new')({
+  ssr: 'data-only',
   loader: async ({ context }) => {
     try {
       await context.queryClient.fetchQuery(orpc.me.queryOptions())

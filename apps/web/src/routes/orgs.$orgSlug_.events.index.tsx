@@ -12,6 +12,7 @@ import { m } from '#/paraglide/messages'
 
 /** Every Member sees the Org's Events; owners and admins can start a new one. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/')({
+  ssr: 'data-only',
   loader: async ({ context, params: { orgSlug } }) => {
     await loadMembership(context.queryClient, orgSlug)
     await context.queryClient.prefetchInfiniteQuery(orgEventsQuery(orgSlug))
