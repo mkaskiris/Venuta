@@ -1,6 +1,6 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/react-start'
-import { runInRequestScope } from '#/lib/request-scope.server'
-import { requestScopeFromEnv } from '#/lib/request-scope-from-env.server'
+import { runInRequestScope } from '#/request-scope.server'
+import { requestScopeFromEnv } from '#/request-scope-from-env.server'
 
 /**
  * Gives every server request its own scope (one lazily opened database

@@ -1,4 +1,4 @@
-import { currentRequestScope } from '#/lib/request-scope.server'
+import { currentRequestScope } from '#/request-scope.server'
 import type { ORPCContext } from './procedures'
 
 /**
