@@ -23,7 +23,7 @@ import {
   invitationEmail,
   passwordResetEmail,
   verificationEmail,
-} from './emails'
+} from './emails.server'
 import { minPasswordLength } from './password'
 
 /**

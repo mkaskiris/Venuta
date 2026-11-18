@@ -1,7 +1,7 @@
 import { organizationClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
 import { ac, memberRoles } from '#/organization/org-roles'
-import type { HookErrorCode } from './auth'
+import type { HookErrorCode } from './auth.server'
 
 export const authClient = createAuthClient({
   plugins: [organizationClient({ ac, roles: memberRoles })],

@@ -4,7 +4,7 @@ import { createDb } from '@venuta/db'
 import { sql } from 'drizzle-orm'
 import { describe, expect, inject, it } from 'vitest'
 import { newSignUp, testBaseUrl, testSecret } from '#/testing/auth'
-import { createRequestScope } from './request-scope'
+import { createRequestScope } from './request-scope.server'
 
 describe('request scope', () => {
   it('uses one connection per request and closes it afterwards', async () => {

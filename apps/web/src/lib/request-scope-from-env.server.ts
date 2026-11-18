@@ -1,7 +1,7 @@
 import { LocalMailer } from '@venuta/adapters/mail'
 import type { Mailer } from '@venuta/core'
 import { env } from '#/env'
-import { createRequestScope, type RequestScope } from './request-scope'
+import { createRequestScope, type RequestScope } from './request-scope.server'
 
 /** A request scope configured from the server environment. */
 export function requestScopeFromEnv(): RequestScope {

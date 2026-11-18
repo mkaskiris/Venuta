@@ -3,7 +3,7 @@ import { timestamps } from '../columns.ts'
 
 // Better Auth tables (email and password). Better Auth's `user` model is our
 // Person: it is renamed with `user.modelName: 'person'` and the foreign keys
-// with `fields.userId: 'personId'` in apps/web/src/lib/auth.ts. Keep the two in
+// with `fields.userId: 'personId'` in apps/web/src/identity/auth.server.ts. Keep the two in
 // sync; Better Auth checks this schema at runtime. Better Auth's `session` model
 // (a login session) is `auth_session`, so `session` stays free for event sessions.
 

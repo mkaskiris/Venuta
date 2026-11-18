@@ -4,7 +4,7 @@ import { canManageMembers } from '#/organization/org-roles'
 import { orgScopedWith } from '#/orpc/procedures'
 
 // Reads only. Changing roles, removing and leaving go through the organization
-// plugin's endpoints (#/identity/auth), which hold the permission and last-owner rules.
+// plugin's endpoints (#/identity/auth.server), which hold the permission and last-owner rules.
 export const member = {
   /** The Org's Members, a page at a time, for its owners and admins. */
   listOfOrg: orgScopedWith(pageInput.shape).handler(({ context, input }) => {

@@ -4,7 +4,7 @@ import { person } from '../identity/index.ts'
 
 // Better Auth organization plugin tables. Its `organizationId` field is the
 // tenant column `org_id`; its `userId` is `personId`, renamed with
-// `schema.member.fields.userId: 'personId'` in apps/web/src/lib/auth.ts. Keep
+// `schema.member.fields.userId: 'personId'` in apps/web/src/identity/auth.server.ts. Keep
 // the two in sync; Better Auth checks this schema at runtime.
 
 /** An Org: the tenant that runs events. `/orgs/<slug>` is its home; the slug never changes. */

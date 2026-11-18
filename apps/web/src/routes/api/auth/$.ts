@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { currentRequestScope } from '#/lib/request-scope'
+import { currentRequestScope } from '#/lib/request-scope.server'
 
 const handle = ({ request }: { request: Request }) =>
   currentRequestScope().getAuth().handler(request)

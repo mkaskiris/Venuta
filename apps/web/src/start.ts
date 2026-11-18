@@ -1,5 +1,5 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/react-start'
-import { runInRequestScope } from '#/lib/request-scope'
+import { runInRequestScope } from '#/lib/request-scope.server'
 import { requestScopeFromEnv } from '#/lib/request-scope-from-env.server'
 
 /**
