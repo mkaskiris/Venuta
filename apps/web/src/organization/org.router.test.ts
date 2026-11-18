@@ -305,14 +305,14 @@ describe('org.get', () => {
     await createOrg(a, { name: 'Org A', slug: slugA })
     await createOrg(b, { name: 'Org B', slug: slugB })
 
-    const otherOrg = call(org.get, { orgSlug: slugB }, { context: a })
-    const unknownOrg = call(org.get, { orgSlug: newSlug('none') }, { context: a })
+    // Each call gets its handler before either is awaited, so neither rejection goes unhandled.
+    const [otherOrg, unknownOrg] = await Promise.all([
+      call(org.get, { orgSlug: slugB }, { context: a }).catch((e) => e),
+      call(org.get, { orgSlug: newSlug('none') }, { context: a }).catch((e) => e),
+    ])
 
-    await expect(otherOrg).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    await expect(unknownOrg).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await otherOrg.catch((e) => e.toJSON())).toEqual(
-      await unknownOrg.catch((e) => e.toJSON()),
-    )
+    expect(otherOrg).toMatchObject({ code: 'NOT_FOUND' })
+    expect(otherOrg.toJSON()).toEqual(unknownOrg.toJSON())
   })
 })
 
