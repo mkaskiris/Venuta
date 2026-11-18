@@ -1,6 +1,6 @@
 import type { Db } from '@venuta/db'
 import * as invitations from '@venuta/db/organization/invitation.repository'
-import type { PageInput } from './page.ts'
+import type { PageInput } from '../page.ts'
 
 /**
  * The Org's open Invitations (pending and not expired), newest first, a page
