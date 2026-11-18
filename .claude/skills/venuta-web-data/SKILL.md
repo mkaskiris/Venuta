@@ -9,7 +9,7 @@ Lessons this codebase learned about loaders, the query cache and mutations. For 
 
 ## After a save, write the cache before you navigate
 
-Put the saved value into the query cache with `queryClient.setQueryData`, then navigate. Prior art: `apps/web/src/routes/profile.tsx` and `apps/web/src/routes/orgs.$orgSlug_.settings.tsx`.
+Put the saved value into the query cache with `queryClient.setQueryData`, then navigate. Prior art: `apps/web/src/routes/profile.tsx` and `apps/web/src/routes/orgs/$orgSlug_/settings.tsx`.
 
 **Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. VEN-19 shipped this as an intermittent "old Org name after save" that only an e2e test caught.
 
@@ -33,7 +33,7 @@ Each mutation shows its own inline destructive `Alert`: a business error's messa
 
 ## A list route that has children is `x.index.tsx`
 
-A flat route file `x.tsx` becomes the parent of `x.new.tsx` and `x.$id.tsx`; with no `<Outlet/>` in it, their pages never render and nothing errors. Name the list page `x.index.tsx`. Prior art: `apps/web/src/routes/orgs.$orgSlug_.events.index.tsx`.
+A route file `x.tsx` becomes the parent of `x/new.tsx` and `x/$id.tsx`; with no `<Outlet/>` in it, their pages never render and nothing errors. Name the list page `x/index.tsx`. Prior art: `apps/web/src/routes/orgs/$orgSlug_/events/index.tsx`.
 
 **Why:** the router reports nothing; VEN-37 hit this while building the Events pages.
 

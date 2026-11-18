@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // Fails when a page route doesn't choose `ssr`, so server rendering is a decision per page
-// rather than the router's default. API routes (api.*) and __root.tsx are not pages.
+// rather than the router's default. API routes (routes/api/) and __root.tsx are not pages.
 // Usage: node .claude/skills/venuta-mode/scripts/route-ssr.mjs   (exit 1 on a page without ssr)
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 
 // The route's options: `createFileRoute('/x')({ ... })` on one line, or up to a `})` at column 0.
 const options = /createFileRoute\([^)]*\)\(\{(?:.*\}\)$|[\s\S]*?\n\}\))/m
 const choosesSsr = (source) => /\bssr:/.test(source.match(options)?.[0] ?? '')
 
 const dir = 'apps/web/src/routes'
-const missing = readdirSync(dir)
-  .filter((f) => f.endsWith('.tsx') && f !== '__root.tsx' && !f.startsWith('api.'))
+const missing = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+  .map((f) => f.split(sep).join('/'))
+  .filter((f) => f.endsWith('.tsx') && f !== '__root.tsx' && !f.startsWith('api/'))
   .filter((f) => !choosesSsr(readFileSync(join(dir, f), 'utf8')))
 
 if (missing.length) {
