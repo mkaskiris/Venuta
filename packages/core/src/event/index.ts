@@ -7,7 +7,6 @@ export {
   findEvent,
   findPublishedEvent,
   listEventsOfOrg,
-  type PublishedEvent,
   updateEvent,
 } from './event.ts'
 export { eventInput, eventLimits, type ValidEventInput } from './event-input.ts'

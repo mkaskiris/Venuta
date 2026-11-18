@@ -374,9 +374,18 @@ describe('event.listOfOrg', () => {
   })
 })
 
-/** Sets the stored status directly, for a status no procedure reaches yet. */
-function setStatus(context: ORPCContext, eventId: string, status: 'cancelled') {
-  return context.getDb().update(schema.event).set({ status }).where(eq(schema.event.id, eventId))
+/** Cancels the Event directly, since no procedure does yet. */
+function cancel(context: ORPCContext, eventId: string) {
+  return context
+    .getDb()
+    .update(schema.event)
+    .set({ status: 'cancelled' })
+    .where(eq(schema.event.id, eventId))
+}
+
+/** Publishes the Event, as an arrangement rather than the call under test. */
+function publish(context: ORPCContext, orgSlug: string, code: string) {
+  return call(event.changeStatus, { orgSlug, code, status: 'published' }, { context })
 }
 
 describe('event.changeStatus', () => {
@@ -407,10 +416,8 @@ describe('event.changeStatus', () => {
   ] as const)('refuses to %s with EVENT_STATUS_CONFLICT', async (_, from, to) => {
     const { owner, orgId, slug, created } = await orgWithEvent()
     const code = created.shortCode
-    if (from === 'published') {
-      await call(event.changeStatus, { orgSlug: slug, code, status: from }, { context: owner })
-    }
-    if (from === 'cancelled') await setStatus(owner, created.id, from)
+    if (from === 'published') await publish(owner, slug, code)
+    if (from === 'cancelled') await cancel(owner, created.id)
 
     await expect(
       call(event.changeStatus, { orgSlug: slug, code, status: to }, { context: owner }),
@@ -457,11 +464,7 @@ describe('event.getPublished', () => {
   /** An Org with one Published online Event. */
   async function orgWithPublishedEvent() {
     const org = await orgWithEvent({ location: { kind: 'online', url: joinLink } })
-    await call(
-      event.changeStatus,
-      { orgSlug: org.slug, code: org.created.shortCode, status: 'published' },
-      { context: org.owner },
-    )
+    await publish(org.owner, org.slug, org.created.shortCode)
     return org
   }
 
@@ -492,11 +495,7 @@ describe('event.getPublished', () => {
 
   it('shows an in-person Event with its venue', async () => {
     const { owner, slug, created } = await orgWithEvent()
-    await call(
-      event.changeStatus,
-      { orgSlug: slug, code: created.shortCode, status: 'published' },
-      { context: owner },
-    )
+    await publish(owner, slug, created.shortCode)
 
     const page = await call(
       event.getPublished,
@@ -535,7 +534,7 @@ describe('event.getPublished', () => {
       'a Cancelled Event',
       async () => {
         const { owner, created } = await orgWithPublishedEvent()
-        await setStatus(owner, created.id, 'cancelled')
+        await cancel(owner, created.id)
         return { owner, code: created.shortCode }
       },
     ],

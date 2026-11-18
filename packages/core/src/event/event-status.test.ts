@@ -6,7 +6,7 @@ describe('statusMove', () => {
     ['draft', 'published'],
     ['published', 'draft'],
   ] as const)('moves a %s Event to %s', (from, to) => {
-    expect(statusMove(from, to)).toEqual({ ok: true, value: { from, to } })
+    expect(statusMove(from, to)).toEqual({ ok: true, value: undefined })
   })
 
   it.each([

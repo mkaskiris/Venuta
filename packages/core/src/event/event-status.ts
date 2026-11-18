@@ -15,6 +15,6 @@ export type StatusTarget = keyof typeof moves
 export function statusMove(
   from: EventStatus,
   to: StatusTarget,
-): Result<{ from: EventStatus; to: StatusTarget }, 'EVENT_STATUS_CONFLICT'> {
-  return from === moves[to] ? ok({ from, to }) : fail('EVENT_STATUS_CONFLICT')
+): Result<void, 'EVENT_STATUS_CONFLICT'> {
+  return from === moves[to] ? ok(undefined) : fail('EVENT_STATUS_CONFLICT')
 }

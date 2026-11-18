@@ -89,7 +89,7 @@ export async function changeEventStatus(
   const move = statusMove(current.status, to)
   if (!move.ok) return move
   // Conditional on the status just read, so a concurrent change fails instead of being overwritten.
-  if (!(await events.updateStatus(db, orgId, shortCode, move.value.from, to))) {
+  if (!(await events.updateStatus(db, orgId, shortCode, current.status, to))) {
     return fail('EVENT_STATUS_CONFLICT')
   }
   return ok(toEvent({ ...current, status: to }))
@@ -118,8 +118,6 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
     org: { name: org.name, slug: org.slug },
   }
 }
-
-export type PublishedEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
 /** The Org's Events, latest start first, a page at a time. */
 export async function listEventsOfOrg(db: Db, orgId: string, page: PageInput) {

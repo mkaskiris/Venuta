@@ -116,27 +116,35 @@ function EventStatusActions({ orgSlug, event }: { orgSlug: string; event: Event 
       onSuccess: (changed) => cacheEvent(queryClient, orgSlug, changed),
     }),
   )
-  const target =
-    event.status === 'published' ? 'draft' : event.status === 'draft' ? 'published' : null
+  const target = ({ draft: 'published', published: 'draft', cancelled: null } as const)[
+    event.status
+  ]
   if (!target) return null
+  const action = {
+    published: {
+      label: m.events_publish(),
+      pendingLabel: m.events_publishing(),
+      variant: 'default',
+      hint: m.events_draft_hint(),
+    },
+    draft: {
+      label: m.events_move_to_draft(),
+      pendingLabel: m.events_moving_to_draft(),
+      variant: 'outline',
+      hint: null,
+    },
+  } as const
+  const { label, pendingLabel, variant, hint } = action[target]
 
   return (
     <section className="space-y-2">
-      {target === 'published' ? (
-        <p className="text-sm text-muted-foreground">{m.events_draft_hint()}</p>
-      ) : null}
+      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
       <Button
-        variant={target === 'published' ? 'default' : 'outline'}
+        variant={variant}
         disabled={change.isPending}
         onClick={() => change.mutate({ orgSlug, code: event.shortCode, status: target })}
       >
-        {target === 'published'
-          ? change.isPending
-            ? m.events_publishing()
-            : m.events_publish()
-          : change.isPending
-            ? m.events_moving_to_draft()
-            : m.events_move_to_draft()}
+        {change.isPending ? pendingLabel : label}
       </Button>
       {change.isError ? (
         <Alert variant="destructive">

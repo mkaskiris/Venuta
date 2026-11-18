@@ -53,12 +53,16 @@ function PublicEvent() {
         <dt>{m.events_field_starts_at()}</dt>
         <dd>
           {formatInZone(event.startsAt, timeZone)}
-          <ViewerTime instant={event.startsAt} timeZone={timeZone} />
+          <ClientOnly>
+            <ViewerTimeText instant={event.startsAt} timeZone={timeZone} />
+          </ClientOnly>
         </dd>
         <dt>{m.events_field_ends_at()}</dt>
         <dd>
           {formatInZone(event.endsAt, timeZone)}
-          <ViewerTime instant={event.endsAt} timeZone={timeZone} />
+          <ClientOnly>
+            <ViewerTimeText instant={event.endsAt} timeZone={timeZone} />
+          </ClientOnly>
         </dd>
         {location.kind === 'in_person' ? (
           <>
@@ -95,25 +99,16 @@ function PublicEvent() {
 
 /**
  * `instant` in the viewer's own time zone, when its wall-clock time there
- * differs from the Event's. Only the browser knows that zone, so it renders
- * after hydration.
+ * differs from the Event's. Only the browser knows that zone, so callers
+ * render it in `ClientOnly`.
  */
-function ViewerTime({ instant, timeZone }: { instant: Date; timeZone: string }) {
-  return (
-    <ClientOnly>
-      <ViewerTimeText instant={instant} timeZone={timeZone} />
-    </ClientOnly>
-  )
-}
-
 function ViewerTimeText({ instant, timeZone }: { instant: Date; timeZone: string }) {
+  const at = new Date(instant)
   const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (toWallClock(new Date(instant), viewerZone) === toWallClock(new Date(instant), timeZone)) {
-    return null
-  }
+  if (toWallClock(at, viewerZone) === toWallClock(at, timeZone)) return null
   return (
     <span className="block text-muted-foreground">
-      {m.events_public_your_time({ time: formatInZone(instant, viewerZone) })}
+      {m.events_public_your_time({ time: formatInZone(at, viewerZone) })}
     </span>
   )
 }
