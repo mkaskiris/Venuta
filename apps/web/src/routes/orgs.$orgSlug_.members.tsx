@@ -4,7 +4,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthForm, useAuthForm } from '#/components/auth-card'
 import { LoadMore } from '#/components/load-more'
@@ -27,6 +27,7 @@ import { m } from '#/paraglide/messages'
  * them, invites Members, and sees and revokes the pending invitations.
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/members')({
+  ssr: 'data-only',
   loader: async ({ context, params: { orgSlug } }) => {
     const org = await loadMembership(context.queryClient, orgSlug)
     if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
@@ -80,8 +81,7 @@ function MemberList({
   const members = useInfiniteQuery(orgMembersQuery(orgSlug))
   const { changeRole, remove } = useManageMember(organizationId, orgSlug)
   const failed = changeRole.error ?? remove.error
-  // Server-rendered, so a click before hydration would do nothing.
-  const disabled = !useHydrated() || changeRole.isPending || remove.isPending
+  const disabled = changeRole.isPending || remove.isPending
   const items = members.data?.pages.flatMap((page) => page.items)
 
   return (

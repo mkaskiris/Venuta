@@ -4,7 +4,10 @@ import { AuthCard, AuthForm, EmailField, useAuthForm } from '#/components/auth-c
 import { authClient } from '#/lib/auth-client'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/forgot-password')({ component: ForgotPassword })
+export const Route = createFileRoute('/forgot-password')({
+  ssr: 'data-only',
+  component: ForgotPassword,
+})
 
 function ForgotPassword() {
   const [sent, setSent] = useState(false)

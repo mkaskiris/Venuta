@@ -1,6 +1,6 @@
 import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect, useHydrated } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { imageUrlLimits, type Profile, profileLimits } from '@venuta/core'
 import { type FormEvent, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -20,6 +20,7 @@ import { client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/profile')({
+  ssr: 'data-only',
   // Fetched fresh on every visit, so a Person who signed out is sent to sign in.
   loader: async ({ context }) => {
     try {
@@ -48,7 +49,6 @@ function ProfilePage() {
     refetchOnMount: false,
   })
   const queryClient = useQueryClient()
-  const hydrated = useHydrated()
   const [pending, setPending] = useState(false)
   const [invalid, setInvalid] = useState<Field[]>([])
   const [outcome, setOutcome] = useState<'saved' | 'failed' | null>(null)
@@ -137,7 +137,7 @@ function ProfilePage() {
             {outcome === 'saved' ? (
               <output className="block text-sm text-muted-foreground">{m.profile_saved()}</output>
             ) : null}
-            <Button type="submit" disabled={pending || !hydrated}>
+            <Button type="submit" disabled={pending}>
               {pending ? m.profile_saving() : m.profile_save()}
             </Button>
           </form>

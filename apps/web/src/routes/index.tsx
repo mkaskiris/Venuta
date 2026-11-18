@@ -9,7 +9,7 @@ import { myInvitationsQuery, roleLabel, useAnswerInvitation } from '#/lib/invita
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/')({ component: Home })
+export const Route = createFileRoute('/')({ ssr: true, component: Home })
 
 /** The signed-in Person, with their Profile's name and photo. */
 type Me = Awaited<ReturnType<typeof client.me>>

@@ -30,3 +30,15 @@ A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`
 Each mutation shows its own inline destructive `Alert`: a business error's message when the procedure declared the error (`isDefinedError` from `@orpc/client`), the generic "something went wrong" text for anything else. There is no global mutation error handler. Business errors are returned as `Result`s and declared per procedure from the catalog in `apps/web/src/lib/business-errors.ts` (`errorsFor`, `orThrow`); see [ADR 0002](../../../docs/adr/0002-expected-failures-are-returned-values.md).
 
 **Why:** only the form knows where its error belongs, and a catalog the compiler checks means a business failure can't reach the person as a generic 500.
+
+## A list route that has children is `x.index.tsx`
+
+A flat route file `x.tsx` becomes the parent of `x.new.tsx` and `x.$id.tsx`; with no `<Outlet/>` in it, their pages never render and nothing errors. Name the list page `x.index.tsx`. Prior art: `apps/web/src/routes/orgs.$orgSlug_.events.index.tsx`.
+
+**Why:** the router reports nothing; VEN-37 hit this while building the Events pages.
+
+## Every page chooses `ssr`
+
+Each page route sets `ssr` explicitly. Ask "is there any point in server rendering it?": `true` for public, shareable pages (first paint, link previews, SEO), `'data-only'` for signed-in and form pages, which is the default answer. `pnpm check:ssr` fails on a page without it.
+
+**Why:** runtime `Intl` data, such as the time-zone list, differs between Node and the browser, so a server-rendered form mismatches on hydration; VEN-37 hit this on the Event form.

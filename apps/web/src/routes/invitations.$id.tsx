@@ -11,7 +11,10 @@ import { m } from '#/paraglide/messages'
  * The page an invitation email links to. The plugin shows an invitation only to
  * a Person signed in with the invited address, and only while it is pending.
  */
-export const Route = createFileRoute('/invitations/$id')({ component: InvitationPage })
+export const Route = createFileRoute('/invitations/$id')({
+  ssr: 'data-only',
+  component: InvitationPage,
+})
 
 function InvitationPage() {
   const { id } = Route.useParams()

@@ -14,7 +14,7 @@ import {
 import { type AuthClientError, authClient } from '#/lib/auth-client'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/sign-in')({ component: SignIn })
+export const Route = createFileRoute('/sign-in')({ ssr: 'data-only', component: SignIn })
 
 /** Sign-in errors, worded so they don't reveal whether an address has an account. */
 function signInError(error: AuthClientError) {

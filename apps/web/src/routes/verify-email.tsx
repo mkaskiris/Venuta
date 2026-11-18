@@ -5,6 +5,7 @@ import { m } from '#/paraglide/messages'
 
 /** Landing page for the emailed verification link; Better Auth adds `?error=` when it fails. */
 export const Route = createFileRoute('/verify-email')({
+  ssr: 'data-only',
   validateSearch: (search: Record<string, unknown>): { error?: string } =>
     typeof search.error === 'string' ? { error: search.error } : {},
   component: VerifyEmail,
