@@ -48,7 +48,7 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
       { ...values, id: crypto.randomUUID(), shortCode },
       { ...generalAdmission, id: crypto.randomUUID(), capacity },
     )
-    if (created) return mustExist(await events.findByShortCode(db, orgId, shortCode), shortCode)
+    if (created) return toEvent(created)
   }
   throw new Error(`No free Event short code after ${shortCodeTries} tries`)
 }
@@ -64,8 +64,8 @@ export async function updateEvent(
   input: ValidEventInput,
 ): Promise<Event | undefined> {
   const { values, capacity } = toValues(input)
-  if (!(await events.update(db, orgId, shortCode, values, capacity))) return undefined
-  return mustExist(await events.findByShortCode(db, orgId, shortCode), shortCode)
+  const updated = await events.update(db, orgId, shortCode, values, capacity)
+  return updated && toEvent(updated)
 }
 
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */
@@ -85,9 +85,8 @@ export async function changeEventStatus(
   to: StatusTarget,
 ): Promise<Result<Event, 'EVENT_STATUS_CONFLICT'> | undefined> {
   // Conditional on the status that moves to `to`, so a concurrent change fails instead of being overwritten.
-  if (await events.updateStatus(db, orgId, shortCode, statusBefore(to), to)) {
-    return ok(mustExist(await events.findByShortCode(db, orgId, shortCode), shortCode))
-  }
+  const moved = await events.updateStatus(db, orgId, shortCode, statusBefore(to), to)
+  if (moved) return ok(toEvent(moved))
   return (await events.findByShortCode(db, orgId, shortCode))
     ? fail('EVENT_STATUS_CONFLICT')
     : undefined
@@ -124,9 +123,4 @@ export async function listEventsOfOrg(db: Db, orgId: string, page: PageInput) {
     items: items.map((event) => ({ ...event, slug: eventSlug(event.title, event.shortCode) })),
     nextCursor,
   }
-}
-
-function mustExist(event: events.EventDetails | undefined, shortCode: string) {
-  if (!event) throw new Error(`Event ${shortCode} is missing`)
-  return toEvent(event)
 }
