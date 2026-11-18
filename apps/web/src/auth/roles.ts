@@ -12,7 +12,7 @@ export const ac = createAccessControl(defaultStatements)
  * A Member's role in an Org, as the organization plugin checks it: owner (the
  * creator; everything), admin (manages the Org and its Members but can't
  * delete the Org) and staff (no Org management). Shared by the server plugin
- * (#/identity/auth.server) and its client (#/identity/auth-client).
+ * (#/auth/auth.server) and its client (#/auth/auth-client).
  */
 export const memberRoles = {
   owner: ac.newRole(ownerAc.statements),

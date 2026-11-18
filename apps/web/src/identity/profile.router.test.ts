@@ -79,3 +79,35 @@ describe('profile', () => {
     })
   })
 })
+
+describe('a Person without a Profile row', () => {
+  async function withoutProfile(name: string) {
+    const context = await signedInPerson(name)
+    const { id } = await call(me, undefined, { context })
+    await context.getDb().delete(schema.profile).where(eq(schema.profile.personId, id))
+    return context
+  }
+
+  it('gets one seeded from sign-up on profile.get, and can update it', async () => {
+    const context = await withoutProfile('  Grace Hopper ')
+
+    expect(await call(profile.get, undefined, { context })).toEqual({
+      name: 'Grace Hopper',
+      headline: null,
+      company: null,
+      avatarUrl: null,
+    })
+    await expect(
+      call(profile.update, { name: 'Admiral Hopper' }, { context }),
+    ).resolves.toMatchObject({ name: 'Admiral Hopper' })
+  })
+
+  it('gets one seeded from sign-up on me', async () => {
+    const context = await withoutProfile('  Katherine Johnson ')
+
+    expect(await call(me, undefined, { context })).toMatchObject({
+      name: 'Katherine Johnson',
+      avatarUrl: null,
+    })
+  })
+})

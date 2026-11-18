@@ -3,7 +3,7 @@ import { InMemoryMailer } from '@venuta/core/testing'
 import { createDb, type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { inject } from 'vitest'
-import { type Auth, createAuth } from '#/identity/auth.server'
+import { type Auth, createAuth } from '#/auth/auth.server'
 import type { ORPCContext } from '#/orpc/procedures'
 
 export const testBaseUrl = 'http://localhost:3000'

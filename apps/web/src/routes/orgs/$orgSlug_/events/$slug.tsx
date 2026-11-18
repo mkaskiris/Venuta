@@ -2,12 +2,12 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import type { Event } from '@venuta/core'
 import { shortCodeOf } from '@venuta/core/rules'
+import { canManageEvents } from '#/auth/roles'
 import { cacheEvent, eventQuery, statusLabel } from '#/event/event.queries'
 import { EventForm, eventValues } from '#/event/event-form'
 import { formatInZone } from '#/event/wall-clock'
 import { isCode } from '#/lib/orpc-errors'
 import { loadMembership } from '#/organization/org-guard'
-import { canManageEvents } from '#/organization/org-roles'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

@@ -1,10 +1,10 @@
 import { ORPCError } from '@orpc/server'
 import { listOpenInvitationsOfOrg, listOpenInvitationsTo, pageInput } from '@venuta/core'
-import { canInvite } from '#/organization/org-roles'
+import { canInvite } from '#/auth/roles'
 import { authed, orgScopedWith } from '#/orpc/procedures'
 
 // Reads only. Inviting, answering and revoking go through the organization
-// plugin's endpoints (#/identity/auth.server).
+// plugin's endpoints (#/auth/auth.server).
 export const invitation = {
   /** The Org's open invitations, a page at a time, for its owners and admins. */
   listOfOrg: orgScopedWith(pageInput.shape).handler(({ context, input }) => {

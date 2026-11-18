@@ -17,7 +17,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError } from 'better-auth/api'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
-import { invitableRoles, memberRoles } from '#/organization/org-roles'
+import { invitableRoles, memberRoles } from '#/auth/roles'
 import {
   existingAccountEmail,
   invitationEmail,

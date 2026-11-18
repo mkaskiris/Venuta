@@ -1,12 +1,12 @@
 import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { canManageEvents } from '#/auth/roles'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { orgEventsQuery, statusLabel } from '#/event/event.queries'
 import { formatInZone } from '#/event/wall-clock'
 import { loadMembership } from '#/organization/org-guard'
-import { canManageEvents } from '#/organization/org-roles'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

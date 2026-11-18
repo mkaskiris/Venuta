@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import { type AuthClientError, authClient } from '#/auth/auth-client'
 import {
   AuthCard,
   AuthForm,
@@ -11,7 +12,6 @@ import {
   useAuthForm,
   useFinishSignIn,
 } from '#/identity/auth-card'
-import { type AuthClientError, authClient } from '#/identity/auth-client'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/sign-in')({ ssr: 'data-only', component: SignIn })

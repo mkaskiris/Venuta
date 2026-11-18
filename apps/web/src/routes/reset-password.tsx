@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { z } from 'zod'
+import { authClient, authErrorCode } from '#/auth/auth-client'
 import { Button } from '#/components/ui/button'
 import { AuthCard, AuthForm, PasswordField, useAuthForm } from '#/identity/auth-card'
-import { authClient, authErrorCode } from '#/identity/auth-client'
 import { m } from '#/paraglide/messages'
 
 /**

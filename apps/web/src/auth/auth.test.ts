@@ -1,12 +1,9 @@
-import { call } from '@orpc/server'
 import type { EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { createDb, schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, inject, it } from 'vitest'
-import { type Auth, createAuth } from '#/identity/auth.server'
-import { me } from '#/identity/me.router'
-import { profile } from '#/identity/profile.router'
+import { type Auth, createAuth } from '#/auth/auth.server'
 import {
   authPost,
   createTestAuth,
@@ -15,7 +12,6 @@ import {
   newSignUp,
   personByEmail,
   sentTo,
-  signedInPerson,
   signUpVerifiedAndSignIn,
   testBaseUrl,
   testSecret,
@@ -68,38 +64,6 @@ describe('sign-up with email and password', () => {
       expect(response.status).toBe(200)
       expect(await personByEmail(db, input.email)).toBeDefined()
       expect(lastLinkSentTo(mailer, input.email)).toContain('/api/auth/verify-email?token=')
-    })
-  })
-
-  describe('a Person without a Profile row', () => {
-    async function withoutProfile(name: string) {
-      const context = await signedInPerson(name)
-      const { id } = await call(me, undefined, { context })
-      await context.getDb().delete(schema.profile).where(eq(schema.profile.personId, id))
-      return context
-    }
-
-    it('gets one seeded from sign-up on profile.get, and can update it', async () => {
-      const context = await withoutProfile('  Grace Hopper ')
-
-      expect(await call(profile.get, undefined, { context })).toEqual({
-        name: 'Grace Hopper',
-        headline: null,
-        company: null,
-        avatarUrl: null,
-      })
-      await expect(
-        call(profile.update, { name: 'Admiral Hopper' }, { context }),
-      ).resolves.toMatchObject({ name: 'Admiral Hopper' })
-    })
-
-    it('gets one seeded from sign-up on me', async () => {
-      const context = await withoutProfile('  Katherine Johnson ')
-
-      expect(await call(me, undefined, { context })).toMatchObject({
-        name: 'Katherine Johnson',
-        avatarUrl: null,
-      })
     })
   })
 

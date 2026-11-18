@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { profileLimits } from '@venuta/core/rules'
 import { useState } from 'react'
+import { authClient } from '#/auth/auth-client'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import {
@@ -12,7 +13,6 @@ import {
   ResendVerification,
   useAuthForm,
 } from '#/identity/auth-card'
-import { authClient } from '#/identity/auth-client'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/sign-up')({ ssr: 'data-only', component: SignUp })

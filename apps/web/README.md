@@ -66,7 +66,7 @@ pnpm dlx shadcn@latest add button
 Better Auth's tables (Person, sessions, accounts, and the organization plugin's
 Org, Member and invitation) are hand-written Drizzle tables in
 `packages/db/src/<module>/*.schema.ts`, passed to the Drizzle adapter in
-`src/identity/auth.server.ts`. Don't use `@better-auth/cli generate` or `migrate`. After
+`src/auth/auth.server.ts`. Don't use `@better-auth/cli generate` or `migrate`. After
 changing a table or adding a plugin, update the Drizzle schema to match, then:
 
 ```bash
