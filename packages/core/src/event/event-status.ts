@@ -1,20 +1,22 @@
-import { fail, ok, type Result } from '@venuta/db'
-import type { EventDetails } from '@venuta/db/event/event.repository'
+export type EventStatus = 'draft' | 'published' | 'cancelled'
 
-export type EventStatus = EventDetails['status']
+/** The statuses an owner or admin can move an Event to. */
+export const statusTargets = ['draft', 'published'] as const satisfies readonly EventStatus[]
+
+export type StatusTarget = (typeof statusTargets)[number]
 
 /** Each status an owner or admin can move an Event to, and the one status it moves from. */
 const moves = { published: 'draft', draft: 'published' } as const satisfies Record<
-  string,
+  StatusTarget,
   EventStatus
 >
 
-export type StatusTarget = keyof typeof moves
+/** The one status an Event moves to `to` from. */
+export function statusBefore(to: StatusTarget): EventStatus {
+  return moves[to]
+}
 
-/** Whether an Event in `from` can move to `to`: Draft to Published and back, nothing else. */
-export function statusMove(
-  from: EventStatus,
-  to: StatusTarget,
-): Result<void, 'EVENT_STATUS_CONFLICT'> {
-  return from === moves[to] ? ok(undefined) : fail('EVENT_STATUS_CONFLICT')
+/** The status an owner or admin can move an Event in `from` to, or null when there is none. */
+export function nextStatus(from: EventStatus): StatusTarget | null {
+  return statusTargets.find((to) => moves[to] === from) ?? null
 }

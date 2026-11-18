@@ -3,7 +3,7 @@ import * as events from '@venuta/db/event/event.repository'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
-import { type StatusTarget, statusMove } from './event-status.ts'
+import { type StatusTarget, statusBefore } from './event-status.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
@@ -84,15 +84,13 @@ export async function changeEventStatus(
   shortCode: string,
   to: StatusTarget,
 ): Promise<Result<Event, 'EVENT_STATUS_CONFLICT'> | undefined> {
-  const current = await events.findByShortCode(db, orgId, shortCode)
-  if (!current) return undefined
-  const move = statusMove(current.status, to)
-  if (!move.ok) return move
-  // Conditional on the status just read, so a concurrent change fails instead of being overwritten.
-  if (!(await events.updateStatus(db, orgId, shortCode, current.status, to))) {
-    return fail('EVENT_STATUS_CONFLICT')
+  // Conditional on the status that moves to `to`, so a concurrent change fails instead of being overwritten.
+  if (await events.updateStatus(db, orgId, shortCode, statusBefore(to), to)) {
+    return ok(mustExist(await events.findByShortCode(db, orgId, shortCode), shortCode))
   }
-  return ok(toEvent({ ...current, status: to }))
+  return (await events.findByShortCode(db, orgId, shortCode))
+    ? fail('EVENT_STATUS_CONFLICT')
+    : undefined
 }
 
 /**

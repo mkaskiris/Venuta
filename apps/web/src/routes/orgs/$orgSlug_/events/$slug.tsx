@@ -2,7 +2,7 @@ import { isDefinedError } from '@orpc/client'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import type { Event } from '@venuta/core'
-import { shortCodeOf } from '@venuta/core/rules'
+import { nextStatus, shortCodeOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -116,9 +116,7 @@ function EventStatusActions({ orgSlug, event }: { orgSlug: string; event: Event 
       onSuccess: (changed) => cacheEvent(queryClient, orgSlug, changed),
     }),
   )
-  const target = ({ draft: 'published', published: 'draft', cancelled: null } as const)[
-    event.status
-  ]
+  const target = nextStatus(event.status)
   if (!target) return null
   const action = {
     published: {

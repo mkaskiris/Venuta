@@ -7,6 +7,7 @@ import {
   findPublishedEvent,
   listEventsOfOrg,
   pageInput,
+  statusTargets,
   updateEvent,
 } from '@venuta/core'
 import { z } from 'zod'
@@ -65,7 +66,7 @@ export const event = {
   }),
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
-  changeStatus: orgScopedWith({ code, status: z.enum(['draft', 'published']) })
+  changeStatus: orgScopedWith({ code, status: z.enum(statusTargets) })
     .errors(errorsFor('EVENT_STATUS_CONFLICT'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')

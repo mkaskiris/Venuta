@@ -1,20 +1,25 @@
-import { describe, expect, it } from 'vitest'
-import { statusMove } from './event-status.ts'
+import type { EventDetails } from '@venuta/db/event/event.repository'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import { type EventStatus, nextStatus, statusBefore } from './event-status.ts'
 
-describe('statusMove', () => {
+// Rules can't import @venuta/db, so they write the statuses out; tsc fails here when they drift.
+expectTypeOf<EventStatus>().toEqualTypeOf<EventDetails['status']>()
+
+describe('nextStatus', () => {
   it.each([
     ['draft', 'published'],
     ['published', 'draft'],
+    ['cancelled', null],
   ] as const)('moves a %s Event to %s', (from, to) => {
-    expect(statusMove(from, to)).toEqual({ ok: true, value: undefined })
+    expect(nextStatus(from)).toBe(to)
   })
+})
 
+describe('statusBefore', () => {
   it.each([
-    ['draft', 'draft'],
-    ['published', 'published'],
-    ['cancelled', 'published'],
-    ['cancelled', 'draft'],
-  ] as const)('refuses to move a %s Event to %s', (from, to) => {
-    expect(statusMove(from, to)).toEqual({ ok: false, reason: 'EVENT_STATUS_CONFLICT' })
+    ['published', 'draft'],
+    ['draft', 'published'],
+  ] as const)('moves an Event to %s only from %s', (to, from) => {
+    expect(statusBefore(to)).toBe(from)
   })
 })
