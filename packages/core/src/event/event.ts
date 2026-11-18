@@ -1,7 +1,7 @@
 import type { Db } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import type { PageInput } from '../page.ts'
-import { type EventInput, type EventLocation, eventInput } from './event-input.ts'
+import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
@@ -10,9 +10,8 @@ const shortCodeTries = 5
 /** The Ticket Type every new Event gets. */
 const generalAdmission = { name: 'General admission', priceCents: 0 }
 
-/** Validates `input` (throws a ZodError if invalid) into the stored columns. */
-function toValues(input: EventInput) {
-  const { location, capacity, ...rest } = eventInput.parse(input)
+/** `input` as the stored columns. */
+function toValues({ location, capacity, ...rest }: ValidEventInput) {
   const values: events.EventValues = {
     ...rest,
     venueName: location.kind === 'in_person' ? location.venueName : null,
@@ -37,7 +36,7 @@ export type Event = ReturnType<typeof toEvent>
  * Creates a Draft Event in the Org with its one Ticket Type, "General
  * admission", free and holding the capacity. Callers check the Member may.
  */
-export async function createEvent(db: Db, orgId: string, input: EventInput): Promise<Event> {
+export async function createEvent(db: Db, orgId: string, input: ValidEventInput): Promise<Event> {
   const { values, capacity } = toValues(input)
   for (let attempt = 0; attempt < shortCodeTries; attempt++) {
     const shortCode = newShortCode()
@@ -60,7 +59,7 @@ export async function updateEvent(
   db: Db,
   orgId: string,
   shortCode: string,
-  input: EventInput,
+  input: ValidEventInput,
 ): Promise<Event | undefined> {
   const { values, capacity } = toValues(input)
   if (!(await events.update(db, orgId, shortCode, values, capacity))) return undefined

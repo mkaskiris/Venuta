@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
-import { AuthCard } from '#/components/auth-card'
 import { EventForm, newEventValues } from '#/components/event-form'
-import { eventQuery, orgEventsQuery } from '#/lib/events'
+import { cacheEvent } from '#/lib/events'
 import { loadMembership } from '#/lib/org-guard'
 import { canManageEvents } from '#/lib/org-roles'
 import { orpc } from '#/orpc/client'
@@ -28,9 +27,7 @@ function NewEvent() {
   const create = useMutation(
     orpc.event.create.mutationOptions({
       onSuccess: async (created) => {
-        // Cache it before leaving, so the manage page shows it without a refetch.
-        queryClient.setQueryData(eventQuery(orgSlug, created.shortCode).queryKey, created)
-        void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
+        cacheEvent(queryClient, orgSlug, created)
         await navigate({
           to: '/orgs/$orgSlug/events/$slug',
           params: { orgSlug, slug: created.slug },
@@ -40,15 +37,11 @@ function NewEvent() {
   )
 
   return (
-    <AuthCard
-      title={m.events_new_title()}
-      description={m.events_new_description()}
-      footer={
-        <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="underline">
-          {m.events_back()}
-        </Link>
-      }
-    >
+    <main className="mx-auto max-w-2xl space-y-6 p-8">
+      <header className="space-y-1">
+        <h1 className="text-3xl font-bold">{m.events_new_title()}</h1>
+        <p className="text-muted-foreground">{m.events_new_description()}</p>
+      </header>
       <EventForm
         defaultValues={newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone)}
         submitLabel={m.events_create()}
@@ -57,6 +50,9 @@ function NewEvent() {
         error={create.isError ? m.auth_something_wrong() : null}
         onSave={(event) => create.mutate({ orgSlug, event })}
       />
-    </AuthCard>
+      <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
+        {m.events_back()}
+      </Link>
+    </main>
   )
 }

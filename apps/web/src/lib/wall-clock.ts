@@ -10,10 +10,12 @@ export const wallClockPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 /**
  * The instant at `wallClock` (`YYYY-MM-DDTHH:mm`) in `timeZone`. A time the
  * clocks skip reads as the same time an hour on, and a time they repeat as its
- * first occurrence (Temporal's 'compatible', as calendars do).
+ * first occurrence (Temporal's 'compatible', as calendars do). Throws for a
+ * date not on the calendar, such as 30 February.
  */
 export function toInstant(wallClock: string, timeZone: string) {
-  const zoned = Temporal.PlainDateTime.from(wallClock).toZonedDateTime(timeZone, {
+  const plain = Temporal.PlainDateTime.from(wallClock, { overflow: 'reject' })
+  const zoned = plain.toZonedDateTime(timeZone, {
     disambiguation: 'compatible',
   })
   return new Date(zoned.epochMilliseconds)

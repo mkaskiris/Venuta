@@ -1,7 +1,7 @@
-import { type AnyFieldApi, useForm } from '@tanstack/react-form'
+import { useForm } from '@tanstack/react-form'
 import { useHydrated } from '@tanstack/react-router'
 import { type Event, eventLimits } from '@venuta/core'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
@@ -12,34 +12,27 @@ import { type EventFormInput, eventFormInput } from '#/lib/event-input'
 import { toWallClock } from '#/lib/wall-clock'
 import { m } from '#/paraglide/messages'
 
-/** One string per input, as the inputs hold them; `toInput` turns them into the server's input. */
-export type EventFormValues = {
-  title: string
-  description: string
-  startsAt: string
-  endsAt: string
-  timeZone: string
-  locationKind: 'in_person' | 'online'
-  venueName: string
-  address: string
-  url: string
-  capacity: string
+const blankValues = {
+  title: '',
+  description: '',
+  startsAt: '',
+  endsAt: '',
+  timeZone: '',
+  locationKind: 'in_person' as Event['location']['kind'],
+  venueName: '',
+  address: '',
+  url: '',
+  capacity: '',
 }
+
+/** One string per input, as the inputs hold them; `toInput` turns them into the server's input. */
+export type EventFormValues = typeof blankValues
+
+type FieldName = keyof EventFormValues
 
 /** A blank form for a new Event in `timeZone`. */
 export function newEventValues(timeZone: string): EventFormValues {
-  return {
-    title: '',
-    description: '',
-    startsAt: '',
-    endsAt: '',
-    timeZone,
-    locationKind: 'in_person',
-    venueName: '',
-    address: '',
-    url: '',
-    capacity: '',
-  }
+  return { ...blankValues, timeZone }
 }
 
 /** The form for `event`, its times as wall-clock times in its own time zone. */
@@ -70,7 +63,7 @@ function toInput({ locationKind, venueName, address, url, capacity, ...rest }: E
   } satisfies EventFormInput
 }
 
-const invalidMessage: Record<keyof EventFormValues, () => string> = {
+const invalidMessage: Record<FieldName, () => string> = {
   title: m.events_title_invalid,
   description: m.events_description_invalid,
   startsAt: m.events_starts_at_invalid,
@@ -83,27 +76,33 @@ const invalidMessage: Record<keyof EventFormValues, () => string> = {
   capacity: m.events_capacity_invalid,
 }
 
-function isField(name: unknown): name is keyof EventFormValues {
-  return typeof name === 'string' && Object.hasOwn(invalidMessage, name)
-}
-
-/** The field an issue at `path` of the server's input belongs to. */
-function fieldAt([first, second]: readonly PropertyKey[]) {
-  const name = first === 'location' && second !== 'kind' ? second : first
-  if (name === 'location' || name === 'kind') return 'locationKind'
-  return isField(name) ? name : 'title'
+/** The field that shows an issue at each path of the server's input. */
+const fieldAtPath: Partial<Record<string, FieldName>> = {
+  title: 'title',
+  description: 'description',
+  startsAt: 'startsAt',
+  endsAt: 'endsAt',
+  timeZone: 'timeZone',
+  location: 'locationKind',
+  'location.kind': 'locationKind',
+  'location.venueName': 'venueName',
+  'location.address': 'address',
+  'location.url': 'url',
+  capacity: 'capacity',
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
 function validate({ value }: { value: EventFormValues }) {
   const result = eventFormInput.safeParse(toInput(value))
   if (result.success) return undefined
-  const fields: Partial<Record<keyof EventFormValues, string>> = {}
+  const fields: Partial<Record<FieldName, string>> = {}
+  let form: string | undefined
   for (const issue of result.error.issues) {
-    const field = fieldAt(issue.path)
-    fields[field] ??= invalidMessage[field]()
+    const field = fieldAtPath[issue.path.join('.')]
+    if (field) fields[field] ??= invalidMessage[field]()
+    else form ??= m.events_invalid()
   }
-  return { fields }
+  return { form, fields }
 }
 
 // Zones this runtime knows; an Event's zone is added when it isn't among them.
@@ -145,94 +144,83 @@ export function EventForm({
     >
       <form.Field name="title">
         {(field) => (
-          <Field field={field} label={m.events_field_title()}>
-            <Input
-              {...inputProps(field)}
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              maxLength={eventLimits.title}
-              required
-            />
-          </Field>
+          <TextField
+            field={field}
+            label={m.events_field_title()}
+            maxLength={eventLimits.title}
+            required
+          />
         )}
       </form.Field>
       <form.Field name="description">
         {(field) => (
-          <Field field={field} label={m.events_field_description()}>
-            <Textarea
-              {...inputProps(field)}
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              maxLength={eventLimits.description}
-            />
-          </Field>
+          <TextAreaField
+            field={field}
+            label={m.events_field_description()}
+            maxLength={eventLimits.description}
+          />
         )}
       </form.Field>
       <form.Field name="startsAt">
         {(field) => (
-          <Field
+          <TextField
             field={field}
             label={m.events_field_starts_at()}
             hint={m.events_field_times_hint()}
-          >
-            <Input
-              {...inputProps(field)}
-              type="datetime-local"
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              required
-            />
-          </Field>
+            type="datetime-local"
+            required
+          />
         )}
       </form.Field>
       <form.Field name="endsAt">
         {(field) => (
-          <Field field={field} label={m.events_field_ends_at()}>
-            <Input
-              {...inputProps(field)}
-              type="datetime-local"
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              required
-            />
-          </Field>
+          <TextField
+            field={field}
+            label={m.events_field_ends_at()}
+            type="datetime-local"
+            required
+          />
         )}
       </form.Field>
       <form.Field name="timeZone">
         {(field) => (
           <Field field={field} label={m.events_field_time_zone()}>
-            <NativeSelect
-              {...inputProps(field)}
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-            >
-              {(timeZones.includes(field.state.value)
-                ? timeZones
-                : [field.state.value, ...timeZones]
-              ).map((zone) => (
-                <NativeSelectOption key={zone} value={zone}>
-                  {zone}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            {(control) => (
+              <NativeSelect
+                {...control}
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+              >
+                {(timeZones.includes(field.state.value)
+                  ? timeZones
+                  : [field.state.value, ...timeZones]
+                ).map((zone) => (
+                  <NativeSelectOption key={zone} value={zone}>
+                    {zone}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
           </Field>
         )}
       </form.Field>
       <form.Field name="locationKind">
         {(field) => (
           <Field field={field} label={m.events_field_location()}>
-            <NativeSelect
-              {...inputProps(field)}
-              value={field.state.value}
-              onChange={(e) =>
-                field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
-              }
-            >
-              <NativeSelectOption value="in_person">
-                {m.events_location_in_person()}
-              </NativeSelectOption>
-              <NativeSelectOption value="online">{m.events_location_online()}</NativeSelectOption>
-            </NativeSelect>
+            {(control) => (
+              <NativeSelect
+                {...control}
+                value={field.state.value}
+                onChange={(e) =>
+                  field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
+                }
+              >
+                <NativeSelectOption value="in_person">
+                  {m.events_location_in_person()}
+                </NativeSelectOption>
+                <NativeSelectOption value="online">{m.events_location_online()}</NativeSelectOption>
+              </NativeSelect>
+            )}
           </Field>
         )}
       </form.Field>
@@ -242,44 +230,35 @@ export function EventForm({
             <>
               <form.Field name="venueName">
                 {(field) => (
-                  <Field field={field} label={m.events_field_venue_name()}>
-                    <Input
-                      {...inputProps(field)}
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      maxLength={eventLimits.venueName}
-                      required
-                    />
-                  </Field>
+                  <TextField
+                    field={field}
+                    label={m.events_field_venue_name()}
+                    maxLength={eventLimits.venueName}
+                    required
+                  />
                 )}
               </form.Field>
               <form.Field name="address">
                 {(field) => (
-                  <Field field={field} label={m.events_field_address()}>
-                    <Textarea
-                      {...inputProps(field)}
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      maxLength={eventLimits.address}
-                      required
-                    />
-                  </Field>
+                  <TextAreaField
+                    field={field}
+                    label={m.events_field_address()}
+                    maxLength={eventLimits.address}
+                    required
+                  />
                 )}
               </form.Field>
             </>
           ) : (
             <form.Field name="url">
               {(field) => (
-                <Field field={field} label={m.events_field_url()}>
-                  <Input
-                    {...inputProps(field)}
-                    type="url"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    maxLength={eventLimits.url}
-                    required
-                  />
-                </Field>
+                <TextField
+                  field={field}
+                  label={m.events_field_url()}
+                  type="url"
+                  maxLength={eventLimits.url}
+                  required
+                />
               )}
             </form.Field>
           )
@@ -287,29 +266,28 @@ export function EventForm({
       </form.Subscribe>
       <form.Field name="capacity">
         {(field) => (
-          <Field
+          <TextField
             field={field}
             label={m.events_field_capacity()}
             hint={m.events_field_capacity_hint()}
-          >
-            <Input
-              {...inputProps(field)}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={eventLimits.capacity}
-              step={1}
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-            />
-          </Field>
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={eventLimits.capacity}
+            step={1}
+          />
         )}
       </form.Field>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <form.Subscribe selector={(state) => state.errors}>
+        {([formError]) => {
+          const shown = error ?? formError
+          return shown ? (
+            <Alert variant="destructive">
+              <AlertDescription>{String(shown)}</AlertDescription>
+            </Alert>
+          ) : null
+        }}
+      </form.Subscribe>
       <Button type="submit" disabled={!hydrated || pending}>
         {pending ? pendingLabel : submitLabel}
       </Button>
@@ -317,40 +295,96 @@ export function EventForm({
   )
 }
 
-/** The props every input shares: its id, blur handling and error description. */
-function inputProps(field: AnyFieldApi) {
-  const invalid = field.state.meta.errors.length > 0
-  return {
-    id: field.name,
-    name: field.name,
-    onBlur: field.handleBlur,
-    'aria-invalid': invalid || undefined,
-    'aria-describedby': invalid ? `${field.name}-error` : undefined,
-  }
+/** What the helpers below read of a TanStack Form field holding a `TValue`. */
+interface FormField<TValue> {
+  name: string
+  state: { value: TValue; meta: { errors: readonly unknown[] } }
+  handleChange: (value: TValue) => void
+  handleBlur: () => void
 }
 
+/** The props a control needs to belong to its label, hint and error. */
+type ControlProps = {
+  id: string
+  name: string
+  onBlur: () => void
+  'aria-invalid': true | undefined
+  'aria-describedby': string | undefined
+}
+
+/** A label, the control `children` renders, an optional hint and the field's first error. */
 function Field({
   field,
   label,
   hint,
   children,
 }: {
-  field: AnyFieldApi
+  field: Omit<FormField<unknown>, 'handleChange'>
   label: string
-  hint?: string
-  children: ReactNode
+  hint?: string | undefined
+  children: (control: ControlProps) => ReactNode
 }) {
   const [error] = field.state.meta.errors
+  const hintId = `${field.name}-hint`
+  const errorId = `${field.name}-error`
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ')
   return (
     <div className="space-y-2">
       <Label htmlFor={field.name}>{label}</Label>
-      {children}
-      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+      {children({
+        id: field.name,
+        name: field.name,
+        onBlur: field.handleBlur,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': describedBy || undefined,
+      })}
+      {hint ? (
+        <p id={hintId} className="text-sm text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
       {error ? (
-        <p id={`${field.name}-error`} className="text-sm text-destructive">
+        <p id={errorId} className="text-sm text-destructive">
           {String(error)}
         </p>
       ) : null}
     </div>
+  )
+}
+
+type FieldLabels = { field: FormField<string>; label: string; hint?: string }
+
+function TextField({ field, label, hint, ...props }: FieldLabels & ComponentProps<typeof Input>) {
+  return (
+    <Field field={field} label={label} hint={hint}>
+      {(control) => (
+        <Input
+          {...control}
+          {...props}
+          value={field.state.value}
+          onChange={(e) => field.handleChange(e.target.value)}
+        />
+      )}
+    </Field>
+  )
+}
+
+function TextAreaField({
+  field,
+  label,
+  hint,
+  ...props
+}: FieldLabels & ComponentProps<typeof Textarea>) {
+  return (
+    <Field field={field} label={label} hint={hint}>
+      {(control) => (
+        <Textarea
+          {...control}
+          {...props}
+          value={field.state.value}
+          onChange={(e) => field.handleChange(e.target.value)}
+        />
+      )}
+    </Field>
   )
 }

@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import { type Event, shortCodeOf } from '@venuta/core'
-import { useState } from 'react'
 import { EventForm, eventValues } from '#/components/event-form'
-import { eventQuery, orgEventsQuery, statusLabel } from '#/lib/events'
+import { cacheEvent, eventQuery, statusLabel } from '#/lib/events'
 import { loadMembership } from '#/lib/org-guard'
 import { canManageEvents } from '#/lib/org-roles'
 import { isCode } from '#/lib/orpc-errors'
@@ -67,13 +66,10 @@ function ManageEvent() {
 function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [saved, setSaved] = useState(false)
   const update = useMutation(
     orpc.event.update.mutationOptions({
       onSuccess: async (updated) => {
-        queryClient.setQueryData(eventQuery(orgSlug, updated.shortCode).queryKey, updated)
-        void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
-        setSaved(true)
+        cacheEvent(queryClient, orgSlug, updated)
         // A new title is a new slug; the code in it is unchanged.
         await navigate({
           to: '/orgs/$orgSlug/events/$slug',
@@ -92,12 +88,9 @@ function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
         pendingLabel={m.events_saving()}
         pending={update.isPending}
         error={update.isError ? m.auth_something_wrong() : null}
-        onSave={(input) => {
-          setSaved(false)
-          update.mutate({ orgSlug, code: event.shortCode, event: input })
-        }}
+        onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, event: input })}
       />
-      {saved ? (
+      {update.isSuccess ? (
         <output className="block text-sm text-muted-foreground">{m.events_saved()}</output>
       ) : null}
     </div>
@@ -107,30 +100,32 @@ function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
 /** What staff see: the Event as entered, with no way to change it. */
 function EventDetails({ event }: { event: Event }) {
   const { location } = event
-  const rows = [
-    [m.events_field_starts_at(), formatInZone(event.startsAt, event.timeZone)],
-    [m.events_field_ends_at(), formatInZone(event.endsAt, event.timeZone)],
-    [m.events_field_time_zone(), event.timeZone],
-    ...(location.kind === 'in_person'
-      ? [
-          [m.events_field_venue_name(), location.venueName],
-          [m.events_field_address(), location.address],
-        ]
-      : [[m.events_field_url(), location.url]]),
-    [m.events_field_capacity(), event.capacity?.toString() ?? m.events_capacity_unlimited()],
-  ]
-
   return (
     <section className="space-y-4">
       <p className="text-sm text-muted-foreground">{m.events_read_only()}</p>
       {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
-      <dl className="grid grid-cols-[8rem_1fr] gap-2 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="whitespace-pre-line">{value}</dd>
-          </div>
-        ))}
+      <dl className="grid grid-cols-[8rem_1fr] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
+        <dt>{m.events_field_starts_at()}</dt>
+        <dd>{formatInZone(event.startsAt, event.timeZone)}</dd>
+        <dt>{m.events_field_ends_at()}</dt>
+        <dd>{formatInZone(event.endsAt, event.timeZone)}</dd>
+        <dt>{m.events_field_time_zone()}</dt>
+        <dd>{event.timeZone}</dd>
+        {location.kind === 'in_person' ? (
+          <>
+            <dt>{m.events_field_venue_name()}</dt>
+            <dd>{location.venueName}</dd>
+            <dt>{m.events_field_address()}</dt>
+            <dd>{location.address}</dd>
+          </>
+        ) : (
+          <>
+            <dt>{m.events_field_url()}</dt>
+            <dd>{location.url}</dd>
+          </>
+        )}
+        <dt>{m.events_field_capacity()}</dt>
+        <dd>{event.capacity ?? m.events_capacity_unlimited()}</dd>
       </dl>
     </section>
   )

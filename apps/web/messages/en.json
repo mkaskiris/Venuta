@@ -184,5 +184,6 @@
   "events_address_invalid": "Enter the venue's address, up to 500 characters.",
   "events_url_invalid": "Enter a join link starting with https://.",
   "events_capacity_invalid": "Enter a whole number of 1 or more, or leave it empty.",
-  "events_location_invalid": "Choose in person or online."
+  "events_location_invalid": "Choose in person or online.",
+  "events_invalid": "Check the Event's details and try again."
 }

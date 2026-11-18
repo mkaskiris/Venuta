@@ -17,8 +17,8 @@ import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { type AuthClientError, authClient, authErrorCode } from '#/lib/auth-client'
 import { formatExpiry, orgInvitationsQuery, roleLabel } from '#/lib/invitations'
 import { memberError, orgMembersQuery, useManageMember } from '#/lib/members'
+import { loadMembership } from '#/lib/org-guard'
 import { assignableRoles, canInvite, invitableRoles } from '#/lib/org-roles'
-import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -28,15 +28,7 @@ import { m } from '#/paraglide/messages'
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/members')({
   loader: async ({ context, params: { orgSlug } }) => {
-    const org = await context.queryClient
-      .fetchQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
-      .catch((error) => {
-        if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
-        // The Org page shows the same not-found for an unknown slug and someone else's Org.
-        if (isCode(error, 'NOT_FOUND'))
-          throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
-        throw error
-      })
+    const org = await loadMembership(context.queryClient, orgSlug)
     if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
     await context.queryClient.ensureQueryData(orpc.me.queryOptions())
   },

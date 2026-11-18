@@ -5,23 +5,15 @@ import { AuthCard, AuthForm, useAuthForm } from '#/components/auth-card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { type AuthClientError, authClient, authErrorCode } from '#/lib/auth-client'
+import { loadMembership } from '#/lib/org-guard'
 import { canEditOrg } from '#/lib/org-roles'
-import { isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /** An owner or admin edits the Org's name and logo. The slug never changes. */
 export const Route = createFileRoute('/orgs/$orgSlug_/settings')({
   loader: async ({ context, params: { orgSlug } }) => {
-    const org = await context.queryClient
-      .fetchQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
-      .catch((error) => {
-        if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
-        // The Org page shows the same not-found for an unknown slug and someone else's Org.
-        if (isCode(error, 'NOT_FOUND'))
-          throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
-        throw error
-      })
+    const org = await loadMembership(context.queryClient, orgSlug)
     if (!canEditOrg(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
   },
   component: OrgSettings,

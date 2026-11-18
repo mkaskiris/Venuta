@@ -56,5 +56,6 @@ export const eventInput = z
   })
   .refine((event) => event.endsAt > event.startsAt, { path: ['endsAt'] })
 
-export type EventInput = z.input<typeof eventInput>
+/** An Event as `eventInput` parses it; services trust their callers to have parsed it. */
+export type ValidEventInput = z.output<typeof eventInput>
 export type EventLocation = z.infer<typeof eventLocation>

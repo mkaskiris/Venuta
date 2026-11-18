@@ -30,6 +30,10 @@ describe('toInstant: a wall-clock time in a time zone', () => {
       '2026-07-01T14:00:00.000Z',
     )
   })
+
+  it('refuses a date not on the calendar', () => {
+    expect(() => toInstant('2026-02-30T10:00', zone)).toThrow(RangeError)
+  })
 })
 
 describe('toWallClock: an instant in a time zone', () => {

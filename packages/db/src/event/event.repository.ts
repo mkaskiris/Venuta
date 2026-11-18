@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, type Column, desc, eq, type GetColumnData, lt, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { event, ticketType } from './event.schema.ts'
@@ -19,24 +19,12 @@ export type EventValues = Pick<
 /** The Ticket Type every new Event gets. */
 export type TicketTypeValues = Pick<typeof ticketType.$inferInsert, 'name' | 'priceCents'>
 
-type DetailColumn =
-  | 'id'
-  | 'title'
-  | 'description'
-  | 'startsAt'
-  | 'endsAt'
-  | 'timeZone'
-  | 'status'
-  | 'venueName'
-  | 'venueAddress'
-  | 'onlineUrl'
-  | 'shortCode'
+/** The row a selection of columns reads as. */
+type RowOf<TFields extends Record<string, Column>> = {
+  [K in keyof TFields]: GetColumnData<TFields[K]>
+}
 
-/** An Event as its manage page shows it, with its Ticket Type's capacity. */
-export type EventDetails = Pick<typeof event.$inferSelect, DetailColumn> &
-  Pick<typeof ticketType.$inferSelect, 'capacity'>
-
-const detailFields: Pick<typeof event, DetailColumn> & Pick<typeof ticketType, 'capacity'> = {
+const detailFields = {
   id: event.id,
   title: event.title,
   description: event.description,
@@ -49,15 +37,12 @@ const detailFields: Pick<typeof event, DetailColumn> & Pick<typeof ticketType, '
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
   capacity: ticketType.capacity,
-}
+} as const
 
-/** An Event as the Org's Event list shows it. */
-export type ListedEvent = Pick<
-  typeof event.$inferSelect,
-  'id' | 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'status' | 'shortCode'
->
+/** An Event as its manage page shows it, with its Ticket Type's capacity. */
+export type EventDetails = RowOf<typeof detailFields>
 
-const listFields: Pick<typeof event, keyof ListedEvent> = {
+const listFields = {
   id: event.id,
   title: event.title,
   startsAt: event.startsAt,
@@ -65,7 +50,10 @@ const listFields: Pick<typeof event, keyof ListedEvent> = {
   timeZone: event.timeZone,
   status: event.status,
   shortCode: event.shortCode,
-}
+} as const
+
+/** An Event as the Org's Event list shows it. */
+export type ListedEvent = RowOf<typeof listFields>
 
 /**
  * Inserts the Event and its one Ticket Type, holding `capacity`, in one

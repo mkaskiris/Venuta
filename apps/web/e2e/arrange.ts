@@ -34,21 +34,16 @@ export async function signedInPerson(
   const password = 'correct horse battery staple'
   const headers = { origin, 'cf-connecting-ip': ip }
 
-  async function post<T>(path: string, data: unknown): Promise<T> {
-    const response = await request.post(`/api/auth${path}`, { data, headers })
+  async function send(path: string, data: unknown): Promise<unknown> {
+    const response = await request.post(path, { data, headers })
     if (!response.ok()) {
-      throw new Error(`POST /api/auth${path}: ${response.status()} ${await response.text()}`)
+      throw new Error(`POST ${path}: ${response.status()} ${await response.text()}`)
     }
-    return (await response.json()) as T
+    return response.json()
   }
-
-  async function rpc<T>(path: string, input: unknown): Promise<T> {
-    const response = await request.post(`/api/rpc/${path}`, { data: { json: input }, headers })
-    if (!response.ok()) {
-      throw new Error(`POST /api/rpc/${path}: ${response.status()} ${await response.text()}`)
-    }
-    return ((await response.json()) as { json: T }).json
-  }
+  const post = async <T>(path: string, data: unknown) => (await send(`/api/auth${path}`, data)) as T
+  const rpc = async <T>(path: string, input: unknown) =>
+    ((await send(`/api/rpc/${path}`, { json: input })) as { json: T }).json
 
   await post('/sign-up/email', { name, email, password })
   // Better Auth verifies, then redirects to the confirmation page; no need to load it.

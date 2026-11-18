@@ -23,7 +23,18 @@ const summit: EventFormInput = {
   capacity: 200,
 }
 
-type Caller = 'owner' | 'admin' | 'staff' | 'non-Member' | 'signed out'
+/** Each caller and the error they get; only staff differ between reading and changing. */
+function refusals(forStaff: 'FORBIDDEN' | null) {
+  return [
+    ['owner', null],
+    ['admin', null],
+    ['staff', forStaff],
+    ['non-Member', 'NOT_FOUND'],
+    ['signed out', 'UNAUTHORIZED'],
+  ] as const
+}
+
+type Caller = ReturnType<typeof refusals>[number][0]
 
 /** The context of someone with `caller`'s relation to the Org. */
 async function contextOf(caller: Caller, org: Awaited<ReturnType<typeof ownedOrg>>) {
@@ -106,7 +117,7 @@ describe('event.create', () => {
     expect(created.location).toEqual(location)
   })
 
-  it.each([
+  it.each<[string, Partial<Record<keyof EventFormInput, unknown>>]>([
     ['an end before the start', { endsAt: '2026-07-01T09:00' }],
     ['an end equal to the start', { endsAt: summit.startsAt }],
     ['a date that does not exist', { startsAt: '2026-02-30T10:00' }],
@@ -117,20 +128,17 @@ describe('event.create', () => {
     const { owner, orgId, slug } = await ownedOrg()
 
     await expect(
-      call(event.create, { orgSlug: slug, event: { ...summit, ...change } } as never, {
-        context: owner,
-      }),
+      call(
+        event.create,
+        // Invalid on purpose: the procedure must refuse what the type would.
+        { orgSlug: slug, event: { ...summit, ...change } as EventFormInput },
+        { context: owner },
+      ),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     expect(await eventsOfOrg(owner, orgId)).toEqual([])
   })
 
-  it.each([
-    ['owner', null],
-    ['admin', null],
-    ['staff', 'FORBIDDEN'],
-    ['non-Member', 'NOT_FOUND'],
-    ['signed out', 'UNAUTHORIZED'],
-  ] as const)('as %s: refused with %s', async (caller, refusal) => {
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await ownedOrg()
     const context = await contextOf(caller, org)
 
@@ -189,13 +197,7 @@ describe('event.update', () => {
     expect(await ticketTypesOf(owner, created.id)).toMatchObject([{ capacity: null }])
   })
 
-  it.each([
-    ['owner', null],
-    ['admin', null],
-    ['staff', 'FORBIDDEN'],
-    ['non-Member', 'NOT_FOUND'],
-    ['signed out', 'UNAUTHORIZED'],
-  ] as const)('as %s: refused with %s', async (caller, refusal) => {
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithEvent()
     const context = await contextOf(caller, org)
 
@@ -228,13 +230,7 @@ describe('event.update', () => {
 })
 
 describe('event.get', () => {
-  it.each([
-    ['owner', null],
-    ['admin', null],
-    ['staff', null],
-    ['non-Member', 'NOT_FOUND'],
-    ['signed out', 'UNAUTHORIZED'],
-  ] as const)('as %s: refused with %s', async (caller, refusal) => {
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithEvent()
     const context = await contextOf(caller, org)
 
@@ -315,13 +311,7 @@ describe('event.listOfOrg', () => {
     expect(withTheirCursor.items).toEqual([])
   })
 
-  it.each([
-    ['owner', null],
-    ['admin', null],
-    ['staff', null],
-    ['non-Member', 'NOT_FOUND'],
-    ['signed out', 'UNAUTHORIZED'],
-  ] as const)('as %s: refused with %s', async (caller, refusal) => {
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithEvent()
     const context = await contextOf(caller, org)
 

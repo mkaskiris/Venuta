@@ -1,5 +1,4 @@
-import { type EventInput, eventInput } from '@venuta/core'
-import { Temporal } from 'temporal-polyfill'
+import { eventInput } from '@venuta/core'
 import { z } from 'zod'
 import { toInstant, wallClockPattern } from '#/lib/wall-clock'
 
@@ -9,7 +8,8 @@ const wallClock = z
   .regex(wallClockPattern)
   .refine((value) => {
     try {
-      Temporal.PlainDateTime.from(value, { overflow: 'reject' })
+      // The calendar check doesn't depend on the zone.
+      toInstant(value, 'UTC')
       return true
     } catch {
       return false
@@ -20,13 +20,14 @@ const { startsAt: _startsAt, endsAt: _endsAt, ...fields } = eventInput.shape
 
 /**
  * An Event as the form sends it: start and end as wall-clock times in
- * `timeZone`, read as the instants core stores. Validates as core does, so a
- * bad Event is refused as BAD_REQUEST before it reaches core.
+ * `timeZone`, read as the instants core stores. The only check an Event gets:
+ * core's services take the parsed result as is.
  */
 export const eventFormInput = z
   .object({ ...fields, startsAt: wallClock, endsAt: wallClock })
   .transform(
-    ({ startsAt, endsAt, ...event }): EventInput => ({
+    // Annotated because pipe needs the output to fit eventInput's input.
+    ({ startsAt, endsAt, ...event }): z.input<typeof eventInput> => ({
       ...event,
       startsAt: toInstant(startsAt, event.timeZone),
       endsAt: toInstant(endsAt, event.timeZone),

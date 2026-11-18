@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
 import { addMember, createEvent, createOrg, signedInPerson, signInPage } from './arrange'
 import { screenshots } from './shots'
 
@@ -73,8 +74,7 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('read-only')
 
-  const code = slug.slice(slug.lastIndexOf('-') + 1)
-  await page.goto(`/orgs/${org.slug}/events/an-old-title-${code}`)
+  await page.goto(`/orgs/${org.slug}/events/an-old-title-${shortCodeOf(slug)}`)
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
 
   await page.goto(`/orgs/${org.slug}/events/new`)
