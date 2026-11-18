@@ -10,6 +10,8 @@ import { newClientIp } from './session'
 export interface ApiPerson {
   email: string
   post: <T = unknown>(path: string, data: unknown) => Promise<T>
+  /** Calls the oRPC procedure at `path` (e.g. `event/create`) through /api/rpc. */
+  rpc: <T = unknown>(path: string, input: unknown) => Promise<T>
 }
 
 /** An email address no other test uses. */
@@ -40,6 +42,14 @@ export async function signedInPerson(
     return (await response.json()) as T
   }
 
+  async function rpc<T>(path: string, input: unknown): Promise<T> {
+    const response = await request.post(`/api/rpc/${path}`, { data: { json: input }, headers })
+    if (!response.ok()) {
+      throw new Error(`POST /api/rpc/${path}: ${response.status()} ${await response.text()}`)
+    }
+    return ((await response.json()) as { json: T }).json
+  }
+
   await post('/sign-up/email', { name, email, password })
   // Better Auth verifies, then redirects to the confirmation page; no need to load it.
   await request.get(await linkInEmailTo(email, 'Verify your email'), {
@@ -47,7 +57,7 @@ export async function signedInPerson(
     maxRedirects: 0,
   })
   await post('/sign-in/email', { email, password })
-  return { email, post }
+  return { email, post, rpc }
 }
 
 /**
@@ -94,4 +104,25 @@ export async function addMember(
 ) {
   const invitation = await invite(owner, org, person.email, role)
   await person.post('/organization/accept-invitation', { invitationId: invitation.id })
+}
+
+/** `manager` (an owner or admin) creates a Draft Event in the Org; returns its URL segment. */
+export async function createEvent(
+  manager: ApiPerson,
+  org: ApiOrg,
+  event: { title: string; capacity?: number | null },
+) {
+  const created = await manager.rpc<{ slug: string }>('event/create', {
+    orgSlug: org.slug,
+    event: {
+      description: '',
+      startsAt: '2027-05-20T09:00',
+      endsAt: '2027-05-20T17:00',
+      timeZone: 'Europe/Athens',
+      location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
+      capacity: null,
+      ...event,
+    },
+  })
+  return created.slug
 }

@@ -9,9 +9,13 @@ import type { ORPCContext } from '#/orpc/procedures'
 export const testBaseUrl = 'http://localhost:3000'
 export const testSecret = 'test-secret-at-least-32-chars-long!!'
 
+// One pool per test file: a pool per Person would exhaust Postgres's connections.
+let testDb: Db | undefined
+
 /** A real Better Auth instance on the test database, with mail recorded in memory. */
 export function createTestAuth() {
-  const db = createDb(inject('databaseUrl'))
+  testDb ??= createDb(inject('databaseUrl'))
+  const db = testDb
   const mailer = new InMemoryMailer()
   const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
   return { auth, db, mailer }

@@ -1,0 +1,65 @@
+import { sql } from 'drizzle-orm'
+import { char, check, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { timestamps } from '../columns.ts'
+import { organization } from '../organization/index.ts'
+
+/**
+ * An Event run by an Org. Times are UTC instants shown in `time_zone` (IANA).
+ * Its location is a venue (name and address) or an online join link, never both.
+ * `short_code` identifies it in links across all Orgs (docs/adr/0004).
+ */
+export const event = pgTable(
+  'event',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    timeZone: text('time_zone').notNull(),
+    status: text('status', { enum: ['draft', 'published', 'cancelled'] })
+      .notNull()
+      .default('draft'),
+    venueName: text('venue_name'),
+    venueAddress: text('venue_address'),
+    onlineUrl: text('online_url'),
+    shortCode: char('short_code', { length: 8 }).notNull().unique(),
+    ...timestamps,
+  },
+  (table) => [
+    index('event_org_id_starts_at_idx').on(table.organizationId, table.startsAt),
+    check('event_ends_after_start', sql`${table.endsAt} > ${table.startsAt}`),
+    check(
+      'event_one_location',
+      sql`(${table.venueName} is not null and ${table.venueAddress} is not null and ${table.onlineUrl} is null)
+        or (${table.onlineUrl} is not null and ${table.venueName} is null and ${table.venueAddress} is null)`,
+    ),
+    check('event_status', sql`${table.status} in ('draft', 'published', 'cancelled')`),
+  ],
+)
+
+/** A kind of admission to an Event, with a price and an optional capacity. */
+export const ticketType = pgTable(
+  'ticket_type',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    priceCents: integer('price_cents').notNull().default(0),
+    /** The most Registrations it takes; null for no limit. */
+    capacity: integer('capacity'),
+    ...timestamps,
+  },
+  (table) => [
+    index('ticket_type_event_id_idx').on(table.eventId),
+    check('ticket_type_capacity_positive', sql`${table.capacity} > 0`),
+  ],
+)

@@ -55,6 +55,9 @@ function OrgPage() {
       <section className="space-y-2">
         <h1 className="text-3xl font-bold">{org.name}</h1>
         <p className="text-muted-foreground">{m.org_role({ role: roleLabel(org.role) })}</p>
+        <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
+          {m.org_events_link()}
+        </Link>
         {canEditOrg(org.role) ? (
           <Link
             to="/orgs/$orgSlug/settings"
