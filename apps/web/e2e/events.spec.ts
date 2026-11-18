@@ -32,7 +32,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events/tech-summit-[a-z2-9]{8}$`))
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
-  await expect(page.getByText('Draft')).toBeVisible()
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Starts')).toHaveValue('2027-05-20T09:00')
   await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
   await shot('created')
@@ -74,6 +74,7 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
   await shot('read-only')
 
   await page.goto(`/orgs/${org.slug}/events/an-old-title-${shortCodeOf(slug)}`)

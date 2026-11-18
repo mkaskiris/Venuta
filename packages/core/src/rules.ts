@@ -3,6 +3,12 @@
 // Browser code imports only this entry; the root `@venuta/core` is server-only.
 
 export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
+export {
+  type EventStatus,
+  nextStatus,
+  type StatusTarget,
+  statusTargets,
+} from './event/event-status.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
 export {
   type ProfileInput,

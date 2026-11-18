@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
 import { linkInEmailTo } from './mailpit'
 import { newClientIp } from './session'
 
@@ -105,7 +106,13 @@ export async function addMember(
 export async function createEvent(
   manager: ApiPerson,
   org: ApiOrg,
-  event: { title: string; capacity?: number | null },
+  event: {
+    title: string
+    capacity?: number | null
+    startsAt?: string
+    endsAt?: string
+    location?: { kind: 'online'; url: string }
+  },
 ) {
   const created = await manager.rpc<{ slug: string }>('event/create', {
     orgSlug: org.slug,
@@ -120,4 +127,13 @@ export async function createEvent(
     },
   })
   return created.slug
+}
+
+/** `manager` publishes the Org's Draft Event at URL segment `slug`. */
+export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
+  await manager.rpc('event/changeStatus', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    status: 'published',
+  })
 }

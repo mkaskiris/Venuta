@@ -1,10 +1,11 @@
 /**
- * Every reason an expected business failure can have, such as 'ALREADY_MEMBER'.
- * Starts empty; the first feature that needs one adds its code here and its
- * entry to the catalog in apps/web/src/lib/business-errors.ts. See
+ * Every reason an expected business failure can have. A new code also needs
+ * its entry in the catalog in apps/web/src/lib/business-errors.ts. See
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
-export type BusinessErrorCode = never
+export type BusinessErrorCode =
+  /** The Event isn't in the status the move starts from, e.g. it was already published. */
+  'EVENT_STATUS_CONFLICT'
 
 /**
  * What a repository or service returns when it can fail in an expected way:

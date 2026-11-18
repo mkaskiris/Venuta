@@ -17,6 +17,11 @@ export function eventQuery(orgSlug: string, code: string) {
   return orpc.event.get.queryOptions({ input: { orgSlug, code } })
 }
 
+/** The Published Event with short code `code`, as its public page shows it to the viewer. */
+export function publishedEventQuery(code: string) {
+  return orpc.event.getPublished.queryOptions({ input: { code } })
+}
+
 /** Caches a just-saved Event, so its manage page shows it without a refetch, and marks the list stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)

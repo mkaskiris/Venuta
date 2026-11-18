@@ -3,7 +3,7 @@ import { fail, ok } from '@venuta/db'
 import { describe, expect, it } from 'vitest'
 import { type BusinessErrorCatalog, errorsFor, errorsFrom, orThrow } from './business-errors'
 
-// The production catalog starts empty, so these tests use their own codes.
+// These tests use their own codes, independent of the production catalog.
 // Results with these codes are written as literals: `fail` only takes real codes.
 type TestCode = 'EVENT_FULL' | 'ALREADY_MEMBER'
 

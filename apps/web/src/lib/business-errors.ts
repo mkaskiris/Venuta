@@ -1,4 +1,5 @@
 import type { BusinessErrorCode } from '@venuta/db'
+import { m } from '#/paraglide/messages'
 
 /** The statuses a business error may have: client errors only, never a 5xx. */
 export type ClientErrorStatus = 400 | 403 | 404 | 409 | 410 | 422 | 429
@@ -14,7 +15,9 @@ export type BusinessErrorCatalog<C extends string> = Record<
  * non-client status, fails to compile. See
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
-export const businessErrors = {} satisfies BusinessErrorCatalog<BusinessErrorCode>
+export const businessErrors = {
+  EVENT_STATUS_CONFLICT: { status: 409, message: m.events_status_conflict() },
+} satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */
 export function errorsFrom<C extends BusinessErrorCatalog<string>>(

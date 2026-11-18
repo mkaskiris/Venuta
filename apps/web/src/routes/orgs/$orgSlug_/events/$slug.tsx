@@ -1,8 +1,11 @@
+import { isDefinedError } from '@orpc/client'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import type { Event } from '@venuta/core'
-import { shortCodeOf } from '@venuta/core/rules'
+import { nextStatus, shortCodeOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
 import { isCode } from '#/lib/orpc-errors'
 import { cacheEvent, eventQuery, statusLabel } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
@@ -53,6 +56,12 @@ function ManageEvent() {
         <h1 className="text-3xl font-bold">{event.title}</h1>
         <p className="text-muted-foreground">{statusLabel(event.status)}</p>
       </header>
+      {canManageEvents(org.role) ? <EventStatusActions orgSlug={orgSlug} event={event} /> : null}
+      {event.status === 'published' ? (
+        <Link to="/events/$slug" params={{ slug: event.slug }} className="block text-sm underline">
+          {m.events_public_link()}
+        </Link>
+      ) : null}
       {canManageEvents(org.role) ? (
         <EditEvent orgSlug={orgSlug} event={event} />
       ) : (
@@ -96,6 +105,53 @@ function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
         <output className="block text-sm text-muted-foreground">{m.events_saved()}</output>
       ) : null}
     </div>
+  )
+}
+
+/** Publishes a Draft Event, or moves a Published one back to Draft. */
+function EventStatusActions({ orgSlug, event }: { orgSlug: string; event: Event }) {
+  const queryClient = useQueryClient()
+  const change = useMutation(
+    orpc.event.changeStatus.mutationOptions({
+      onSuccess: (changed) => cacheEvent(queryClient, orgSlug, changed),
+    }),
+  )
+  const target = nextStatus(event.status)
+  if (!target) return null
+  const action = {
+    published: {
+      label: m.events_publish(),
+      pendingLabel: m.events_publishing(),
+      variant: 'default',
+      hint: m.events_draft_hint(),
+    },
+    draft: {
+      label: m.events_move_to_draft(),
+      pendingLabel: m.events_moving_to_draft(),
+      variant: 'outline',
+      hint: null,
+    },
+  } as const
+  const { label, pendingLabel, variant, hint } = action[target]
+
+  return (
+    <section className="space-y-2">
+      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+      <Button
+        variant={variant}
+        disabled={change.isPending}
+        onClick={() => change.mutate({ orgSlug, code: event.shortCode, status: target })}
+      >
+        {change.isPending ? pendingLabel : label}
+      </Button>
+      {change.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {isDefinedError(change.error) ? change.error.message : m.auth_something_wrong()}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </section>
   )
 }
 

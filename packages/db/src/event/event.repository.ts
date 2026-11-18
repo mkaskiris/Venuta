@@ -24,7 +24,7 @@ type RowOf<TFields extends Record<string, Column>> = {
   [K in keyof TFields]: GetColumnData<TFields[K]>
 }
 
-const detailFields = {
+const eventDetailFields = {
   id: event.id,
   title: event.title,
   description: event.description,
@@ -36,8 +36,9 @@ const detailFields = {
   venueAddress: event.venueAddress,
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
-  capacity: ticketType.capacity,
 } as const
+
+const detailFields = { ...eventDetailFields, capacity: ticketType.capacity } as const
 
 /** An Event as its manage page shows it, with its Ticket Type's capacity. */
 export type EventDetails = RowOf<typeof detailFields>
@@ -55,27 +56,43 @@ const listFields = {
 /** An Event as the Org's Event list shows it. */
 export type ListedEvent = RowOf<typeof listFields>
 
+// No online_url: the public page never reads the join link.
+const publishedFields = {
+  title: event.title,
+  description: event.description,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  venueName: event.venueName,
+  venueAddress: event.venueAddress,
+  shortCode: event.shortCode,
+  organizationId: event.organizationId,
+} as const
+
+/** A Published Event as anyone may see it, with the id of the Org that runs it. */
+export type PublishedEventRow = RowOf<typeof publishedFields>
+
 /**
  * Inserts the Event and its one Ticket Type, holding `capacity`, in one
- * transaction. Returns false, inserting nothing, when another Event already
- * has `shortCode`.
+ * transaction. Returns undefined, inserting nothing, when another Event
+ * already has `shortCode`.
  */
 export function insertWithTicketType(
   db: Db,
   orgId: string,
   values: EventValues & { id: string; shortCode: string },
   ticket: TicketTypeValues & { id: string; capacity: number | null },
-): Promise<boolean> {
+): Promise<EventDetails | undefined> {
   return db.transaction(async (tx) => {
     // The only check across Orgs: short codes are unique globally (docs/adr/0004).
-    const inserted = await tx
+    const [inserted] = await tx
       .insert(event)
       .values({ ...values, organizationId: orgId })
       .onConflictDoNothing({ target: event.shortCode })
-      .returning({ id: event.id })
-    if (!inserted.length) return false
+      .returning(eventDetailFields)
+    if (!inserted) return undefined
     await tx.insert(ticketType).values({ ...ticket, organizationId: orgId, eventId: values.id })
-    return true
+    return { ...inserted, capacity: ticket.capacity }
   })
 }
 
@@ -97,8 +114,51 @@ export async function findByShortCode(
 }
 
 /**
+ * The Published Event with `shortCode`, in any Org, or undefined. A public
+ * read: it filters to Published itself, so no other Event ever leaves it.
+ */
+export async function findPublishedByShortCode(
+  db: Db,
+  shortCode: string,
+): Promise<PublishedEventRow | undefined> {
+  const [row] = await db
+    .select(publishedFields)
+    .from(event)
+    .where(and(eq(event.shortCode, shortCode), eq(event.status, 'published')))
+  return row
+}
+
+/**
+ * Moves the Org's Event with `shortCode` from status `from` to `to`. Returns
+ * undefined when the Org has no such Event or it is no longer in `from`.
+ */
+export async function updateStatus(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  from: EventDetails['status'],
+  to: EventDetails['status'],
+): Promise<EventDetails | undefined> {
+  const [updated] = await db
+    .update(event)
+    .set({ status: to })
+    .from(ticketType)
+    .where(
+      and(
+        eq(event.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        eq(event.status, from),
+        eq(ticketType.eventId, event.id),
+        eq(ticketType.organizationId, orgId),
+      ),
+    )
+    .returning(detailFields)
+  return updated
+}
+
+/**
  * Changes the Org's Event with `shortCode` and its Ticket Type's capacity, in
- * one transaction. Returns false when the Org has no such Event.
+ * one transaction. Returns undefined when the Org has no such Event.
  */
 export function update(
   db: Db,
@@ -106,19 +166,19 @@ export function update(
   shortCode: string,
   values: EventValues,
   capacity: number | null,
-): Promise<boolean> {
+): Promise<EventDetails | undefined> {
   return db.transaction(async (tx) => {
     const [updated] = await tx
       .update(event)
       .set(values)
       .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
-      .returning({ id: event.id })
-    if (!updated) return false
+      .returning(eventDetailFields)
+    if (!updated) return undefined
     await tx
       .update(ticketType)
       .set({ capacity })
       .where(and(eq(ticketType.organizationId, orgId), eq(ticketType.eventId, updated.id)))
-    return true
+    return { ...updated, capacity }
   })
 }
 

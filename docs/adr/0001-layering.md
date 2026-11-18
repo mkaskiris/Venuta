@@ -14,7 +14,10 @@ Three layers, enforced by `pnpm depcruise`:
 
 - **Controller**: oRPC procedures in `apps/web`. They read the session, call core and return the result. They never import repositories.
 - **Service**: `packages/core`. It holds business rules and Zod schemas, and may import `@venuta/db` (repositories and types) and pure libraries without I/O that `docs/STACK.md` lists, such as `zod`. It may not import `drizzle-orm`, frameworks (React, TanStack, oRPC, Better Auth) or vendor SDKs. Those stay behind core interfaces implemented in `packages/adapters`, as `Mailer` is.
-- **Repository**: `packages/db/src/<module>/<entity>.repository.ts`. Repositories are plain exported functions that take `db` first, with no interfaces or classes, and they own every Drizzle query. A repository for a tenant-owned table takes `orgId` as a required parameter, so no query can leave it out.
+- **Repository**: `packages/db/src/<module>/<entity>.repository.ts`. Repositories are plain exported functions that take `db` first, with no interfaces or classes, and they own every Drizzle query. A query on a tenant-owned table has one of three access levels, matching the oRPC bases in `apps/web/src/orpc/procedures.ts`:
+  - **Org management** (`orgScopedWith`): takes `orgId` as a required parameter and filters by it, so no query can leave it out.
+  - **Public** (`pub`): takes no `orgId` and filters to public data, such as Published Events, in its own `WHERE`, so it can return nothing else whoever calls it.
+  - **Signed-in Person** (`authed`): takes `personId` and filters to that Person's own rows.
 
 `packages/db` also keeps the client, the migrations, the shared column helpers (`columns.ts`) and `schema/index.ts`, which collects every module's tables for Drizzle. Better Auth's adapter in `apps/web` keeps using the schema directly, since it imports schema rather than repositories.
 
