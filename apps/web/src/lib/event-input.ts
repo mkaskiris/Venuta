@@ -1,4 +1,4 @@
-import { eventInput } from '@venuta/core'
+import { eventInput } from '@venuta/core/rules'
 import { z } from 'zod'
 import { toInstant, wallClockPattern } from '#/lib/wall-clock'
 

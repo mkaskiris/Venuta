@@ -17,7 +17,13 @@ const config = defineConfig({
     }),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      // Fails the build when browser code reaches server-only packages; browser
+      // code imports `@venuta/core/rules` (docs/adr/0001-layering.md).
+      importProtection: {
+        client: { specifiers: ['@venuta/core', /^@venuta\/(db|adapters)(\/|$)/] },
+      },
+    }),
     viteReact(),
   ],
 })

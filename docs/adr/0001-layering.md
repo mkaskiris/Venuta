@@ -13,10 +13,16 @@ Status: accepted (VEN-12)
 Three layers, enforced by `pnpm depcruise`:
 
 - **Controller**: oRPC procedures in `apps/web`. They read the session, call core and return the result. They never import repositories.
-- **Service**: `packages/core`. It holds business rules and Zod schemas, and may import `zod` and `@venuta/db` (repositories and types). It may not import `drizzle-orm`, frameworks (React, TanStack, oRPC, Better Auth) or vendor SDKs. Those stay behind core interfaces implemented in `packages/adapters`, as `Mailer` is.
+- **Service**: `packages/core`. It holds business rules and Zod schemas, and may import `@venuta/db` (repositories and types) and pure libraries without I/O that `docs/STACK.md` lists, such as `zod`. It may not import `drizzle-orm`, frameworks (React, TanStack, oRPC, Better Auth) or vendor SDKs. Those stay behind core interfaces implemented in `packages/adapters`, as `Mailer` is.
 - **Repository**: `packages/db/src/<module>/<entity>.repository.ts`. Repositories are plain exported functions that take `db` first, with no interfaces or classes, and they own every Drizzle query. A repository for a tenant-owned table takes `orgId` as a required parameter, so no query can leave it out.
 
 `packages/db` also keeps the client, the migrations, the shared column helpers (`columns.ts`) and `schema/index.ts`, which collects every module's tables for Drizzle. Better Auth's adapter in `apps/web` keeps using the schema directly, since it imports schema rather than repositories.
+
+### What the browser may import
+
+Core has two entries. `@venuta/core/rules` holds the schemas, limits and pure functions a form shares with the server, and reaches nothing in `@venuta/db`. The root `@venuta/core` adds the services and is server-only, because importing it pulls the repositories and every Drizzle table into the browser bundle. Browser code imports runtime values only from `@venuta/core/rules`; a service's types, such as `Event`, come from the root with `import type`, which erases at build time.
+
+Two checks enforce this. The `rules-stay-off-the-server` depcruise rule keeps `@venuta/db` unreachable from `rules`, and the web build's import protection (`apps/web/vite.config.ts`) fails when browser code imports the core root, `@venuta/db` or `@venuta/adapters`. `pnpm verify` runs both.
 
 ### Modules (a light modular monolith)
 
