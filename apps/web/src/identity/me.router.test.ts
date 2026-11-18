@@ -7,8 +7,8 @@ import {
   signUpVerifiedAndSignIn,
   testContext,
 } from '#/testing/auth'
-import { me } from './me'
-import { profile } from './profile'
+import { me } from './me.router'
+import { profile } from './profile.router'
 
 describe('me (a procedure that requires a session)', () => {
   it('refuses anonymous calls', async () => {

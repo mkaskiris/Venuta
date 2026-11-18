@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Mailer } from '@venuta/core'
 import { type Db, openRequestDb } from '@venuta/db'
-import { type Auth, createAuth } from './auth'
+import { type Auth, createAuth } from '#/identity/auth'
 
 export interface RequestScopeConfig {
   databaseUrl: string

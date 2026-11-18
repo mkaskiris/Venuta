@@ -13,7 +13,7 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
-import { org } from './org'
+import { org } from './org.router'
 
 async function orgWithSlug(context: ORPCContext, slug: string) {
   const [row] = await context

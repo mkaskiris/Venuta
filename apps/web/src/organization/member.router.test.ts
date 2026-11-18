@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, ownedOrg, signedInMember, signedInPerson } from '#/testing/auth'
-import { member } from './member'
+import { member } from './member.router'
 
 /** Sets when the Person became a Member, so the oldest-first order doesn't depend on timing. */
 async function joinedMinutesAgo(context: ORPCContext, organizationId: string, minutes: number) {

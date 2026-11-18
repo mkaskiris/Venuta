@@ -10,8 +10,8 @@ import {
   ResendVerification,
   useAuthForm,
   useFinishSignIn,
-} from '#/components/auth-card'
-import { type AuthClientError, authClient } from '#/lib/auth-client'
+} from '#/identity/auth-card'
+import { type AuthClientError, authClient } from '#/identity/auth-client'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/sign-in')({ ssr: 'data-only', component: SignIn })

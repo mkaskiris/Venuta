@@ -2,9 +2,9 @@ import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { member as memberRouter } from '#/organization/member.router'
+import { org } from '#/organization/org.router'
 import type { ORPCContext } from '#/orpc/procedures'
-import { member as memberRouter } from '#/orpc/router/member'
-import { org } from '#/orpc/router/org'
 import { ownedOrg, signedInMember } from '#/testing/auth'
 
 // The organization plugin holds these rules (its update-member-role, remove-member

@@ -4,9 +4,9 @@ import {
   type AuthErrorCode,
   authClient,
   authErrorCode,
-} from '#/lib/auth-client'
-import type { MemberRole } from '#/lib/org-roles'
+} from '#/identity/auth-client'
 import { paging } from '#/lib/paging'
+import type { MemberRole } from '#/organization/org-roles'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

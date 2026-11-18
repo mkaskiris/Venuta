@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
-import { EventForm, newEventValues } from '#/components/event-form'
-import { cacheEvent } from '#/lib/events'
-import { loadMembership } from '#/lib/org-guard'
-import { canManageEvents } from '#/lib/org-roles'
+import { cacheEvent } from '#/event/event.queries'
+import { EventForm, newEventValues } from '#/event/event-form'
+import { loadMembership } from '#/organization/org-guard'
+import { canManageEvents } from '#/organization/org-roles'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 

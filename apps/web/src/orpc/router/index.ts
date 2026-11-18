@@ -1,10 +1,10 @@
-import { event } from './event'
+import { event } from '#/event/event.router'
+import { me } from '#/identity/me.router'
+import { profile } from '#/identity/profile.router'
+import { invitation } from '#/organization/invitation.router'
+import { member } from '#/organization/member.router'
+import { org } from '#/organization/org.router'
 import { health } from './health'
-import { invitation } from './invitation'
-import { me } from './me'
-import { member } from './member'
-import { org } from './org'
-import { profile } from './profile'
 
 export default {
   event,

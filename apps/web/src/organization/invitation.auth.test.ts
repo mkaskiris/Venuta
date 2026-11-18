@@ -2,8 +2,8 @@ import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { org } from '#/organization/org.router'
 import type { ORPCContext } from '#/orpc/procedures'
-import { org } from '#/orpc/router/org'
 import {
   emailOf,
   lastLinkSentTo,

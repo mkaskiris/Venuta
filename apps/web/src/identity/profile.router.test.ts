@@ -3,8 +3,8 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createTestAuth, signedInPerson, testContext } from '#/testing/auth'
-import { me } from './me'
-import { profile } from './profile'
+import { me } from './me.router'
+import { profile } from './profile.router'
 
 const changes = {
   name: 'Grace Hopper',

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { AuthCard } from '#/components/auth-card'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { invitationQuery, roleLabel, useAnswerInvitation } from '#/lib/invitations'
+import { AuthCard } from '#/identity/auth-card'
+import { invitationQuery, roleLabel, useAnswerInvitation } from '#/organization/invitation.queries'
 import { m } from '#/paraglide/messages'
 
 /**

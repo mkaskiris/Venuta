@@ -4,9 +4,9 @@ import { InMemoryMailer } from '@venuta/core/testing'
 import { createDb, schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, inject, it } from 'vitest'
-import { type Auth, createAuth } from '#/lib/auth'
-import { me } from '#/orpc/router/me'
-import { profile } from '#/orpc/router/profile'
+import { type Auth, createAuth } from '#/identity/auth'
+import { me } from '#/identity/me.router'
+import { profile } from '#/identity/profile.router'
 import {
   authPost,
   createTestAuth,

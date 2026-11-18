@@ -2,7 +2,7 @@ import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EventFormInput } from '#/lib/event-input'
+import type { EventFormInput } from '#/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   createTestAuth,
@@ -11,7 +11,7 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
-import { event } from './event'
+import { event } from './event.router'
 
 const summit: EventFormInput = {
   title: 'Tech Summit',

@@ -13,8 +13,8 @@ import {
 } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
-import { type AuthClientError, authClient, authErrorCode } from '#/lib/auth-client'
-import { minPasswordLength } from '#/lib/password'
+import { type AuthClientError, authClient, authErrorCode } from '#/identity/auth-client'
+import { minPasswordLength } from '#/identity/password'
 import { m } from '#/paraglide/messages'
 
 /** Centered card and form for the auth pages and other single-form pages, such as Org settings. */

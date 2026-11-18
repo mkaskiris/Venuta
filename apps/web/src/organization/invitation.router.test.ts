@@ -12,7 +12,7 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
-import { invitation } from './invitation'
+import { invitation } from './invitation.router'
 
 /** Invites `email` to the Org as the context's Person, through Better Auth's endpoint. */
 function invite(context: ORPCContext, organizationId: string, email: string, role = 'staff') {
