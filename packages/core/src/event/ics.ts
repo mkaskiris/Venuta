@@ -53,13 +53,15 @@ function text(value: string) {
     .replace(/\r?\n/g, '\\n')
 }
 
+const utf8 = new TextEncoder()
+
 /** Splits `line` into lines of at most 75 octets of UTF-8, each after the first starting with a space. */
 function fold(line: string) {
   const lines: string[] = []
   let current = ''
   let octets = 0
   for (const char of line) {
-    const size = utf8Size(char)
+    const size = utf8.encode(char).length
     if (octets + size > 75) {
       lines.push(current)
       current = ' '
@@ -70,9 +72,4 @@ function fold(line: string) {
   }
   lines.push(current)
   return lines.join('\r\n')
-}
-
-function utf8Size(char: string) {
-  const code = char.codePointAt(0) ?? 0
-  return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
 }
