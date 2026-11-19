@@ -1,5 +1,5 @@
 import { isDefinedError } from '@orpc/client'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import type { Event } from '@venuta/core'
 import { nextStatus, shortCodeOf } from '@venuta/core/rules'
@@ -55,10 +55,14 @@ function ManageEvent() {
   const [version, setVersion] = useState(event.version)
   // A Reload remounts the writers, refilling the form and clearing their errors.
   const [reloads, setReloads] = useState(0)
+  // Each write sends `version` and adopts the next only once it lands, so a second write
+  // sent meanwhile would be refused as a conflict with the page's own first.
+  const writing = useIsMutating({ mutationKey: orpc.event.key({ type: 'mutation' }) }) > 0
   const writer = {
     orgSlug,
     event,
     version,
+    writing,
     onWritten: setVersion,
     onReloaded: (latest: Event) => {
       setVersion(latest.version)
@@ -94,11 +98,13 @@ interface WriterProps {
   orgSlug: string
   event: Event
   version: number
+  /** One of the page's writes is pending; the others wait for it. */
+  writing: boolean
   onWritten: (version: number) => void
   onReloaded: (latest: Event) => void
 }
 
-function EditEvent({ orgSlug, event, version, onWritten, onReloaded }: WriterProps) {
+function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const update = useMutation(
@@ -123,6 +129,7 @@ function EditEvent({ orgSlug, event, version, onWritten, onReloaded }: WriterPro
         submitLabel={m.events_save()}
         pendingLabel={m.events_saving()}
         pending={update.isPending}
+        disabled={writing}
         error={update.isError && !isConflict(update.error) ? m.auth_something_wrong() : null}
         onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
@@ -137,7 +144,14 @@ function EditEvent({ orgSlug, event, version, onWritten, onReloaded }: WriterPro
 }
 
 /** Publishes a Draft Event, or moves a Published one back to Draft. */
-function EventStatusActions({ orgSlug, event, version, onWritten, onReloaded }: WriterProps) {
+function EventStatusActions({
+  orgSlug,
+  event,
+  version,
+  writing,
+  onWritten,
+  onReloaded,
+}: WriterProps) {
   const queryClient = useQueryClient()
   const change = useMutation(
     orpc.event.changeStatus.mutationOptions({
@@ -170,7 +184,7 @@ function EventStatusActions({ orgSlug, event, version, onWritten, onReloaded }: 
       {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
       <Button
         variant={variant}
-        disabled={change.isPending}
+        disabled={writing}
         onClick={() => change.mutate({ orgSlug, code: event.shortCode, version, status: target })}
       >
         {change.isPending ? pendingLabel : label}

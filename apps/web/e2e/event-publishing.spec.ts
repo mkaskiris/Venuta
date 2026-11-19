@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import { createEvent, createOrg, publishEvent, signedInPerson, signInPage } from './arrange'
 import { screenshots } from './shots'
@@ -100,3 +100,49 @@ test('an owner publishes an Event, then edits its title and saves without a relo
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await shot('saved-after-publish')
 })
+
+test('an owner cannot publish while a save is pending, nor save while publishing', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const save = page.getByRole('button', { name: 'Save' })
+  const publish = page.getByRole('button', { name: 'Publish' })
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  const releaseSave = await holdRequest(page, '**/api/rpc/event/update')
+  await page.getByLabel('Title').fill('Tech Summit 2027')
+  await save.click()
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  await expect(publish).toBeDisabled()
+  await shot('publish-waits-for-save')
+  releaseSave()
+  await expect(page.getByText('Event saved.')).toBeVisible()
+
+  const releasePublish = await holdRequest(page, '**/api/rpc/event/changeStatus')
+  await publish.click()
+  await expect(save).toBeDisabled()
+  await shot('save-waits-for-publish')
+  releasePublish()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
+  await expect(save).toBeEnabled()
+})
+
+/** Holds the next request to `url` until the returned function is called. */
+async function holdRequest(page: Page, url: string) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    url,
+    async (route) => {
+      await released
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  return release
+}
