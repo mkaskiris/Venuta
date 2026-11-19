@@ -24,7 +24,7 @@ function toValues({ location, capacity, ...rest }: ValidEventInput) {
 }
 
 /** Where the stored Event happens. */
-export function locationOf({
+function locationOf({
   venueName,
   venueAddress,
   onlineUrl,
@@ -35,13 +35,23 @@ export function locationOf({
     : { kind: 'in_person', venueName: venueName ?? '', address: venueAddress ?? '' }
 }
 
-/** An Event as its manage page shows it. */
-function toEvent({ venueName, venueAddress, onlineUrl, ...event }: events.EventDetails) {
+type StoredEvent = Pick<
+  events.EventDetails,
+  'title' | 'shortCode' | 'venueName' | 'venueAddress' | 'onlineUrl'
+>
+
+/** A stored Event with its location and slug, as the manage page and confirmation email show it. */
+export function toEvent<TEvent extends StoredEvent>({
+  venueName,
+  venueAddress,
+  onlineUrl,
+  ...event
+}: TEvent) {
   const location = locationOf({ venueName, venueAddress, onlineUrl })
   return { ...event, location, slug: eventSlug(event.title, event.shortCode) }
 }
 
-export type Event = ReturnType<typeof toEvent>
+export type Event = ReturnType<typeof toEvent<events.EventDetails>>
 
 /**
  * Creates a Draft Event in the Org with its one Ticket Type, "General

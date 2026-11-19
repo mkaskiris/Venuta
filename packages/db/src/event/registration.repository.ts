@@ -5,7 +5,7 @@ import { fail, ok, type Result } from '../result.ts'
 import type { RowOf } from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
 
-const placeFields = {
+const registeredEventFields = {
   id: event.id,
   title: event.title,
   description: event.description,
@@ -16,12 +16,10 @@ const placeFields = {
   venueAddress: event.venueAddress,
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
-  organizationId: ticketType.organizationId,
-  ticketTypeId: ticketType.id,
 } as const
 
-/** The Event a Person just registered for, with the Ticket Type that holds their place. */
-export type RegisteredEventRow = RowOf<typeof placeFields>
+/** The Event a Person just registered for. */
+export type RegisteredEventRow = RowOf<typeof registeredEventFields>
 
 /**
  * Registers the Person for the Event with `shortCode`, or makes their
@@ -65,26 +63,31 @@ export async function register(
             or(isNull(ticketType.capacity), lt(ticketType.registeredCount, ticketType.capacity)),
           ),
         )
-        .returning(placeFields)
+        .returning({
+          ...registeredEventFields,
+          organizationId: ticketType.organizationId,
+          ticketTypeId: ticketType.id,
+        })
       if (!place) return undefined
+      const { organizationId, ticketTypeId, ...registeredEvent } = place
       const [registered] = await tx
         .insert(registration)
         .values({
           id: registrationId,
-          organizationId: place.organizationId,
+          organizationId,
           eventId: place.id,
-          ticketTypeId: place.ticketTypeId,
+          ticketTypeId,
           personId,
         })
         .onConflictDoUpdate({
           target: [registration.eventId, registration.personId],
-          set: { status: 'active', ticketTypeId: place.ticketTypeId, updatedAt: sql`now()` },
+          set: { status: 'active', ticketTypeId, updatedAt: sql`now()` },
           setWhere: eq(registration.status, 'cancelled'),
         })
         .returning({ id: registration.id })
       // Their Registration is active already: give the place back.
       if (!registered) tx.rollback()
-      return ok(place)
+      return ok(registeredEvent)
     })
   } catch (error) {
     if (error instanceof TransactionRollbackError) return fail('ALREADY_REGISTERED')

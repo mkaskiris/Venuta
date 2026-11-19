@@ -1,6 +1,6 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as registrations from '@venuta/db/event/registration.repository'
-import { locationOf } from './event.ts'
+import { toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 
 /**
@@ -16,7 +16,7 @@ export async function registerForEvent(
   Result<RegisteredEvent, 'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED'> | undefined
 > {
   const registered = await registrations.register(db, shortCode, personId, crypto.randomUUID())
-  if (registered) return registered.ok ? ok(toRegisteredEvent(registered.value)) : registered
+  if (registered) return registered.ok ? ok(toEvent(registered.value)) : registered
   // The write already refused, so this read only says why.
   const state = await registrations.findRegistrationState(db, shortCode, personId)
   if (!state) return undefined
@@ -25,22 +25,7 @@ export async function registerForEvent(
   return fail('SOLD_OUT')
 }
 
-function toRegisteredEvent({
-  venueName,
-  venueAddress,
-  onlineUrl,
-  organizationId: _,
-  ticketTypeId: __,
-  ...event
-}: registrations.RegisteredEventRow) {
-  return {
-    ...event,
-    location: locationOf({ venueName, venueAddress, onlineUrl }),
-    slug: eventSlug(event.title, event.shortCode),
-  }
-}
-
-export type RegisteredEvent = ReturnType<typeof toRegisteredEvent>
+export type RegisteredEvent = ReturnType<typeof toEvent<registrations.RegisteredEventRow>>
 
 /**
  * Cancels the Person's Registration for the Event with `shortCode` until it
