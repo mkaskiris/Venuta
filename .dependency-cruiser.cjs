@@ -76,7 +76,7 @@ module.exports = {
         "Another module's tables.ts is for foreign keys (*.schema.ts) and the Drizzle schema list only. To query its data, join a view it publishes from its index.ts (docs/adr/0001-layering.md).",
       from: {
         path: '^packages/(core|db)/src/([^/]+)/',
-        pathNot: ['\\.schema\\.ts$', '^packages/db/src/schema/'],
+        pathNot: ['\\.schema\\.ts$', `^packages/db/src/${infra}/`],
       },
       to: {
         path: '^packages/db/src/[^/]+/tables\\.ts$',
