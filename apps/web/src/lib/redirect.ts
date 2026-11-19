@@ -12,3 +12,8 @@ export function redirectSearch(search: Record<string, unknown>): { redirect?: st
   const redirect = sameSitePath(search.redirect)
   return redirect ? { redirect } : {}
 }
+
+/** The page that asks a new Person to confirm their email, keeping where to send them after. */
+export function verifyEmailPath(redirect?: string) {
+  return redirect ? `/verify-email?${new URLSearchParams({ redirect })}` : '/verify-email'
+}

@@ -18,7 +18,7 @@ import { APIError } from 'better-auth/api'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { invitableRoles, memberRoles } from '#/auth/roles'
-import { sameSitePath } from '#/lib/redirect'
+import { sameSitePath, verifyEmailPath } from '#/lib/redirect'
 import {
   existingAccountEmail,
   invitationEmail,
@@ -279,7 +279,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       callback.pathname === '/verify-email'
         ? sameSitePath(callback.searchParams.get('redirect'))
         : undefined
-    return redirect ? `/verify-email?${new URLSearchParams({ redirect })}` : '/verify-email'
+    return verifyEmailPath(redirect)
   }
 
   return auth

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { authClient } from '#/auth/auth-client'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
-import { redirectSearch } from '#/lib/redirect'
+import { redirectSearch, verifyEmailPath } from '#/lib/redirect'
 import {
   AuthCard,
   AuthForm,
@@ -33,9 +33,7 @@ function SignUp() {
       name: String(data.get('name')),
       ...credentials,
       // The server keeps only the path and a same-site redirect (auth.server.ts).
-      callbackURL: search.redirect
-        ? `/verify-email?${new URLSearchParams({ redirect: search.redirect })}`
-        : '/verify-email',
+      callbackURL: verifyEmailPath(search.redirect),
     })
     // A verified address gets the same answer as a new one (the owner is emailed).
     if (error) return error.status === 429 ? m.auth_too_many_attempts() : m.auth_sign_up_failed()
