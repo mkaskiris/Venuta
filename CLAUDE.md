@@ -30,6 +30,7 @@ The rest of this document is meant to help you navigate the codebase and make ch
 
 - **Thin edges:** oRPC procedures in `apps/web` (controllers) call services in `packages/core/src/<module>/` (business rules, Zod schemas), which call their own module's repositories in `packages/db/src/<module>/` (all Drizzle queries). Modules talk only through each other's `index.ts`; see [ADR 0001](docs/adr/0001-layering.md). When `pnpm depcruise` fails, move the code rather than loosen the rule.
 - **Multi-tenant:** every tenant-owned table has `org_id`, and every query on it is scoped by `org_id`, by the signed-in Person, or to public (Published) data in its own `WHERE`; see [ADR 0001](docs/adr/0001-layering.md).
+- **Concurrent writes:** a form's edit sends the `version` it loaded and is refused when the row changed; a count or state change puts its condition in one statement's `WHERE`; see [ADR 0005](docs/adr/0005-concurrent-writes.md).
 - **Migrations are expand-then-contract:** add columns/tables first; drop old ones in a later release.
 - **Email** goes through `Mailer` only. **Times** are stored in UTC with an IANA time zone.
 - **Tests** use real Postgres (`pnpm db:up`, then `pnpm db:migrate`), never Neon; each integration run migrates its own throwaway database (`@venuta/db/testing`). Mailpit's inbox is at http://localhost:8025.

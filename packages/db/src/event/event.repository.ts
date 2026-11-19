@@ -36,6 +36,7 @@ const eventDetailFields = {
   venueAddress: event.venueAddress,
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
+  version: event.version,
 } as const
 
 const detailFields = { ...eventDetailFields, capacity: ticketType.capacity } as const
@@ -129,13 +130,15 @@ export async function findPublishedByShortCode(
 }
 
 /**
- * Moves the Org's Event with `shortCode` from status `from` to `to`. Returns
- * undefined when the Org has no such Event or it is no longer in `from`.
+ * Moves the Org's Event with `shortCode` from status `from` to `to`, if it is
+ * still at `version`. Returns undefined when the Org has no such Event, it
+ * changed since `version` or it is no longer in `from`.
  */
 export async function updateStatus(
   db: Db,
   orgId: string,
   shortCode: string,
+  version: number,
   from: EventDetails['status'],
   to: EventDetails['status'],
 ): Promise<EventDetails | undefined> {
@@ -147,6 +150,7 @@ export async function updateStatus(
       and(
         eq(event.organizationId, orgId),
         eq(event.shortCode, shortCode),
+        eq(event.version, version),
         eq(event.status, from),
         eq(ticketType.eventId, event.id),
         eq(ticketType.organizationId, orgId),
@@ -158,12 +162,14 @@ export async function updateStatus(
 
 /**
  * Changes the Org's Event with `shortCode` and its Ticket Type's capacity, in
- * one transaction. Returns undefined when the Org has no such Event.
+ * one transaction, if it is still at `version`. Returns undefined, changing
+ * nothing, when the Org has no such Event or it changed since `version`.
  */
 export function update(
   db: Db,
   orgId: string,
   shortCode: string,
+  version: number,
   values: EventValues,
   capacity: number | null,
 ): Promise<EventDetails | undefined> {
@@ -171,7 +177,13 @@ export function update(
     const [updated] = await tx
       .update(event)
       .set(values)
-      .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
+      .where(
+        and(
+          eq(event.organizationId, orgId),
+          eq(event.shortCode, shortCode),
+          eq(event.version, version),
+        ),
+      )
       .returning(eventDetailFields)
     if (!updated) return undefined
     await tx

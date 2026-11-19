@@ -17,6 +17,8 @@ import { eventFormInput } from '#/modules/event/event-input'
 import { orgScopedWith, pub } from '#/orpc/procedures'
 
 const code = z.string()
+/** The Event's `version` the change was made from; an outdated one is refused. */
+const version = z.number().int().nonnegative()
 
 /**
  * An Org's Events: every Member reads them, owners and admins create and change
@@ -58,22 +60,31 @@ export const event = {
   }),
 
   /** Changes the Org's Event with short code `code`. */
-  update: orgScopedWith({ code, event: eventFormInput }).handler(async ({ context, input }) => {
-    if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-    const updated = await updateEvent(context.getDb(), context.org.id, input.code, input.event)
-    if (!updated) throw new ORPCError('NOT_FOUND')
-    return updated
-  }),
+  update: orgScopedWith({ code, version, event: eventFormInput })
+    .errors(errorsFor('EVENT_CONFLICT'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updateEvent(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.version,
+        input.event,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
-  changeStatus: orgScopedWith({ code, status: z.enum(statusTargets) })
-    .errors(errorsFor('EVENT_STATUS_CONFLICT'))
+  changeStatus: orgScopedWith({ code, version, status: z.enum(statusTargets) })
+    .errors(errorsFor('EVENT_CONFLICT'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await changeEventStatus(
         context.getDb(),
         context.org.id,
         input.code,
+        input.version,
         input.status,
       )
       if (!result) throw new ORPCError('NOT_FOUND')

@@ -29,6 +29,13 @@
       "when": 1795004239161,
       "tag": "0003_events",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795100737291,
+      "tag": "0004_event_version",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,7 @@ export type BusinessErrorCatalog<C extends string> = Record<
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export const businessErrors = {
-  EVENT_STATUS_CONFLICT: { status: 409, message: m.events_status_conflict() },
+  EVENT_CONFLICT: { status: 409, message: m.events_conflict() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */

@@ -54,18 +54,25 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
 }
 
 /**
- * Changes the Org's Event with `shortCode` and its capacity, or returns
- * undefined when the Org has none. Callers check the Member may.
+ * Changes the Org's Event with `shortCode` and its capacity, if it is still at
+ * `version`, or returns undefined when the Org has none. Callers check the Member may.
  */
 export async function updateEvent(
   db: Db,
   orgId: string,
   shortCode: string,
+  version: number,
   input: ValidEventInput,
-): Promise<Event | undefined> {
+): Promise<Result<Event, 'EVENT_CONFLICT'> | undefined> {
   const { values, capacity } = toValues(input)
-  const updated = await events.update(db, orgId, shortCode, values, capacity)
-  return updated && toEvent(updated)
+  const updated = await events.update(db, orgId, shortCode, version, values, capacity)
+  if (updated) return ok(toEvent(updated))
+  return conflictUnlessMissing(db, orgId, shortCode)
+}
+
+/** After a conditional write matched nothing: a conflict, or undefined when the Org has no such Event. */
+async function conflictUnlessMissing(db: Db, orgId: string, shortCode: string) {
+  return (await events.findByShortCode(db, orgId, shortCode)) ? fail('EVENT_CONFLICT') : undefined
 }
 
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */
@@ -76,20 +83,19 @@ export async function findEvent(db: Db, orgId: string, shortCode: string) {
 
 /**
  * Moves the Org's Event with `shortCode` to `to`, Draft to Published or back,
- * or returns undefined when the Org has none. Callers check the Member may.
+ * if it is still at `version`, or returns undefined when the Org has none.
+ * Callers check the Member may.
  */
 export async function changeEventStatus(
   db: Db,
   orgId: string,
   shortCode: string,
+  version: number,
   to: StatusTarget,
-): Promise<Result<Event, 'EVENT_STATUS_CONFLICT'> | undefined> {
-  // Conditional on the status that moves to `to`, so a concurrent change fails instead of being overwritten.
-  const moved = await events.updateStatus(db, orgId, shortCode, statusBefore(to), to)
+): Promise<Result<Event, 'EVENT_CONFLICT'> | undefined> {
+  const moved = await events.updateStatus(db, orgId, shortCode, version, statusBefore(to), to)
   if (moved) return ok(toEvent(moved))
-  return (await events.findByShortCode(db, orgId, shortCode))
-    ? fail('EVENT_STATUS_CONFLICT')
-    : undefined
+  return conflictUnlessMissing(db, orgId, shortCode)
 }
 
 /**

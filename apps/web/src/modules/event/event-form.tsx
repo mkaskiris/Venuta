@@ -114,6 +114,7 @@ export function EventForm({
   submitLabel,
   pendingLabel,
   pending,
+  disabled = false,
   error,
   onSave,
 }: {
@@ -121,6 +122,8 @@ export function EventForm({
   submitLabel: string
   pendingLabel: string
   pending: boolean
+  /** Holds the submit button while something else is writing. */
+  disabled?: boolean
   error: string | null
   onSave: (input: EventFormInput) => void
 }) {
@@ -286,7 +289,7 @@ export function EventForm({
           ) : null
         }}
       </form.Subscribe>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending || disabled}>
         {pending ? pendingLabel : submitLabel}
       </Button>
     </form>
