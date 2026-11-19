@@ -29,7 +29,7 @@ export async function registrationEmail({
   const { location } = event
   const place =
     location.kind === 'online' ? location.url : `${location.venueName}, ${location.address}`
-  const email = <RegistrationEmail event={event} url={url} />
+  const email = <RegistrationEmail event={event} place={place} url={url} />
   const ics = icsCalendar({
     uid: `${event.id}@${new URL(baseUrl).host}`,
     title: event.title,
@@ -50,7 +50,15 @@ export async function registrationEmail({
   }
 }
 
-function RegistrationEmail({ event, url }: { event: RegisteredEvent; url: string }) {
+function RegistrationEmail({
+  event,
+  place,
+  url,
+}: {
+  event: RegisteredEvent
+  place: string
+  url: string
+}) {
   const { location } = event
   const intro = m.registration_email_intro({ title: event.title })
   return (
@@ -69,11 +77,7 @@ function RegistrationEmail({ event, url }: { event: RegisteredEvent; url: string
               {m.registration_email_join()} <Link href={location.url}>{location.url}</Link>
             </Text>
           ) : (
-            <Text>
-              {m.registration_email_where({
-                place: `${location.venueName}, ${location.address}`,
-              })}
-            </Text>
+            <Text>{m.registration_email_where({ place })}</Text>
           )}
           <Button href={url}>{m.registration_email_view()}</Button>
           <Text>{url}</Text>
