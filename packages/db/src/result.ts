@@ -4,10 +4,7 @@
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export type BusinessErrorCode =
-  /**
-   * The Event changed since the copy the write was made from (docs/adr/0005),
-   * or isn't in the status the move starts from.
-   */
+  /** The Event changed since the write's copy (docs/adr/0005), or isn't in the move's start status. */
   'EVENT_CONFLICT'
 
 /**

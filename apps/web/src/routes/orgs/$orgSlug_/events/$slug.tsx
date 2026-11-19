@@ -90,7 +90,6 @@ function ManageEvent() {
   )
 }
 
-/** What a part of the page that writes the Event gets: the version to send and what to tell the page. */
 interface WriterProps {
   orgSlug: string
   event: Event
@@ -192,7 +191,6 @@ function isConflict<E>(error: E) {
   return isDefinedError(error) && error.code === 'EVENT_CONFLICT'
 }
 
-/** Says the Event changed since the page loaded it, with a Reload that fetches the latest. */
 function ConflictAlert({
   orgSlug,
   code,

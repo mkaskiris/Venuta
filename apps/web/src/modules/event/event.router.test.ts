@@ -500,8 +500,7 @@ describe('event.changeStatus', () => {
     if (from === 'published') await publish(owner, slug, created)
     if (from === 'cancelled') await cancel(owner, created.id)
     // The current version, so only the status refuses the move.
-    const [current] = await eventsOfOrg(owner, orgId)
-    const version = current?.version ?? 0
+    const { version } = await call(event.get, { orgSlug: slug, code }, { context: owner })
 
     await expect(
       call(event.changeStatus, { orgSlug: slug, code, version, status: to }, { context: owner }),
@@ -571,8 +570,8 @@ describe('event.getPublished', () => {
   /** An Org with one Published online Event. */
   async function orgWithPublishedEvent() {
     const org = await orgWithEvent({ location: { kind: 'online', url: joinLink } })
-    await publish(org.owner, org.slug, org.created)
-    return org
+    const published = await publish(org.owner, org.slug, org.created)
+    return { ...org, published }
   }
 
   it('shows a Published Event to a signed-out visitor, without its join link', async () => {
@@ -648,12 +647,7 @@ describe('event.getPublished', () => {
     [
       'an Event moved back to Draft',
       async () => {
-        const { owner, slug, created } = await orgWithPublishedEvent()
-        const published = await call(
-          event.get,
-          { orgSlug: slug, code: created.shortCode },
-          { context: owner },
-        )
+        const { owner, slug, created, published } = await orgWithPublishedEvent()
         await call(
           event.changeStatus,
           { orgSlug: slug, code: created.shortCode, version: published.version, status: 'draft' },

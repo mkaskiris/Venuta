@@ -131,7 +131,6 @@ const defaultEvent = {
   capacity: null,
 }
 
-/** The Org's Event at URL segment `slug`, as `manager` reads it. */
 function getEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
   return manager.rpc<{ version: number }>('event/get', {
     orgSlug: org.slug,
