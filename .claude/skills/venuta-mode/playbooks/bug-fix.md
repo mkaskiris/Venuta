@@ -8,6 +8,6 @@ A reported defect, reproduced and fixed with runtime evidence.
 4. **Fix**: regression test first (`venuta-tdd`), then the fix. A known-cause fix in one or two files goes to `venuta-builder-lite`; everything else to `venuta-builder`.
 5. **Verify** on the same surface: the original repro passes, and the regression test went red before the fix and green after.
 6. **Gate** per [gates.md](../gates.md). Security or data-integrity fixes always get an independent review, whatever the size.
-7. **Report**: what broke, root cause, fix, the failing and passing output.
+7. **Ship** per [shipping.md](shipping.md), then **report**: PR link, what broke, root cause, fix, the failing and passing output.
 
 **Focused-fix exception**: when the cause is already demonstrated and the fix is local, skip steps 2–3, but write the evidence down first.
