@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm'
-import { char, check, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import {
+  char,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
 import { organization } from '../organization/tables.ts'
 
@@ -39,6 +49,8 @@ export const event = pgTable(
   },
   (table) => [
     index('event_org_id_starts_at_idx').on(table.organizationId, table.startsAt),
+    // Target of tenant-owned foreign keys, which include org_id so they can't cross Orgs.
+    unique('event_org_id_id_unique').on(table.organizationId, table.id),
     check('event_ends_after_start', sql`${table.endsAt} > ${table.startsAt}`),
     check(
       'event_one_location',
@@ -57,9 +69,7 @@ export const ticketType = pgTable(
     organizationId: text('org_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
-    eventId: text('event_id')
-      .notNull()
-      .references(() => event.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
     name: text('name').notNull(),
     priceCents: integer('price_cents').notNull().default(0),
     /** The most Registrations it takes; null for no limit. */
@@ -67,6 +77,10 @@ export const ticketType = pgTable(
     ...timestamps,
   },
   (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
     index('ticket_type_event_id_idx').on(table.eventId),
     check('ticket_type_capacity_positive', sql`${table.capacity} > 0`),
   ],
