@@ -116,24 +116,47 @@ export async function createEvent(
 ) {
   const created = await manager.rpc<{ slug: string }>('event/create', {
     orgSlug: org.slug,
-    event: {
-      description: '',
-      startsAt: '2027-05-20T09:00',
-      endsAt: '2027-05-20T17:00',
-      timeZone: 'Europe/Athens',
-      location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-      capacity: null,
-      ...event,
-    },
+    event: { ...defaultEvent, ...event },
   })
   return created.slug
 }
 
+/** What `createEvent` sets on an Event unless told otherwise. */
+const defaultEvent = {
+  description: '',
+  startsAt: '2027-05-20T09:00',
+  endsAt: '2027-05-20T17:00',
+  timeZone: 'Europe/Athens',
+  location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
+  capacity: null,
+}
+
+/** The Org's Event at URL segment `slug`, as `manager` reads it. */
+function getEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
+  return manager.rpc<{ version: number }>('event/get', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+  })
+}
+
 /** `manager` publishes the Org's Draft Event at URL segment `slug`. */
 export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
+  const { version } = await getEvent(manager, org, slug)
   await manager.rpc('event/changeStatus', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
+    version,
     status: 'published',
+  })
+}
+
+/** `manager` renames the Org's Event at URL segment `slug`, keeping the rest as `createEvent` sets it. */
+export async function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string, title: string) {
+  const { version } = await getEvent(manager, org, slug)
+  await manager.rpc('event/update', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    version,
+    event: { ...defaultEvent, title },
   })
 }

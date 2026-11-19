@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
-import { addMember, createEvent, createOrg, signedInPerson, signInPage } from './arrange'
+import {
+  addMember,
+  createEvent,
+  createOrg,
+  renameEvent,
+  signedInPerson,
+  signInPage,
+} from './arrange'
 import { screenshots } from './shots'
 
 test('an admin creates a Draft Event and edits it', async ({ page, request }) => {
@@ -82,4 +89,33 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
 
   await page.goto(`/orgs/${org.slug}/events/new`)
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events$`))
+})
+
+test('a save from an outdated copy is refused, and Reload brings the latest Event', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await renameEvent(owner, org, slug, 'Tech Summit by Olive')
+  await page.getByLabel('Description').fill('Talks and workshops.')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(
+    page.getByText('This Event changed since you opened it. Reload to see the latest version.'),
+  ).toBeVisible()
+  await shot('conflict')
+
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.getByLabel('Title')).toHaveValue('Tech Summit by Olive')
+  await expect(page.getByLabel('Description')).toHaveValue('')
+  await page.getByLabel('Description').fill('Talks and workshops.')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Event saved.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tech Summit by Olive' })).toBeVisible()
+  await shot('saved-after-reload')
 })

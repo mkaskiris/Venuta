@@ -79,3 +79,24 @@ test('a signed-out visitor sees that a Published Event has ended', async ({ page
   await expect(page.getByText('Megaron')).toBeVisible()
   await shot('ended')
 })
+
+test('an owner publishes an Event, then edits its title and saves without a reload', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
+  await shot('published')
+
+  await page.getByLabel('Title').fill('Tech Summit 2027')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Event saved.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
+  await shot('saved-after-publish')
+})
