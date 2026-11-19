@@ -1,6 +1,6 @@
 ---
 name: venuta-review
-description: Review a Venuta branch against a fixed point with independent reviewer subagents (Standards, Spec, and Correctness on L), then merge and filter their findings into one verdict.
+description: Review a Venuta branch against a fixed point with independent reviewer subagents (Spec, and Correctness on L or risk), then merge and filter their findings into one verdict.
 disable-model-invocation: true
 argument-hint: "[fixed point, default main] [spec: ticket id or path]"
 ---
@@ -23,9 +23,10 @@ One `venuta-reviewer` per axis, all in a single message. Each brief carries only
 
 | Axis | Brief | Model | When |
 |---|---|---|---|
-| Standards | [standards.md](standards.md) | `model: sonnet`, medium | M, L |
 | Spec | [spec.md](spec.md) | Opus, medium | M, L, if a spec exists |
-| Correctness | [correctness.md](correctness.md) | Opus, `effort: high` | L |
+| Correctness | [correctness.md](correctness.md) | Opus, `effort: high` | L, or any risk in [gates.md](../venuta-mode/gates.md) |
+
+The Standards axis ([standards.md](standards.md), `model: sonnet`) is off: Biome, TypeScript and depcruise catch what it found, and it never found anything above P3. Turn it back on, for M and L, when `review-stats.mjs` shows a standards rule recurring or `CODING_STANDARDS.md` exists.
 
 ## 4. Merge
 
@@ -39,4 +40,4 @@ The script deduplicates, applies the confidence and quote rules, sorts, and comp
 
 ## 5. Report
 
-The script's output, your drops, and the verdict. Fixes go back to a builder only when the user says so, within the retry cap in [gates.md](../venuta-mode/gates.md).
+The script's output, your drops, and the verdict. Fixes within the ticket's scope go to a builder without asking, within the retry cap in [gates.md](../venuta-mode/gates.md). A fix that changes scope or behaviour the ticket didn't ask for goes to the user first.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Measures the current change against a base ref and prints the gate size (S/M/L).
+// Measures the current change against a base ref and prints its size (S/M/L) and risks.
 // Usage: node .claude/skills/venuta-mode/scripts/size.mjs [base=main]
-// Counts committed, staged, unstaged and untracked changes. Rules: ../gates.md "Size".
+// Counts committed, staged, unstaged and untracked changes. Rules: ../gates.md "Size and risk".
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
@@ -11,12 +11,12 @@ const git = (...args) =>
 
 const IGNORED = [/(^|\/)pnpm-lock\.yaml$/, /\/drizzle\/meta\//, /routeTree\.gen\.ts$/]
 const RISK_PATHS = [
-  ['migration/schema', /^packages\/db\/(drizzle|src\/schema)\//],
-  ['auth', /auth/i],
+  ['migration/schema', /^packages\/db\/(drizzle\/|src\/(schema\/|.+\/(tables|auth\.schema)\.ts$))/],
+  ['auth', /^apps\/web\/src\/(auth\/|routes\/api\/auth\/)/],
   ['payments', /payment|stripe|billing|checkout|payout/i],
+  ['tenancy', /^packages\/db\/src\/.+\.repository\.ts$/],
   ['ci', /^\.github\//],
 ]
-const TENANCY = /\b(org_id|orgId)\b/
 
 const mergeBase = git('merge-base', base, 'HEAD').trim()
 const changes = new Map()
@@ -38,15 +38,6 @@ const risks = new Set()
 for (const [file] of counted) {
   for (const [name, re] of RISK_PATHS) if (re.test(file)) risks.add(name)
 }
-const CODE = ['*.ts', '*.tsx', '*.sql']
-const diffLines = git('diff', '-U0', mergeBase, '--', ...CODE).split('\n')
-const touchesTenancy =
-  diffLines.some((l) => /^[+-][^+-]/.test(l) && TENANCY.test(l)) ||
-  untracked
-    .filter((f) => /\.(tsx?|sql)$/.test(f))
-    .some((f) => TENANCY.test(readFileSync(f, 'utf8')))
-if (touchesTenancy) risks.add('tenancy')
-
 // Docs: only Markdown, or code changes that touch nothing but comments.
 const COMMENT = /^[+-]\s*(\/\/|\/\*|\*|$)/
 const docsOnly =
@@ -61,7 +52,7 @@ const docsOnly =
   })
 
 let size = 'M'
-if (risks.size > 0 || files > 10 || lines > 400) size = 'L'
+if (lines > 400) size = 'L'
 else if (files <= 2 && lines <= 100) size = 'S'
 if (docsOnly && !risks.has('ci')) size = 'docs'
 

@@ -1,30 +1,35 @@
 # Gates
 
-## Size
+## Size and risk
+
+Size sets how much checking a change gets; risk adds the reviewer that finds bugs. They are measured separately. Tests and translations spread a small change over many files, so file count only decides S.
 
 | Size | Rule |
 |---|---|
 | **docs** | Only Markdown, or code edits that change nothing but comments |
-| **S** | ≤ 2 files, ≤ 100 changed lines, no risk area |
-| **M** | One ticket that is neither S nor L |
-| **L** | > 10 files or > 400 lines, several tickets, or any **risk area**: migrations or schema (`packages/db`), auth, payments, tenancy (`org_id`), `.github/` |
+| **S** | ≤ 2 files, ≤ 100 changed lines |
+| **M** | Neither S nor L |
+| **L** | > 400 changed lines, or several tickets |
 
-Plan with your judgement; before gating, measure with `node .claude/skills/venuta-mode/scripts/size.mjs [base]` and gate at the larger of the two.
+**Risk**, at any size: a migration or table definition (`packages/db/drizzle/`, `tables.ts`), a repository (`packages/db/src/**/*.repository.ts`, where `org_id` scoping lives), `apps/web/src/auth/`, payments, `.github/`.
 
-## Checks by size
+Plan with your judgement; before gating, measure with `node .claude/skills/venuta-mode/scripts/size.mjs [base]` and gate at the larger size and every risk either of you found.
+
+## Checks
 
 | Size | Checks |
 |---|---|
 | **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S** | `pnpm verify` |
-| **M** | `/simplify` (built-in skill, briefed with the ticket's decisions as settled), then `pnpm verify`, then review: Standards + Spec |
-| **L** | M, plus the Correctness reviewer, plus Playwright on the touched user journey |
+| **M** | `pnpm verify`, then review: Spec |
+| **L** | `/simplify` (built-in skill, briefed with the ticket's decisions as settled), then M, plus the Correctness reviewer, plus Playwright on the touched user journey |
+| **Risk** | Adds the Correctness reviewer, whatever the size |
 
 A `/simplify` fix that changes fetching, caching or navigation is a behaviour change: prove it with the e2e spec for that journey before you keep it.
 
 ## Proof
 
-- **Prove it works** on the real artifact: show the command you ran and its output. "Should work" and "it compiles" are not proof.
+- **Prove it works** on the real artifact: show the command you ran and its output. "Should work" and "it compiles" are not proof. A builder's reported `pnpm verify` output is proof for its `HEAD`; rerun it only after you change code yourself. The pre-push hook runs it again.
 - **One unit at a time**: verify each unit before starting the next.
 - **Independent verdict**: your own review, green tests and CI are not the review. If no reviewer can run, the gate stays closed; say so.
 - **Root causes**: fix the cause, not the symptom.

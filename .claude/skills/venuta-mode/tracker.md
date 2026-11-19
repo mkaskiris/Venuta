@@ -7,4 +7,26 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
 - **Agent-ready label:** `ready-for-agent`.
 - **Statuses:** Linear's GitHub integration moves the ticket when its PR opens and merges, and attaches the PR link; agents leave statuses alone.
 - **Blocking:** Linear's native "blocked by" relation.
+- **Every ticket** uses the body below, whether `venuta-tickets` made it or it was filed mid-thread (a follow-up, a review finding, a retro item). Fill Decisions with what the conversation settled, and Open questions with what it didn't; the thread that picks the ticket up starts from both.
 - **Fallback** when Linear is unreachable: one Markdown file per issue under `.scratch/<feature-slug>/`, numbered `01-<slug>.md` in dependency order, with a `Blocked by:` line.
+
+## Ticket body
+
+```md
+## What to build
+The end-to-end behaviour, from the user's perspective.
+
+## Acceptance criteria
+- [ ] ... (seam: unit | oRPC | route | e2e)
+
+## Decisions
+Settled choices and why: data shape, library default or custom behaviour, reverse states, which roles may act.
+
+## Open questions
+Forks still to settle, each with a suggested answer. "None" when everything is settled.
+
+## Size and builder
+M · venuta-builder · risk: tenancy
+```
+
+No file paths or code snippets: they go stale.
