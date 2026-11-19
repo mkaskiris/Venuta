@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNull, lt, ne, or, sql, TransactionRollbackError } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { fail, ok, type Result } from '../result.ts'
 import type { RowOf } from './event.repository.ts'
@@ -36,6 +37,7 @@ export async function register(
 ): Promise<Result<RegisteredEventRow, 'ALREADY_REGISTERED'> | undefined> {
   try {
     return await db.transaction(async (tx) => {
+      const first = alias(ticketType, 'first_ticket_type')
       // Takes the place in one statement, so two registrations can't both take the last one (docs/adr/0005).
       const [place] = await tx
         .update(ticketType)
@@ -46,6 +48,18 @@ export async function register(
             eq(event.shortCode, shortCode),
             eq(ticketType.eventId, event.id),
             eq(ticketType.organizationId, event.organizationId),
+            // An Event has one Ticket Type until Ticket Types can be chosen: its first.
+            eq(
+              ticketType.id,
+              tx
+                .select({ id: first.id })
+                .from(first)
+                .where(
+                  and(eq(first.organizationId, event.organizationId), eq(first.eventId, event.id)),
+                )
+                .orderBy(asc(first.createdAt), asc(first.id))
+                .limit(1),
+            ),
             eq(event.status, 'published'),
             gt(event.startsAt, sql`now()`),
             or(isNull(ticketType.capacity), lt(ticketType.registeredCount, ticketType.capacity)),

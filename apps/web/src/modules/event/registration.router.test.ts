@@ -87,6 +87,15 @@ function moveEvent(context: ORPCContext, eventId: string, times: { startsAt: Dat
   return context.getDb().update(schema.event).set(times).where(eq(schema.event.id, eventId))
 }
 
+function ticketTypesOfEvent(context: ORPCContext, eventId: string) {
+  return context
+    .getDb()
+    .select()
+    .from(schema.ticketType)
+    .where(eq(schema.ticketType.eventId, eventId))
+    .orderBy(schema.ticketType.createdAt)
+}
+
 function signedOut() {
   return testContext(createTestAuth())
 }
@@ -179,6 +188,32 @@ describe('event.register', () => {
       code: 'ALREADY_REGISTERED',
     })
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+  })
+
+  it('takes the place on one Ticket Type when the Event has two', async () => {
+    const org = await orgWithEvent()
+    const [first] = await ticketTypesOfEvent(org.owner, org.id)
+    await org.owner
+      .getDb()
+      .insert(schema.ticketType)
+      .values({
+        id: crypto.randomUUID(),
+        organizationId: org.orgId,
+        eventId: org.id,
+        name: 'VIP',
+        createdAt: new Date(Date.now() + 60_000),
+      })
+
+    await register(await signedInPerson('Attendee'), org.code)
+
+    const counts = (await ticketTypesOfEvent(org.owner, org.id)).map((ticket) => [
+      ticket.id === first?.id,
+      ticket.registeredCount,
+    ])
+    expect(counts.sort()).toEqual([
+      [false, 0],
+      [true, 1],
+    ])
   })
 
   it('gives the last place to exactly one of two Persons registering at once', async () => {
