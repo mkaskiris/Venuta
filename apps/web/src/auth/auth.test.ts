@@ -281,6 +281,24 @@ describe('email verification', () => {
     expect(response.headers.get('location')).toContain('error=INVALID_TOKEN')
     expect((await personByEmail(db, input.email))?.emailVerified).toBe(false)
   })
+
+  it.each([
+    [
+      '/verify-email?redirect=/events/summit-ab23cd45',
+      '/verify-email?redirect=%2Fevents%2Fsummit-ab23cd45',
+    ],
+    ['/verify-email?redirect=//evil.example', '/verify-email'],
+    ['/verify-email?redirect=https://evil.example', '/verify-email'],
+    ['/somewhere-else?redirect=/events/summit-ab23cd45', '/verify-email'],
+  ])('lands a sign-up from %s on %s', async (callbackURL, landing) => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp()
+    await auth.api.signUpEmail({ body: { ...input, callbackURL } })
+
+    const verified = await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
+
+    expect(verified.headers.get('location')).toBe(landing)
+  })
 })
 
 // Resending is a sign-in: only someone who knows the password gets a new link.

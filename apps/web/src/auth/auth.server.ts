@@ -18,6 +18,7 @@ import { APIError } from 'better-auth/api'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { invitableRoles, memberRoles } from '#/auth/roles'
+import { sameSitePath } from '#/lib/redirect'
 import {
   existingAccountEmail,
   invitationEmail,
@@ -173,9 +174,13 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       sendVerificationEmail: async ({ user, url }) => {
         // Every link lands on the confirmation page, whichever flow sent it.
         // Sign-in can't pass it as callbackURL: Better Auth would also
-        // redirect there after a successful sign-in.
+        // redirect there after a successful sign-in. A sign-up's same-site
+        // `redirect` is kept, for the page to send the Person back to.
         const link = new URL(url)
-        link.searchParams.set('callbackURL', '/verify-email')
+        link.searchParams.set(
+          'callbackURL',
+          verifyEmailLanding(link.searchParams.get('callbackURL')),
+        )
         await mailer.send(verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
@@ -267,6 +272,16 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       tanstackStartCookies(),
     ],
   })
+  /** The confirmation page, with the `redirect` that `callbackURL` gave it if it is a same-site path. */
+  function verifyEmailLanding(callbackURL: string | null) {
+    const callback = new URL(callbackURL ?? '/', baseUrl)
+    const redirect =
+      callback.pathname === '/verify-email'
+        ? sameSitePath(callback.searchParams.get('redirect'))
+        : undefined
+    return redirect ? `/verify-email?${new URLSearchParams({ redirect })}` : '/verify-email'
+  }
+
   return auth
 }
 

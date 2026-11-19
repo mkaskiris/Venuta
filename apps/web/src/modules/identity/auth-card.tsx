@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { minPasswordLength } from '#/auth/password'
@@ -97,13 +97,19 @@ export function isEmailNotVerified(error: AuthClientError | null) {
   return authErrorCode(error) === 'EMAIL_NOT_VERIFIED'
 }
 
-/** After a successful sign-in: refetch as the signed-in Person and go home. */
-export function useFinishSignIn() {
+/**
+ * After a successful sign-in: refetch as the signed-in Person and go back to
+ * `redirect` (a same-site path), or home.
+ */
+export function useFinishSignIn(redirect?: string | undefined) {
   const navigate = useNavigate()
+  const router = useRouter()
   const queryClient = useQueryClient()
   return async () => {
     await queryClient.invalidateQueries()
-    await navigate({ to: '/' })
+    // A full path, which may carry a query string, so not a typed `to`.
+    if (redirect) router.history.push(redirect)
+    else await navigate({ to: '/' })
   }
 }
 
@@ -120,8 +126,14 @@ export interface Credentials {
  * address was verified in the meantime, the sign-in succeeds and the Person is
  * signed in. Sign-in's rate limit applies.
  */
-export function ResendVerification({ credentials }: { credentials: Credentials }) {
-  const finishSignIn = useFinishSignIn()
+export function ResendVerification({
+  credentials,
+  redirect,
+}: {
+  credentials: Credentials
+  redirect?: string | undefined
+}) {
+  const finishSignIn = useFinishSignIn(redirect)
   const [status, setStatus] = useState<'idle' | 'pending' | 'sent' | 'limited' | 'failed'>('idle')
 
   async function resend() {

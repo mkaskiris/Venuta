@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { authClient } from '#/auth/auth-client'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { redirectSearch } from '#/lib/redirect'
 import {
   AuthCard,
   AuthForm,
@@ -15,9 +16,15 @@ import {
 } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/sign-up')({ ssr: 'data-only', component: SignUp })
+/** `redirect`: the same-site path to go back to once verified and signed in. */
+export const Route = createFileRoute('/sign-up')({
+  ssr: 'data-only',
+  validateSearch: redirectSearch,
+  component: SignUp,
+})
 
 function SignUp() {
+  const search = Route.useSearch()
   // Kept for resending the verification email, which takes the password.
   const [signedUp, setSignedUp] = useState<Credentials | null>(null)
   const form = useAuthForm(async (data) => {
@@ -25,7 +32,10 @@ function SignUp() {
     const { error } = await authClient.signUp.email({
       name: String(data.get('name')),
       ...credentials,
-      callbackURL: '/verify-email',
+      // The server keeps only the path and a same-site redirect (auth.server.ts).
+      callbackURL: search.redirect
+        ? `/verify-email?${new URLSearchParams({ redirect: search.redirect })}`
+        : '/verify-email',
     })
     // A verified address gets the same answer as a new one (the owner is emailed).
     if (error) return error.status === 429 ? m.auth_too_many_attempts() : m.auth_sign_up_failed()
@@ -41,13 +51,13 @@ function SignUp() {
         footer={
           <span>
             {m.auth_already_verified()}{' '}
-            <Link to="/sign-in" className="underline">
+            <Link to="/sign-in" search={search} className="underline">
               {m.auth_sign_in()}
             </Link>
           </span>
         }
       >
-        <ResendVerification credentials={signedUp} />
+        <ResendVerification credentials={signedUp} redirect={search.redirect} />
       </AuthCard>
     )
   }
@@ -59,7 +69,7 @@ function SignUp() {
       footer={
         <span>
           {m.auth_have_account()}{' '}
-          <Link to="/sign-in" className="underline">
+          <Link to="/sign-in" search={search} className="underline">
             {m.auth_sign_in()}
           </Link>
         </span>

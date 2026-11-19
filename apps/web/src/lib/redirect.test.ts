@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest'
+import { sameSitePath } from './redirect'
+
+describe('sameSitePath', () => {
+  it.each(['/', '/events/summit-ab23cd45', '/orgs/acme?tab=events'])('accepts %s', (path) => {
+    expect(sameSitePath(path)).toBe(path)
+  })
+
+  it.each([
+    ['another origin', 'https://evil.example/'],
+    ['a protocol-relative URL', '//evil.example'],
+    ['a backslash browsers read as a slash', '/\\evil.example'],
+    ['a relative path', 'events/summit'],
+    ['a script URL', 'javascript:alert(1)'],
+    ['an empty string', ''],
+    ['a number', 42],
+    ['nothing', undefined],
+  ])('refuses %s', (_, value) => {
+    expect(sameSitePath(value)).toBeUndefined()
+  })
+})
