@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { char, check, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
-import { organization } from '../organization/index.ts'
+import { organization } from '../organization/tables.ts'
 
 /**
  * An Event run by an Org. Times are UTC instants shown in `time_zone` (IANA).

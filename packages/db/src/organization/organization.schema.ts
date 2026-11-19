@@ -1,6 +1,6 @@
 import { index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
-import { person } from '../identity/index.ts'
+import { person } from '../identity/tables.ts'
 
 // Better Auth organization plugin tables. Its `organizationId` field is the
 // tenant column `org_id`; its `userId` is `personId`, renamed with
