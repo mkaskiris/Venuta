@@ -21,6 +21,18 @@ export function createTestAuth() {
   return { auth, db, mailer }
 }
 
+let secondDb: Db | undefined
+
+/**
+ * The context with its own database connection. The shared pool has one, so
+ * only calls on different connections can race.
+ */
+export function onOwnConnection(context: ORPCContext): ORPCContext {
+  secondDb ??= createDb(inject('databaseUrl'))
+  const db = secondDb
+  return { ...context, getDb: () => db }
+}
+
 /** The oRPC context for a call made with `headers`. */
 export function testContext(
   { auth, db, mailer }: { auth: Auth; db: Db; mailer: InMemoryMailer },

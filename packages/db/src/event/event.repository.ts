@@ -143,7 +143,7 @@ export async function findPublishedByShortCode(
  * the Org has no such Event, it changed since `version`, it is no longer in
  * `from` or it has Registrations.
  */
-export async function updateStatus(
+export function updateStatus(
   db: Db,
   orgId: string,
   shortCode: string,
@@ -151,25 +151,29 @@ export async function updateStatus(
   from: EventDetails['status'],
   to: EventDetails['status'],
 ): Promise<EventDetails | undefined> {
-  const [updated] = await db
-    .update(event)
-    .set({ status: to })
-    .from(ticketType)
-    .where(
-      and(
-        eq(event.organizationId, orgId),
-        eq(event.shortCode, shortCode),
-        eq(event.version, version),
-        eq(event.status, from),
-        eq(ticketType.eventId, event.id),
-        eq(ticketType.organizationId, orgId),
-        // Inside the subquery, ticket_type is the subquery's own, not the one joined above.
-        sql`not exists (select 1 from ${ticketType}
-          where ${ticketType.eventId} = ${event.id} and ${ticketType.registeredCount} > 0)`,
-      ),
-    )
-    .returning(detailFields)
-  return updated
+  return db.transaction(async (tx) => {
+    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
+    // Waits out a register or cancel holding the Event, so the next statement counts committed Registrations (docs/adr/0005).
+    await tx.select({ id: event.id }).from(event).where(scope).for('update')
+    const [updated] = await tx
+      .update(event)
+      .set({ status: to })
+      .from(ticketType)
+      .where(
+        and(
+          scope,
+          eq(event.version, version),
+          eq(event.status, from),
+          eq(ticketType.eventId, event.id),
+          eq(ticketType.organizationId, orgId),
+          // Inside the subquery, ticket_type is the subquery's own, not the one joined above.
+          sql`not exists (select 1 from ${ticketType}
+            where ${ticketType.eventId} = ${event.id} and ${ticketType.registeredCount} > 0)`,
+        ),
+      )
+      .returning(detailFields)
+    return updated
+  })
 }
 
 /**

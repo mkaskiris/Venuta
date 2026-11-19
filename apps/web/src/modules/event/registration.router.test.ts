@@ -8,6 +8,7 @@ import type { ORPCContext } from '#/orpc/procedures'
 import {
   createTestAuth,
   emailOf,
+  onOwnConnection,
   ownedOrg,
   sentTo,
   signedInPerson,
@@ -382,6 +383,35 @@ describe('event.cancelRegistration', () => {
     })
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
+
+  it('answers a Person cancelling and registering again at once without failing', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Attendee')
+    const outcomes = []
+    for (let round = 0; round < 10; round++) {
+      await register(attendee, org.code).catch(() => {})
+
+      const results = await Promise.allSettled([
+        cancelRegistration(attendee, org.code),
+        register(onOwnConnection(attendee), org.code),
+      ])
+
+      const active = (await registrationsOf(org.owner, org.id)).filter(
+        (registration) => registration.status === 'active',
+      )
+      outcomes.push({
+        undefinedErrors: results.filter(
+          (result) => result.status === 'rejected' && !result.reason.defined,
+        ).length,
+        registered: await registeredCountOf(org.owner, org.id),
+        active: active.length,
+      })
+    }
+
+    expect(outcomes).toEqual(
+      outcomes.map(({ active }) => ({ undefinedErrors: 0, registered: active, active })),
+    )
+  })
 })
 
 describe('event.getPublished for an attendee', () => {
@@ -507,5 +537,47 @@ describe('event.changeStatus with Registrations', () => {
     await cancelRegistration(attendee, org.code)
 
     await expect(toDraft()).resolves.toMatchObject({ status: 'draft' })
+  })
+
+  it('never both registers a Person and moves the Event to Draft when they race', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = onOwnConnection(await signedInPerson('Attendee'))
+    const outcomes = []
+    for (let round = 0; round < 5; round++) {
+      const created = await call(
+        event.create,
+        { orgSlug: org.slug, event: summit },
+        { context: org.owner },
+      )
+      const { shortCode, version } = await publish(org.owner, org.slug, created)
+
+      const results = await Promise.allSettled([
+        register(attendee, shortCode),
+        call(
+          event.changeStatus,
+          { orgSlug: org.slug, code: shortCode, version, status: 'draft' },
+          { context: org.owner },
+        ),
+      ])
+
+      const [stored] = await org.owner
+        .getDb()
+        .select({ status: schema.event.status })
+        .from(schema.event)
+        .where(eq(schema.event.id, created.id))
+      outcomes.push({
+        succeeded: results.filter((result) => result.status === 'fulfilled').length,
+        status: stored?.status,
+        registered: await registeredCountOf(org.owner, created.id),
+      })
+    }
+
+    expect(outcomes).toEqual(
+      outcomes.map(({ status }) => ({
+        succeeded: 1,
+        status,
+        registered: status === 'published' ? 1 : 0,
+      })),
+    )
   })
 })

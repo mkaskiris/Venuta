@@ -21,6 +21,22 @@ const registeredEventFields = {
 /** The Event a Person just registered for. */
 export type RegisteredEventRow = RowOf<typeof registeredEventFields>
 
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/**
+ * Holds the Event with `shortCode` until the transaction ends, so a change to
+ * its status waits rather than reading Registrations that aren't committed
+ * (docs/adr/0005). Exclusive, not `share`: it also queues register and cancel,
+ * which otherwise lock the Ticket Type and Registration in opposite orders.
+ */
+async function lockEvent(tx: Tx, shortCode: string): Promise<void> {
+  await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(eq(event.shortCode, shortCode))
+    .for('no key update')
+}
+
 /**
  * Registers the Person for the Event with `shortCode`, or makes their
  * cancelled Registration active again, in one transaction. Returns undefined,
@@ -35,6 +51,7 @@ export async function register(
 ): Promise<Result<RegisteredEventRow, 'ALREADY_REGISTERED'> | undefined> {
   try {
     return await db.transaction(async (tx) => {
+      await lockEvent(tx, shortCode)
       const first = alias(ticketType, 'first_ticket_type')
       // Takes the place in one statement, so two registrations can't both take the last one (docs/adr/0005).
       const [place] = await tx
@@ -102,6 +119,7 @@ export async function register(
  */
 export function cancel(db: Db, shortCode: string, personId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
+    await lockEvent(tx, shortCode)
     const [cancelled] = await tx
       .update(registration)
       .set({ status: 'cancelled' })
