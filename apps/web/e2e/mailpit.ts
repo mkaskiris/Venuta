@@ -15,9 +15,9 @@ async function latestMessageIdTo(to: string, subject?: string): Promise<string |
 
 /**
  * Waits for an email to `to` in Mailpit, optionally with a subject containing
- * `subject`, and returns the first link in the latest one's text body.
+ * `subject`, and returns the latest one.
  */
-export async function linkInEmailTo(to: string, subject?: string): Promise<string> {
+export async function emailTo(to: string, subject?: string) {
   let id: string | undefined
   await expect
     .poll(async () => (id = await latestMessageIdTo(to, subject)), {
@@ -26,9 +26,15 @@ export async function linkInEmailTo(to: string, subject?: string): Promise<strin
     })
     .toBeTruthy()
 
-  const message = (await (await fetch(`${mailpitUrl}/api/v1/message/${id}`)).json()) as {
+  return (await (await fetch(`${mailpitUrl}/api/v1/message/${id}`)).json()) as {
     Text: string
+    Attachments: { FileName: string; ContentType: string }[]
   }
+}
+
+/** The first link in the text of the latest email to `to`; see `emailTo`. */
+export async function linkInEmailTo(to: string, subject?: string): Promise<string> {
+  const message = await emailTo(to, subject)
   const link = message.Text.match(/https?:\/\/\S+/)?.[0]
   if (!link) throw new Error(`No link in email to ${to}`)
   return link
