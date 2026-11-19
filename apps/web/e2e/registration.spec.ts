@@ -28,8 +28,11 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await expect(page.getByText(joinLink)).toHaveCount(0)
   await shot('not-registered')
 
-  await page.getByRole('button', { name: 'Register' }).click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  // Retried: on a cold dev server a click before hydration does nothing.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Register' }).click({ timeout: 1000 })
+    await expect(page.getByText("You're registered")).toBeVisible({ timeout: 2000 })
+  }).toPass()
   await expect(page.getByText(joinLink)).toBeVisible()
   await shot('registered')
 
