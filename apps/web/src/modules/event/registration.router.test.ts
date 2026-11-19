@@ -215,7 +215,10 @@ describe('event.register', () => {
     const org = await orgWithPublishedEvent({ capacity: 1 })
     const [ada, bob] = await Promise.all([signedInPerson('Ada'), signedInPerson('Bob')])
 
-    const results = await Promise.allSettled([register(ada, org.code), register(bob, org.code)])
+    const results = await Promise.allSettled([
+      register(ada, org.code),
+      register(onOwnConnection(bob), org.code),
+    ])
 
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
     expect(results.find((result) => result.status === 'rejected')).toMatchObject({
@@ -231,7 +234,7 @@ describe('event.register', () => {
 
     const results = await Promise.allSettled([
       register(attendee, org.code),
-      register(attendee, org.code),
+      register(onOwnConnection(attendee), org.code),
     ])
 
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
