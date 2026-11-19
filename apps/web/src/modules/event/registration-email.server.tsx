@@ -1,6 +1,16 @@
-import { render } from '@react-email/render'
 import { type EmailMessage, icsCalendar, type RegisteredEvent } from '@venuta/core'
-import { Body, Button, Container, Head, Heading, Html, Link, Preview, Text } from 'react-email'
+import {
+  Body,
+  Button,
+  Container,
+  Head,
+  Heading,
+  Html,
+  Link,
+  Preview,
+  render,
+  Text,
+} from 'react-email'
 import { sender } from '#/auth/emails.server'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
