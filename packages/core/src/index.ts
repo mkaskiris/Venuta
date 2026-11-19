@@ -6,6 +6,6 @@
 
 export * from './event/index.ts'
 export * from './identity/index.ts'
-export type { EmailAddress, EmailMessage, Mailer } from './mail/mailer.ts'
+export type { EmailAddress, EmailAttachment, EmailMessage, Mailer } from './mail/mailer.ts'
 export * from './organization/index.ts'
 export * from './rules.ts'
