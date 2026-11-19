@@ -11,6 +11,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
+import { person } from '../identity/tables.ts'
 import { organization } from '../organization/tables.ts'
 
 /**
@@ -74,6 +75,11 @@ export const ticketType = pgTable(
     priceCents: integer('price_cents').notNull().default(0),
     /** The most Registrations it takes; null for no limit. */
     capacity: integer('capacity'),
+    /**
+     * Its active Registrations, kept by the same transaction that changes one,
+     * so a guarded UPDATE can hold capacity under concurrency (docs/adr/0005).
+     */
+    registeredCount: integer('registered_count').notNull().default(0),
     ...timestamps,
   },
   (table) => [
@@ -82,6 +88,44 @@ export const ticketType = pgTable(
       foreignColumns: [event.organizationId, event.id],
     }).onDelete('cascade'),
     index('ticket_type_event_id_idx').on(table.eventId),
+    unique('ticket_type_org_id_id_unique').on(table.organizationId, table.id),
     check('ticket_type_capacity_positive', sql`${table.capacity} > 0`),
+    check('ticket_type_registered_count', sql`${table.registeredCount} >= 0`),
+  ],
+)
+
+/**
+ * A Person's place at an Event, on one of its Ticket Types. A Person has one
+ * row per Event: cancelling and registering again flip its status.
+ */
+export const registration = pgTable(
+  'registration',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    ticketTypeId: text('ticket_type_id').notNull(),
+    personId: text('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['active', 'cancelled'] })
+      .notNull()
+      .default('active'),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.organizationId, table.ticketTypeId],
+      foreignColumns: [ticketType.organizationId, ticketType.id],
+    }).onDelete('cascade'),
+    unique('registration_event_id_person_id_unique').on(table.eventId, table.personId),
+    index('registration_person_id_idx').on(table.personId),
+    check('registration_status', sql`${table.status} in ('active', 'cancelled')`),
   ],
 )
