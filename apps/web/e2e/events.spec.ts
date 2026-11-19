@@ -103,13 +103,17 @@ test('a save from an outdated copy is refused, and Reload brings the latest Even
 
   await page.goto(`/orgs/${org.slug}/events/${slug}`)
   await renameEvent(owner, org, slug, 'Tech Summit by Olive')
-  const refetched = page.waitForResponse((response) =>
-    response.url().includes('/api/rpc/event/get'),
-  )
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
-  )
-  await refetched
+  // Retried: before hydration nothing listens for the event, so it refetches nothing.
+  await expect(async () => {
+    const refetched = page.waitForResponse(
+      (response) => response.url().includes('/api/rpc/event/get'),
+      { timeout: 1000 },
+    )
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    )
+    await refetched
+  }).toPass()
   await page.getByLabel('Description').fill('Talks and workshops.')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(
