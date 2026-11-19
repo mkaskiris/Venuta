@@ -31,6 +31,27 @@ describe('tenant foreign keys', () => {
     ).rejects.toMatchObject({ code: '23503' })
   })
 
+  it('refuses a Registration whose Ticket Type belongs to another Event', async () => {
+    await pool.query(`
+      insert into organization (id, name, slug) values ('org-c', 'C', 'c');
+      insert into person (id, name, email) values ('person-c', 'Ada', 'ada@example.com');
+      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code)
+        values
+          ('event-c1', 'org-c', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+            'Europe/Athens', 'https://example.com/join', 'cdef2345'),
+          ('event-c2', 'org-c', 'Meetup', '2026-08-01T10:00Z', '2026-08-01T18:00Z',
+            'Europe/Athens', 'https://example.com/join', 'cdef6789');
+      insert into ticket_type (id, org_id, event_id, name) values ('tt-c2', 'org-c', 'event-c2', 'General');
+    `)
+
+    await expect(
+      pool.query(
+        `insert into registration (id, org_id, event_id, ticket_type_id, person_id)
+          values ('reg', 'org-c', 'event-c1', 'tt-c2', 'person-c')`,
+      ),
+    ).rejects.toMatchObject({ code: '23503' })
+  })
+
   it('include org_id on both sides whenever both tables are tenant-owned', async () => {
     // Without org_id in the key, a row can point at another Org's row.
     const { rows } = await pool.query<{ name: string }>(`

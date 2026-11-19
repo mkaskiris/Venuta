@@ -19,6 +19,9 @@ export interface RequestScopeConfig {
 export interface RequestScope {
   getDb(): Db
   getAuth(): Auth
+  mailer: Mailer
+  /** Public origin of the app, e.g. http://localhost:3000. */
+  baseUrl: string
   close(): Promise<void>
 }
 
@@ -34,6 +37,8 @@ export function createRequestScope(config: RequestScopeConfig): RequestScope {
   return {
     getDb: () => open().db,
     getAuth: () => open().auth,
+    mailer: config.mailer,
+    baseUrl: config.baseUrl,
     async close() {
       await opened?.close()
     },

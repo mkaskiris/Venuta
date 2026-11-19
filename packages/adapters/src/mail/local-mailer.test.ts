@@ -27,6 +27,21 @@ describe('LocalMailer', () => {
     })
   })
 
+  it('posts attachments as base64', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"ID":"1"}', { status: 200 }))
+    const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })
+
+    await mailer.send({
+      ...message,
+      attachments: [{ filename: 'event.ics', contentType: 'text/calendar', content: 'Café\r\n' }],
+    })
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string).Attachments).toEqual([
+      { Filename: 'event.ics', ContentType: 'text/calendar', Content: 'Q2Fmw6kNCg==' },
+    ])
+  })
+
   it('throws when Mailpit rejects the message', async () => {
     const fetchMock = vi.fn(async () => new Response('bad request', { status: 400 }))
     const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })

@@ -11,6 +11,15 @@ export interface EmailMessage {
   html: string
   /** Plain-text fallback. */
   text?: string
+  attachments?: EmailAttachment[]
+}
+
+export interface EmailAttachment {
+  filename: string
+  /** MIME type, e.g. text/calendar. */
+  contentType: string
+  /** The file's text. */
+  content: string
 }
 
 /**

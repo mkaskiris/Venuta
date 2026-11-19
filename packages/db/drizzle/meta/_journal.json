@@ -43,6 +43,13 @@
       "when": 1795110342440,
       "tag": "0005_ticket_type_event_same_org",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795113731922,
+      "tag": "0006_registration",
+      "breakpoints": true
     }
   ]
 }

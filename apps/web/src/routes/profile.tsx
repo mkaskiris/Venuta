@@ -1,6 +1,6 @@
 import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import type { Profile } from '@venuta/core'
 import { imageUrlLimits, profileLimits } from '@venuta/core/rules'
 import { type FormEvent, useState } from 'react'
@@ -17,17 +17,18 @@ import {
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { isCode } from '#/lib/orpc-errors'
+import { toSignIn } from '#/lib/redirect'
 import { client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/profile')({
   ssr: 'data-only',
   // Fetched fresh on every visit, so a Person who signed out is sent to sign in.
-  loader: async ({ context }) => {
+  loader: async ({ context, location }) => {
     try {
       await context.queryClient.fetchQuery(orpc.profile.get.queryOptions())
     } catch (error) {
-      if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
+      if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location)
       throw error
     }
   },

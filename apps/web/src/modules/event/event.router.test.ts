@@ -11,6 +11,7 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
+import { orgWithEvent, publish, ticketTypesOf } from '#/testing/event'
 import { event } from './event.router'
 
 const summit: EventFormInput = {
@@ -51,32 +52,13 @@ async function contextOf(caller: Caller, org: Awaited<ReturnType<typeof ownedOrg
   }
 }
 
-/** An Org with one Event, created by its owner. */
-async function orgWithEvent(input: Partial<EventFormInput> = {}) {
-  const org = await ownedOrg()
-  const created = await call(
-    event.create,
-    { orgSlug: org.slug, event: { ...summit, ...input } },
-    { context: org.owner },
-  )
-  return { ...org, created }
-}
-
-function ticketTypesOf(context: ORPCContext, eventId: string) {
-  return context
-    .getDb()
-    .select()
-    .from(schema.ticketType)
-    .where(eq(schema.ticketType.eventId, eventId))
-}
-
 function eventsOfOrg(context: ORPCContext, orgId: string) {
   return context.getDb().select().from(schema.event).where(eq(schema.event.organizationId, orgId))
 }
 
 describe('event.create', () => {
   it('creates a Draft Event, its times read in its time zone, with a short-code slug', async () => {
-    const { created } = await orgWithEvent()
+    const { created } = await orgWithEvent(summit)
 
     expect(created).toEqual({
       id: expect.any(String),
@@ -98,7 +80,7 @@ describe('event.create', () => {
     [200, 200],
     [null, null],
   ])('gives it one free "General admission" Ticket Type with capacity %s', async (capacity, stored) => {
-    const { owner, orgId, created } = await orgWithEvent({ capacity })
+    const { owner, orgId, created } = await orgWithEvent({ ...summit, capacity })
 
     expect(await ticketTypesOf(owner, created.id)).toEqual([
       expect.objectContaining({
@@ -113,7 +95,7 @@ describe('event.create', () => {
   it('creates an online Event', async () => {
     const location = { kind: 'online', url: 'https://meet.example.com/summit' } as const
 
-    const { created } = await orgWithEvent({ location })
+    const { created } = await orgWithEvent({ ...summit, location })
 
     expect(created.location).toEqual(location)
   })
@@ -214,7 +196,7 @@ describe('event.update', () => {
   } as const
 
   it('changes the Event and its capacity, keeping its short code', async () => {
-    const { owner, slug, created } = await orgWithEvent()
+    const { owner, slug, created } = await orgWithEvent(summit)
 
     const updated = await call(
       event.update,
@@ -240,7 +222,7 @@ describe('event.update', () => {
   })
 
   it('removes the capacity', async () => {
-    const { owner, slug, created } = await orgWithEvent()
+    const { owner, slug, created } = await orgWithEvent(summit)
 
     await call(
       event.update,
@@ -257,7 +239,7 @@ describe('event.update', () => {
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
-    const org = await orgWithEvent()
+    const org = await orgWithEvent(summit)
     const context = await contextOf(caller, org)
 
     const updated = call(
@@ -278,7 +260,7 @@ describe('event.update', () => {
   })
 
   it('refuses a second save from the same version with EVENT_CONFLICT, writing nothing', async () => {
-    const { owner, orgId, slug, created } = await orgWithEvent()
+    const { owner, orgId, slug, created } = await orgWithEvent(summit)
     const saveFrom = (version: number, title: string) =>
       call(
         event.update,
@@ -299,7 +281,7 @@ describe('event.update', () => {
   })
 
   it("refuses an edit made before another admin's publish, keeping its capacity", async () => {
-    const org = await orgWithEvent()
+    const org = await orgWithEvent(summit)
     const admin = await signedInMember(org.orgId, 'admin')
     await publish(admin, org.slug, org.created)
 
@@ -321,7 +303,7 @@ describe('event.update', () => {
   })
 
   it('saves after a publish from the version the publish returned', async () => {
-    const { owner, slug, created } = await orgWithEvent()
+    const { owner, slug, created } = await orgWithEvent(summit)
     const published = await publish(owner, slug, created)
 
     const updated = await call(
@@ -334,7 +316,7 @@ describe('event.update', () => {
   })
 
   it("can't change another Org's Event, even as that Org's owner by its code", async () => {
-    const acme = await orgWithEvent()
+    const acme = await orgWithEvent(summit)
     const other = await ownedOrg()
 
     await expect(
@@ -356,7 +338,7 @@ describe('event.update', () => {
 
 describe('event.get', () => {
   it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
-    const org = await orgWithEvent()
+    const org = await orgWithEvent(summit)
     const context = await contextOf(caller, org)
 
     const got = call(event.get, { orgSlug: org.slug, code: org.created.shortCode }, { context })
@@ -369,7 +351,7 @@ describe('event.get', () => {
     ['an unknown code', async () => ({ ...(await ownedOrg()), code: 'abcdefgh' })],
     [
       "another Org's code",
-      async () => ({ ...(await ownedOrg()), code: (await orgWithEvent()).created.shortCode }),
+      async () => ({ ...(await ownedOrg()), code: (await orgWithEvent(summit)).created.shortCode }),
     ],
   ])('answers NOT_FOUND for %s', async (_, arrange) => {
     const { owner, slug, code } = await arrange()
@@ -422,8 +404,8 @@ describe('event.listOfOrg', () => {
   })
 
   it("never lists another Org's Events, even with their cursor", async () => {
-    const acme = await orgWithEvent({ title: 'Acme Summit' })
-    const other = await orgWithEvent({ title: 'Other Summit' })
+    const acme = await orgWithEvent({ ...summit, title: 'Acme Summit' })
+    const other = await orgWithEvent({ ...summit, title: 'Other Summit' })
 
     const page = await call(event.listOfOrg, { orgSlug: acme.slug }, { context: acme.owner })
     const withTheirCursor = await call(
@@ -437,7 +419,7 @@ describe('event.listOfOrg', () => {
   })
 
   it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
-    const org = await orgWithEvent()
+    const org = await orgWithEvent(summit)
     const context = await contextOf(caller, org)
 
     const listed = call(event.listOfOrg, { orgSlug: org.slug }, { context })
@@ -456,22 +438,9 @@ function cancel(context: ORPCContext, eventId: string) {
     .where(eq(schema.event.id, eventId))
 }
 
-/** Publishes the Event from `version`, as an arrangement rather than the call under test. */
-function publish(
-  context: ORPCContext,
-  orgSlug: string,
-  { shortCode, version }: { shortCode: string; version: number },
-) {
-  return call(
-    event.changeStatus,
-    { orgSlug, code: shortCode, version, status: 'published' },
-    { context },
-  )
-}
-
 describe('event.changeStatus', () => {
   it('publishes a Draft Event and moves it back to Draft', async () => {
-    const { owner, slug, created } = await orgWithEvent()
+    const { owner, slug, created } = await orgWithEvent(summit)
     const code = created.shortCode
 
     const published = await call(
@@ -495,7 +464,7 @@ describe('event.changeStatus', () => {
     ['publish a Cancelled Event', 'cancelled', 'published'],
     ['move a Cancelled Event to Draft', 'cancelled', 'draft'],
   ] as const)('refuses to %s with EVENT_CONFLICT', async (_, from, to) => {
-    const { owner, orgId, slug, created } = await orgWithEvent()
+    const { owner, orgId, slug, created } = await orgWithEvent(summit)
     const code = created.shortCode
     if (from === 'published') await publish(owner, slug, created)
     if (from === 'cancelled') await cancel(owner, created.id)
@@ -510,7 +479,7 @@ describe('event.changeStatus', () => {
   })
 
   it('refuses to publish an Event edited since it was loaded, with EVENT_CONFLICT', async () => {
-    const { owner, orgId, slug, created } = await orgWithEvent()
+    const { owner, orgId, slug, created } = await orgWithEvent(summit)
     await call(
       event.update,
       { orgSlug: slug, code: created.shortCode, version: created.version, event: summit },
@@ -523,7 +492,7 @@ describe('event.changeStatus', () => {
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
-    const org = await orgWithEvent()
+    const org = await orgWithEvent(summit)
     const context = await contextOf(caller, org)
 
     const changed = call(
@@ -544,7 +513,7 @@ describe('event.changeStatus', () => {
   })
 
   it("can't publish another Org's Event, even as that Org's owner by its code", async () => {
-    const acme = await orgWithEvent()
+    const acme = await orgWithEvent(summit)
     const other = await ownedOrg()
 
     await expect(
@@ -569,7 +538,7 @@ describe('event.getPublished', () => {
 
   /** An Org with one Published online Event. */
   async function orgWithPublishedEvent() {
-    const org = await orgWithEvent({ location: { kind: 'online', url: joinLink } })
+    const org = await orgWithEvent({ ...summit, location: { kind: 'online', url: joinLink } })
     const published = await publish(org.owner, org.slug, org.created)
     return { ...org, published }
   }
@@ -594,13 +563,14 @@ describe('event.getPublished', () => {
         shortCode: created.shortCode,
         slug: created.slug,
         org: { name: 'Acme', slug },
+        soldOut: false,
       },
-      member: null,
+      viewer: null,
     })
   })
 
   it('shows an in-person Event with its venue', async () => {
-    const { owner, slug, created } = await orgWithEvent()
+    const { owner, slug, created } = await orgWithEvent(summit)
     await publish(owner, slug, created)
 
     const page = await call(
@@ -612,27 +582,29 @@ describe('event.getPublished', () => {
     expect(page.event.location).toEqual(summit.location)
   })
 
+  const stranger = { member: false, registered: false, joinLink: null }
+
   it.each([
-    ['the owner', 'owner', { joinLink }],
-    ['a staff Member', 'staff', { joinLink }],
-    ['a signed-in non-Member', 'non-Member', null],
-    ["another Org's owner", 'other owner', null],
+    ['the owner', 'owner', { member: true, registered: false, joinLink }],
+    ['a staff Member', 'staff', { member: true, registered: false, joinLink }],
+    ['a signed-in non-Member', 'non-Member', stranger],
+    ["another Org's owner", 'other owner', stranger],
     ['a signed-out visitor', 'signed out', null],
-  ] as const)('gives %s the join link only as a Member', async (_, caller, member) => {
+  ] as const)('gives %s the join link only as a Member', async (_, caller, viewer) => {
     const org = await orgWithPublishedEvent()
     const context =
       caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
 
     const page = await call(event.getPublished, { code: org.created.shortCode }, { context })
 
-    expect(page.member).toEqual(member)
+    expect(page.viewer).toEqual(viewer)
   })
 
   it.each([
     [
       'a Draft Event',
       async () => {
-        const { owner, created } = await orgWithEvent()
+        const { owner, created } = await orgWithEvent(summit)
         return { owner, code: created.shortCode }
       },
     ],

@@ -1,5 +1,5 @@
 import { ORPCError, os } from '@orpc/server'
-import { findOrgMembership } from '@venuta/core'
+import { findOrgMembership, type Mailer } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { z } from 'zod'
 import type { Auth } from '#/auth/auth.server'
@@ -11,6 +11,9 @@ export interface ORPCContext {
   getDb: () => Db
   /** The request's auth instance, created on first use. */
   getAuth: () => Auth
+  mailer: Mailer
+  /** Public origin of the app, e.g. http://localhost:3000. Links in emails point here. */
+  baseUrl: string
 }
 
 /** The signed-in Person, as Better Auth returns it. */

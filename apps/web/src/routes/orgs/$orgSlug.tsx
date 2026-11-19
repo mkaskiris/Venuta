@@ -1,9 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
 import { canEditOrg, canInvite } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { isCode } from '#/lib/orpc-errors'
+import { toSignIn } from '#/lib/redirect'
 import { roleLabel } from '#/modules/organization/invitation.queries'
 import { memberError, useLeaveOrg } from '#/modules/organization/member.queries'
 import { OrgSwitcher } from '#/modules/organization/org-switcher'
@@ -13,14 +14,14 @@ import { m } from '#/paraglide/messages'
 /** An Org's home. The slug in the URL says which Org; the server checks membership. */
 export const Route = createFileRoute('/orgs/$orgSlug')({
   ssr: 'data-only',
-  loader: async ({ context, params: { orgSlug } }) => {
+  loader: async ({ context, location, params: { orgSlug } }) => {
     try {
       await Promise.all([
         context.queryClient.fetchQuery(orpc.org.get.queryOptions({ input: { orgSlug } })),
         context.queryClient.fetchQuery(orpc.org.list.queryOptions()),
       ])
     } catch (error) {
-      if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
+      if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location)
       // An unknown slug and someone else's Org look the same.
       if (isCode(error, 'NOT_FOUND')) throw notFound()
       throw error

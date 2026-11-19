@@ -1,0 +1,268 @@
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+  TransactionRollbackError,
+} from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import type { Db } from '../index.ts'
+import { fail, ok, type Result } from '../result.ts'
+import type { RowOf } from './event.repository.ts'
+import { event, registration, ticketType } from './event.schema.ts'
+
+const registeredEventFields = {
+  id: event.id,
+  title: event.title,
+  description: event.description,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  venueName: event.venueName,
+  venueAddress: event.venueAddress,
+  onlineUrl: event.onlineUrl,
+  shortCode: event.shortCode,
+} as const
+
+/** The Event a Person just registered for. */
+export type RegisteredEventRow = RowOf<typeof registeredEventFields>
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/**
+ * Holds the Event with `shortCode` until the transaction ends, so a change to
+ * its status waits rather than reading Registrations that aren't committed
+ * (docs/adr/0005). Exclusive, not `share`: it also queues register and cancel,
+ * which otherwise lock the Ticket Type and Registration in opposite orders.
+ */
+async function lockEvent(tx: Tx, shortCode: string): Promise<void> {
+  await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(eq(event.shortCode, shortCode))
+    .for('no key update')
+}
+
+/**
+ * Registers the Person for the Event with `shortCode`, or makes their
+ * cancelled Registration active again, in one transaction. Returns undefined,
+ * writing nothing, when there is no such Event, it isn't Published, it has
+ * started or it is full; ALREADY_REGISTERED when the Person's Registration is active.
+ */
+export async function register(
+  db: Db,
+  shortCode: string,
+  personId: string,
+  registrationId: string,
+): Promise<Result<RegisteredEventRow, 'ALREADY_REGISTERED'> | undefined> {
+  try {
+    return await db.transaction(async (tx) => {
+      await lockEvent(tx, shortCode)
+      const first = alias(ticketType, 'first_ticket_type')
+      // Takes the place in one statement, so two registrations can't both take the last one (docs/adr/0005).
+      const [place] = await tx
+        .update(ticketType)
+        .set({ registeredCount: sql`${ticketType.registeredCount} + 1` })
+        .from(event)
+        .where(
+          and(
+            eq(event.shortCode, shortCode),
+            eq(ticketType.eventId, event.id),
+            eq(ticketType.organizationId, event.organizationId),
+            // An Event has one Ticket Type until Ticket Types can be chosen: its first.
+            eq(
+              ticketType.id,
+              tx
+                .select({ id: first.id })
+                .from(first)
+                .where(
+                  and(eq(first.organizationId, event.organizationId), eq(first.eventId, event.id)),
+                )
+                .orderBy(asc(first.createdAt), asc(first.id))
+                .limit(1),
+            ),
+            eq(event.status, 'published'),
+            gt(event.startsAt, sql`now()`),
+            or(isNull(ticketType.capacity), lt(ticketType.registeredCount, ticketType.capacity)),
+          ),
+        )
+        .returning({
+          ...registeredEventFields,
+          organizationId: ticketType.organizationId,
+          ticketTypeId: ticketType.id,
+        })
+      if (!place) return undefined
+      const { organizationId, ticketTypeId, ...registeredEvent } = place
+      const [registered] = await tx
+        .insert(registration)
+        .values({
+          id: registrationId,
+          organizationId,
+          eventId: place.id,
+          ticketTypeId,
+          personId,
+        })
+        .onConflictDoUpdate({
+          target: [registration.eventId, registration.personId],
+          set: { status: 'active', ticketTypeId, updatedAt: sql`now()` },
+          setWhere: eq(registration.status, 'cancelled'),
+        })
+        .returning({ id: registration.id })
+      // Their Registration is active already: give the place back.
+      if (!registered) tx.rollback()
+      return ok(registeredEvent)
+    })
+  } catch (error) {
+    if (error instanceof TransactionRollbackError) return fail('ALREADY_REGISTERED')
+    throw error
+  }
+}
+
+/**
+ * Cancels the Person's active Registration for the Event with `shortCode` and
+ * frees its place, in one transaction, if the Event hasn't started. Returns
+ * whether it did.
+ */
+export function cancel(db: Db, shortCode: string, personId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await lockEvent(tx, shortCode)
+    const [cancelled] = await tx
+      .update(registration)
+      .set({ status: 'cancelled' })
+      .from(event)
+      .where(
+        and(
+          eq(event.shortCode, shortCode),
+          eq(registration.eventId, event.id),
+          eq(registration.organizationId, event.organizationId),
+          eq(registration.personId, personId),
+          eq(registration.status, 'active'),
+          gt(event.startsAt, sql`now()`),
+        ),
+      )
+      .returning({
+        organizationId: registration.organizationId,
+        ticketTypeId: registration.ticketTypeId,
+      })
+    if (!cancelled) return false
+    await tx
+      .update(ticketType)
+      .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
+      .where(
+        and(
+          eq(ticketType.organizationId, cancelled.organizationId),
+          eq(ticketType.id, cancelled.ticketTypeId),
+        ),
+      )
+    return true
+  })
+}
+
+const stateFields = {
+  status: event.status,
+  started: sql<boolean>`${event.startsAt} <= now()`,
+  registered: sql<boolean>`${registration.id} is not null`,
+} as const
+
+/** The Event as registering for it sees it, and whether the Person's Registration is active. */
+type RegistrationState = RowOf<typeof stateFields>
+
+/**
+ * The state of the Event with `shortCode` for the Person, or undefined when
+ * there is no such Event or the Person can't see it: it isn't Published and
+ * they aren't registered. Read after a guarded write refused, to say why.
+ */
+export async function findRegistrationState(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<RegistrationState | undefined> {
+  const [state] = await db
+    .select(stateFields)
+    .from(event)
+    .leftJoin(
+      registration,
+      and(
+        eq(registration.eventId, event.id),
+        eq(registration.organizationId, event.organizationId),
+        eq(registration.personId, personId),
+        eq(registration.status, 'active'),
+      ),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        or(eq(event.status, 'published'), isNotNull(registration.id)),
+      ),
+    )
+  return state
+}
+
+/** The Event with `shortCode`'s join link, if the Person's Registration for it is active. */
+export async function findActiveRegistration(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<{ onlineUrl: string | null } | undefined> {
+  const [found] = await db
+    .select({ onlineUrl: event.onlineUrl })
+    .from(registration)
+    .innerJoin(
+      event,
+      and(
+        eq(event.id, registration.eventId),
+        eq(event.organizationId, registration.organizationId),
+      ),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(registration.personId, personId),
+        eq(registration.status, 'active'),
+      ),
+    )
+  return found
+}
+
+const listedFields = {
+  title: event.title,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  shortCode: event.shortCode,
+} as const
+
+/** An Event as "Your Events" lists it. */
+type RegisteredListRow = RowOf<typeof listedFields>
+
+/**
+ * The Events the Person has an active Registration for, in any Org, that
+ * haven't ended and aren't cancelled, soonest first.
+ */
+export function listActiveOfPerson(db: Db, personId: string): Promise<RegisteredListRow[]> {
+  return db
+    .select(listedFields)
+    .from(registration)
+    .innerJoin(
+      event,
+      and(
+        eq(event.id, registration.eventId),
+        eq(event.organizationId, registration.organizationId),
+      ),
+    )
+    .where(
+      and(
+        eq(registration.personId, personId),
+        eq(registration.status, 'active'),
+        gt(event.endsAt, sql`now()`),
+        ne(event.status, 'cancelled'),
+      ),
+    )
+    .orderBy(asc(event.startsAt), asc(event.id))
+}

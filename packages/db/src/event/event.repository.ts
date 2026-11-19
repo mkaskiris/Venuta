@@ -19,9 +19,13 @@ export type EventValues = Pick<
 /** The Ticket Type every new Event gets. */
 export type TicketTypeValues = Pick<typeof ticketType.$inferInsert, 'name' | 'priceCents'>
 
-/** The row a selection of columns reads as. */
-type RowOf<TFields extends Record<string, Column>> = {
-  [K in keyof TFields]: GetColumnData<TFields[K]>
+/** The row a selection of columns and SQL expressions reads as. */
+export type RowOf<TFields extends Record<string, Column | SQL>> = {
+  [K in keyof TFields]: TFields[K] extends Column
+    ? GetColumnData<TFields[K]>
+    : TFields[K] extends SQL<infer T>
+      ? T
+      : never
 }
 
 const eventDetailFields = {
@@ -68,6 +72,10 @@ const publishedFields = {
   venueAddress: event.venueAddress,
   shortCode: event.shortCode,
   organizationId: event.organizationId,
+  // Qualified by hand: a one-table select leaves `id` bare, which would name ticket_type's.
+  soldOut: sql<boolean>`not exists (select 1 from ${ticketType}
+    where ${ticketType.eventId} = ${event}.${sql.identifier(event.id.name)}
+      and (${ticketType.capacity} is null or ${ticketType.registeredCount} < ${ticketType.capacity}))`,
 } as const
 
 /** A Published Event as anyone may see it, with the id of the Org that runs it. */
@@ -131,10 +139,11 @@ export async function findPublishedByShortCode(
 
 /**
  * Moves the Org's Event with `shortCode` from status `from` to `to`, if it is
- * still at `version`. Returns undefined when the Org has no such Event, it
- * changed since `version` or it is no longer in `from`.
+ * still at `version` and nobody is registered for it. Returns undefined when
+ * the Org has no such Event, it changed since `version`, it is no longer in
+ * `from` or it has Registrations.
  */
-export async function updateStatus(
+export function updateStatus(
   db: Db,
   orgId: string,
   shortCode: string,
@@ -142,22 +151,29 @@ export async function updateStatus(
   from: EventDetails['status'],
   to: EventDetails['status'],
 ): Promise<EventDetails | undefined> {
-  const [updated] = await db
-    .update(event)
-    .set({ status: to })
-    .from(ticketType)
-    .where(
-      and(
-        eq(event.organizationId, orgId),
-        eq(event.shortCode, shortCode),
-        eq(event.version, version),
-        eq(event.status, from),
-        eq(ticketType.eventId, event.id),
-        eq(ticketType.organizationId, orgId),
-      ),
-    )
-    .returning(detailFields)
-  return updated
+  return db.transaction(async (tx) => {
+    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
+    // Waits out a register or cancel holding the Event, so the next statement counts committed Registrations (docs/adr/0005).
+    await tx.select({ id: event.id }).from(event).where(scope).for('update')
+    const [updated] = await tx
+      .update(event)
+      .set({ status: to })
+      .from(ticketType)
+      .where(
+        and(
+          scope,
+          eq(event.version, version),
+          eq(event.status, from),
+          eq(ticketType.eventId, event.id),
+          eq(ticketType.organizationId, orgId),
+          // Inside the subquery, ticket_type is the subquery's own, not the one joined above.
+          sql`not exists (select 1 from ${ticketType}
+            where ${ticketType.eventId} = ${event.id} and ${ticketType.registeredCount} > 0)`,
+        ),
+      )
+      .returning(detailFields)
+    return updated
+  })
 }
 
 /**

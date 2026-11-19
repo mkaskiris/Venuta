@@ -17,6 +17,10 @@ export type BusinessErrorCatalog<C extends string> = Record<
  */
 export const businessErrors = {
   EVENT_CONFLICT: { status: 409, message: m.events_conflict() },
+  EVENT_HAS_REGISTRATIONS: { status: 409, message: m.events_has_registrations() },
+  REGISTRATION_CLOSED: { status: 409, message: m.registration_closed_error() },
+  SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
+  ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */

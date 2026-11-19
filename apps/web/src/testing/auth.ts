@@ -21,12 +21,24 @@ export function createTestAuth() {
   return { auth, db, mailer }
 }
 
+let secondDb: Db | undefined
+
+/**
+ * The context on a second pool, so two calls in a race are sure to hold
+ * separate connections.
+ */
+export function onOwnConnection(context: ORPCContext): ORPCContext {
+  secondDb ??= createDb(inject('databaseUrl'))
+  const db = secondDb
+  return { ...context, getDb: () => db }
+}
+
 /** The oRPC context for a call made with `headers`. */
 export function testContext(
-  { auth, db }: { auth: Auth; db: Db },
+  { auth, db, mailer }: { auth: Auth; db: Db; mailer: InMemoryMailer },
   headers = new Headers(),
 ): ORPCContext {
-  return { getDb: () => db, getAuth: () => auth, headers }
+  return { getDb: () => db, getAuth: () => auth, mailer, baseUrl: testBaseUrl, headers }
 }
 
 type SignUpInput = ReturnType<typeof newSignUp>

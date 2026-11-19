@@ -4,6 +4,8 @@ import { authClient } from '#/auth/auth-client'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { myEventsQuery } from '#/modules/event/event.queries'
+import { formatInZone } from '#/modules/event/wall-clock'
 import {
   myInvitationsQuery,
   roleLabel,
@@ -65,11 +67,36 @@ function SignedIn({ person }: { person: Me }) {
         </Button>
       </div>
       <MyInvitations />
+      <MyEvents />
       <OrgSwitcher />
       <Button asChild>
         <Link to="/new">{m.org_new_link()}</Link>
       </Button>
     </div>
+  )
+}
+
+/** The Events the signed-in Person is registered for that haven't ended, soonest first. */
+function MyEvents() {
+  const events = useQuery(myEventsQuery())
+  if (!events.data?.length) return null
+
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{m.home_your_events_title()}</h2>
+      <ul className="space-y-2">
+        {events.data.map((event) => (
+          <li key={event.shortCode}>
+            <Link to="/events/$slug" params={{ slug: event.slug }} className="underline">
+              {event.title}
+            </Link>{' '}
+            <span className="text-sm text-muted-foreground">
+              {formatInZone(event.startsAt, event.timeZone)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

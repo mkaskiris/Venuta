@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { isCode } from '#/lib/orpc-errors'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheEvent, eventQuery, statusLabel } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -21,8 +21,8 @@ import { m } from '#/paraglide/messages'
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
   ssr: 'data-only',
-  loader: async ({ context, params: { orgSlug, slug } }) => {
-    await loadMembership(context.queryClient, orgSlug)
+  loader: async ({ context, location, params: { orgSlug, slug } }) => {
+    await loadMembership(context.queryClient, orgSlug, location)
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
     const event = await context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch((error) => {
@@ -193,7 +193,7 @@ function EventStatusActions({
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
       ) : change.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+          <AlertDescription>{errorMessage(change.error)}</AlertDescription>
         </Alert>
       ) : null}
     </section>

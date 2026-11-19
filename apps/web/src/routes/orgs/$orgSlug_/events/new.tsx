@@ -10,8 +10,8 @@ import { m } from '#/paraglide/messages'
 /** An owner or admin creates a Draft Event. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/new')({
   ssr: 'data-only',
-  loader: async ({ context, params: { orgSlug } }) => {
-    const org = await loadMembership(context.queryClient, orgSlug)
+  loader: async ({ context, location, params: { orgSlug } }) => {
+    const org = await loadMembership(context.queryClient, orgSlug, location)
     if (!canManageEvents(org.role)) {
       throw redirect({ to: '/orgs/$orgSlug/events', params: { orgSlug } })
     }
