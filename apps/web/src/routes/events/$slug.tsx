@@ -1,9 +1,13 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { isDefinedError } from '@orpc/client'
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
 import { isCode } from '#/lib/orpc-errors'
-import { publishedEventQuery } from '#/modules/event/event.queries'
+import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
+import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -35,7 +39,7 @@ function PublicEvent() {
     // The loader just fetched it.
     refetchOnMount: false,
   })
-  const { event, member } = data
+  const { event, viewer } = data
   const { location, timeZone } = event
   const ended = new Date(event.endsAt).getTime() <= Date.now()
 
@@ -48,6 +52,7 @@ function PublicEvent() {
         </p>
         {ended ? <p className="font-medium">{m.events_public_ended()}</p> : null}
       </header>
+      {ended ? null : <Registration page={data} />}
       {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
       <dl className="grid grid-cols-[8rem_1fr] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
         <dt>{m.events_field_starts_at()}</dt>
@@ -75,16 +80,16 @@ function PublicEvent() {
           <>
             <dt>{m.events_field_location()}</dt>
             <dd>{m.events_location_online()}</dd>
-            {member?.joinLink ? (
+            {viewer?.joinLink ? (
               <>
                 <dt>{m.events_field_url()}</dt>
-                <dd>{member.joinLink}</dd>
+                <dd>{viewer.joinLink}</dd>
               </>
             ) : null}
           </>
         )}
       </dl>
-      {member ? (
+      {viewer?.member ? (
         <Link
           to="/orgs/$orgSlug/events/$slug"
           params={{ orgSlug: event.org.slug, slug: event.slug }}
@@ -94,6 +99,84 @@ function PublicEvent() {
         </Link>
       ) : null}
     </main>
+  )
+}
+
+/** A failed write's message: its business error's, or the generic one for anything else. */
+function errorMessage<E>(error: E) {
+  if (!error) return null
+  return isDefinedError(error) ? error.message : m.auth_something_wrong()
+}
+
+type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
+
+/**
+ * Registering for the Event, cancelling, or why neither is possible. A
+ * signed-out visitor signs in first and comes back here.
+ */
+function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
+  const queryClient = useQueryClient()
+  // Refused or not, the page may be out of date, so it refetches either way.
+  const onSettled = () => invalidateRegistration(queryClient, event.shortCode)
+  const register = useMutation(orpc.event.register.mutationOptions({ onSettled }))
+  const cancel = useMutation(orpc.event.cancelRegistration.mutationOptions({ onSettled }))
+  const started = new Date(event.startsAt).getTime() <= Date.now()
+  const pending = register.isPending || cancel.isPending
+  const error = errorMessage(register.error) ?? errorMessage(cancel.error)
+
+  function action() {
+    if (viewer?.registered) {
+      return (
+        <div className="flex items-center gap-4">
+          <p className="font-medium">{m.registration_registered()}</p>
+          {started ? null : (
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                register.reset()
+                cancel.mutate({ code: event.shortCode })
+              }}
+            >
+              {cancel.isPending ? m.registration_cancelling() : m.registration_cancel()}
+            </Button>
+          )}
+        </div>
+      )
+    }
+    if (started) return <p className="font-medium">{m.registration_closed()}</p>
+    if (event.soldOut) return <p className="font-medium">{m.registration_sold_out()}</p>
+    if (!viewer) {
+      return (
+        <Button asChild>
+          <Link to="/sign-in" search={{ redirect: `/events/${event.slug}` }}>
+            {m.registration_sign_in_to_register()}
+          </Link>
+        </Button>
+      )
+    }
+    return (
+      <Button
+        disabled={pending}
+        onClick={() => {
+          cancel.reset()
+          register.mutate({ code: event.shortCode })
+        }}
+      >
+        {register.isPending ? m.registration_registering() : m.registration_register()}
+      </Button>
+    )
+  }
+
+  return (
+    <section className="space-y-2">
+      {action()}
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+    </section>
   )
 }
 

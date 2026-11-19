@@ -23,12 +23,21 @@ function toValues({ location, capacity, ...rest }: ValidEventInput) {
   return { values, capacity }
 }
 
-/** An Event as its manage page shows it. */
-function toEvent({ venueName, venueAddress, onlineUrl, ...event }: events.EventDetails) {
+/** Where the stored Event happens. */
+export function locationOf({
+  venueName,
+  venueAddress,
+  onlineUrl,
+}: Pick<events.EventDetails, 'venueName' | 'venueAddress' | 'onlineUrl'>): EventLocation {
   // The schema's CHECK guarantees exactly one of the two.
-  const location: EventLocation = onlineUrl
+  return onlineUrl
     ? { kind: 'online', url: onlineUrl }
     : { kind: 'in_person', venueName: venueName ?? '', address: venueAddress ?? '' }
+}
+
+/** An Event as its manage page shows it. */
+function toEvent({ venueName, venueAddress, onlineUrl, ...event }: events.EventDetails) {
+  const location = locationOf({ venueName, venueAddress, onlineUrl })
   return { ...event, location, slug: eventSlug(event.title, event.shortCode) }
 }
 
@@ -83,8 +92,8 @@ export async function findEvent(db: Db, orgId: string, shortCode: string) {
 
 /**
  * Moves the Org's Event with `shortCode` to `to`, Draft to Published or back,
- * if it is still at `version`, or returns undefined when the Org has none.
- * Callers check the Member may.
+ * if it is still at `version` and nobody is registered for it, or returns
+ * undefined when the Org has none. Callers check the Member may.
  */
 export async function changeEventStatus(
   db: Db,
@@ -92,10 +101,15 @@ export async function changeEventStatus(
   shortCode: string,
   version: number,
   to: StatusTarget,
-): Promise<Result<Event, 'EVENT_CONFLICT'> | undefined> {
-  const moved = await events.updateStatus(db, orgId, shortCode, version, statusBefore(to), to)
+): Promise<Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS'> | undefined> {
+  const from = statusBefore(to)
+  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
   if (moved) return ok(toEvent(moved))
-  return conflictUnlessMissing(db, orgId, shortCode)
+  const found = await events.findByShortCode(db, orgId, shortCode)
+  if (!found) return undefined
+  // Versions only grow, so a match here means only the Registrations refused the move.
+  if (found.version === version && found.status === from) return fail('EVENT_HAS_REGISTRATIONS')
+  return fail('EVENT_CONFLICT')
 }
 
 /**

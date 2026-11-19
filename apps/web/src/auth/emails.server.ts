@@ -1,6 +1,7 @@
 import type { EmailAddress, EmailMessage } from '@venuta/core'
 
-const from: EmailAddress = { email: 'no-reply@venuta.app', name: 'Venuta' }
+/** Who every email comes from. */
+export const sender: EmailAddress = { email: 'no-reply@venuta.app', name: 'Venuta' }
 
 type Paragraph = string | { link: string; label: string }
 
@@ -73,7 +74,7 @@ export function invitationEmail({
 }
 
 function message(to: string, subject: string, paragraphs: Paragraph[]): EmailMessage {
-  return { from, to: [{ email: to }], subject, ...render(paragraphs) }
+  return { from: sender, to: [{ email: to }], subject, ...render(paragraphs) }
 }
 
 /** Renders the same paragraphs as plain text and HTML. */

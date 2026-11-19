@@ -22,6 +22,19 @@ export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })
 }
 
+/** The Events the signed-in Person is registered for that haven't ended. */
+export function myEventsQuery() {
+  return orpc.event.listMine.queryOptions()
+}
+
+/** Marks what a Registration change shows stale: the Event's public page and "Your Events". */
+export function invalidateRegistration(queryClient: QueryClient, code: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
+    queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey }),
+  ])
+}
+
 /** Caches a just-saved Event, so its manage page shows it without a refetch, and marks the list and public page stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)

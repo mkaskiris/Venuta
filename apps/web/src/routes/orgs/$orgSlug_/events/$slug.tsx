@@ -193,7 +193,9 @@ function EventStatusActions({
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
       ) : change.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+          <AlertDescription>
+            {isDefinedError(change.error) ? change.error.message : m.auth_something_wrong()}
+          </AlertDescription>
         </Alert>
       ) : null}
     </section>

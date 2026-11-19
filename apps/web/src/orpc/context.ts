@@ -8,5 +8,11 @@ import type { ORPCContext } from './procedures'
  */
 export function createORPCContext(headers: Headers): ORPCContext {
   const scope = currentRequestScope()
-  return { headers, getDb: () => scope.getDb(), getAuth: () => scope.getAuth() }
+  return {
+    headers,
+    getDb: () => scope.getDb(),
+    getAuth: () => scope.getAuth(),
+    mailer: scope.mailer,
+    baseUrl: scope.baseUrl,
+  }
 }

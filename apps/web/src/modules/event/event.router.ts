@@ -1,12 +1,16 @@
 import { ORPCError } from '@orpc/server'
 import {
+  cancelRegistration,
   changeEventStatus,
   createEvent,
   findEvent,
   findOrgMembership,
   findPublishedEvent,
+  findRegistration,
   listEventsOfOrg,
+  listRegisteredEvents,
   pageInput,
+  registerForEvent,
   statusTargets,
   updateEvent,
 } from '@venuta/core'
@@ -14,7 +18,8 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
-import { orgScopedWith, pub } from '#/orpc/procedures'
+import { registrationEmail } from '#/modules/event/registration-email.server'
+import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 
 const code = z.string()
 /** The Event's `version` the change was made from; an outdated one is refused. */
@@ -22,7 +27,7 @@ const version = z.number().int().nonnegative()
 
 /**
  * An Org's Events: every Member reads them, owners and admins create and change
- * them. A Published Event is also public.
+ * them. A Published Event is also public, and any signed-in Person registers for it.
  */
 export const event = {
   /** The Org's Events, latest start first, a page at a time. */
@@ -38,20 +43,66 @@ export const event = {
   }),
 
   /**
-   * The Published Event with short code `code`, for anyone. `member` is set
-   * only for a Member of its Org, and only it carries the join link.
+   * The Published Event with short code `code`, for anyone. `viewer` is set for
+   * a signed-in Person; only a Member of its Org or a registered attendee gets the join link.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
-    const membership =
-      context.person && (await findOrgMembership(db, published.org.slug, context.person.id))
-    if (!membership) return { event: published, member: null }
-    const managed = await findEvent(db, membership.org.id, input.code)
-    const joinLink = managed?.location.kind === 'online' ? managed.location.url : null
-    return { event: published, member: { joinLink } }
+    if (!context.person) return { event: published, viewer: null }
+    const [membership, registration] = await Promise.all([
+      findOrgMembership(db, published.org.slug, context.person.id),
+      findRegistration(db, input.code, context.person.id),
+    ])
+    const managed = membership && (await findEvent(db, membership.org.id, input.code))
+    const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
+    return {
+      event: published,
+      viewer: {
+        member: Boolean(membership),
+        registered: Boolean(registration),
+        joinLink: memberJoinLink ?? registration?.joinLink ?? null,
+      },
+    }
   }),
+
+  /** Registers the signed-in Person for the Published Event with short code `code`, and emails them. */
+  register: authed
+    .input(z.object({ code }))
+    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await registerForEvent(context.getDb(), input.code, context.person.id)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const registered = orThrow(result, errors)
+      // After the commit: a failed email doesn't undo the Registration.
+      try {
+        await context.mailer.send(
+          await registrationEmail({
+            to: context.person.email,
+            event: registered,
+            baseUrl: context.baseUrl,
+          }),
+        )
+      } catch (error) {
+        console.error(`Registration email for Event ${input.code} failed`, error)
+      }
+    }),
+
+  /** Cancels the signed-in Person's Registration for the Event with short code `code`. */
+  cancelRegistration: authed
+    .input(z.object({ code }))
+    .errors(errorsFor('REGISTRATION_CLOSED'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await cancelRegistration(context.getDb(), input.code, context.person.id)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
+    }),
+
+  /** The Events the signed-in Person is registered for that haven't ended, soonest first. */
+  listMine: authed.handler(({ context }) =>
+    listRegisteredEvents(context.getDb(), context.person.id),
+  ),
 
   /** Creates a Draft Event in the Org. */
   create: orgScopedWith({ event: eventFormInput }).handler(({ context, input }) => {
@@ -77,7 +128,7 @@ export const event = {
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
   changeStatus: orgScopedWith({ code, version, status: z.enum(statusTargets) })
-    .errors(errorsFor('EVENT_CONFLICT'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await changeEventStatus(

@@ -10,4 +10,12 @@ export {
   updateEvent,
 } from './event.ts'
 export { eventInput, eventLimits, type ValidEventInput } from './event-input.ts'
+export { type CalendarEvent, icsCalendar } from './ics.ts'
+export {
+  cancelRegistration,
+  findRegistration,
+  listRegisteredEvents,
+  type RegisteredEvent,
+  registerForEvent,
+} from './registration.ts'
 export { eventSlug, shortCodeOf } from './short-code.ts'

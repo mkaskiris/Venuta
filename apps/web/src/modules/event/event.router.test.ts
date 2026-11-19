@@ -594,8 +594,9 @@ describe('event.getPublished', () => {
         shortCode: created.shortCode,
         slug: created.slug,
         org: { name: 'Acme', slug },
+        soldOut: false,
       },
-      member: null,
+      viewer: null,
     })
   })
 
@@ -612,20 +613,22 @@ describe('event.getPublished', () => {
     expect(page.event.location).toEqual(summit.location)
   })
 
+  const stranger = { member: false, registered: false, joinLink: null }
+
   it.each([
-    ['the owner', 'owner', { joinLink }],
-    ['a staff Member', 'staff', { joinLink }],
-    ['a signed-in non-Member', 'non-Member', null],
-    ["another Org's owner", 'other owner', null],
+    ['the owner', 'owner', { member: true, registered: false, joinLink }],
+    ['a staff Member', 'staff', { member: true, registered: false, joinLink }],
+    ['a signed-in non-Member', 'non-Member', stranger],
+    ["another Org's owner", 'other owner', stranger],
     ['a signed-out visitor', 'signed out', null],
-  ] as const)('gives %s the join link only as a Member', async (_, caller, member) => {
+  ] as const)('gives %s the join link only as a Member', async (_, caller, viewer) => {
     const org = await orgWithPublishedEvent()
     const context =
       caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
 
     const page = await call(event.getPublished, { code: org.created.shortCode }, { context })
 
-    expect(page.member).toEqual(member)
+    expect(page.viewer).toEqual(viewer)
   })
 
   it.each([

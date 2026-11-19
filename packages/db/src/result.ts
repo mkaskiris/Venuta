@@ -5,7 +5,15 @@
  */
 export type BusinessErrorCode =
   /** The Event changed since the write's copy (docs/adr/0005), or isn't in the move's start status. */
-  'EVENT_CONFLICT'
+  | 'EVENT_CONFLICT'
+  /** The Event can't go back to Draft while Persons are registered for it. */
+  | 'EVENT_HAS_REGISTRATIONS'
+  /** The Event isn't Published or has started, so its Registrations can't change. */
+  | 'REGISTRATION_CLOSED'
+  /** Every place at the Event is taken. */
+  | 'SOLD_OUT'
+  /** The Person's Registration for the Event is already active. */
+  | 'ALREADY_REGISTERED'
 
 /**
  * What a repository or service returns when it can fail in an expected way:
