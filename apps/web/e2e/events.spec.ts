@@ -101,8 +101,11 @@ test('a save from an outdated copy is refused, and Reload brings the latest Even
   await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
   const shot = screenshots(page)
 
+  await page.clock.install()
   await page.goto(`/orgs/${org.slug}/events/${slug}`)
   await renameEvent(owner, org, slug, 'Tech Summit by Olive')
+  // Past the query's staleTime, so a refocus refetches it.
+  await page.clock.fastForward('00:31')
   // Retried: before hydration nothing listens for the event, so it refetches nothing.
   await expect(async () => {
     const refetched = page.waitForResponse(

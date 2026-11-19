@@ -22,10 +22,16 @@ export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })
 }
 
-/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks the list stale. */
+/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks the list and public page stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(event.shortCode).queryKey })
+}
+
+/** Marks every cached public Event page stale: they show their Org's name, and a Member the join link. */
+export function invalidatePublishedEvents(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() })
 }
 
 /** What an Event's status is called on the page. */

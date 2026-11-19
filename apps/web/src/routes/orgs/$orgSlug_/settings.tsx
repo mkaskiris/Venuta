@@ -5,6 +5,7 @@ import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-cli
 import { canEditOrg } from '#/auth/roles'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { orpc } from '#/orpc/client'
@@ -54,6 +55,10 @@ function OrgSettings() {
       name: saved.name,
       logo: saved.logo ?? null,
     })
+    queryClient.setQueryData(orpc.org.list.queryKey(), (orgs) =>
+      orgs?.map((cached) => (cached.slug === orgSlug ? { ...cached, name: saved.name } : cached)),
+    )
+    void invalidatePublishedEvents(queryClient)
     await navigate({ to: '/orgs/$orgSlug', params: { orgSlug } })
     return null
   })

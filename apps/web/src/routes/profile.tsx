@@ -68,8 +68,11 @@ function ProfilePage() {
         avatarUrl: String(data.get('avatarUrl')),
       })
       queryClient.setQueryData(orpc.profile.get.queryKey(), saved)
-      // `me` shows the Profile's name and photo, so home's signed-in Person changed too.
-      await queryClient.invalidateQueries({ queryKey: orpc.me.queryKey() })
+      // `me` and Member lists show the Profile's name, so they changed too.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: orpc.me.queryKey() }),
+        queryClient.invalidateQueries({ queryKey: orpc.member.key() }),
+      ])
       setOutcome('saved')
     } catch (error) {
       const fields = invalidFields(error)
