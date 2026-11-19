@@ -9,4 +9,4 @@ New or changed behaviour from a ticket or spec.
 5. **Read the diff** yourself; confirm it matches the brief and nothing else.
 6. **Commit** small, ordered local commits with Conventional Commit titles, so the gate and reviewers run on `HEAD`.
 7. **Gate** per [gates.md](../gates.md) at the measured size; fixes land as further commits.
-8. **Report**: what was built, the choices and why, gate results, open decisions. Offer [shipping.md](shipping.md).
+8. **Ship** per [shipping.md](shipping.md), then **report**: PR link, what was built, the choices and why, gate results, open decisions.

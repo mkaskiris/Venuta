@@ -9,4 +9,4 @@ A behaviour-preserving structural change. Split out any feature or bug fix.
 5. **Small steps**, each keeping the pin green. Mechanical edits go to `venuta-builder-lite`. Wide refactors run expand → migrate callers → contract.
 6. **Prove** behaviour is unchanged: the pin and `pnpm verify` on the final tree.
 7. **Keep it only if** it lowers reader load; otherwise revert and say so.
-8. **Gate** per [gates.md](../gates.md), then **report**: what changed, the pin, the proof, what was reverted.
+8. **Gate** per [gates.md](../gates.md), **ship** per [shipping.md](shipping.md), then **report**: PR link, what changed, the pin, the proof, what was reverted.
