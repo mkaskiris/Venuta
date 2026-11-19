@@ -24,8 +24,8 @@ export function createTestAuth() {
 let secondDb: Db | undefined
 
 /**
- * The context with its own database connection. The shared pool has one, so
- * only calls on different connections can race.
+ * The context on a second pool, so two calls in a race are sure to hold
+ * separate connections.
  */
 export function onOwnConnection(context: ORPCContext): ORPCContext {
   secondDb ??= createDb(inject('databaseUrl'))

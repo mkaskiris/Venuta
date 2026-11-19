@@ -5,8 +5,9 @@
  */
 export function sameSitePath(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.startsWith('/')) return undefined
-  const base = 'http://x'
-  return URL.parse(value, base)?.origin === base ? value : undefined
+  // Two bases, so a value that names the base's own host still fails one of them.
+  const stays = (base: string) => URL.parse(value, base)?.origin === base
+  return stays('http://a.invalid') && stays('http://b.invalid') ? value : undefined
 }
 
 /** `validateSearch` for a page that sends someone back to a same-site `redirect` afterwards. */

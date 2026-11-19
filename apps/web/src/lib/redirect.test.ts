@@ -13,6 +13,7 @@ describe('sameSitePath', () => {
     ['a tab URL parsers strip', '/\t/evil.example'],
     ['a newline URL parsers strip', '/\n/evil.example'],
     ['a host that does not parse', '//['],
+    ['a host naming the base the check resolves against', '//a.invalid/foo'],
     ['a relative path', 'events/summit'],
     ['a script URL', 'javascript:alert(1)'],
     ['an empty string', ''],
