@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { isCode } from '#/lib/orpc-errors'
+import { toSignIn } from '#/lib/redirect'
 import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -12,11 +13,11 @@ import { m } from '#/paraglide/messages'
 /** Creates an Org; its creator becomes the owner Member. */
 export const Route = createFileRoute('/new')({
   ssr: 'data-only',
-  loader: async ({ context }) => {
+  loader: async ({ context, location }) => {
     try {
       await context.queryClient.fetchQuery(orpc.me.queryOptions())
     } catch (error) {
-      if (isCode(error, 'UNAUTHORIZED')) throw redirect({ to: '/sign-in' })
+      if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location)
       throw error
     }
   },

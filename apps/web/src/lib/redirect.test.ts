@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sameSitePath } from './redirect'
+import { sameSitePath, toSignIn } from './redirect'
 
 describe('sameSitePath', () => {
   it.each(['/', '/events/summit-ab23cd45', '/orgs/acme?tab=events'])('accepts %s', (path) => {
@@ -21,5 +21,14 @@ describe('sameSitePath', () => {
     ['nothing', undefined],
   ])('refuses %s', (_, value) => {
     expect(sameSitePath(value)).toBeUndefined()
+  })
+})
+
+describe('toSignIn', () => {
+  it('sends the visitor to sign in with the page to come back to', () => {
+    expect(toSignIn({ href: '/orgs/acme/events?page=2' }).options).toMatchObject({
+      to: '/sign-in',
+      search: { redirect: '/orgs/acme/events?page=2' },
+    })
   })
 })

@@ -21,12 +21,10 @@ test('a signed-in Person edits their Profile', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign up' }).click()
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
   await page.goto(await linkInEmailTo(email))
-  await page.goto('/sign-in')
+  await page.goto('/profile')
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fprofile$/)
   await signIn(page, email, password)
-  await expect(page.getByRole('link', { name: 'Your profile' })).toBeVisible()
-  await shot('home')
-
-  await page.getByRole('link', { name: 'Your profile' }).click()
+  await expect(page).toHaveURL(/\/profile$/)
   await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper')
   await shot('new-profile')
 

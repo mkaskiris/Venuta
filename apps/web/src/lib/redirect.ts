@@ -1,3 +1,5 @@
+import { redirect } from '@tanstack/react-router'
+
 /**
  * `value` if it is a path on this site, for a page to send someone back to;
  * otherwise undefined. Decides by resolving it, as browsers do: `//host`,
@@ -19,4 +21,9 @@ export function redirectSearch(search: Record<string, unknown>): { redirect?: st
 /** The page that asks a new Person to confirm their email, keeping where to send them after. */
 export function verifyEmailPath(redirect?: string) {
   return redirect ? `/verify-email?${new URLSearchParams({ redirect })}` : '/verify-email'
+}
+
+/** For a loader: sends a signed-out visitor to sign in, and back to `location` afterwards. */
+export function toSignIn(location: { href: string }) {
+  return redirect({ to: '/sign-in', search: { redirect: location.href } })
 }

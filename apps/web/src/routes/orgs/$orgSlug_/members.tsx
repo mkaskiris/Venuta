@@ -36,8 +36,8 @@ import { m } from '#/paraglide/messages'
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/members')({
   ssr: 'data-only',
-  loader: async ({ context, params: { orgSlug } }) => {
-    const org = await loadMembership(context.queryClient, orgSlug)
+  loader: async ({ context, location, params: { orgSlug } }) => {
+    const org = await loadMembership(context.queryClient, orgSlug, location)
     if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
     await context.queryClient.ensureQueryData(orpc.me.queryOptions())
   },

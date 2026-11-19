@@ -21,8 +21,8 @@ import { m } from '#/paraglide/messages'
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
   ssr: 'data-only',
-  loader: async ({ context, params: { orgSlug, slug } }) => {
-    await loadMembership(context.queryClient, orgSlug)
+  loader: async ({ context, location, params: { orgSlug, slug } }) => {
+    await loadMembership(context.queryClient, orgSlug, location)
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
     const event = await context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch((error) => {
