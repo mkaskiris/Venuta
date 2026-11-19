@@ -1,10 +1,12 @@
 /**
  * `value` if it is a path on this site, for a page to send someone back to;
- * otherwise undefined. Refuses `//host` and `/\host`, which browsers read as
- * another site.
+ * otherwise undefined. Decides by resolving it, as browsers do: `//host`,
+ * `/\host` and `/\t/host` all lead to another site.
  */
 export function sameSitePath(value: unknown): string | undefined {
-  return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : undefined
+  if (typeof value !== 'string' || !value.startsWith('/')) return undefined
+  const base = 'http://x'
+  return URL.parse(value, base)?.origin === base ? value : undefined
 }
 
 /** `validateSearch` for a page that sends someone back to a same-site `redirect` afterwards. */
