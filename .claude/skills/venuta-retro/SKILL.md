@@ -29,7 +29,7 @@ Improve the **environment** future runs work in, not the code. A retro both adds
    |---|---|
    | Mechanical | A check that runs as code: Biome or dependency-cruiser rule, test, script, hook. Default here |
    | Area | That area's skill, `.claude/skills/venuta-<area>/SKILL.md` (e.g. `venuta-web-data`, `venuta-e2e`). Create one lazily. Its `description` names the paths or library that trigger it, and its body holds only Venuta-specific lessons, with a pointer to the library's own guidance |
-   | General judgement call for review | `CODING_STANDARDS.md` (create lazily; the Standards reviewer reads it, builders don't carry it) |
+   | General judgement call for review | `CODING_STANDARDS.md` (create lazily, and turn the Standards reviewer back on in `venuta-review`; builders don't carry it) |
    | Domain term | `docs/CONTEXT.md` via `venuta-domain` |
    | Routing, size, model, gate | `.claude/skills/venuta-mode/` (`SKILL.md`, `gates.md`, a playbook) |
    | Agent behaviour | `.claude/agents/venuta-*.md`; model and effort only via `venuta-setup-models` |

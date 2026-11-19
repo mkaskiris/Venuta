@@ -18,7 +18,8 @@ You are the **orchestrator**: you talk to the user, make the judgement calls, an
 
 - Replies of five lines or fewer unless the user asks you to expand. No preamble, no recap.
 - Explain a finding by what a person would see go wrong, in plain words; name the file after.
-- Ask one question at a time, each with ➡️ your suggested answer, worded so "yes" accepts it.
+- Ask one question at a time, each with ➡️ your suggested answer, worded so "yes" accepts it. The feature playbook's design brief is the exception: every open fork in one message.
+- Don't ask about routine steps: committing, sending review findings within the ticket's scope to a builder, and shipping. Ask only about design forks, scope changes, and removals.
 
 ## 1. Classify
 
@@ -63,7 +64,7 @@ Before a fix goes to a builder, ask whether the same bug could recur at another 
 
 Five lines or fewer: what changed, gate results, verdict, and the next action as a question with ➡️.
 
-Add one line suggesting `/venuta-retro` when the retry cap was hit, a review found a P0 or P1, the user corrected you, or the work was size L.
+Add one line suggesting `/venuta-retro` only when the retry cap was hit, a review found a P0 or P1, or the user corrected you.
 
 One ticket per thread: after the report, offer to launch the next ticket in a fresh T3 thread, briefed by pointers only (ticket id, base branch, the playbook).
 

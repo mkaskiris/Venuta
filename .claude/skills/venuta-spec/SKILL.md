@@ -26,7 +26,7 @@ Numbered, "As a <actor>, I want <feature>, so that <benefit>". Cover every behav
 Modules touched, interfaces, schema changes, API contracts, notable interactions. No file paths or code; a prototype snippet only when it states a decision (type shape, state machine) more precisely than prose.
 
 ## Risk
-Tenancy (`org_id`), migrations (expand then contract), auth, payments, time zones: which apply and how. Any of them makes the work size L.
+Tenancy (`org_id`), migrations (expand then contract), auth, payments, time zones: which apply and how. Any of them adds the Correctness review ([gates.md](../venuta-mode/gates.md)).
 
 ## Testing
 Seams under test with their pyramid level, and prior art to copy.
