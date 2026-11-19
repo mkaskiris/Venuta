@@ -74,6 +74,15 @@ function moveEvent(context: ORPCContext, eventId: string, times: { startsAt: Dat
   return context.getDb().update(schema.event).set(times).where(eq(schema.event.id, eventId))
 }
 
+/** Cancels the Event, as no procedure does yet. */
+function cancelEvent(context: ORPCContext, eventId: string) {
+  return context
+    .getDb()
+    .update(schema.event)
+    .set({ status: 'cancelled' })
+    .where(eq(schema.event.id, eventId))
+}
+
 function signedOut() {
   return testContext(createTestAuth())
 }
@@ -116,21 +125,29 @@ describe('event.register', () => {
   })
 
   it.each([
-    ['a Draft Event', 'REGISTRATION_CLOSED', () => orgWithPublishedEvent({}, { draft: true })],
-    ['an Event that has started', 'REGISTRATION_CLOSED', () => orgWithPublishedEvent(past)],
+    ['a Draft Event', () => orgWithPublishedEvent({}, { draft: true })],
     [
       'a Cancelled Event',
-      'REGISTRATION_CLOSED',
       async () => {
         const org = await orgWithPublishedEvent()
-        await org.owner
-          .getDb()
-          .update(schema.event)
-          .set({ status: 'cancelled' })
-          .where(eq(schema.event.id, org.id))
+        await cancelEvent(org.owner, org.id)
         return org
       },
     ],
+  ])('answers NOT_FOUND to registering for or cancelling on %s, writing nothing', async (_, arrange) => {
+    const org = await arrange()
+    const attendee = await signedInPerson('Attendee')
+
+    await expect(register(attendee, org.code)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(cancelRegistration(attendee, org.code)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+    expect(await registrationsOf(org.owner, org.id)).toEqual([])
+  })
+
+  it.each([
+    ['an Event that has started', 'REGISTRATION_CLOSED', () => orgWithPublishedEvent(past)],
     [
       'a full Event',
       'SOLD_OUT',
@@ -337,7 +354,10 @@ describe('event.cancelRegistration', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
-  it('refuses once the Event has started, with REGISTRATION_CLOSED', async () => {
+  it.each([
+    ['', false],
+    [', even when it is Cancelled,', true],
+  ])('refuses once the Event has started%s with REGISTRATION_CLOSED', async (_, cancelled) => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
     await register(attendee, org.code)
@@ -345,6 +365,7 @@ describe('event.cancelRegistration', () => {
       startsAt: new Date(Date.now() - 60_000),
       endsAt: new Date(Date.now() + 3_600_000),
     })
+    if (cancelled) await cancelEvent(org.owner, org.id)
 
     await expect(cancelRegistration(attendee, org.code)).rejects.toMatchObject({
       code: 'REGISTRATION_CLOSED',
@@ -471,11 +492,7 @@ describe('event.listMine', () => {
       startsAt: new Date('2020-05-20T06:00:00Z'),
       endsAt: new Date('2020-05-20T14:00:00Z'),
     })
-    await eventCancelled.owner
-      .getDb()
-      .update(schema.event)
-      .set({ status: 'cancelled' })
-      .where(eq(schema.event.id, eventCancelled.id))
+    await cancelEvent(eventCancelled.owner, eventCancelled.id)
     await register(await signedInPerson('Someone else'), notRegistered.code)
 
     const mine = await call(event.listMine, undefined, { context: attendee })

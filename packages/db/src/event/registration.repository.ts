@@ -1,4 +1,16 @@
-import { and, asc, eq, gt, isNull, lt, ne, or, sql, TransactionRollbackError } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+  TransactionRollbackError,
+} from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { fail, ok, type Result } from '../result.ts'
@@ -163,7 +175,8 @@ type RegistrationState = RowOf<typeof stateFields>
 
 /**
  * The state of the Event with `shortCode` for the Person, or undefined when
- * there is no such Event. Read after a guarded write refused, to say why.
+ * there is no such Event or the Person can't see it: it isn't Published and
+ * they aren't registered. Read after a guarded write refused, to say why.
  */
 export async function findRegistrationState(
   db: Db,
@@ -182,7 +195,12 @@ export async function findRegistrationState(
         eq(registration.status, 'active'),
       ),
     )
-    .where(eq(event.shortCode, shortCode))
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        or(eq(event.status, 'published'), isNotNull(registration.id)),
+      ),
+    )
   return state
 }
 
