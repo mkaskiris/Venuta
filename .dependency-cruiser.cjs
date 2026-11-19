@@ -64,9 +64,40 @@ module.exports = {
         pathNot: [
           '^packages/(core|db)/src/$2/',
           '^packages/(core|db)/src/[^/]+/index\\.ts$',
+          '^packages/db/src/[^/]+/tables\\.ts$',
           `^packages/(core|db)/src/${infra}/`,
         ],
       },
+    },
+    {
+      name: 'tables-only-for-foreign-keys',
+      severity: 'error',
+      comment:
+        "Another module's tables.ts is for foreign keys (*.schema.ts) and the Drizzle schema list only. To query its data, join a view it publishes from its index.ts (docs/adr/0001-layering.md).",
+      from: {
+        path: '^packages/(core|db)/src/([^/]+)/',
+        pathNot: ['\\.schema\\.ts$', '^packages/db/src/schema/'],
+      },
+      to: {
+        path: '^packages/db/src/[^/]+/tables\\.ts$',
+        pathNot: '^packages/db/src/$2/',
+      },
+    },
+    {
+      name: 'repositories-skip-the-schema-list',
+      severity: 'error',
+      comment:
+        "The Drizzle schema list holds every module's tables, so a repository may not import it (docs/adr/0001-layering.md).",
+      from: { path: '\\.repository\\.ts$' },
+      to: { path: '^packages/db/src/schema/' },
+    },
+    {
+      name: 'repositories-import-db-root-as-types',
+      severity: 'error',
+      comment:
+        'The db root re-exports the schema list as `schema`, so a repository imports it only with `import type` (for `Db`) (docs/adr/0001-layering.md).',
+      from: { path: '\\.repository\\.ts$' },
+      to: { path: '^packages/db/src/index\\.ts$', dependencyTypesNot: ['type-only'] },
     },
     {
       name: 'repositories-owned-by-module',
