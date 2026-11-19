@@ -2,8 +2,9 @@ import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { profile } from '#/modules/identity/profile.router'
 import type { ORPCContext } from '#/orpc/procedures'
-import { emailOf, ownedOrg, signedInMember, signedInPerson } from '#/testing/auth'
+import { emailOf, ownedOrg, personByEmail, signedInMember, signedInPerson } from '#/testing/auth'
 import { member } from './member.router'
 
 /** Sets when the Person became a Member, so the oldest-first order doesn't depend on timing. */
@@ -47,6 +48,29 @@ describe("member.listOfOrg: an Org's Members", () => {
         role: 'staff',
       },
     ])
+  })
+
+  it("shows a Member's Profile name, not the name they signed up with", async () => {
+    const { owner, slug } = await ownedOrg()
+    await call(profile.update, { name: 'Ada King' }, { context: owner })
+
+    const page = await call(member.listOfOrg, { orgSlug: slug }, { context: owner })
+
+    expect(page.items.map((item) => item.name)).toEqual(['Ada King'])
+  })
+
+  it('shows a Member without a Profile by the name their Profile would start with', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+    const staff = await signedInMember(orgId, 'staff')
+    const staffEmail = await emailOf(staff)
+    const db = owner.getDb()
+    await db.update(schema.person).set({ name: ' ' }).where(eq(schema.person.email, staffEmail))
+    const person = await personByEmail(db, staffEmail)
+    await db.delete(schema.profile).where(eq(schema.profile.personId, person?.id ?? ''))
+
+    const page = await call(member.listOfOrg, { orgSlug: slug }, { context: owner })
+
+    expect(page.items.map((item) => item.name)).toEqual(['Owner', staffEmail.split('@')[0]])
   })
 
   it('pages through them, oldest first, without repeats', async () => {

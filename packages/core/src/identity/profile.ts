@@ -32,6 +32,21 @@ export async function updateProfile(db: Db, personId: string, input: ProfileInpu
   return mustExist(await profiles.update(db, personId, profileInput.parse(input)), personId)
 }
 
+/**
+ * How each of the Persons is shown to others: their Profile name and sign-in
+ * email, keyed by Person id. A Person without a Profile shows the name it
+ * would start with, without creating it.
+ */
+export async function findPersonsAsShown(db: Db, personIds: string[]) {
+  const rows = await profiles.listWithProfileName(db, personIds)
+  return new Map(
+    rows.map((row) => [
+      row.personId,
+      { name: row.profileName ?? startingProfile(row).name, email: row.email },
+    ]),
+  )
+}
+
 function mustExist<T>(profile: T | undefined, personId: string): T {
   if (!profile) throw new Error(`Person ${personId} has no Profile`)
   return profile

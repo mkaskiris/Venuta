@@ -1,5 +1,6 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type { Db } from '../index.ts'
+import { person } from './auth.schema.ts'
 import { profile } from './profile.schema.ts'
 
 const fields: Pick<typeof profile, 'name' | 'headline' | 'company' | 'avatarUrl'> = {
@@ -44,4 +45,27 @@ export async function update(
     .where(eq(profile.personId, personId))
     .returning(fields)
   return row
+}
+
+/** A Person's sign-up name and email, with their Profile name, null when they have no Profile. */
+export type PersonWithProfileName = Pick<typeof person.$inferSelect, 'name' | 'email'> & {
+  personId: string
+  profileName: string | null
+}
+
+export async function listWithProfileName(
+  db: Db,
+  personIds: string[],
+): Promise<PersonWithProfileName[]> {
+  if (personIds.length === 0) return []
+  return db
+    .select({
+      personId: person.id,
+      name: person.name,
+      email: person.email,
+      profileName: profile.name,
+    })
+    .from(person)
+    .leftJoin(profile, eq(profile.personId, person.id))
+    .where(inArray(person.id, personIds))
 }
