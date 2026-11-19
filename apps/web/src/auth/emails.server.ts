@@ -1,7 +1,5 @@
-import type { EmailAddress, EmailMessage } from '@venuta/core'
-
-/** Who every email comes from. */
-export const sender: EmailAddress = { email: 'no-reply@venuta.app', name: 'Venuta' }
+import type { EmailMessage } from '@venuta/core'
+import { sender } from '#/lib/email-sender'
 
 type Paragraph = string | { link: string; label: string }
 

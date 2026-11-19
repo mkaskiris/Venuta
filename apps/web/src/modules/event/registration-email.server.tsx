@@ -11,7 +11,7 @@ import {
   render,
   Text,
 } from 'react-email'
-import { sender } from '#/auth/emails.server'
+import { sender } from '#/lib/email-sender'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
