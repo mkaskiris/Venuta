@@ -1,10 +1,9 @@
-import { isDefinedError } from '@orpc/client'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { isCode } from '#/lib/orpc-errors'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
@@ -100,12 +99,6 @@ function PublicEvent() {
       ) : null}
     </main>
   )
-}
-
-/** A failed write's message: its business error's, or the generic one for anything else. */
-function errorMessage<E>(error: E) {
-  if (!error) return null
-  return isDefinedError(error) ? error.message : m.auth_something_wrong()
 }
 
 type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>

@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { isCode } from '#/lib/orpc-errors'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheEvent, eventQuery, statusLabel } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -193,9 +193,7 @@ function EventStatusActions({
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
       ) : change.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {isDefinedError(change.error) ? change.error.message : m.auth_something_wrong()}
-          </AlertDescription>
+          <AlertDescription>{errorMessage(change.error)}</AlertDescription>
         </Alert>
       ) : null}
     </section>
