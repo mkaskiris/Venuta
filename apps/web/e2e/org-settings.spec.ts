@@ -27,6 +27,8 @@ test('an owner edits the Org name and logo in its settings', async ({ page }) =>
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
+  const switcher = page.getByRole('navigation', { name: 'Your organizations' })
+  await expect(switcher.getByRole('link', { name: 'Acme Events' })).toBeVisible()
   await shot('org-page-new-name')
 })
 

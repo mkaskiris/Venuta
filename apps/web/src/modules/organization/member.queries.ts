@@ -7,6 +7,7 @@ import {
 } from '#/auth/auth-client'
 import type { MemberRole } from '#/auth/roles'
 import { paging } from '#/lib/paging'
+import { invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -83,6 +84,13 @@ export function useLeaveOrg(organizationId: string, orgSlug: string) {
       queryClient.setQueryData(orpc.org.list.queryKey(), (orgs) =>
         orgs?.filter((org) => org.slug !== orgSlug),
       )
+      // Every page under the Org loads org.get first, so a stale one sends a return
+      // visit to not-found. No refetch: this page is still showing it.
+      void queryClient.invalidateQueries({
+        queryKey: orpc.org.get.queryKey({ input: { orgSlug } }),
+        refetchType: 'none',
+      })
+      void invalidatePublishedEvents(queryClient)
     },
   })
 }
