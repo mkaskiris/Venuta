@@ -149,6 +149,18 @@ export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string
   })
 }
 
+/** A Published Event run by a new Org that Olive Owner owns; returns its URL segment. */
+export async function publishedEvent(
+  request: APIRequestContext,
+  event: Parameters<typeof createEvent>[2],
+) {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, event)
+  await publishEvent(owner, org, slug)
+  return slug
+}
+
 /** `manager` renames the Org's Event at URL segment `slug`, keeping the rest as `createEvent` sets it. */
 export async function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string, title: string) {
   const { version } = await getEvent(manager, org, slug)

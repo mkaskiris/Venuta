@@ -1,37 +1,26 @@
-import { expect, test } from '@playwright/test'
+import { type APIRequestContext, expect, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
-import {
-  createEvent,
-  createOrg,
-  newEmail,
-  publishEvent,
-  signedInPerson,
-  signInPage,
-} from './arrange'
+import { newEmail, publishedEvent, signedInPerson, signInPage } from './arrange'
 import { emailTo } from './mailpit'
 import { signIn, useOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
 
-/** A Published online Event run by a new Org; returns its URL segment. */
-async function publishedEvent(request: Parameters<typeof signedInPerson>[0], capacity?: number) {
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, {
+/** A Published online Event, Tech Summit, with no limit unless `capacity`. */
+function summit(request: APIRequestContext, capacity: number | null = null) {
+  return publishedEvent(request, {
     title: 'Tech Summit',
     location: { kind: 'online', url: joinLink },
-    capacity: capacity ?? null,
+    capacity,
   })
-  await publishEvent(owner, org, slug)
-  return slug
 }
 
 test('a Person registers, gets the confirmation email, cancels and registers again', async ({
   page,
   request,
 }) => {
-  const slug = await publishedEvent(request)
+  const slug = await summit(request)
   const attendee = await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
 
@@ -69,7 +58,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
   page,
   request,
 }) => {
-  const slug = await publishedEvent(request)
+  const slug = await summit(request)
   const email = newEmail()
   await signedInPerson(request, 'Ada Attendee', undefined, email)
   await useOwnClientIp(page)
@@ -87,7 +76,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
 })
 
 test('a visitor sees a full Event as sold out', async ({ page, request }) => {
-  const slug = await publishedEvent(request, 1)
+  const slug = await summit(request, 1)
   const first = await signedInPerson(request, 'First')
   await first.rpc('event/register', { code: shortCodeOf(slug) })
   const shot = screenshots(page)
