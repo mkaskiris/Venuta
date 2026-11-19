@@ -17,3 +17,9 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
+
+/** Navigates and waits for React to hydrate, so the first click isn't lost on a server-rendered page. */
+export async function gotoHydrated(page: Page, url: string) {
+  await page.goto(url)
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+}

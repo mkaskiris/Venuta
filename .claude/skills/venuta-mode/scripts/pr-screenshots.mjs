@@ -80,11 +80,13 @@ try {
   })
   if (t.status !== 0) {
     console.error('spec failed; nothing published')
-    process.exit(1)
+    process.exitCode = 1
   }
 } finally {
   rmSync(cfgPath, { force: true })
 }
+// After the finally: process.exit inside the try would skip the cleanup.
+if (process.exitCode) process.exit()
 
 const out = join(work, 'out')
 mkdirSync(out)

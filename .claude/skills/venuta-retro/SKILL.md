@@ -11,6 +11,7 @@ Improve the **environment** future runs work in, not the code. A retro both adds
 
 1. **Load the style guide**: call the Skill tool with `writing-for-agents`.
 2. **Gather evidence**:
+   - Stats, shown to the user first in the proposal: `node .claude/skills/venuta-retro/scripts/thread-stats.mjs [session id]` (time and tokens per agent) and `node .claude/skills/venuta-retro/scripts/pr-stats.mjs origin/main <PR branch>` (lines added by kind: prod, test, comments, docs). For a session with several PRs, run pr-stats per branch.
    - The session: the current one, or a past one (`venuta-scout` searches `~/.claude/projects/` session logs and summarises the user's corrections, retries, failed gates and expensive tool calls).
    - Recurring review findings: `node .claude/skills/venuta-retro/scripts/review-stats.mjs`.
 3. **Find candidates**, each with evidence (a quote, a count, a failed command):
@@ -42,5 +43,5 @@ Improve the **environment** future runs work in, not the code. A retro both adds
    - **Misplaced**: an area rule sitting in a general file, or the reverse; move it.
 
    Done when every file has cuts or is named as "no cuts".
-7. **Propose** in three groups, most severe first, one line each with the evidence, the home and the change: **General**, **Area**, **Cuts**. End with ➡️ which ones you'd apply. Wait for the user to choose.
+7. **Propose**: both stats tables first, then the candidates in three groups, most severe first, one line each with the evidence, the home and the change: **General**, **Area**, **Cuts**. End with ➡️ which ones you'd apply. Wait for the user to choose.
 8. **Apply** the chosen ones, run `pnpm verify`, and commit as `chore(agents): <summary>` after the user confirms.
