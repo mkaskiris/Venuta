@@ -88,7 +88,12 @@ export const ticketType = pgTable(
       foreignColumns: [event.organizationId, event.id],
     }).onDelete('cascade'),
     index('ticket_type_event_id_idx').on(table.eventId),
-    unique('ticket_type_org_id_id_unique').on(table.organizationId, table.id),
+    // Target of registration's foreign key, which ties a Registration's Event to its Ticket Type's.
+    unique('ticket_type_org_id_event_id_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.id,
+    ),
     check('ticket_type_capacity_positive', sql`${table.capacity} > 0`),
     check('ticket_type_registered_count', sql`${table.registeredCount} >= 0`),
   ],
@@ -121,8 +126,10 @@ export const registration = pgTable(
       foreignColumns: [event.organizationId, event.id],
     }).onDelete('cascade'),
     foreignKey({
-      columns: [table.organizationId, table.ticketTypeId],
-      foreignColumns: [ticketType.organizationId, ticketType.id],
+      // Named: the default name passes Postgres's 63-character limit and is cut short.
+      name: 'registration_org_id_event_id_ticket_type_id_fk',
+      columns: [table.organizationId, table.eventId, table.ticketTypeId],
+      foreignColumns: [ticketType.organizationId, ticketType.eventId, ticketType.id],
     }).onDelete('cascade'),
     unique('registration_event_id_person_id_unique').on(table.eventId, table.personId),
     index('registration_person_id_idx').on(table.personId),

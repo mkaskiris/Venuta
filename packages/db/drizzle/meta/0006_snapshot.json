@@ -1,5 +1,5 @@
 {
-  "id": "1529d880-653d-4bb7-8dd8-87b59fdf8e33",
+  "id": "a0369ac8-01f3-4ef6-b492-6420f0c15b4c",
   "prevId": "9cd04e3c-bf07-4fe6-aa41-94b6048b676a",
   "version": "7",
   "dialect": "postgresql",
@@ -292,16 +292,18 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "registration_org_id_ticket_type_id_ticket_type_org_id_id_fk": {
-          "name": "registration_org_id_ticket_type_id_ticket_type_org_id_id_fk",
+        "registration_org_id_event_id_ticket_type_id_fk": {
+          "name": "registration_org_id_event_id_ticket_type_id_fk",
           "tableFrom": "registration",
           "tableTo": "ticket_type",
           "columnsFrom": [
             "org_id",
+            "event_id",
             "ticket_type_id"
           ],
           "columnsTo": [
             "org_id",
+            "event_id",
             "id"
           ],
           "onDelete": "cascade",
@@ -440,11 +442,12 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "ticket_type_org_id_id_unique": {
-          "name": "ticket_type_org_id_id_unique",
+        "ticket_type_org_id_event_id_id_unique": {
+          "name": "ticket_type_org_id_event_id_id_unique",
           "nullsNotDistinct": false,
           "columns": [
             "org_id",
+            "event_id",
             "id"
           ]
         }
