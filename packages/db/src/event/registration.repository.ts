@@ -141,7 +141,7 @@ const stateFields = {
 } as const
 
 /** The Event as registering for it sees it, and whether the Person's Registration is active. */
-export type RegistrationState = RowOf<typeof stateFields>
+type RegistrationState = RowOf<typeof stateFields>
 
 /**
  * The state of the Event with `shortCode` for the Person, or undefined when
@@ -203,7 +203,7 @@ const listedFields = {
 } as const
 
 /** An Event as "Your Events" lists it. */
-export type RegisteredListRow = RowOf<typeof listedFields>
+type RegisteredListRow = RowOf<typeof listedFields>
 
 /**
  * The Events the Person has an active Registration for, in any Org, that
