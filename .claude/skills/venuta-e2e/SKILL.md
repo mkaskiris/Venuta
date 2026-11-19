@@ -11,5 +11,6 @@ A spec proves one feature in the browser, and its `shot()` calls become the PR's
 - **First `shot()` after setup**, on the first screen of the feature.
 - **One test per role or state** (owner, admin, staff, non-member, signed out), each titled as the behaviour it proves. The title names its GIF and screenshots.
 - **Own client IP per Person** (`newClientIp`, `signInPage`), so reruns aren't rate limited.
+- **Hydrate before the first click.** On a server-rendered page, navigate with `gotoHydrated` (`e2e/session.ts`); a click before React hydrates does nothing.
 
 Prior art: `e2e/org-settings.spec.ts`. Sign-up is the journey in `sign-up.spec.ts`, so that spec alone drives sign-up through the UI.
