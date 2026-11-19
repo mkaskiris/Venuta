@@ -40,7 +40,7 @@ function PublicEvent() {
   })
   const { event, viewer } = data
   const { location, timeZone } = event
-  const ended = new Date(event.endsAt).getTime() <= Date.now()
+  const ended = hasPassed(event.endsAt)
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
@@ -101,6 +101,10 @@ function PublicEvent() {
   )
 }
 
+function hasPassed(instant: Date) {
+  return new Date(instant).getTime() <= Date.now()
+}
+
 type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
@@ -113,7 +117,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   const onSettled = () => invalidateRegistration(queryClient, event.shortCode)
   const register = useMutation(orpc.event.register.mutationOptions({ onSettled }))
   const cancel = useMutation(orpc.event.cancelRegistration.mutationOptions({ onSettled }))
-  const started = new Date(event.startsAt).getTime() <= Date.now()
+  const started = hasPassed(event.startsAt)
   const pending = register.isPending || cancel.isPending
   const error = errorMessage(register.error) ?? errorMessage(cancel.error)
 
