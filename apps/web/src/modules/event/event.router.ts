@@ -18,7 +18,6 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
-import { registrationEmail } from '#/modules/event/registration-email.server'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 
 const code = z.string()
@@ -77,6 +76,8 @@ export const event = {
       const registered = orThrow(result, errors)
       // After the commit: a failed email doesn't undo the Registration.
       try {
+        // Loaded here so a Worker cold start for any other procedure skips React Email.
+        const { registrationEmail } = await import('#/modules/event/registration-email.server')
         await context.mailer.send(
           await registrationEmail({
             to: context.person.email,
