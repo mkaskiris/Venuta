@@ -90,6 +90,7 @@ describe('event.create', () => {
       capacity: 200,
       shortCode: expect.stringMatching(/^[a-z2-9]{8}$/),
       slug: `tech-summit-${created.shortCode}`,
+      version: 0,
     })
   })
 
@@ -217,7 +218,7 @@ describe('event.update', () => {
 
     const updated = await call(
       event.update,
-      { orgSlug: slug, code: created.shortCode, event: changed },
+      { orgSlug: slug, code: created.shortCode, version: created.version, event: changed },
       { context: owner },
     )
 
@@ -230,6 +231,7 @@ describe('event.update', () => {
       capacity: 50,
       shortCode: created.shortCode,
       slug: `tech-summit-2026-${created.shortCode}`,
+      version: 1,
     })
     expect(
       await call(event.get, { orgSlug: slug, code: created.shortCode }, { context: owner }),
@@ -242,7 +244,12 @@ describe('event.update', () => {
 
     await call(
       event.update,
-      { orgSlug: slug, code: created.shortCode, event: { ...summit, capacity: null } },
+      {
+        orgSlug: slug,
+        code: created.shortCode,
+        version: created.version,
+        event: { ...summit, capacity: null },
+      },
       { context: owner },
     )
 
@@ -255,7 +262,12 @@ describe('event.update', () => {
 
     const updated = call(
       event.update,
-      { orgSlug: org.slug, code: org.created.shortCode, event: changed },
+      {
+        orgSlug: org.slug,
+        code: org.created.shortCode,
+        version: org.created.version,
+        event: changed,
+      },
       { context },
     )
 
@@ -265,6 +277,62 @@ describe('event.update', () => {
     expect(stored?.title).toBe(refusal ? summit.title : changed.title)
   })
 
+  it('refuses a second save from the same version with EVENT_CONFLICT, writing nothing', async () => {
+    const { owner, orgId, slug, created } = await orgWithEvent()
+    const saveFrom = (version: number, title: string) =>
+      call(
+        event.update,
+        { orgSlug: slug, code: created.shortCode, version, event: { ...changed, title } },
+        { context: owner },
+      )
+
+    await saveFrom(created.version, 'First save')
+    const second = saveFrom(created.version, 'Second save')
+
+    await expect(second).rejects.toMatchObject({
+      code: 'EVENT_CONFLICT',
+      status: 409,
+      defined: true,
+    })
+    const [stored] = await eventsOfOrg(owner, orgId)
+    expect(stored).toMatchObject({ title: 'First save', version: 1 })
+  })
+
+  it("refuses an edit made before another admin's publish, keeping its capacity", async () => {
+    const org = await orgWithEvent()
+    const admin = await signedInMember(org.orgId, 'admin')
+    await publish(admin, org.slug, org.created)
+
+    await expect(
+      call(
+        event.update,
+        {
+          orgSlug: org.slug,
+          code: org.created.shortCode,
+          version: org.created.version,
+          event: changed,
+        },
+        { context: org.owner },
+      ),
+    ).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ title: summit.title, status: 'published' })
+    expect(await ticketTypesOf(org.owner, org.created.id)).toMatchObject([{ capacity: 200 }])
+  })
+
+  it('saves after a publish from the version the publish returned', async () => {
+    const { owner, slug, created } = await orgWithEvent()
+    const published = await publish(owner, slug, created)
+
+    const updated = await call(
+      event.update,
+      { orgSlug: slug, code: created.shortCode, version: published.version, event: changed },
+      { context: owner },
+    )
+
+    expect(updated).toMatchObject({ title: changed.title, status: 'published', version: 2 })
+  })
+
   it("can't change another Org's Event, even as that Org's owner by its code", async () => {
     const acme = await orgWithEvent()
     const other = await ownedOrg()
@@ -272,7 +340,12 @@ describe('event.update', () => {
     await expect(
       call(
         event.update,
-        { orgSlug: other.slug, code: acme.created.shortCode, event: changed },
+        {
+          orgSlug: other.slug,
+          code: acme.created.shortCode,
+          version: acme.created.version,
+          event: changed,
+        },
         { context: other.owner },
       ),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
@@ -383,9 +456,17 @@ function cancel(context: ORPCContext, eventId: string) {
     .where(eq(schema.event.id, eventId))
 }
 
-/** Publishes the Event, as an arrangement rather than the call under test. */
-function publish(context: ORPCContext, orgSlug: string, code: string) {
-  return call(event.changeStatus, { orgSlug, code, status: 'published' }, { context })
+/** Publishes the Event from `version`, as an arrangement rather than the call under test. */
+function publish(
+  context: ORPCContext,
+  orgSlug: string,
+  { shortCode, version }: { shortCode: string; version: number },
+) {
+  return call(
+    event.changeStatus,
+    { orgSlug, code: shortCode, version, status: 'published' },
+    { context },
+  )
 }
 
 describe('event.changeStatus', () => {
@@ -395,17 +476,17 @@ describe('event.changeStatus', () => {
 
     const published = await call(
       event.changeStatus,
-      { orgSlug: slug, code, status: 'published' },
+      { orgSlug: slug, code, version: created.version, status: 'published' },
       { context: owner },
     )
     const drafted = await call(
       event.changeStatus,
-      { orgSlug: slug, code, status: 'draft' },
+      { orgSlug: slug, code, version: published.version, status: 'draft' },
       { context: owner },
     )
 
-    expect(published).toEqual({ ...created, status: 'published' })
-    expect(drafted).toEqual({ ...created, status: 'draft' })
+    expect(published).toEqual({ ...created, status: 'published', version: 1 })
+    expect(drafted).toEqual({ ...created, status: 'draft', version: 2 })
   })
 
   it.each([
@@ -413,17 +494,33 @@ describe('event.changeStatus', () => {
     ['move a Draft Event to Draft', null, 'draft'],
     ['publish a Cancelled Event', 'cancelled', 'published'],
     ['move a Cancelled Event to Draft', 'cancelled', 'draft'],
-  ] as const)('refuses to %s with EVENT_STATUS_CONFLICT', async (_, from, to) => {
+  ] as const)('refuses to %s with EVENT_CONFLICT', async (_, from, to) => {
     const { owner, orgId, slug, created } = await orgWithEvent()
     const code = created.shortCode
-    if (from === 'published') await publish(owner, slug, code)
+    if (from === 'published') await publish(owner, slug, created)
     if (from === 'cancelled') await cancel(owner, created.id)
+    // The current version, so only the status refuses the move.
+    const [current] = await eventsOfOrg(owner, orgId)
+    const version = current?.version ?? 0
 
     await expect(
-      call(event.changeStatus, { orgSlug: slug, code, status: to }, { context: owner }),
-    ).rejects.toMatchObject({ code: 'EVENT_STATUS_CONFLICT', status: 409, defined: true })
+      call(event.changeStatus, { orgSlug: slug, code, version, status: to }, { context: owner }),
+    ).rejects.toMatchObject({ code: 'EVENT_CONFLICT', status: 409, defined: true })
     const [stored] = await eventsOfOrg(owner, orgId)
-    expect(stored?.status).toBe(from ?? 'draft')
+    expect(stored).toMatchObject({ status: from ?? 'draft', version })
+  })
+
+  it('refuses to publish an Event edited since it was loaded, with EVENT_CONFLICT', async () => {
+    const { owner, orgId, slug, created } = await orgWithEvent()
+    await call(
+      event.update,
+      { orgSlug: slug, code: created.shortCode, version: created.version, event: summit },
+      { context: owner },
+    )
+
+    await expect(publish(owner, slug, created)).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    const [stored] = await eventsOfOrg(owner, orgId)
+    expect(stored?.status).toBe('draft')
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
@@ -432,7 +529,12 @@ describe('event.changeStatus', () => {
 
     const changed = call(
       event.changeStatus,
-      { orgSlug: org.slug, code: org.created.shortCode, status: 'published' },
+      {
+        orgSlug: org.slug,
+        code: org.created.shortCode,
+        version: org.created.version,
+        status: 'published',
+      },
       { context },
     )
 
@@ -449,7 +551,12 @@ describe('event.changeStatus', () => {
     await expect(
       call(
         event.changeStatus,
-        { orgSlug: other.slug, code: acme.created.shortCode, status: 'published' },
+        {
+          orgSlug: other.slug,
+          code: acme.created.shortCode,
+          version: acme.created.version,
+          status: 'published',
+        },
         { context: other.owner },
       ),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
@@ -464,7 +571,7 @@ describe('event.getPublished', () => {
   /** An Org with one Published online Event. */
   async function orgWithPublishedEvent() {
     const org = await orgWithEvent({ location: { kind: 'online', url: joinLink } })
-    await publish(org.owner, org.slug, org.created.shortCode)
+    await publish(org.owner, org.slug, org.created)
     return org
   }
 
@@ -495,7 +602,7 @@ describe('event.getPublished', () => {
 
   it('shows an in-person Event with its venue', async () => {
     const { owner, slug, created } = await orgWithEvent()
-    await publish(owner, slug, created.shortCode)
+    await publish(owner, slug, created)
 
     const page = await call(
       event.getPublished,
@@ -542,8 +649,17 @@ describe('event.getPublished', () => {
       'an Event moved back to Draft',
       async () => {
         const { owner, slug, created } = await orgWithPublishedEvent()
+        const published = await call(
+          event.get,
+          { orgSlug: slug, code: created.shortCode },
+          { context: owner },
+        )
+        await call(
+          event.changeStatus,
+          { orgSlug: slug, code: created.shortCode, version: published.version, status: 'draft' },
+          { context: owner },
+        )
         const code = created.shortCode
-        await call(event.changeStatus, { orgSlug: slug, code, status: 'draft' }, { context: owner })
         return { owner, code }
       },
     ],

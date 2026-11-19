@@ -27,6 +27,14 @@ export const event = pgTable(
     venueAddress: text('venue_address'),
     onlineUrl: text('online_url'),
     shortCode: char('short_code', { length: 8 }).notNull().unique(),
+    /** Bumped by every update, so a write from an outdated copy is refused (docs/adr/0005). */
+    version: integer('version')
+      .notNull()
+      .default(0)
+      // Without it Drizzle runs $onUpdate on insert too, and `"event"."version"` fails there.
+      .$defaultFn(() => 0)
+      // Qualified: an UPDATE ... FROM ticket_type would make a bare `version` ambiguous.
+      .$onUpdate(() => sql`"event"."version" + 1`),
     ...timestamps,
   },
   (table) => [

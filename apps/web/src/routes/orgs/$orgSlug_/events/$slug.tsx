@@ -3,6 +3,7 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import type { Event } from '@venuta/core'
 import { nextStatus, shortCodeOf } from '@venuta/core/rules'
+import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -49,6 +50,21 @@ function ManageEvent() {
     refetchOnMount: false,
   })
   const { data: event } = useSuspenseQuery({ ...eventQuery(orgSlug, code), refetchOnMount: false })
+  // What the page's next write sends. Set only by its own writes and Reload, never by a
+  // background refetch, which would let a stale form overwrite another admin's change.
+  const [version, setVersion] = useState(event.version)
+  // A Reload remounts the writers, refilling the form and clearing their errors.
+  const [reloads, setReloads] = useState(0)
+  const writer = {
+    orgSlug,
+    event,
+    version,
+    onWritten: setVersion,
+    onReloaded: (latest: Event) => {
+      setVersion(latest.version)
+      setReloads((count) => count + 1)
+    },
+  }
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
@@ -56,14 +72,14 @@ function ManageEvent() {
         <h1 className="text-3xl font-bold">{event.title}</h1>
         <p className="text-muted-foreground">{statusLabel(event.status)}</p>
       </header>
-      {canManageEvents(org.role) ? <EventStatusActions orgSlug={orgSlug} event={event} /> : null}
+      {canManageEvents(org.role) ? <EventStatusActions key={reloads} {...writer} /> : null}
       {event.status === 'published' ? (
         <Link to="/events/$slug" params={{ slug: event.slug }} className="block text-sm underline">
           {m.events_public_link()}
         </Link>
       ) : null}
       {canManageEvents(org.role) ? (
-        <EditEvent orgSlug={orgSlug} event={event} />
+        <EditEvent key={reloads} {...writer} />
       ) : (
         <EventDetails event={event} />
       )}
@@ -74,12 +90,22 @@ function ManageEvent() {
   )
 }
 
-function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
+/** What a part of the page that writes the Event gets: the version to send and what to tell the page. */
+interface WriterProps {
+  orgSlug: string
+  event: Event
+  version: number
+  onWritten: (version: number) => void
+  onReloaded: (latest: Event) => void
+}
+
+function EditEvent({ orgSlug, event, version, onWritten, onReloaded }: WriterProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const update = useMutation(
     orpc.event.update.mutationOptions({
       onSuccess: async (updated) => {
+        onWritten(updated.version)
         cacheEvent(queryClient, orgSlug, updated)
         // A new title is a new slug; the code in it is unchanged.
         await navigate({
@@ -98,9 +124,12 @@ function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
         submitLabel={m.events_save()}
         pendingLabel={m.events_saving()}
         pending={update.isPending}
-        error={update.isError ? m.auth_something_wrong() : null}
-        onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, event: input })}
+        error={update.isError && !isConflict(update.error) ? m.auth_something_wrong() : null}
+        onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
+      {isConflict(update.error) ? (
+        <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
+      ) : null}
       {update.isSuccess ? (
         <output className="block text-sm text-muted-foreground">{m.events_saved()}</output>
       ) : null}
@@ -109,11 +138,14 @@ function EditEvent({ orgSlug, event }: { orgSlug: string; event: Event }) {
 }
 
 /** Publishes a Draft Event, or moves a Published one back to Draft. */
-function EventStatusActions({ orgSlug, event }: { orgSlug: string; event: Event }) {
+function EventStatusActions({ orgSlug, event, version, onWritten, onReloaded }: WriterProps) {
   const queryClient = useQueryClient()
   const change = useMutation(
     orpc.event.changeStatus.mutationOptions({
-      onSuccess: (changed) => cacheEvent(queryClient, orgSlug, changed),
+      onSuccess: (changed) => {
+        onWritten(changed.version)
+        cacheEvent(queryClient, orgSlug, changed)
+      },
     }),
   )
   const target = nextStatus(event.status)
@@ -140,18 +172,50 @@ function EventStatusActions({ orgSlug, event }: { orgSlug: string; event: Event 
       <Button
         variant={variant}
         disabled={change.isPending}
-        onClick={() => change.mutate({ orgSlug, code: event.shortCode, status: target })}
+        onClick={() => change.mutate({ orgSlug, code: event.shortCode, version, status: target })}
       >
         {change.isPending ? pendingLabel : label}
       </Button>
-      {change.isError ? (
+      {isConflict(change.error) ? (
+        <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
+      ) : change.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {isDefinedError(change.error) ? change.error.message : m.auth_something_wrong()}
-          </AlertDescription>
+          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
     </section>
+  )
+}
+
+/** Whether a write was refused because the Event changed since the page loaded it. */
+function isConflict<E>(error: E) {
+  return isDefinedError(error) && error.code === 'EVENT_CONFLICT'
+}
+
+/** Says the Event changed since the page loaded it, with a Reload that fetches the latest. */
+function ConflictAlert({
+  orgSlug,
+  code,
+  onReloaded,
+}: {
+  orgSlug: string
+  code: string
+  onReloaded: (latest: Event) => void
+}) {
+  const queryClient = useQueryClient()
+  const reload = useMutation({
+    mutationFn: () => queryClient.fetchQuery({ ...eventQuery(orgSlug, code), staleTime: 0 }),
+    onSuccess: onReloaded,
+  })
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>
+        <p>{reload.isError ? m.auth_something_wrong() : m.events_conflict()}</p>
+        <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
+          {m.events_reload()}
+        </Button>
+      </AlertDescription>
+    </Alert>
   )
 }
 

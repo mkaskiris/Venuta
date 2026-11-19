@@ -4,8 +4,11 @@
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export type BusinessErrorCode =
-  /** The Event isn't in the status the move starts from, e.g. it was already published. */
-  'EVENT_STATUS_CONFLICT'
+  /**
+   * The Event changed since the copy the write was made from (docs/adr/0005),
+   * or isn't in the status the move starts from.
+   */
+  'EVENT_CONFLICT'
 
 /**
  * What a repository or service returns when it can fail in an expected way:
