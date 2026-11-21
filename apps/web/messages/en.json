@@ -230,7 +230,7 @@
   "attendees_name": "Name",
   "attendees_email": "Email",
   "attendees_status": "Status",
-  "attendees_registered_at": "Registered",
+  "attendees_registered_at": "Registered on",
   "attendees_actions": "Actions",
   "attendees_status_active": "Registered",
   "attendees_status_cancelled_by_attendee": "Cancelled by attendee",

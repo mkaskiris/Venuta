@@ -133,6 +133,9 @@ export async function listRegistrationsOfEvent(
   }
 }
 
+/** A Registration as the Event's attendee list shows it. */
+export type Attendee = Awaited<ReturnType<typeof listRegistrationsOfEvent>>['items'][number]
+
 /** Who cancelled a Registration: its attendee, or else an organizer (who may since be deleted). */
 function whoCancelled(
   status: registrations.AttendeeRow['status'],

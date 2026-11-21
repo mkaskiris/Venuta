@@ -8,6 +8,7 @@ import { canManageEvents } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { AttendeeList } from '#/modules/event/attendee-list'
 import { cacheEvent, eventQuery, statusLabel } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -16,8 +17,9 @@ import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /**
- * An Event's manage page: owners and admins edit it, staff see it. Only the
- * short code after the last hyphen finds it; a stale title goes to the current slug.
+ * An Event's manage page: every Member sees it and its attendees; owners and
+ * admins edit it and cancel Registrations. Only the short code after the last
+ * hyphen finds it; a stale title goes to the current slug.
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
   ssr: 'data-only',
@@ -87,6 +89,7 @@ function ManageEvent() {
       ) : (
         <EventDetails event={event} />
       )}
+      <AttendeeList orgSlug={orgSlug} event={event} canCancel={canManageEvents(org.role)} />
       <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
         {m.events_back()}
       </Link>
