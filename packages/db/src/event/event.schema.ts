@@ -139,7 +139,11 @@ export const registration = pgTable(
     uniqueIndex('registration_event_id_person_id_active_unique')
       .on(table.eventId, table.personId)
       .where(sql`${table.status} = 'active'`),
-    index('registration_event_id_created_at_idx').on(table.eventId, table.createdAt),
+    index('registration_event_id_created_at_idx').on(
+      table.eventId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
     index('registration_person_id_idx').on(table.personId),
     check('registration_status', sql`${table.status} in ('active', 'cancelled')`),
     check(
