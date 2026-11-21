@@ -8,6 +8,7 @@ import {
   lt,
   ne,
   or,
+  type SQL,
   sql,
   TransactionRollbackError,
 } from 'drizzle-orm'
@@ -50,8 +51,8 @@ async function lockEvent(tx: Tx, shortCode: string): Promise<void> {
 }
 
 /**
- * Registers the Person for the Event with `shortCode`, or makes their
- * cancelled Registration active again, in one transaction. Returns undefined,
+ * Registers the Person for the Event with `shortCode` with a new Registration,
+ * in one transaction. Returns undefined,
  * writing nothing, when there is no such Event, it isn't Published, it has
  * started or it is full; ALREADY_REGISTERED when the Person's Registration is active.
  */
@@ -108,10 +109,9 @@ export async function register(
           ticketTypeId,
           personId,
         })
-        .onConflictDoUpdate({
+        .onConflictDoNothing({
           target: [registration.eventId, registration.personId],
-          set: { status: 'active', ticketTypeId, updatedAt: sql`now()` },
-          setWhere: eq(registration.status, 'cancelled'),
+          where: sql`${registration.status} = 'active'`,
         })
         .returning({ id: registration.id })
       // Their Registration is active already: give the place back.
@@ -124,44 +124,66 @@ export async function register(
   }
 }
 
+const cancelledEventFields = {
+  title: event.title,
+  startsAt: event.startsAt,
+  timeZone: event.timeZone,
+  shortCode: event.shortCode,
+} as const
+
+/** A cancelled Registration's Person and Event, for the email that tells them. */
+export type CancelledRow = RowOf<typeof cancelledEventFields> & { personId: string }
+
 /**
- * Cancels the Person's active Registration for the Event with `shortCode` and
- * frees its place, in one transaction, if the Event hasn't started. Returns
- * whether it did.
+ * Cancels the active Registration that `which` picks at the Event with
+ * `shortCode`, as `cancelledBy`, and frees its place, in one transaction, if
+ * the Event hasn't started. Undefined, changing nothing, when no row matched.
  */
-export function cancel(db: Db, shortCode: string, personId: string): Promise<boolean> {
+function cancelWhere(
+  db: Db,
+  shortCode: string,
+  which: SQL | undefined,
+  cancelledBy: string,
+): Promise<CancelledRow | undefined> {
   return db.transaction(async (tx) => {
     await lockEvent(tx, shortCode)
+    // Guarded on status, so of two cancels at once only one frees the place (docs/adr/0005).
     const [cancelled] = await tx
       .update(registration)
-      .set({ status: 'cancelled' })
+      .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
       .from(event)
       .where(
         and(
           eq(event.shortCode, shortCode),
           eq(registration.eventId, event.id),
           eq(registration.organizationId, event.organizationId),
-          eq(registration.personId, personId),
+          which,
           eq(registration.status, 'active'),
           gt(event.startsAt, sql`now()`),
         ),
       )
       .returning({
+        ...cancelledEventFields,
+        personId: registration.personId,
         organizationId: registration.organizationId,
         ticketTypeId: registration.ticketTypeId,
       })
-    if (!cancelled) return false
+    if (!cancelled) return undefined
+    const { organizationId, ticketTypeId, ...row } = cancelled
     await tx
       .update(ticketType)
       .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
-      .where(
-        and(
-          eq(ticketType.organizationId, cancelled.organizationId),
-          eq(ticketType.id, cancelled.ticketTypeId),
-        ),
-      )
-    return true
+      .where(and(eq(ticketType.organizationId, organizationId), eq(ticketType.id, ticketTypeId)))
+    return row
   })
+}
+
+/**
+ * Cancels the Person's own active Registration for the Event with `shortCode`
+ * (see `cancelWhere`). Returns whether it did.
+ */
+export async function cancel(db: Db, shortCode: string, personId: string): Promise<boolean> {
+  return Boolean(await cancelWhere(db, shortCode, eq(registration.personId, personId), personId))
 }
 
 const stateFields = {

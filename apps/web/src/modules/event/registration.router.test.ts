@@ -326,7 +326,7 @@ describe('event.register', () => {
 })
 
 describe('event.cancelRegistration', () => {
-  it('cancels, frees the place and lets the Person register again on the same row', async () => {
+  it('cancels as the attendee, frees the place and lets the Person register again on a new row', async () => {
     const org = await orgWithPublishedEvent({ capacity: 1 })
     const attendee = await signedInPerson('Attendee')
     await register(attendee, org.code)
@@ -334,15 +334,24 @@ describe('event.cancelRegistration', () => {
 
     await cancelRegistration(attendee, org.code)
 
-    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
+    expect(await registrationsOf(org.owner, org.id)).toEqual([
+      expect.objectContaining({
+        status: 'cancelled',
+        cancelledAt: expect.any(Date),
+        cancelledBy: first?.personId,
+      }),
+    ])
     expect(await registeredCountOf(org.owner, org.id)).toBe(0)
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: false })
 
     await register(attendee, org.code)
 
-    expect(await registrationsOf(org.owner, org.id)).toEqual([
-      expect.objectContaining({ id: first?.id, status: 'active' }),
-    ])
+    const rows = await registrationsOf(org.owner, org.id)
+    expect(rows).toHaveLength(2)
+    expect(rows).toContainEqual(expect.objectContaining({ id: first?.id, status: 'cancelled' }))
+    expect(rows).toContainEqual(
+      expect.objectContaining({ status: 'active', cancelledAt: null, cancelledBy: null }),
+    )
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
