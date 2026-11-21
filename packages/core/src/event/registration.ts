@@ -83,7 +83,7 @@ export async function cancelAttendeeRegistration(
 /** A Registration an organizer cancelled: whom to tell, and about which Event. */
 export type CancelledRegistration = {
   email: string
-  event: registrations.CancelledEventRow & { slug: string }
+  event: registrations.ListedEventRow & { slug: string }
 }
 
 /**
@@ -124,24 +124,18 @@ export async function listRegistrationsOfEvent(
       return {
         id,
         ...shown,
-        status,
         registeredAt: createdAt,
-        cancelledBy: whoCancelled(status, personId, cancelledBy),
+        cancelledBy: status === 'active' ? null : whoCancelled(personId, cancelledBy),
       }
     }),
     nextCursor,
   }
 }
 
-/** A Registration as the Event's attendee list shows it. */
+/** A Registration as the Event's attendee list shows it: active while `cancelledBy` is null. */
 export type Attendee = Awaited<ReturnType<typeof listRegistrationsOfEvent>>['items'][number]
 
 /** Who cancelled a Registration: its attendee, or else an organizer (who may since be deleted). */
-function whoCancelled(
-  status: registrations.AttendeeRow['status'],
-  personId: string,
-  cancelledBy: string | null,
-) {
-  if (status === 'active') return null
+function whoCancelled(personId: string, cancelledBy: string | null): 'attendee' | 'organizer' {
   return cancelledBy === personId ? 'attendee' : 'organizer'
 }

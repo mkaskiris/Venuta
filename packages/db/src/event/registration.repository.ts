@@ -20,6 +20,12 @@ import { fail, ok, type Result } from '../result.ts'
 import type { RowOf } from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
 
+/** Joins a Registration to its Event, within its Org. */
+const ofItsEvent: SQL | undefined = and(
+  eq(event.id, registration.eventId),
+  eq(event.organizationId, registration.organizationId),
+)
+
 const registeredEventFields = {
   id: event.id,
   title: event.title,
@@ -126,18 +132,19 @@ export async function register(
   }
 }
 
-const cancelledEventFields = {
+const listedFields = {
   title: event.title,
   startsAt: event.startsAt,
+  endsAt: event.endsAt,
   timeZone: event.timeZone,
   shortCode: event.shortCode,
 } as const
 
-/** The Event of a cancelled Registration, for the email that tells its attendee. */
-export type CancelledEventRow = RowOf<typeof cancelledEventFields>
+/** An Event as "Your Events" lists it, and as the email for a cancelled Registration names it. */
+export type ListedEventRow = RowOf<typeof listedFields>
 
 /** A cancelled Registration's Person and Event. */
-type Cancelled = { personId: string; event: CancelledEventRow }
+type Cancelled = { personId: string; event: ListedEventRow }
 
 /**
  * Cancels the active Registration that `which` picks at the Event with
@@ -160,15 +167,14 @@ function cancelWhere(
       .where(
         and(
           eq(event.shortCode, shortCode),
-          eq(registration.eventId, event.id),
-          eq(registration.organizationId, event.organizationId),
+          ofItsEvent,
           which,
           eq(registration.status, 'active'),
           gt(event.startsAt, sql`now()`),
         ),
       )
       .returning({
-        ...cancelledEventFields,
+        ...listedFields,
         personId: registration.personId,
         organizationId: registration.organizationId,
         ticketTypeId: registration.ticketTypeId,
@@ -215,12 +221,7 @@ export async function findRegistrationState(
     .from(event)
     .leftJoin(
       registration,
-      and(
-        eq(registration.eventId, event.id),
-        eq(registration.organizationId, event.organizationId),
-        eq(registration.personId, personId),
-        eq(registration.status, 'active'),
-      ),
+      and(ofItsEvent, eq(registration.personId, personId), eq(registration.status, 'active')),
     )
     .where(
       and(
@@ -240,13 +241,7 @@ export async function findActiveRegistration(
   const [found] = await db
     .select({ onlineUrl: event.onlineUrl })
     .from(registration)
-    .innerJoin(
-      event,
-      and(
-        eq(event.id, registration.eventId),
-        eq(event.organizationId, registration.organizationId),
-      ),
-    )
+    .innerJoin(event, ofItsEvent)
     .where(
       and(
         eq(event.shortCode, shortCode),
@@ -257,32 +252,15 @@ export async function findActiveRegistration(
   return found
 }
 
-const listedFields = {
-  title: event.title,
-  startsAt: event.startsAt,
-  endsAt: event.endsAt,
-  timeZone: event.timeZone,
-  shortCode: event.shortCode,
-} as const
-
-/** An Event as "Your Events" lists it. */
-type RegisteredListRow = RowOf<typeof listedFields>
-
 /**
  * The Events the Person has an active Registration for, in any Org, that
  * haven't ended and aren't cancelled, soonest first.
  */
-export function listActiveOfPerson(db: Db, personId: string): Promise<RegisteredListRow[]> {
+export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEventRow[]> {
   return db
     .select(listedFields)
     .from(registration)
-    .innerJoin(
-      event,
-      and(
-        eq(event.id, registration.eventId),
-        eq(event.organizationId, registration.organizationId),
-      ),
-    )
+    .innerJoin(event, ofItsEvent)
     .where(
       and(
         eq(registration.personId, personId),
@@ -302,8 +280,7 @@ const attendeeFields = {
   cancelledBy: registration.cancelledBy,
 } as const
 
-/** A Registration as the Event's attendee list shows it. */
-export type AttendeeRow = RowOf<typeof attendeeFields>
+type AttendeeRow = RowOf<typeof attendeeFields>
 
 /**
  * Rows after the Registration `cursor` in newest-first order, among the rows
@@ -330,13 +307,7 @@ export async function listOfEvent(
   const rows = await db
     .select(attendeeFields)
     .from(registration)
-    .innerJoin(
-      event,
-      and(
-        eq(event.id, registration.eventId),
-        eq(event.organizationId, registration.organizationId),
-      ),
-    )
+    .innerJoin(event, ofItsEvent)
     .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
     .orderBy(desc(registration.createdAt), desc(registration.id))
     .limit(limit + 1)
@@ -372,13 +343,7 @@ export async function findOfEvent(
   const [found] = await db
     .select({ active: sql<boolean>`${registration.status} = 'active'` })
     .from(registration)
-    .innerJoin(
-      event,
-      and(
-        eq(event.id, registration.eventId),
-        eq(event.organizationId, registration.organizationId),
-      ),
-    )
+    .innerJoin(event, ofItsEvent)
     .where(
       and(
         eq(registration.organizationId, orgId),

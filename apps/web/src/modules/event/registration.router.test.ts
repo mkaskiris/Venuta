@@ -17,31 +17,13 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
-import { orgWithEvent, publish, ticketTypesOf } from '#/testing/event'
+import { orgWithPublishedEvent, publish, summit, ticketTypesOf } from '#/testing/event'
 import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
 
-const summit: EventFormInput = {
-  title: 'Tech Summit',
-  description: 'Talks and workshops.',
-  startsAt: '2099-05-20T09:00',
-  endsAt: '2099-05-20T17:00',
-  timeZone: 'Europe/Athens',
-  location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-  capacity: null,
-}
-
 /** Times that have passed: an Event at them has started and ended. */
 const past = { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }
-
-/** An Org with one Event, Published unless `draft`. */
-async function orgWithPublishedEvent(input: Partial<EventFormInput> = {}, { draft = false } = {}) {
-  const org = await orgWithEvent({ ...summit, ...input })
-  const { created } = org
-  const current = draft ? created : await publish(org.owner, org.slug, created)
-  return { ...org, code: created.shortCode, id: created.id, eventSlug: created.slug, current }
-}
 
 function register(context: ORPCContext, code: string) {
   return call(event.register, { code }, { context })
@@ -495,15 +477,14 @@ describe('event.listRegistrations', () => {
         id: expect.any(String),
         name: 'Bob',
         email: bobEmail,
-        status: 'active',
         registeredAt: expect.any(Date),
         cancelledBy: null,
       },
-      expect.objectContaining({ name: 'Bob', status: 'cancelled', cancelledBy: 'attendee' }),
+      expect.objectContaining({ name: 'Bob', cancelledBy: 'attendee' }),
     ])
     expect(second).toEqual({
       items: [
-        expect.objectContaining({ name: 'Ada', email: await emailOf(ada), status: 'active' }),
+        expect.objectContaining({ name: 'Ada', email: await emailOf(ada), cancelledBy: null }),
       ],
       nextCursor: null,
     })
@@ -570,7 +551,7 @@ describe('event.cancelAttendeeRegistration', () => {
       { orgSlug: org.slug, code: org.code },
       { context: org.owner },
     )
-    expect(listed.items).toMatchObject([{ status: 'cancelled', cancelledBy: 'organizer' }])
+    expect(listed.items).toMatchObject([{ cancelledBy: 'organizer' }])
     expect(org.mailer.sent).toHaveLength(1)
     const [sent] = sentTo(org.mailer, email)
     expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')

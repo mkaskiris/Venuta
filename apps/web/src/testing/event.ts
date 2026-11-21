@@ -17,6 +17,28 @@ export async function orgWithEvent(input: EventFormInput) {
   return { ...org, created }
 }
 
+/** An Event that hasn't started, for the arrangements that don't care which. */
+export const summit: EventFormInput = {
+  title: 'Tech Summit',
+  description: 'Talks and workshops.',
+  startsAt: '2099-05-20T09:00',
+  endsAt: '2099-05-20T17:00',
+  timeZone: 'Europe/Athens',
+  location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
+  capacity: null,
+}
+
+/** An Org with one Event, `summit` unless `input` says otherwise, Published unless `draft`. */
+export async function orgWithPublishedEvent(
+  input: Partial<EventFormInput> = {},
+  { draft = false } = {},
+) {
+  const org = await orgWithEvent({ ...summit, ...input })
+  const { created } = org
+  const current = draft ? created : await publish(org.owner, org.slug, created)
+  return { ...org, code: created.shortCode, id: created.id, eventSlug: created.slug, current }
+}
+
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */
 export function publish(
   context: ORPCContext,
