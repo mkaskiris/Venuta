@@ -1,0 +1,82 @@
+import { expect, type Page, test } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
+import {
+  addMember,
+  createEvent,
+  createOrg,
+  publishEvent,
+  signedInPerson,
+  signInPage,
+} from './arrange'
+import { emailTo } from './mailpit'
+import { screenshots } from './shots'
+
+/** Scrolls the attendee list to the top of the page, below the Event's form, for the screenshot. */
+function showAttendees(page: Page) {
+  return page.getByRole('heading', { name: 'Attendees' }).evaluate((el) => el.scrollIntoView())
+}
+
+test('an owner sees the attendee list, cancels a Registration and the attendee can register again', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 50 })
+  await publishEvent(owner, org, slug)
+  const code = shortCodeOf(slug)
+  const attendee = await signedInPerson(request, 'Ada Attendee')
+  await attendee.rpc('event/register', { code })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  const row = page.getByRole('row', { name: /Ada Attendee/ })
+  await expect(row).toContainText(attendee.email)
+  await expect(row).toContainText('Registered')
+  await expect(page.getByText('1 of 50 registered')).toBeVisible()
+  await showAttendees(page)
+  await shot('attendee-list')
+
+  await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText("Cancel Ada Attendee's registration?")
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('confirm-cancel')
+  await dialog.getByRole('button', { name: 'Cancel registration' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('Cancelled by organizer')
+  await expect(page.getByText('0 of 50 registered')).toBeVisible()
+  await shot('cancelled')
+
+  const email = await emailTo(attendee.email, 'Your registration for Tech Summit was cancelled')
+  expect(email.Text).toContain(`/events/${slug}`)
+
+  await attendee.rpc('event/register', { code })
+  await page.reload()
+  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toHaveCount(2)
+  await expect(page.getByText('1 of 50 registered')).toBeVisible()
+  await showAttendees(page)
+  await shot('registered-again')
+})
+
+test('staff see the attendee list but cannot cancel a Registration', async ({ page, request }) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then the attendee share `request`'s cookies, so the owner finishes first.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  const attendee = await signedInPerson(request, 'Ada Attendee')
+  await attendee.rpc('event/register', { code: shortCodeOf(slug) })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+
+  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Registered')
+  await expect(page.getByText('1 registered')).toBeVisible()
+  await showAttendees(page)
+  await expect(page.getByRole('button', { name: /^Cancel/ })).toHaveCount(0)
+  await shot('staff-attendee-list')
+})
