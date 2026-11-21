@@ -1,4 +1,9 @@
-import { type EmailMessage, icsCalendar, type RegisteredEvent } from '@venuta/core'
+import {
+  type CancelledRegistration,
+  type EmailMessage,
+  icsCalendar,
+  type RegisteredEvent,
+} from '@venuta/core'
 import {
   Body,
   Button,
@@ -87,4 +92,43 @@ function RegistrationEmail({
       </Body>
     </Html>
   )
+}
+
+/** Tells an attendee an organizer cancelled their Registration, linking back to register again. */
+export async function registrationCancelledEmail({
+  to,
+  event,
+  baseUrl,
+}: {
+  to: string
+  event: CancelledRegistration['event']
+  baseUrl: string
+}): Promise<EmailMessage> {
+  const url = new URL(`/events/${event.slug}`, baseUrl).toString()
+  const intro = m.registration_cancelled_email_intro({ title: event.title })
+  const email = (
+    <Html>
+      <Head />
+      <Preview>{intro}</Preview>
+      <Body style={{ fontFamily: 'sans-serif' }}>
+        <Container>
+          <Heading as="h1">{event.title}</Heading>
+          <Text>{intro}</Text>
+          <Text>
+            {m.registration_email_when({ time: formatInZone(event.startsAt, event.timeZone) })}
+          </Text>
+          <Text>{m.registration_cancelled_email_again()}</Text>
+          <Button href={url}>{m.registration_email_view()}</Button>
+          <Text>{url}</Text>
+        </Container>
+      </Body>
+    </Html>
+  )
+  return {
+    from: sender,
+    to: [{ email: to }],
+    subject: m.registration_cancelled_email_subject({ title: event.title }),
+    html: await render(email),
+    text: await render(email, { plainText: true }),
+  }
 }

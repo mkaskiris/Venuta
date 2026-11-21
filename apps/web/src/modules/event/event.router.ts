@@ -1,5 +1,6 @@
 import { ORPCError } from '@orpc/server'
 import {
+  cancelAttendeeRegistration,
   cancelRegistration,
   changeEventStatus,
   createEvent,
@@ -105,6 +106,37 @@ export const event = {
   listRegistrations: orgScopedWith({ code, ...pageInput.shape }).handler(({ context, input }) =>
     listRegistrationsOfEvent(context.getDb(), context.org.id, input.code, input),
   ),
+
+  /** Cancels an attendee's Registration for the Org's Event with short code `code`, and emails them. */
+  cancelAttendeeRegistration: orgScopedWith({ code, registrationId: z.string() })
+    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_NOT_ACTIVE'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await cancelAttendeeRegistration(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.registrationId,
+        context.person.id,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const cancelled = orThrow(result, errors)
+      // After the commit: a failed email doesn't undo the cancel.
+      try {
+        const { registrationCancelledEmail } = await import(
+          '#/modules/event/registration-email.server'
+        )
+        await context.mailer.send(
+          await registrationCancelledEmail({
+            to: cancelled.email,
+            event: cancelled.event,
+            baseUrl: context.baseUrl,
+          }),
+        )
+      } catch (error) {
+        console.error(`Registration cancelled email for Event ${input.code} failed`, error)
+      }
+    }),
 
   /** The Events the signed-in Person is registered for that haven't ended, soonest first. */
   listMine: authed.handler(({ context }) =>

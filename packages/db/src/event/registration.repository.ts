@@ -133,8 +133,11 @@ const cancelledEventFields = {
   shortCode: event.shortCode,
 } as const
 
-/** A cancelled Registration's Person and Event, for the email that tells them. */
-export type CancelledRow = RowOf<typeof cancelledEventFields> & { personId: string }
+/** The Event of a cancelled Registration, for the email that tells its attendee. */
+export type CancelledEventRow = RowOf<typeof cancelledEventFields>
+
+/** A cancelled Registration's Person and Event. */
+type Cancelled = { personId: string; event: CancelledEventRow }
 
 /**
  * Cancels the active Registration that `which` picks at the Event with
@@ -146,7 +149,7 @@ function cancelWhere(
   shortCode: string,
   which: SQL | undefined,
   cancelledBy: string,
-): Promise<CancelledRow | undefined> {
+): Promise<Cancelled | undefined> {
   return db.transaction(async (tx) => {
     await lockEvent(tx, shortCode)
     // Guarded on status, so of two cancels at once only one frees the place (docs/adr/0005).
@@ -171,12 +174,12 @@ function cancelWhere(
         ticketTypeId: registration.ticketTypeId,
       })
     if (!cancelled) return undefined
-    const { organizationId, ticketTypeId, ...row } = cancelled
+    const { organizationId, ticketTypeId, personId, ...cancelledEvent } = cancelled
     await tx
       .update(ticketType)
       .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
       .where(and(eq(ticketType.organizationId, organizationId), eq(ticketType.id, ticketTypeId)))
-    return row
+    return { personId, event: cancelledEvent }
   })
 }
 
@@ -338,4 +341,50 @@ export async function listOfEvent(
     .orderBy(desc(registration.createdAt), desc(registration.id))
     .limit(limit + 1)
   return toPage(rows, limit)
+}
+
+/**
+ * Cancels the Org's active Registration `registrationId` at its Event with
+ * `shortCode`, as the organizer `organizerId` (see `cancelWhere`).
+ */
+export function cancelById(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+  organizerId: string,
+): Promise<Cancelled | undefined> {
+  const which = and(eq(registration.organizationId, orgId), eq(registration.id, registrationId))
+  return cancelWhere(db, shortCode, which, organizerId)
+}
+
+/**
+ * Whether the Org's Registration `registrationId` at its Event with
+ * `shortCode` is active, or undefined when there is no such Registration.
+ * Read after a guarded write refused, to say why.
+ */
+export async function findOfEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+): Promise<{ active: boolean } | undefined> {
+  const [found] = await db
+    .select({ active: sql<boolean>`${registration.status} = 'active'` })
+    .from(registration)
+    .innerJoin(
+      event,
+      and(
+        eq(event.id, registration.eventId),
+        eq(event.organizationId, registration.organizationId),
+      ),
+    )
+    .where(
+      and(
+        eq(registration.organizationId, orgId),
+        eq(registration.id, registrationId),
+        eq(event.shortCode, shortCode),
+      ),
+    )
+  return found
 }

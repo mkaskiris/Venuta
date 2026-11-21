@@ -44,6 +44,49 @@ export async function cancelRegistration(
 }
 
 /**
+ * Cancels the Org's Registration `registrationId` at its Event with
+ * `shortCode`, as the organizer `organizerId`, until the Event starts. Returns
+ * the attendee's email and the Event, for the email that tells them, or
+ * undefined when the Org's Event has no such Registration. Callers check the
+ * Member may.
+ */
+export async function cancelAttendeeRegistration(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+  organizerId: string,
+): Promise<
+  Result<CancelledRegistration, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'> | undefined
+> {
+  const cancelled = await registrations.cancelById(
+    db,
+    orgId,
+    shortCode,
+    registrationId,
+    organizerId,
+  )
+  if (!cancelled) {
+    const found = await registrations.findOfEvent(db, orgId, shortCode, registrationId)
+    if (!found) return undefined
+    return fail(found.active ? 'REGISTRATION_CLOSED' : 'REGISTRATION_NOT_ACTIVE')
+  }
+  const { personId, event } = cancelled
+  const attendee = (await findPersonsAsShown(db, [personId])).get(personId)
+  if (!attendee) throw new Error(`Person ${personId} not found`)
+  return ok({
+    email: attendee.email,
+    event: { ...event, slug: eventSlug(event.title, event.shortCode) },
+  })
+}
+
+/** A Registration an organizer cancelled: whom to tell, and about which Event. */
+export type CancelledRegistration = {
+  email: string
+  event: registrations.CancelledEventRow & { slug: string }
+}
+
+/**
  * Whether the Person's Registration for the Event with `shortCode` is active,
  * and if so the join link of an online Event.
  */

@@ -12,6 +12,8 @@ export {
 export { eventInput, eventLimits, type ValidEventInput } from './event-input.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export {
+  type CancelledRegistration,
+  cancelAttendeeRegistration,
   cancelRegistration,
   findRegistration,
   listRegisteredEvents,
