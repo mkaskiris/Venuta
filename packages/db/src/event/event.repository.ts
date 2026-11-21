@@ -43,9 +43,13 @@ const eventDetailFields = {
   version: event.version,
 } as const
 
-const detailFields = { ...eventDetailFields, capacity: ticketType.capacity } as const
+const detailFields = {
+  ...eventDetailFields,
+  capacity: ticketType.capacity,
+  registeredCount: ticketType.registeredCount,
+} as const
 
-/** An Event as its manage page shows it, with its Ticket Type's capacity. */
+/** An Event as its manage page shows it, with its Ticket Type's capacity and active Registrations. */
 export type EventDetails = RowOf<typeof detailFields>
 
 const listFields = {
@@ -101,7 +105,7 @@ export function insertWithTicketType(
       .returning(eventDetailFields)
     if (!inserted) return undefined
     await tx.insert(ticketType).values({ ...ticket, organizationId: orgId, eventId: values.id })
-    return { ...inserted, capacity: ticket.capacity }
+    return { ...inserted, capacity: ticket.capacity, registeredCount: 0 }
   })
 }
 
@@ -202,11 +206,13 @@ export function update(
       )
       .returning(eventDetailFields)
     if (!updated) return undefined
-    await tx
+    const [ticket] = await tx
       .update(ticketType)
       .set({ capacity })
       .where(and(eq(ticketType.organizationId, orgId), eq(ticketType.eventId, updated.id)))
-    return { ...updated, capacity }
+      .returning({ registeredCount: ticketType.registeredCount })
+    if (!ticket) throw new Error(`Event ${updated.id} has no Ticket Type`)
+    return { ...updated, capacity, registeredCount: ticket.registeredCount }
   })
 }
 

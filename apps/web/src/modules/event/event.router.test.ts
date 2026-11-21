@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  contextOf,
   createTestAuth,
   ownedOrg,
+  refusals,
   signedInMember,
-  signedInPerson,
   testContext,
 } from '#/testing/auth'
 import { orgWithEvent, publish, ticketTypesOf } from '#/testing/event'
@@ -22,34 +23,6 @@ const summit: EventFormInput = {
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
   capacity: 200,
-}
-
-/** Each caller and the error they get; only staff differ between reading and changing. */
-function refusals(forStaff: 'FORBIDDEN' | null) {
-  return [
-    ['owner', null],
-    ['admin', null],
-    ['staff', forStaff],
-    ['non-Member', 'NOT_FOUND'],
-    ['signed out', 'UNAUTHORIZED'],
-  ] as const
-}
-
-type Caller = ReturnType<typeof refusals>[number][0]
-
-/** The context of someone with `caller`'s relation to the Org. */
-async function contextOf(caller: Caller, org: Awaited<ReturnType<typeof ownedOrg>>) {
-  switch (caller) {
-    case 'owner':
-      return org.owner
-    case 'admin':
-    case 'staff':
-      return signedInMember(org.orgId, caller)
-    case 'non-Member':
-      return signedInPerson('Stranger')
-    case 'signed out':
-      return testContext(createTestAuth())
-  }
 }
 
 function eventsOfOrg(context: ORPCContext, orgId: string) {
@@ -70,6 +43,7 @@ describe('event.create', () => {
       status: 'draft',
       location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
       capacity: 200,
+      registeredCount: 0,
       shortCode: expect.stringMatching(/^[a-z2-9]{8}$/),
       slug: `tech-summit-${created.shortCode}`,
       version: 0,

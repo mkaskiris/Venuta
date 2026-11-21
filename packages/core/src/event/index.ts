@@ -15,6 +15,7 @@ export {
   cancelRegistration,
   findRegistration,
   listRegisteredEvents,
+  listRegistrationsOfEvent,
   type RegisteredEvent,
   registerForEvent,
 } from './registration.ts'

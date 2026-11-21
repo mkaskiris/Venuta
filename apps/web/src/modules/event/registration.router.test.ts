@@ -6,10 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  contextOf,
   createTestAuth,
   emailOf,
   onOwnConnection,
   ownedOrg,
+  refusals,
   sentTo,
   signedInPerson,
   testContext,
@@ -444,6 +446,78 @@ describe('event.cancelRegistration', () => {
     expect(outcomes).toEqual(
       outcomes.map(({ active }) => ({ undefinedErrors: 0, registered: active, active })),
     )
+  })
+})
+
+describe('event.listRegistrations', () => {
+  function listRegistrations(
+    context: ORPCContext,
+    org: { slug: string; code: string },
+    page: { cursor?: string; limit?: number } = {},
+  ) {
+    return call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code, ...page },
+      { context },
+    )
+  }
+
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
+    const org = await orgWithPublishedEvent()
+    await register(await signedInPerson('Ada'), org.code)
+    const context = await contextOf(caller, org)
+
+    const listed = listRegistrations(context, org)
+
+    if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
+    else await expect(listed).resolves.toMatchObject({ items: [{ name: 'Ada' }] })
+  })
+
+  it('lists active and cancelled Registrations newest first, a page at a time, counting the active ones', async () => {
+    const org = await orgWithPublishedEvent({ capacity: 10 })
+    const ada = await signedInPerson('Ada')
+    const bob = await signedInPerson('Bob')
+    await register(ada, org.code)
+    await register(bob, org.code)
+    await cancelRegistration(bob, org.code)
+    await register(bob, org.code)
+    const bobEmail = await emailOf(bob)
+
+    const first = await listRegistrations(org.owner, org, { limit: 2 })
+    const second = await listRegistrations(org.owner, org, {
+      limit: 2,
+      cursor: first.nextCursor ?? '',
+    })
+
+    expect(first.items).toEqual([
+      {
+        id: expect.any(String),
+        name: 'Bob',
+        email: bobEmail,
+        status: 'active',
+        registeredAt: expect.any(Date),
+        cancelledBy: null,
+      },
+      expect.objectContaining({ name: 'Bob', status: 'cancelled', cancelledBy: 'attendee' }),
+    ])
+    expect(second).toEqual({
+      items: [
+        expect.objectContaining({ name: 'Ada', email: await emailOf(ada), status: 'active' }),
+      ],
+      nextCursor: null,
+    })
+    const got = await call(event.get, { orgSlug: org.slug, code: org.code }, { context: org.owner })
+    expect(got).toMatchObject({ registeredCount: 2, capacity: 10 })
+  })
+
+  it("shows another Org nothing of the Event's Registrations", async () => {
+    const org = await orgWithPublishedEvent()
+    const other = await ownedOrg()
+    await register(await signedInPerson('Ada'), org.code)
+
+    await expect(
+      listRegistrations(other.owner, { slug: other.slug, code: org.code }),
+    ).resolves.toEqual({ items: [], nextCursor: null })
   })
 })
 

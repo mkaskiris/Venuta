@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  desc,
   eq,
   gt,
   isNotNull,
@@ -14,6 +15,7 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
+import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
 import type { RowOf } from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
@@ -287,4 +289,53 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<Registered
       ),
     )
     .orderBy(asc(event.startsAt), asc(event.id))
+}
+
+const attendeeFields = {
+  id: registration.id,
+  personId: registration.personId,
+  status: registration.status,
+  createdAt: registration.createdAt,
+  cancelledBy: registration.cancelledBy,
+} as const
+
+/** A Registration as the Event's attendee list shows it. */
+export type AttendeeRow = RowOf<typeof attendeeFields>
+
+/**
+ * Rows after the Registration `cursor` in newest-first order, among the rows
+ * `scope` allows. A cursor outside the scope matches nothing, so it ends the
+ * list instead of reaching into another Org's rows.
+ */
+function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefined {
+  if (!cursor) return undefined
+  const at = sql`(select ${registration.createdAt} from ${registration} where ${and(eq(registration.id, cursor), scope)})`
+  return or(
+    lt(registration.createdAt, at),
+    and(eq(registration.createdAt, at), lt(registration.id, cursor)),
+  )
+}
+
+/** The Registrations, active and cancelled, for the Org's Event with `shortCode`, newest first. */
+export async function listOfEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  { cursor, limit }: PageRequest,
+): Promise<Page<AttendeeRow>> {
+  const scope = eq(registration.organizationId, orgId)
+  const rows = await db
+    .select(attendeeFields)
+    .from(registration)
+    .innerJoin(
+      event,
+      and(
+        eq(event.id, registration.eventId),
+        eq(event.organizationId, registration.organizationId),
+      ),
+    )
+    .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
+    .orderBy(desc(registration.createdAt), desc(registration.id))
+    .limit(limit + 1)
+  return toPage(rows, limit)
 }

@@ -9,6 +9,7 @@ import {
   findRegistration,
   listEventsOfOrg,
   listRegisteredEvents,
+  listRegistrationsOfEvent,
   pageInput,
   registerForEvent,
   statusTargets,
@@ -99,6 +100,11 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
     }),
+
+  /** The Registrations for the Org's Event with short code `code`, newest first, a page at a time. */
+  listRegistrations: orgScopedWith({ code, ...pageInput.shape }).handler(({ context, input }) =>
+    listRegistrationsOfEvent(context.getDb(), context.org.id, input.code, input),
+  ),
 
   /** The Events the signed-in Person is registered for that haven't ended, soonest first. */
   listMine: authed.handler(({ context }) =>

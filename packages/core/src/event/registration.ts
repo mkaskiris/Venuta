@@ -1,5 +1,7 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as registrations from '@venuta/db/event/registration.repository'
+import { findPersonsAsShown } from '../identity/index.ts'
+import type { PageInput } from '../page.ts'
 import { toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 
@@ -54,4 +56,46 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
 export async function listRegisteredEvents(db: Db, personId: string) {
   const events = await registrations.listActiveOfPerson(db, personId)
   return events.map((event) => ({ ...event, slug: eventSlug(event.title, event.shortCode) }))
+}
+
+/**
+ * The Registrations, active and cancelled, for the Org's Event with
+ * `shortCode`, newest first, a page at a time, with each attendee's name and
+ * email. Callers check that the reader may see them.
+ */
+export async function listRegistrationsOfEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  page: PageInput,
+) {
+  const { items, nextCursor } = await registrations.listOfEvent(db, orgId, shortCode, page)
+  const persons = await findPersonsAsShown(
+    db,
+    items.map((item) => item.personId),
+  )
+  return {
+    items: items.map(({ id, personId, status, createdAt, cancelledBy }) => {
+      const shown = persons.get(personId)
+      if (!shown) throw new Error(`Person ${personId} not found`)
+      return {
+        id,
+        ...shown,
+        status,
+        registeredAt: createdAt,
+        cancelledBy: whoCancelled(status, personId, cancelledBy),
+      }
+    }),
+    nextCursor,
+  }
+}
+
+/** Who cancelled a Registration: its attendee, or else an organizer (who may since be deleted). */
+function whoCancelled(
+  status: registrations.AttendeeRow['status'],
+  personId: string,
+  cancelledBy: string | null,
+) {
+  if (status === 'active') return null
+  return cancelledBy === personId ? 'attendee' : 'organizer'
 }
