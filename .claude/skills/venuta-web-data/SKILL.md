@@ -25,6 +25,12 @@ A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`
 
 **Why:** a library's list endpoint returns every row it holds and stops silently at its default limit (Better Auth: 100), so a client-side filter on top hides live rows once history grows. VEN-14's Members page shipped this before review caught it.
 
+## A state change with its own side effects gets its own procedure
+
+A transition that cascades or emails (cancelling an Event cancels its Registrations and emails attendees) gets its own core function and oRPC procedure. The generic status procedure stays for moves that only change the status. Prior art: `event.cancel` beside `event.changeStatus` in `apps/web/src/modules/event/event.router.ts`.
+
+**Why:** VEN-41 first added cancel as a branch inside `changeStatus`. Every caller then received an always-empty `cancelledEmails`, the Result type widened for every move, and the generic procedure took on cancel's emails.
+
 ## A failed mutation shows an inline Alert
 
 Each mutation shows its own inline destructive `Alert`: a business error's message when the procedure declared the error (`isDefinedError` from `@orpc/client`), the generic "something went wrong" text for anything else. There is no global mutation error handler. Business errors are returned as `Result`s and declared per procedure from the catalog in `apps/web/src/lib/business-errors.ts` (`errorsFor`, `orThrow`); see [ADR 0002](../../../docs/adr/0002-expected-failures-are-returned-values.md).
