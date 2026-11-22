@@ -37,11 +37,8 @@ const features = tableFeatures({})
 const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
 
-function statusLabel({ cancelledBy }: Attendee) {
-  if (cancelledBy === null) return m.attendees_status_active()
-  return cancelledBy === 'attendee'
-    ? m.attendees_status_cancelled_by_attendee()
-    : m.attendees_status_cancelled_by_organizer()
+function statusLabel({ status }: Attendee) {
+  return status === 'active' ? m.attendees_status_active() : m.attendees_status_cancelled()
 }
 
 /**
@@ -81,7 +78,7 @@ export function AttendeeList({
                 id: 'actions',
                 header: () => <span className="sr-only">{m.attendees_actions()}</span>,
                 cell: ({ row }) =>
-                  row.original.cancelledBy === null ? (
+                  row.original.status === 'active' ? (
                     <CancelAttendee orgSlug={orgSlug} code={shortCode} attendee={row.original} />
                   ) : null,
               }),

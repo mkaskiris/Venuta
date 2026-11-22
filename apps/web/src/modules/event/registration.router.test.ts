@@ -480,13 +480,13 @@ describe('event.listRegistrations', () => {
         name: 'Bob',
         email: bobEmail,
         registeredAt: expect.any(Date),
-        cancelledBy: null,
+        status: 'active',
       },
-      expect.objectContaining({ name: 'Bob', cancelledBy: 'attendee' }),
+      expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])
     expect(second).toEqual({
       items: [
-        expect.objectContaining({ name: 'Ada', email: await emailOf(ada), cancelledBy: null }),
+        expect.objectContaining({ name: 'Ada', email: await emailOf(ada), status: 'active' }),
       ],
       nextCursor: null,
     })
@@ -553,7 +553,7 @@ describe('event.cancelAttendeeRegistration', () => {
       { orgSlug: org.slug, code: org.code },
       { context: org.owner },
     )
-    expect(listed.items).toMatchObject([{ cancelledBy: 'organizer' }])
+    expect(listed.items).toMatchObject([{ status: 'cancelled' }])
     expect(org.mailer.sent).toHaveLength(1)
     const [sent] = sentTo(org.mailer, email)
     expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')

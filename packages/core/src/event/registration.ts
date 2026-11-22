@@ -118,24 +118,19 @@ export async function listRegistrationsOfEvent(
     items.map((item) => item.personId),
   )
   return {
-    items: items.map(({ id, personId, status, createdAt, cancelledBy }) => {
+    items: items.map(({ id, personId, status, createdAt }) => {
       const shown = persons.get(personId)
       if (!shown) throw new Error(`Person ${personId} not found`)
       return {
         id,
         ...shown,
         registeredAt: createdAt,
-        cancelledBy: status === 'active' ? null : whoCancelled(personId, cancelledBy),
+        status,
       }
     }),
     nextCursor,
   }
 }
 
-/** A Registration as the Event's attendee list shows it: active while `cancelledBy` is null. */
+/** A Registration as the Event's attendee list shows it: its `status` says whether it is still active. */
 export type Attendee = Awaited<ReturnType<typeof listRegistrationsOfEvent>>['items'][number]
-
-/** Who cancelled a Registration: its attendee, or else an organizer (who may since be deleted). */
-function whoCancelled(personId: string, cancelledBy: string | null): 'attendee' | 'organizer' {
-  return cancelledBy === personId ? 'attendee' : 'organizer'
-}

@@ -45,7 +45,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await dialog.getByRole('button', { name: 'Cancel registration' }).click()
 
   await expect(dialog).toBeHidden()
-  await expect(row).toContainText('Cancelled by organizer')
+  await expect(row).toContainText('Cancelled')
   await expect(page.getByText('0 of 50 registered')).toBeVisible()
   await shot('cancelled')
 
