@@ -6,6 +6,14 @@
 
 export * from './event/index.ts'
 export * from './identity/index.ts'
-export type { EmailAddress, EmailAttachment, EmailMessage, Mailer } from './mail/mailer.ts'
+export type {
+  EmailAddress,
+  EmailAttachment,
+  EmailMessage,
+  Mailer,
+  MessageToEach,
+  Recipient,
+} from './mail/mailer.ts'
+export { sendToEachLimited } from './mail/send-to-each.ts'
 export * from './organization/index.ts'
 export * from './rules.ts'

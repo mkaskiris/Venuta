@@ -42,6 +42,30 @@ describe('LocalMailer', () => {
     ])
   })
 
+  it('posts each recipient their own copy, naming those Mailpit rejected', async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const [to] = JSON.parse(init?.body as string).To
+      return to.Email === 'bob@example.com'
+        ? new Response('bad request', { status: 400 })
+        : new Response('{"ID":"1"}', { status: 200 })
+    })
+    const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })
+    const { to: _, ...toEach } = message
+
+    const result = await mailer.sendToEach(toEach, [
+      { email: 'ada@example.com', name: 'Ada', id: 'ada' },
+      { email: 'bob@example.com', id: 'bob' },
+      { email: 'cy@example.com', id: 'cy' },
+    ])
+
+    expect(result).toEqual({ failed: [{ email: 'bob@example.com', id: 'bob' }] })
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init?.body as string).To)).toEqual([
+      [{ Email: 'ada@example.com', Name: 'Ada' }],
+      [{ Email: 'bob@example.com', Name: '' }],
+      [{ Email: 'cy@example.com', Name: '' }],
+    ])
+  })
+
   it('throws when Mailpit rejects the message', async () => {
     const fetchMock = vi.fn(async () => new Response('bad request', { status: 400 }))
     const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })
