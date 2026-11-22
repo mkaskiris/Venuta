@@ -159,9 +159,10 @@ export async function findPublishedByShortCode(
 
 /**
  * Moves the Org's Event with `shortCode` from status `from` to `to`, if it is
- * still at `version` and nobody is registered for it. Returns undefined when
- * the Org has no such Event, it changed since `version`, it is no longer in
- * `from` or it has Registrations.
+ * still at `version`, nobody is registered for it and, when publishing, it
+ * hasn't ended by `now`. Returns undefined when the Org has no such Event, it
+ * changed since `version`, it is no longer in `from`, it has Registrations or
+ * it would be Published after its end.
  */
 export function updateStatus(
   db: Db,
@@ -170,6 +171,7 @@ export function updateStatus(
   version: number,
   from: EventDetails['status'],
   to: EventDetails['status'],
+  now: Date,
 ): Promise<EventDetails | undefined> {
   return db.transaction(async (tx) => {
     const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
@@ -184,6 +186,7 @@ export function updateStatus(
           scope,
           eq(event.version, version),
           eq(event.status, from),
+          to === 'published' ? gt(event.endsAt, now) : undefined,
           eq(ticketType.eventId, event.id),
           eq(ticketType.organizationId, orgId),
           // Inside the subquery, ticket_type is the subquery's own, not the one joined above.
@@ -271,7 +274,8 @@ export type EventPlaceRow = RowOf<typeof placeFields>
  * one transaction, if it is still at `version`. Returns its times and location
  * from `before` the change, the Event `after` it and the Persons with an active
  * Registration for it, or undefined, changing nothing, when the Org has no such
- * Event or it changed since `version`.
+ * Event, it changed since `version`, it is Cancelled, or it is Published and
+ * ended by `now`.
  */
 export function update(
   db: Db,
@@ -280,6 +284,7 @@ export function update(
   version: number,
   values: EventValues,
   capacity: number | null,
+  now: Date,
 ): Promise<{ before: EventPlaceRow; after: EventDetails; personIds: string[] } | undefined> {
   return db.transaction(async (tx) => {
     const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
@@ -290,7 +295,14 @@ export function update(
     const [updated] = await tx
       .update(event)
       .set(values)
-      .where(and(scope, eq(event.version, version)))
+      .where(
+        and(
+          scope,
+          eq(event.version, version),
+          ne(event.status, 'cancelled'),
+          or(eq(event.status, 'draft'), gt(event.endsAt, now)),
+        ),
+      )
       .returning(eventDetailFields)
     if (!updated) return undefined
     const [ticket] = await tx

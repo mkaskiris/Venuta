@@ -24,24 +24,26 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByRole('link', { name: 'New Event' }).click()
   await page.getByLabel('Title').fill('Tech Summit')
   await page.getByLabel('Description').fill('Talks and workshops.')
-  await page.getByLabel('Starts').fill('2027-05-20T09:00')
-  await page.getByLabel('Ends').fill('2027-05-20T08:00')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
+  await page.getByLabel('Ends').fill('2099-05-20T08:00')
   await page.getByLabel('Time zone').selectOption('Europe/Athens')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await page.getByLabel('Capacity').fill('200')
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(
-    page.getByText('Enter an end date and time after the start, no later than the year 9000.'),
+    page.getByText(
+      'Enter an end date and time in the future, after the start, no later than the year 9000.',
+    ),
   ).toBeVisible()
   await shot('end-before-start')
 
-  await page.getByLabel('Ends').fill('2027-05-20T17:00')
+  await page.getByLabel('Ends').fill('2099-05-20T17:00')
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events/tech-summit-[a-z2-9]{8}$`))
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('Starts')).toHaveValue('2027-05-20T09:00')
+  await expect(page.getByLabel('Starts')).toHaveValue('2099-05-20T09:00')
   await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
   await shot('created')
 

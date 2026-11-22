@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
-import { createEvent, createOrg, publishedEvent, signInPage } from './arrange'
+import { createEvent, createOrg, endEvent, publishedEvent, signInPage } from './arrange'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -63,11 +63,8 @@ test('an owner publishes an Event, the public sees it without the join link, and
 })
 
 test('a signed-out visitor sees that a Published Event has ended', async ({ page, request }) => {
-  const slug = await publishedEvent(request, {
-    title: 'Last Year Summit',
-    startsAt: '2025-05-20T09:00',
-    endsAt: '2025-05-20T17:00',
-  })
+  const slug = await publishedEvent(request, { title: 'Last Year Summit' })
+  await endEvent(slug)
   const shot = screenshots(page)
 
   await page.goto(`/events/${slug}`)

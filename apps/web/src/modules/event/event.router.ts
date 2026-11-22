@@ -170,7 +170,7 @@ export const event = {
 
   /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
   update: orgScopedWith({ code, version, event: eventFormInput })
-    .errors(errorsFor('EVENT_CONFLICT'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await updateEvent(
@@ -195,7 +195,7 @@ export const event = {
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
   changeStatus: orgScopedWith({ code, version, status: z.enum(statusTargets) })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await changeEventStatus(

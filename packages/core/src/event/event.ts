@@ -76,9 +76,10 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
 
 /**
  * Changes the Org's Event with `shortCode` and its capacity, if it is still at
- * `version`, or returns undefined when the Org has none. When its times or
- * location changed, returns what they were and the attendees with an active
- * Registration, as email recipients. Callers check the Member may.
+ * `version`, isn't Cancelled and isn't a Published Event that has ended, or
+ * returns undefined when the Org has none. When its times or location changed,
+ * returns what they were and the attendees with an active Registration, as
+ * email recipients. Callers check the Member may.
  */
 export async function updateEvent(
   db: Db,
@@ -87,12 +88,22 @@ export async function updateEvent(
   version: number,
   input: ValidEventInput,
 ): Promise<
-  | Result<{ event: Event; change: EventChange; attendees: Addressee[] }, 'EVENT_CONFLICT'>
+  | Result<
+      { event: Event; change: EventChange; attendees: Addressee[] },
+      'EVENT_CONFLICT' | 'EVENT_CANCELLED' | 'EVENT_ENDED'
+    >
   | undefined
 > {
   const { values, capacity } = toValues(input)
-  const updated = await events.update(db, orgId, shortCode, version, values, capacity)
-  if (!updated) return conflictUnlessMissing(db, orgId, shortCode)
+  const now = new Date()
+  const updated = await events.update(db, orgId, shortCode, version, values, capacity, now)
+  if (!updated) {
+    const found = await events.findByShortCode(db, orgId, shortCode)
+    if (!found) return undefined
+    if (found.status === 'cancelled') return fail('EVENT_CANCELLED')
+    if (found.status === 'published' && found.endsAt <= now) return fail('EVENT_ENDED')
+    return fail('EVENT_CONFLICT')
+  }
   const event = toEvent(updated.after)
   const { startsAt, endsAt, timeZone } = updated.before
   const change = changeOf(
@@ -112,11 +123,6 @@ async function recipients(db: Db, personIds: string[]): Promise<Addressee[]> {
   return [...shown].map(([id, { email }]) => ({ id, email }))
 }
 
-/** After a conditional write matched nothing: a conflict, or undefined when the Org has no such Event. */
-async function conflictUnlessMissing(db: Db, orgId: string, shortCode: string) {
-  return (await events.findByShortCode(db, orgId, shortCode)) ? fail('EVENT_CONFLICT') : undefined
-}
-
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */
 export async function findEvent(db: Db, orgId: string, shortCode: string) {
   const event = await events.findByShortCode(db, orgId, shortCode)
@@ -134,15 +140,19 @@ export async function changeEventStatus(
   shortCode: string,
   version: number,
   to: StatusTarget,
-): Promise<Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS'> | undefined> {
+): Promise<
+  Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS' | 'EVENT_ENDED'> | undefined
+> {
   const from = statusBefore(to)
-  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
+  const now = new Date()
+  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to, now)
   if (moved) return ok(toEvent(moved))
   const found = await events.findByShortCode(db, orgId, shortCode)
   if (!found) return undefined
-  // Versions only grow, so a match here means only the Registrations refused the move.
-  if (found.version === version && found.status === from) return fail('EVENT_HAS_REGISTRATIONS')
-  return fail('EVENT_CONFLICT')
+  // Versions only grow, so a match here means only the end time or the Registrations refused the move.
+  if (found.version !== version || found.status !== from) return fail('EVENT_CONFLICT')
+  if (to === 'published' && found.endsAt <= now) return fail('EVENT_ENDED')
+  return fail('EVENT_HAS_REGISTRATIONS')
 }
 
 /**

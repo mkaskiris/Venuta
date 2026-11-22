@@ -14,8 +14,10 @@ import {
 } from '#/testing/auth'
 import {
   cancelEvent,
+  moveEvent,
   orgWithEvent,
   orgWithPublishedEvent,
+  past,
   publish,
   ticketTypesOf,
   versionOf,
@@ -25,8 +27,8 @@ import { event } from './event.router'
 const summit: EventFormInput = {
   title: 'Tech Summit',
   description: 'Talks and workshops.',
-  startsAt: '2026-07-01T10:00',
-  endsAt: '2026-07-01T18:00',
+  startsAt: '2099-07-01T10:00',
+  endsAt: '2099-07-01T18:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
   capacity: 200,
@@ -44,8 +46,8 @@ describe('event.create', () => {
       id: expect.any(String),
       title: 'Tech Summit',
       description: 'Talks and workshops.',
-      startsAt: new Date('2026-07-01T07:00:00Z'),
-      endsAt: new Date('2026-07-01T15:00:00Z'),
+      startsAt: new Date('2099-07-01T07:00:00Z'),
+      endsAt: new Date('2099-07-01T15:00:00Z'),
       timeZone: 'Europe/Athens',
       status: 'draft',
       location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
@@ -73,6 +75,12 @@ describe('event.create', () => {
     ])
   })
 
+  it('creates an Event that has started', async () => {
+    const { created } = await orgWithEvent({ ...summit, startsAt: '2020-05-20T09:00' })
+
+    expect(created.startsAt).toEqual(new Date('2020-05-20T06:00:00Z'))
+  })
+
   it('creates an online Event', async () => {
     const location = { kind: 'online', url: 'https://meet.example.com/summit' } as const
 
@@ -82,8 +90,9 @@ describe('event.create', () => {
   })
 
   it.each<[string, Partial<Record<keyof EventFormInput, unknown>>]>([
-    ['an end before the start', { endsAt: '2026-07-01T09:00' }],
+    ['an end before the start', { endsAt: '2099-07-01T09:00' }],
     ['an end equal to the start', { endsAt: summit.startsAt }],
+    ['an end that has passed', { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }],
     ['a date that does not exist', { startsAt: '2026-02-30T10:00' }],
     ['a start in year 0', { startsAt: '0000-01-01T10:00' }],
     ['an end in year 10000 in UTC', { endsAt: '9999-12-31T23:00', timeZone: 'America/New_York' }],
@@ -170,8 +179,8 @@ describe('event.update', () => {
   const changed = {
     ...summit,
     title: 'Tech Summit 2026',
-    startsAt: '2026-10-25T03:30',
-    endsAt: '2026-10-25T12:00',
+    startsAt: '2099-10-25T03:30',
+    endsAt: '2099-10-25T12:00',
     location: { kind: 'online', url: 'https://meet.example.com/summit' },
     capacity: 50,
   } as const
@@ -188,8 +197,8 @@ describe('event.update', () => {
     expect(updated).toMatchObject({
       title: 'Tech Summit 2026',
       // 03:30 happens twice that night in Athens; the first is still summer time.
-      startsAt: new Date('2026-10-25T00:30:00Z'),
-      endsAt: new Date('2026-10-25T10:00:00Z'),
+      startsAt: new Date('2099-10-25T00:30:00Z'),
+      endsAt: new Date('2099-10-25T10:00:00Z'),
       location: changed.location,
       capacity: 50,
       shortCode: created.shortCode,
@@ -259,6 +268,86 @@ describe('event.update', () => {
     })
     const [stored] = await eventsOfOrg(owner, orgId)
     expect(stored).toMatchObject({ title: 'First save', version: 1 })
+  })
+
+  it.each<[string, Partial<EventFormInput>, string | null]>([
+    ['a start that has passed', { startsAt: '2020-05-20T09:00' }, null],
+    [
+      'an end that has passed',
+      { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' },
+      'BAD_REQUEST',
+    ],
+  ])('given %s: refused with %s', async (_, times, refusal) => {
+    const { owner, orgId, slug, created } = await orgWithEvent(summit)
+
+    const updated = call(
+      event.update,
+      {
+        orgSlug: slug,
+        code: created.shortCode,
+        version: created.version,
+        event: { ...changed, ...times },
+      },
+      { context: owner },
+    )
+
+    if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
+    else await expect(updated).resolves.toMatchObject({ title: changed.title })
+    const [stored] = await eventsOfOrg(owner, orgId)
+    expect(stored?.title).toBe(refusal ? summit.title : changed.title)
+  })
+
+  /** An Org's Published Event, then cancelled, and the version an edit sends. */
+  async function cancelled(sends: 'current' | 'outdated') {
+    const org = await orgWithPublishedEvent()
+    await cancelEvent(org.owner, org, org.current.version)
+    return { org, version: sends === 'current' ? await versionOf(org) : org.current.version }
+  }
+
+  it.each([
+    ['a Cancelled Event', 'EVENT_CANCELLED', () => cancelled('current')],
+    [
+      'a Cancelled Event, from before it was cancelled',
+      'EVENT_CANCELLED',
+      () => cancelled('outdated'),
+    ],
+    [
+      'a Published Event that has ended',
+      'EVENT_ENDED',
+      async () => {
+        const org = await orgWithPublishedEvent()
+        await moveEvent(org.owner, org.id, past)
+        return { org, version: await versionOf(org) }
+      },
+    ],
+  ] as const)('refuses an edit to %s with %s, writing nothing', async (_, code, arrange) => {
+    const { org, version } = await arrange()
+
+    await expect(
+      call(
+        event.update,
+        { orgSlug: org.slug, code: org.code, version, event: changed },
+        { context: org.owner },
+      ),
+    ).rejects.toMatchObject({ code, status: 409, defined: true })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ title: 'Tech Summit' })
+  })
+
+  it('changes a Draft Event that has ended', async () => {
+    const org = await orgWithPublishedEvent({}, { draft: true })
+    await moveEvent(org.owner, org.id, past)
+
+    const updated = await call(
+      event.update,
+      { orgSlug: org.slug, code: org.code, version: await versionOf(org), event: changed },
+      { context: org.owner },
+    )
+
+    expect(updated).toMatchObject({
+      title: changed.title,
+      endsAt: new Date('2099-10-25T10:00:00Z'),
+    })
   })
 
   it("refuses an edit made before another admin's publish, keeping its capacity", async () => {
@@ -354,8 +443,8 @@ describe('event.listOfOrg', () => {
           event: {
             ...summit,
             title: `Day ${day}`,
-            startsAt: `2026-07-${day}T10:00`,
-            endsAt: `2026-07-${day}T18:00`,
+            startsAt: `2099-07-${day}T10:00`,
+            endsAt: `2099-07-${day}T18:00`,
           },
         },
         { context: owner },
@@ -375,8 +464,8 @@ describe('event.listOfOrg', () => {
     expect(first.items[0]).toEqual({
       id: expect.any(String),
       title: 'Day 03',
-      startsAt: new Date('2026-07-03T07:00:00Z'),
-      endsAt: new Date('2026-07-03T15:00:00Z'),
+      startsAt: new Date('2099-07-03T07:00:00Z'),
+      endsAt: new Date('2099-07-03T15:00:00Z'),
       timeZone: 'Europe/Athens',
       status: 'draft',
       shortCode: expect.any(String),
@@ -428,6 +517,35 @@ describe('event.changeStatus', () => {
 
     expect(published).toEqual({ ...created, status: 'published', version: 1 })
     expect(drafted).toEqual({ ...created, status: 'draft', version: 2 })
+  })
+
+  it('refuses to publish a Draft Event that has ended with EVENT_ENDED, keeping it Draft', async () => {
+    const org = await orgWithPublishedEvent({}, { draft: true })
+    await moveEvent(org.owner, org.id, past)
+    const version = await versionOf(org)
+
+    await expect(
+      call(
+        event.changeStatus,
+        { orgSlug: org.slug, code: org.code, version, status: 'published' },
+        { context: org.owner },
+      ),
+    ).rejects.toMatchObject({ code: 'EVENT_ENDED', status: 409, defined: true })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ status: 'draft', version })
+  })
+
+  it('moves a Published Event that has ended back to Draft', async () => {
+    const org = await orgWithPublishedEvent()
+    await moveEvent(org.owner, org.id, past)
+
+    const drafted = await call(
+      event.changeStatus,
+      { orgSlug: org.slug, code: org.code, version: await versionOf(org), status: 'draft' },
+      { context: org.owner },
+    )
+
+    expect(drafted).toMatchObject({ status: 'draft' })
   })
 
   it.each([
@@ -525,8 +643,8 @@ describe('event.getPublished', () => {
       event: {
         title: 'Tech Summit',
         description: 'Talks and workshops.',
-        startsAt: new Date('2026-07-01T07:00:00Z'),
-        endsAt: new Date('2026-07-01T15:00:00Z'),
+        startsAt: new Date('2099-07-01T07:00:00Z'),
+        endsAt: new Date('2099-07-01T15:00:00Z'),
         timeZone: 'Europe/Athens',
         location: { kind: 'online' },
         shortCode: created.shortCode,
@@ -620,7 +738,7 @@ describe('the event table', () => {
   it.each([
     ['a venue and a join link', { onlineUrl: 'https://meet.example.com' }],
     ['a venue name without an address', { venueAddress: null }],
-    ['an end before the start', { endsAt: new Date('2026-07-01T06:00:00Z') }],
+    ['an end before the start', { endsAt: new Date('2099-07-01T06:00:00Z') }],
   ])('refuses %s', async (_, change) => {
     const { owner, orgId } = await ownedOrg()
 
@@ -632,8 +750,8 @@ describe('the event table', () => {
           id: crypto.randomUUID(),
           organizationId: orgId,
           title: 'Tech Summit',
-          startsAt: new Date('2026-07-01T07:00:00Z'),
-          endsAt: new Date('2026-07-01T15:00:00Z'),
+          startsAt: new Date('2099-07-01T07:00:00Z'),
+          endsAt: new Date('2099-07-01T15:00:00Z'),
           timeZone: 'Europe/Athens',
           venueName: 'Megaron',
           venueAddress: 'Athens',

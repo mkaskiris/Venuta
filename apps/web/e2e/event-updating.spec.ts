@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
-import { createEvent, createOrg, publishEvent, signedInPerson, signInPage } from './arrange'
+import {
+  cancelEvent,
+  createEvent,
+  createOrg,
+  endEvent,
+  publishEvent,
+  signedInPerson,
+  signInPage,
+} from './arrange'
 import { emailTo } from './mailpit'
 import { screenshots } from './shots'
 
@@ -25,11 +33,11 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   await expect(note).toHaveCount(0)
   await shot('title-changed-no-note')
 
-  await page.getByLabel('Starts').fill('2027-05-20T10:00')
+  await page.getByLabel('Starts').fill('2099-05-20T10:00')
   await expect(note).toBeVisible()
   await shot('start-changed-note')
 
-  await page.getByLabel('Starts').fill('2027-05-20T09:00')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
   await expect(note).toHaveCount(0)
   await page.getByLabel('Venue').fill('Onassis Stegi')
   await expect(note).toBeVisible()
@@ -46,4 +54,43 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   )
   expect(email.Text).not.toContain('When:')
   expect(email.Attachments).toEqual([expect.objectContaining({ ContentType: 'text/calendar' })])
+})
+
+test('an owner sees an ended Event read-only, with no Save', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Last Year Summit' })
+  await publishEvent(owner, org, slug)
+  await endEvent(slug)
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByText("This Event has ended, so it can't be changed.")).toBeVisible()
+  await expect(page.getByText('Megaron')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await shot('ended-read-only')
+})
+
+test('an owner saving an Event cancelled since the form opened is told so and sees it read-only', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await page.getByLabel('Title').fill('Tech Summit 2027')
+  await shot('editing')
+
+  await cancelEvent(owner, org, slug)
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
+  // The form shows the same message on refusal; only the read-only view drops the fields.
+  await expect(page.getByLabel('Title')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Tech Summit', exact: true })).toBeVisible()
+  await shot('refused-read-only')
 })

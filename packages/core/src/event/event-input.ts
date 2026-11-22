@@ -61,6 +61,8 @@ export const eventInput = z
     capacity: z.number().int().min(1).max(eventLimits.capacity).nullable(),
   })
   .refine((event) => event.endsAt > event.startsAt, { path: ['endsAt'] })
+  // A past start is fine; a past end would make a Published Event uneditable from the start.
+  .refine((event) => event.endsAt > new Date(), { path: ['endsAt'] })
 
 /** An Event as `eventInput` parses it; services trust their callers to have parsed it. */
 export type ValidEventInput = z.output<typeof eventInput>

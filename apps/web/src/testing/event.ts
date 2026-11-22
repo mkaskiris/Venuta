@@ -69,6 +69,21 @@ export function cancelEvent(
   return call(event.cancel, { orgSlug: org.slug, code: org.code, version }, { context })
 }
 
+/** Times that have passed. No procedure accepts them as an end, so arrange them with `moveEvent`. */
+export const past = {
+  startsAt: new Date('2020-05-20T06:00:00Z'),
+  endsAt: new Date('2020-05-20T14:00:00Z'),
+}
+
+/** Moves the Event's times, as no procedure may: into the past, or on a Published Event with Registrations. */
+export function moveEvent(
+  context: ORPCContext,
+  eventId: string,
+  times: { startsAt: Date; endsAt: Date },
+) {
+  return context.getDb().update(schema.event).set(times).where(eq(schema.event.id, eventId))
+}
+
 /** The Event's Ticket Types, first created first. */
 export function ticketTypesOf(context: ORPCContext, eventId: string) {
   return context

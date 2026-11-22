@@ -10,6 +10,10 @@ export type BusinessErrorCode =
   | 'EVENT_HAS_REGISTRATIONS'
   /** The Event has started, so it can't be cancelled. */
   | 'EVENT_STARTED'
+  /** The Event was cancelled, which is final, so it can't be edited. */
+  | 'EVENT_CANCELLED'
+  /** The Event has ended, so it can't be edited. */
+  | 'EVENT_ENDED'
   /** The Event isn't Published or has started, so its Registrations can't change. */
   | 'REGISTRATION_CLOSED'
   /** Every place at the Event is taken. */
