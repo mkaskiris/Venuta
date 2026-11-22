@@ -14,6 +14,8 @@ export type BusinessErrorCode =
   | 'SOLD_OUT'
   /** The Person's Registration for the Event is already active. */
   | 'ALREADY_REGISTERED'
+  /** The Registration was cancelled already. */
+  | 'REGISTRATION_NOT_ACTIVE'
 
 /**
  * What a repository or service returns when it can fail in an expected way:

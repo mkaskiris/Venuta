@@ -138,6 +138,34 @@ export async function signedInMember(organizationId: string, role: 'admin' | 'st
   return context
 }
 
+/** Each caller and the error they get; only staff differ between reading and changing. */
+export function refusals(forStaff: 'FORBIDDEN' | null) {
+  return [
+    ['owner', null],
+    ['admin', null],
+    ['staff', forStaff],
+    ['non-Member', 'NOT_FOUND'],
+    ['signed out', 'UNAUTHORIZED'],
+  ] as const
+}
+
+type Caller = ReturnType<typeof refusals>[number][0]
+
+/** The context of someone with `caller`'s relation to the Org. */
+export async function contextOf(caller: Caller, org: { owner: ORPCContext; orgId: string }) {
+  switch (caller) {
+    case 'owner':
+      return org.owner
+    case 'admin':
+    case 'staff':
+      return signedInMember(org.orgId, caller)
+    case 'non-Member':
+      return signedInPerson('Stranger')
+    case 'signed out':
+      return testContext(createTestAuth())
+  }
+}
+
 /** The email address of the context's signed-in Person. */
 export async function emailOf(context: ORPCContext) {
   const session = await context.getAuth().api.getSession({ headers: context.headers })

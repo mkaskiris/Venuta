@@ -21,6 +21,7 @@ export const businessErrors = {
   REGISTRATION_CLOSED: { status: 409, message: m.registration_closed_error() },
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
+  REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */

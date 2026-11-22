@@ -1,14 +1,18 @@
 import { ORPCError } from '@orpc/server'
 import {
+  cancelAttendeeRegistration,
   cancelRegistration,
   changeEventStatus,
   createEvent,
+  type EmailMessage,
   findEvent,
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
   listEventsOfOrg,
   listRegisteredEvents,
+  listRegistrationsOfEvent,
+  type Mailer,
   pageInput,
   registerForEvent,
   statusTargets,
@@ -18,11 +22,31 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
+import type * as registrationEmails from '#/modules/event/registration-email.server'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 
 const code = z.string()
 /** The Event's `version` the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
+
+/**
+ * Sends the email `build` makes after the write committed, so a failure is
+ * logged as `what` rather than undoing the write.
+ */
+async function sendAfterCommit(
+  mailer: Mailer,
+  what: string,
+  build: (emails: typeof registrationEmails) => Promise<EmailMessage>,
+): Promise<void> {
+  try {
+    // Loaded here so a Worker cold start for any other procedure skips React Email
+    // (the chunk is ~318 KB, ~15 ms to evaluate in Node).
+    const emails = await import('#/modules/event/registration-email.server')
+    await mailer.send(await build(emails))
+  } catch (error) {
+    console.error(`${what} failed`, error)
+  }
+}
 
 /**
  * An Org's Events: every Member reads them, owners and admins create and change
@@ -74,20 +98,16 @@ export const event = {
       const result = await registerForEvent(context.getDb(), input.code, context.person.id)
       if (!result) throw new ORPCError('NOT_FOUND')
       const registered = orThrow(result, errors)
-      // After the commit: a failed email doesn't undo the Registration.
-      try {
-        // Loaded here so a Worker cold start for any other procedure skips React Email.
-        const { registrationEmail } = await import('#/modules/event/registration-email.server')
-        await context.mailer.send(
-          await registrationEmail({
+      await sendAfterCommit(
+        context.mailer,
+        `Registration email for Event ${input.code}`,
+        (emails) =>
+          emails.registrationEmail({
             to: context.person.email,
             event: registered,
             baseUrl: context.baseUrl,
           }),
-        )
-      } catch (error) {
-        console.error(`Registration email for Event ${input.code} failed`, error)
-      }
+      )
     }),
 
   /** Cancels the signed-in Person's Registration for the Event with short code `code`. */
@@ -98,6 +118,37 @@ export const event = {
       const result = await cancelRegistration(context.getDb(), input.code, context.person.id)
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
+    }),
+
+  /** The Registrations for the Org's Event with short code `code`, newest first, a page at a time. */
+  listRegistrations: orgScopedWith({ code, ...pageInput.shape }).handler(({ context, input }) =>
+    listRegistrationsOfEvent(context.getDb(), context.org.id, input.code, input),
+  ),
+
+  /** Cancels an attendee's Registration for the Org's Event with short code `code`, and emails them. */
+  cancelAttendeeRegistration: orgScopedWith({ code, registrationId: z.string() })
+    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_NOT_ACTIVE'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await cancelAttendeeRegistration(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.registrationId,
+        context.person.id,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const cancelled = orThrow(result, errors)
+      await sendAfterCommit(
+        context.mailer,
+        `Registration cancelled email for Event ${input.code}`,
+        (emails) =>
+          emails.registrationCancelledEmail({
+            to: cancelled.email,
+            event: cancelled.event,
+            baseUrl: context.baseUrl,
+          }),
+      )
     }),
 
   /** The Events the signed-in Person is registered for that haven't ended, soonest first. */

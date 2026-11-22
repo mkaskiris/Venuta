@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  contextOf,
   createTestAuth,
   ownedOrg,
+  refusals,
   signedInMember,
-  signedInPerson,
   testContext,
 } from '#/testing/auth'
-import { orgWithEvent, publish, ticketTypesOf } from '#/testing/event'
+import { orgWithEvent, orgWithPublishedEvent, publish, ticketTypesOf } from '#/testing/event'
 import { event } from './event.router'
 
 const summit: EventFormInput = {
@@ -22,34 +23,6 @@ const summit: EventFormInput = {
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
   capacity: 200,
-}
-
-/** Each caller and the error they get; only staff differ between reading and changing. */
-function refusals(forStaff: 'FORBIDDEN' | null) {
-  return [
-    ['owner', null],
-    ['admin', null],
-    ['staff', forStaff],
-    ['non-Member', 'NOT_FOUND'],
-    ['signed out', 'UNAUTHORIZED'],
-  ] as const
-}
-
-type Caller = ReturnType<typeof refusals>[number][0]
-
-/** The context of someone with `caller`'s relation to the Org. */
-async function contextOf(caller: Caller, org: Awaited<ReturnType<typeof ownedOrg>>) {
-  switch (caller) {
-    case 'owner':
-      return org.owner
-    case 'admin':
-    case 'staff':
-      return signedInMember(org.orgId, caller)
-    case 'non-Member':
-      return signedInPerson('Stranger')
-    case 'signed out':
-      return testContext(createTestAuth())
-  }
 }
 
 function eventsOfOrg(context: ORPCContext, orgId: string) {
@@ -70,6 +43,7 @@ describe('event.create', () => {
       status: 'draft',
       location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
       capacity: 200,
+      registeredCount: 0,
       shortCode: expect.stringMatching(/^[a-z2-9]{8}$/),
       slug: `tech-summit-${created.shortCode}`,
       version: 0,
@@ -536,15 +510,10 @@ describe('event.changeStatus', () => {
 describe('event.getPublished', () => {
   const joinLink = 'https://meet.example.com/summit'
 
-  /** An Org with one Published online Event. */
-  async function orgWithPublishedEvent() {
-    const org = await orgWithEvent({ ...summit, location: { kind: 'online', url: joinLink } })
-    const published = await publish(org.owner, org.slug, org.created)
-    return { ...org, published }
-  }
+  const onlineSummit: EventFormInput = { ...summit, location: { kind: 'online', url: joinLink } }
 
   it('shows a Published Event to a signed-out visitor, without its join link', async () => {
-    const { slug, created } = await orgWithPublishedEvent()
+    const { slug, created } = await orgWithPublishedEvent(onlineSummit)
 
     const page = await call(
       event.getPublished,
@@ -591,7 +560,7 @@ describe('event.getPublished', () => {
     ["another Org's owner", 'other owner', stranger],
     ['a signed-out visitor', 'signed out', null],
   ] as const)('gives %s the join link only as a Member', async (_, caller, viewer) => {
-    const org = await orgWithPublishedEvent()
+    const org = await orgWithPublishedEvent(onlineSummit)
     const context =
       caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
 
@@ -611,7 +580,7 @@ describe('event.getPublished', () => {
     [
       'a Cancelled Event',
       async () => {
-        const { owner, created } = await orgWithPublishedEvent()
+        const { owner, created } = await orgWithPublishedEvent(onlineSummit)
         await cancel(owner, created.id)
         return { owner, code: created.shortCode }
       },
@@ -619,10 +588,10 @@ describe('event.getPublished', () => {
     [
       'an Event moved back to Draft',
       async () => {
-        const { owner, slug, created, published } = await orgWithPublishedEvent()
+        const { owner, slug, created, current } = await orgWithPublishedEvent(onlineSummit)
         await call(
           event.changeStatus,
-          { orgSlug: slug, code: created.shortCode, version: published.version, status: 'draft' },
+          { orgSlug: slug, code: created.shortCode, version: current.version, status: 'draft' },
           { context: owner },
         )
         const code = created.shortCode

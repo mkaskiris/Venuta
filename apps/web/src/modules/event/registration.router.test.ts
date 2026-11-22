@@ -6,39 +6,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  contextOf,
   createTestAuth,
   emailOf,
   onOwnConnection,
   ownedOrg,
+  refusals,
   sentTo,
+  signedInMember,
   signedInPerson,
   testContext,
 } from '#/testing/auth'
-import { orgWithEvent, publish, ticketTypesOf } from '#/testing/event'
+import { orgWithPublishedEvent, publish, summit, ticketTypesOf } from '#/testing/event'
 import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
 
-const summit: EventFormInput = {
-  title: 'Tech Summit',
-  description: 'Talks and workshops.',
-  startsAt: '2099-05-20T09:00',
-  endsAt: '2099-05-20T17:00',
-  timeZone: 'Europe/Athens',
-  location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-  capacity: null,
-}
-
 /** Times that have passed: an Event at them has started and ended. */
 const past = { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }
-
-/** An Org with one Event, Published unless `draft`. */
-async function orgWithPublishedEvent(input: Partial<EventFormInput> = {}, { draft = false } = {}) {
-  const org = await orgWithEvent({ ...summit, ...input })
-  const { created } = org
-  const current = draft ? created : await publish(org.owner, org.slug, created)
-  return { ...org, code: created.shortCode, id: created.id, eventSlug: created.slug, current }
-}
 
 function register(context: ORPCContext, code: string) {
   return call(event.register, { code }, { context })
@@ -326,23 +311,34 @@ describe('event.register', () => {
 })
 
 describe('event.cancelRegistration', () => {
-  it('cancels, frees the place and lets the Person register again on the same row', async () => {
+  it('cancels as the attendee, frees the place and lets the Person register again on a new row', async () => {
     const org = await orgWithPublishedEvent({ capacity: 1 })
-    const attendee = await signedInPerson('Attendee')
+    const mailer = new InMemoryMailer()
+    const attendee = { ...(await signedInPerson('Attendee')), mailer }
     await register(attendee, org.code)
     const [first] = await registrationsOf(org.owner, org.id)
 
     await cancelRegistration(attendee, org.code)
 
-    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
+    expect(await registrationsOf(org.owner, org.id)).toEqual([
+      expect.objectContaining({
+        status: 'cancelled',
+        cancelledAt: expect.any(Date),
+        cancelledBy: first?.personId,
+      }),
+    ])
     expect(await registeredCountOf(org.owner, org.id)).toBe(0)
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: false })
+    expect(mailer.sent.map((sent) => sent.subject)).toEqual(["You're registered for Tech Summit"])
 
     await register(attendee, org.code)
 
-    expect(await registrationsOf(org.owner, org.id)).toEqual([
-      expect.objectContaining({ id: first?.id, status: 'active' }),
-    ])
+    const rows = await registrationsOf(org.owner, org.id)
+    expect(rows).toHaveLength(2)
+    expect(rows).toContainEqual(expect.objectContaining({ id: first?.id, status: 'cancelled' }))
+    expect(rows).toContainEqual(
+      expect.objectContaining({ status: 'active', cancelledAt: null, cancelledBy: null }),
+    )
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
@@ -435,6 +431,239 @@ describe('event.cancelRegistration', () => {
     expect(outcomes).toEqual(
       outcomes.map(({ active }) => ({ undefinedErrors: 0, registered: active, active })),
     )
+  })
+})
+
+describe('event.listRegistrations', () => {
+  function listRegistrations(
+    context: ORPCContext,
+    org: { slug: string; code: string },
+    page: { cursor?: string; limit?: number } = {},
+  ) {
+    return call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code, ...page },
+      { context },
+    )
+  }
+
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
+    const org = await orgWithPublishedEvent()
+    await register(await signedInPerson('Ada'), org.code)
+    const context = await contextOf(caller, org)
+
+    const listed = listRegistrations(context, org)
+
+    if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
+    else await expect(listed).resolves.toMatchObject({ items: [{ name: 'Ada' }] })
+  })
+
+  it('lists active and cancelled Registrations newest first, a page at a time, counting the active ones', async () => {
+    const org = await orgWithPublishedEvent({ capacity: 10 })
+    const ada = await signedInPerson('Ada')
+    const bob = await signedInPerson('Bob')
+    await register(ada, org.code)
+    await register(bob, org.code)
+    await cancelRegistration(bob, org.code)
+    await register(bob, org.code)
+    const bobEmail = await emailOf(bob)
+
+    const first = await listRegistrations(org.owner, org, { limit: 2 })
+    const second = await listRegistrations(org.owner, org, {
+      limit: 2,
+      cursor: first.nextCursor ?? '',
+    })
+
+    expect(first.items).toEqual([
+      {
+        id: expect.any(String),
+        name: 'Bob',
+        email: bobEmail,
+        registeredAt: expect.any(Date),
+        status: 'active',
+      },
+      expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
+    ])
+    expect(second).toEqual({
+      items: [
+        expect.objectContaining({ name: 'Ada', email: await emailOf(ada), status: 'active' }),
+      ],
+      nextCursor: null,
+    })
+    const got = await call(event.get, { orgSlug: org.slug, code: org.code }, { context: org.owner })
+    expect(got).toMatchObject({ registeredCount: 2, capacity: 10 })
+  })
+
+  it("shows another Org nothing of the Event's Registrations", async () => {
+    const org = await orgWithPublishedEvent()
+    const other = await ownedOrg()
+    await register(await signedInPerson('Ada'), org.code)
+
+    await expect(
+      listRegistrations(other.owner, { slug: other.slug, code: org.code }),
+    ).resolves.toEqual({ items: [], nextCursor: null })
+  })
+})
+
+describe('event.cancelAttendeeRegistration', () => {
+  function cancelAttendee(
+    context: ORPCContext,
+    org: { slug: string; code: string },
+    registrationId: string,
+  ) {
+    return call(
+      event.cancelAttendeeRegistration,
+      { orgSlug: org.slug, code: org.code, registrationId },
+      { context },
+    )
+  }
+
+  /** An Org's Published Event and one attendee's active Registration for it. */
+  async function withAttendee(input: Partial<EventFormInput> = {}) {
+    const org = await orgWithPublishedEvent(input)
+    const attendee = await signedInPerson('Ada')
+    await register(attendee, org.code)
+    const [row] = await registrationsOf(org.owner, org.id)
+    if (!row) throw new Error('Not registered')
+    return { org, attendee, registrationId: row.id, email: await emailOf(attendee) }
+  }
+
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, registrationId } = await withAttendee()
+    const context = await contextOf(caller, org)
+
+    const cancelled = cancelAttendee(context, org, registrationId)
+
+    if (refusal) {
+      await expect(cancelled).rejects.toMatchObject({ code: refusal })
+      expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+    } else {
+      await expect(cancelled).resolves.toBeUndefined()
+      expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+    }
+  })
+
+  it('cancels as the organizer and emails the attendee, who can register again', async () => {
+    const { org, attendee, registrationId, email } = await withAttendee({ capacity: 1 })
+
+    await cancelAttendee(org.owner, org, registrationId)
+
+    const listed = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    expect(listed.items).toMatchObject([{ status: 'cancelled' }])
+    expect(org.mailer.sent).toHaveLength(1)
+    const [sent] = sentTo(org.mailer, email)
+    expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
+    expect(sent?.text).toContain('May 20, 2099')
+    expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.html).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+
+    await register(attendee, org.code)
+
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+  })
+
+  it('frees the place for someone else', async () => {
+    const { org, registrationId } = await withAttendee({ capacity: 1 })
+
+    await cancelAttendee(org.owner, org, registrationId)
+    await register(await signedInPerson('Bob'), org.code)
+
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+  })
+
+  it.each([
+    [
+      "another Org's owner",
+      async (org: Awaited<ReturnType<typeof withAttendee>>['org']) => {
+        const other = await ownedOrg()
+        return { context: other.owner, mailer: other.mailer, target: { ...org, slug: other.slug } }
+      },
+    ],
+    [
+      'the owner, naming another Event of the Org',
+      async (org: Awaited<ReturnType<typeof withAttendee>>['org']) => {
+        const created = await call(
+          event.create,
+          { orgSlug: org.slug, event: summit },
+          { context: org.owner },
+        )
+        const { shortCode } = await publish(org.owner, org.slug, created)
+        return { context: org.owner, mailer: org.mailer, target: { ...org, code: shortCode } }
+      },
+    ],
+  ])('answers NOT_FOUND to %s, changing nothing', async (_, arrange) => {
+    const { org, registrationId } = await withAttendee()
+    const { context, mailer, target } = await arrange(org)
+
+    await expect(cancelAttendee(context, target, registrationId)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'active' }])
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+    expect(mailer.sent).toEqual([])
+  })
+
+  it('refuses once the Event has started with REGISTRATION_CLOSED', async () => {
+    const { org, registrationId } = await withAttendee()
+    await moveEvent(org.owner, org.id, {
+      startsAt: new Date(Date.now() - 60_000),
+      endsAt: new Date(Date.now() + 3_600_000),
+    })
+
+    await expect(cancelAttendee(org.owner, org, registrationId)).rejects.toMatchObject({
+      code: 'REGISTRATION_CLOSED',
+      defined: true,
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('refuses a Registration the attendee already cancelled with REGISTRATION_NOT_ACTIVE', async () => {
+    const { org, attendee, registrationId } = await withAttendee()
+    await cancelRegistration(attendee, org.code)
+
+    await expect(cancelAttendee(org.owner, org, registrationId)).rejects.toMatchObject({
+      code: 'REGISTRATION_NOT_ACTIVE',
+      status: 409,
+      defined: true,
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('lets only one of two organizers cancelling at once win, freeing one place and sending one email', async () => {
+    const { org, registrationId } = await withAttendee()
+    const admin = await signedInMember(org.orgId, 'admin')
+    const mailer = new InMemoryMailer()
+
+    const results = await Promise.allSettled([
+      cancelAttendee({ ...org.owner, mailer }, org, registrationId),
+      cancelAttendee({ ...onOwnConnection(admin), mailer }, org, registrationId),
+    ])
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'REGISTRATION_NOT_ACTIVE' },
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+    expect(mailer.sent).toHaveLength(1)
+  })
+
+  it('keeps the cancel and logs when the email fails', async () => {
+    const { org, registrationId } = await withAttendee()
+    const failure = new Error('Mailpit is down')
+    const mailer = { send: () => Promise.reject(failure) }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await cancelAttendee({ ...org.owner, mailer }, org, registrationId)
+
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), failure)
+    log.mockRestore()
   })
 })
 

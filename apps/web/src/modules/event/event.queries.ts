@@ -17,6 +17,14 @@ export function eventQuery(orgSlug: string, code: string) {
   return orpc.event.get.queryOptions({ input: { orgSlug, code } })
 }
 
+/** The Registrations for the Org's Event with short code `code`, newest first. */
+export function eventRegistrationsQuery(orgSlug: string, code: string) {
+  return orpc.event.listRegistrations.infiniteOptions({
+    input: (cursor: string | undefined) => ({ orgSlug, code, cursor }),
+    ...paging,
+  })
+}
+
 /** The Published Event with short code `code`, as its public page shows it to the viewer. */
 export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })

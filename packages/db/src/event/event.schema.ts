@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
 import { person } from '../identity/tables.ts'
@@ -100,8 +101,8 @@ export const ticketType = pgTable(
 )
 
 /**
- * A Person's place at an Event, on one of its Ticket Types. A Person has one
- * row per Event: cancelling and registering again flip its status.
+ * A Person's place at an Event, on one of its Ticket Types. Registering again
+ * after a cancel adds a row, so a Person has at most one active row per Event.
  */
 export const registration = pgTable(
   'registration',
@@ -118,6 +119,9 @@ export const registration = pgTable(
     status: text('status', { enum: ['active', 'cancelled'] })
       .notNull()
       .default('active'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    /** Who cancelled: the attendee, or else an organizer. Null once that Person is deleted. */
+    cancelledBy: text('cancelled_by').references(() => person.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (table) => [
@@ -131,8 +135,20 @@ export const registration = pgTable(
       columns: [table.organizationId, table.eventId, table.ticketTypeId],
       foreignColumns: [ticketType.organizationId, ticketType.eventId, ticketType.id],
     }).onDelete('cascade'),
-    unique('registration_event_id_person_id_unique').on(table.eventId, table.personId),
+    // Active rows only: a cancelled Registration stays in the attendee list.
+    uniqueIndex('registration_event_id_person_id_active_unique')
+      .on(table.eventId, table.personId)
+      .where(sql`${table.status} = 'active'`),
+    index('registration_event_id_created_at_idx').on(
+      table.eventId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
     index('registration_person_id_idx').on(table.personId),
     check('registration_status', sql`${table.status} in ('active', 'cancelled')`),
+    check(
+      'registration_cancelled_at',
+      sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`,
+    ),
   ],
 )
