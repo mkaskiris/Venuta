@@ -15,9 +15,8 @@ export function requestScopeFromEnv(): RequestScope {
 
 function createMailer(mailpitUrl: string | undefined): Mailer {
   if (mailpitUrl) return new LocalMailer({ baseUrl: mailpitUrl })
-  return {
-    send: async () => {
-      throw new Error('No Mailer configured: set MAILPIT_URL (production mailer not built yet)')
-    },
+  const unconfigured = async (): Promise<never> => {
+    throw new Error('No Mailer configured: set MAILPIT_URL (production mailer not built yet)')
   }
+  return { send: unconfigured, sendToEach: unconfigured }
 }

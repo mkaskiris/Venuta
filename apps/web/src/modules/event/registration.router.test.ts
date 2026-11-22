@@ -283,15 +283,15 @@ describe('event.register', () => {
 
     it('keeps the Registration and logs when the email fails', async () => {
       const org = await orgWithPublishedEvent()
-      const failure = new Error('Mailpit is down')
-      const mailer = { send: () => Promise.reject(failure) }
+      const mailer = new InMemoryMailer()
       const attendee = { ...(await signedInPerson('Attendee')), mailer }
+      mailer.failFor(await emailOf(attendee))
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       await register(attendee, org.code)
 
       expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'active' }])
-      expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), failure)
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), expect.any(Error))
     })
 
     it('is not sent when registering is refused or a Registration is cancelled', async () => {
@@ -649,15 +649,14 @@ describe('event.cancelAttendeeRegistration', () => {
   })
 
   it('keeps the cancel and logs when the email fails', async () => {
-    const { org, registrationId } = await withAttendee()
-    const failure = new Error('Mailpit is down')
-    const mailer = { send: () => Promise.reject(failure) }
+    const { org, registrationId, email } = await withAttendee()
+    org.mailer.failFor(email)
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await cancelAttendee({ ...org.owner, mailer }, org, registrationId)
+    await cancelAttendee(org.owner, org, registrationId)
 
     expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
-    expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), failure)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), expect.any(Error))
     log.mockRestore()
   })
 })
@@ -881,6 +880,24 @@ describe('event.cancel', () => {
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
     expect(await call(event.listMine, undefined, { context: ada })).toEqual([])
     expect((await viewOf(ada, org.code)).viewer).toMatchObject({ registered: false })
+  })
+
+  it('emails the other attendees when one email fails, logging the failed Person id but not the address', async () => {
+    const { org, emails } = await withAttendees()
+    const [adaEmail = '', bobEmail = ''] = emails
+    const ada = await personByEmail(org.owner.getDb(), adaEmail)
+    org.mailer.failFor(adaEmail)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    expect(org.mailer.sent.map((sent) => sent.to)).toEqual([[{ email: bobEmail }]])
+    expect(log).toHaveBeenCalledOnce()
+    const logged = JSON.stringify(log.mock.calls[0])
+    expect(logged).toContain(org.code)
+    expect(logged).toContain(`"${ada?.id}"`)
+    expect(logged).not.toContain(adaEmail)
+    log.mockRestore()
   })
 
   it('cancels an Event nobody registered for, sending nothing', async () => {

@@ -3,6 +3,7 @@ import {
   type EmailMessage,
   type Event,
   icsCalendar,
+  type MessageToEach,
   type RegisteredEvent,
 } from '@venuta/core'
 import type { ReactNode } from 'react'
@@ -145,19 +146,14 @@ export async function registrationCancelledEmail({
   }
 }
 
-/**
- * Tells each attendee in `to` the organizers cancelled the Event, and with it
- * their Registration: one message each, rendered once.
- */
-export async function eventCancelledEmails({
-  to,
+/** Tells attendees the organizers cancelled the Event, and with it their Registration. */
+export async function eventCancelledEmail({
   event,
   baseUrl,
 }: {
-  to: string[]
   event: Event
   baseUrl: string
-}): Promise<EmailMessage[]> {
+}): Promise<MessageToEach> {
   const url = eventUrl(event.slug, baseUrl)
   const intro = m.event_cancelled_email_intro({ title: event.title })
   const email = (
@@ -167,11 +163,10 @@ export async function eventCancelledEmails({
       <Text>{url}</Text>
     </EventEmailFrame>
   )
-  const message = {
+  return {
     from: sender,
     subject: m.event_cancelled_email_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
   }
-  return to.map((address) => ({ ...message, to: [{ email: address }] }))
 }
