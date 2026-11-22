@@ -9,7 +9,13 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { AttendeeList } from '#/modules/event/attendee-list'
-import { cacheEvent, eventQuery, statusLabel } from '#/modules/event/event.queries'
+import { ConfirmCancel } from '#/modules/event/confirm-cancel'
+import {
+  cacheEvent,
+  eventQuery,
+  eventRegistrationsQuery,
+  statusLabel,
+} from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
@@ -18,7 +24,7 @@ import { m } from '#/paraglide/messages'
 
 /**
  * An Event's manage page: every Member sees it and its attendees; owners and
- * admins edit it and cancel Registrations. Only the short code after the last
+ * admins edit it, cancel Registrations and cancel the Event. Only the short code after the last
  * hyphen finds it; a stale title goes to the current slug.
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
@@ -79,7 +85,7 @@ function ManageEvent() {
         <p className="text-muted-foreground">{statusLabel(event.status)}</p>
       </header>
       {canManageEvents(org.role) ? <EventStatusActions key={reloads} {...writer} /> : null}
-      {event.status === 'published' ? (
+      {event.status !== 'draft' ? (
         <Link to="/events/$slug" params={{ slug: event.slug }} className="block text-sm underline">
           {m.events_public_link()}
         </Link>
@@ -146,15 +152,9 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
   )
 }
 
-/** Publishes a Draft Event, or moves a Published one back to Draft. */
-function EventStatusActions({
-  orgSlug,
-  event,
-  version,
-  writing,
-  onWritten,
-  onReloaded,
-}: WriterProps) {
+/** Publishes a Draft Event, moves a Published one back to Draft, or cancels it before it starts. */
+function EventStatusActions(props: WriterProps) {
+  const { orgSlug, event, version, writing, onWritten, onReloaded } = props
   const queryClient = useQueryClient()
   const change = useMutation(
     orpc.event.changeStatus.mutationOptions({
@@ -180,18 +180,23 @@ function EventStatusActions({
       hint: null,
     },
   } as const
-  const { label, pendingLabel, variant, hint } = action[target]
+  const primary = action[target]
+  // Only hides the button: the server refuses a cancel once the Event starts.
+  const started = new Date(event.startsAt) <= new Date()
 
   return (
     <section className="space-y-2">
-      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
-      <Button
-        variant={variant}
-        disabled={writing}
-        onClick={() => change.mutate({ orgSlug, code: event.shortCode, version, status: target })}
-      >
-        {change.isPending ? pendingLabel : label}
-      </Button>
+      {primary.hint ? <p className="text-sm text-muted-foreground">{primary.hint}</p> : null}
+      <div className="flex gap-2">
+        <Button
+          variant={primary.variant}
+          disabled={writing}
+          onClick={() => change.mutate({ orgSlug, code: event.shortCode, version, status: target })}
+        >
+          {change.isPending ? primary.pendingLabel : primary.label}
+        </Button>
+        {event.status === 'published' && !started ? <CancelEvent {...props} /> : null}
+      </div>
       {isConflict(change.error) ? (
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
       ) : change.isError ? (
@@ -200,6 +205,51 @@ function EventStatusActions({
         </Alert>
       ) : null}
     </section>
+  )
+}
+
+/** Cancels the Event, and with it every active Registration, once the organizer confirms. */
+function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
+  const queryClient = useQueryClient()
+  const cancel = useMutation(
+    orpc.event.cancel.mutationOptions({
+      onSuccess: (cancelled) => {
+        onWritten(cancelled.version)
+        cacheEvent(queryClient, orgSlug, cancelled)
+        void queryClient.invalidateQueries({
+          queryKey: eventRegistrationsQuery(orgSlug, event.shortCode).queryKey,
+        })
+      },
+    }),
+  )
+
+  return (
+    <ConfirmCancel
+      trigger={
+        <Button variant="destructive" disabled={writing}>
+          {m.events_cancel()}
+        </Button>
+      }
+      title={m.events_cancel_title({ title: event.title })}
+      description={[
+        m.events_cancel_description(),
+        ...(event.registeredCount > 0
+          ? [m.events_cancel_attendees({ count: event.registeredCount })]
+          : []),
+      ]}
+      keepLabel={m.events_cancel_keep()}
+      confirmLabel={m.events_cancel_confirm()}
+      pendingLabel={m.events_cancelling()}
+      mutation={cancel}
+      alert={
+        isConflict(cancel.error) ? (
+          <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
+        ) : undefined
+      }
+      onConfirm={(close) =>
+        cancel.mutate({ orgSlug, code: event.shortCode, version }, { onSuccess: close })
+      }
+    />
   )
 }
 

@@ -17,7 +17,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
-import type { RowOf } from './event.repository.ts'
+import { isPublic, type RowOf } from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
@@ -208,8 +208,8 @@ type RegistrationState = RowOf<typeof stateFields>
 
 /**
  * The state of the Event with `shortCode` for the Person, or undefined when
- * there is no such Event or the Person can't see it: it isn't Published and
- * they aren't registered. Read after a guarded write refused, to say why.
+ * there is no such Event or the Person can't see it: it is a Draft and they
+ * aren't registered. Read after a guarded write refused, to say why.
  */
 export async function findRegistrationState(
   db: Db,
@@ -223,12 +223,7 @@ export async function findRegistrationState(
       registration,
       and(ofItsEvent, eq(registration.personId, personId), eq(registration.status, 'active')),
     )
-    .where(
-      and(
-        eq(event.shortCode, shortCode),
-        or(eq(event.status, 'published'), isNotNull(registration.id)),
-      ),
-    )
+    .where(and(eq(event.shortCode, shortCode), or(isPublic, isNotNull(registration.id))))
   return state
 }
 

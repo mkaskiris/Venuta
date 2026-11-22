@@ -10,7 +10,7 @@ import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /**
- * A Published Event's public page, for anyone. Only the short code after the
+ * A Published or Cancelled Event's public page, for anyone. Only the short code after the
  * last hyphen finds it; any other title part moves permanently to the current slug.
  */
 export const Route = createFileRoute('/events/$slug')({
@@ -40,7 +40,9 @@ function PublicEvent() {
   })
   const { event, viewer } = data
   const { location, timeZone } = event
-  const ended = hasPassed(event.endsAt)
+  const cancelled = event.status === 'cancelled'
+  const closed = cancelled || hasPassed(event.endsAt)
+  const notice = cancelled ? m.events_status_cancelled() : m.events_public_ended()
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
@@ -49,9 +51,9 @@ function PublicEvent() {
         <p className="text-muted-foreground">
           {m.events_public_hosted_by({ org: event.org.name })}
         </p>
-        {ended ? <p className="font-medium">{m.events_public_ended()}</p> : null}
+        {closed ? <p className="font-medium">{notice}</p> : null}
       </header>
-      {ended ? null : <Registration page={data} />}
+      {closed ? null : <Registration page={data} />}
       {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
       <dl className="grid grid-cols-[8rem_1fr] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
         <dt>{m.events_field_starts_at()}</dt>

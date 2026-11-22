@@ -1,5 +1,6 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
+import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
@@ -123,7 +124,37 @@ export async function changeEventStatus(
 }
 
 /**
- * The Published Event with `shortCode` as anyone may see it, or undefined.
+ * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
+ * still at `version` and hasn't started, with every active Registration for
+ * it. Cancelled is final. Returns the Event and the emails of the attendees
+ * whose Registrations it cancelled, or undefined when the Org has no such
+ * Event. Callers check the Member may.
+ */
+export async function cancelEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  version: number,
+  personId: string,
+): Promise<
+  | Result<{ event: Event; cancelledEmails: string[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'>
+  | undefined
+> {
+  const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
+  if (cancelled) {
+    const attendees = await findPersonsAsShown(db, cancelled.personIds)
+    const cancelledEmails = [...attendees.values()].map((attendee) => attendee.email)
+    return ok({ event: toEvent(cancelled.event), cancelledEmails })
+  }
+  const found = await events.findByShortCode(db, orgId, shortCode)
+  if (!found) return undefined
+  // Versions only grow, so a match here means only the start time refused the cancel.
+  if (found.version === version && found.status === 'published') return fail('EVENT_STARTED')
+  return fail('EVENT_CONFLICT')
+}
+
+/**
+ * The Published or Cancelled Event with `shortCode` as anyone may see it, or undefined.
  * It has no join link: only Members and registered attendees get that.
  */
 export async function findPublishedEvent(db: Db, shortCode: string) {

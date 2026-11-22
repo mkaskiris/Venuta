@@ -1,6 +1,7 @@
 import {
   type CancelledRegistration,
   type EmailMessage,
+  type Event,
   icsCalendar,
   type RegisteredEvent,
 } from '@venuta/core'
@@ -25,7 +26,7 @@ function eventUrl(slug: string, baseUrl: string) {
   return new URL(`/events/${slug}`, baseUrl).toString()
 }
 
-/** The shell both emails share: the Event's title, `intro` and start, then `children`. */
+/** The shell every Event email shares: the Event's title, `intro` and start, then `children`. */
 function EventEmailFrame({
   event,
   intro,
@@ -142,4 +143,35 @@ export async function registrationCancelledEmail({
     html: await render(email),
     text: await render(email, { plainText: true }),
   }
+}
+
+/**
+ * Tells each attendee in `to` the organizers cancelled the Event, and with it
+ * their Registration: one message each, rendered once.
+ */
+export async function eventCancelledEmails({
+  to,
+  event,
+  baseUrl,
+}: {
+  to: string[]
+  event: Event
+  baseUrl: string
+}): Promise<EmailMessage[]> {
+  const url = eventUrl(event.slug, baseUrl)
+  const intro = m.event_cancelled_email_intro({ title: event.title })
+  const email = (
+    <EventEmailFrame event={event} intro={intro}>
+      <Text>{m.event_cancelled_email_registration()}</Text>
+      <Button href={url}>{m.registration_email_view()}</Button>
+      <Text>{url}</Text>
+    </EventEmailFrame>
+  )
+  const message = {
+    from: sender,
+    subject: m.event_cancelled_email_subject({ title: event.title }),
+    html: await render(email),
+    text: await render(email, { plainText: true }),
+  }
+  return to.map((address) => ({ ...message, to: [{ email: address }] }))
 }

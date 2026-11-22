@@ -1,6 +1,7 @@
 import { ORPCError } from '@orpc/server'
 import {
   cancelAttendeeRegistration,
+  cancelEvent,
   cancelRegistration,
   changeEventStatus,
   createEvent,
@@ -30,19 +31,20 @@ const code = z.string()
 const version = z.number().int().nonnegative()
 
 /**
- * Sends the email `build` makes after the write committed, so a failure is
+ * Sends the emails `build` makes after the write committed, so a failure is
  * logged as `what` rather than undoing the write.
  */
 async function sendAfterCommit(
   mailer: Mailer,
   what: string,
-  build: (emails: typeof registrationEmails) => Promise<EmailMessage>,
+  build: (emails: typeof registrationEmails) => Promise<EmailMessage | EmailMessage[]>,
 ): Promise<void> {
   try {
     // Loaded here so a Worker cold start for any other procedure skips React Email
     // (the chunk is ~318 KB, ~15 ms to evaluate in Node).
     const emails = await import('#/modules/event/registration-email.server')
-    await mailer.send(await build(emails))
+    const built = await build(emails)
+    await Promise.all([built].flat().map((message) => mailer.send(message)))
   } catch (error) {
     console.error(`${what} failed`, error)
   }
@@ -192,5 +194,34 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return orThrow(result, errors)
+    }),
+
+  /** Cancels the Org's Published Event with short code `code`, and emails each attendee it cancels. */
+  cancel: orgScopedWith({ code, version })
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_STARTED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await cancelEvent(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.version,
+        context.person.id,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const { event: cancelled, cancelledEmails } = orThrow(result, errors)
+      if (cancelledEmails.length) {
+        await sendAfterCommit(
+          context.mailer,
+          `Event cancelled emails for Event ${input.code}`,
+          (emails) =>
+            emails.eventCancelledEmails({
+              to: cancelledEmails,
+              event: cancelled,
+              baseUrl: context.baseUrl,
+            }),
+        )
+      }
+      return cancelled
     }),
 }

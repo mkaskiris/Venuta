@@ -12,7 +12,14 @@ import {
   signedInMember,
   testContext,
 } from '#/testing/auth'
-import { orgWithEvent, orgWithPublishedEvent, publish, ticketTypesOf } from '#/testing/event'
+import {
+  cancelEvent,
+  orgWithEvent,
+  orgWithPublishedEvent,
+  publish,
+  ticketTypesOf,
+  versionOf,
+} from '#/testing/event'
 import { event } from './event.router'
 
 const summit: EventFormInput = {
@@ -403,15 +410,6 @@ describe('event.listOfOrg', () => {
   })
 })
 
-/** Cancels the Event directly, since no procedure does yet. */
-function cancel(context: ORPCContext, eventId: string) {
-  return context
-    .getDb()
-    .update(schema.event)
-    .set({ status: 'cancelled' })
-    .where(eq(schema.event.id, eventId))
-}
-
 describe('event.changeStatus', () => {
   it('publishes a Draft Event and moves it back to Draft', async () => {
     const { owner, slug, created } = await orgWithEvent(summit)
@@ -434,22 +432,24 @@ describe('event.changeStatus', () => {
 
   it.each([
     ['publish a Published Event', 'published', 'published'],
-    ['move a Draft Event to Draft', null, 'draft'],
+    ['move a Draft Event to Draft', 'draft', 'draft'],
     ['publish a Cancelled Event', 'cancelled', 'published'],
     ['move a Cancelled Event to Draft', 'cancelled', 'draft'],
   ] as const)('refuses to %s with EVENT_CONFLICT', async (_, from, to) => {
-    const { owner, orgId, slug, created } = await orgWithEvent(summit)
-    const code = created.shortCode
-    if (from === 'published') await publish(owner, slug, created)
-    if (from === 'cancelled') await cancel(owner, created.id)
+    const org = await orgWithPublishedEvent({}, { draft: from === 'draft' })
+    if (from === 'cancelled') await cancelEvent(org.owner, org, org.current.version)
     // The current version, so only the status refuses the move.
-    const { version } = await call(event.get, { orgSlug: slug, code }, { context: owner })
+    const version = await versionOf(org)
 
     await expect(
-      call(event.changeStatus, { orgSlug: slug, code, version, status: to }, { context: owner }),
+      call(
+        event.changeStatus,
+        { orgSlug: org.slug, code: org.code, version, status: to },
+        { context: org.owner },
+      ),
     ).rejects.toMatchObject({ code: 'EVENT_CONFLICT', status: 409, defined: true })
-    const [stored] = await eventsOfOrg(owner, orgId)
-    expect(stored).toMatchObject({ status: from ?? 'draft', version })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ status: from, version })
   })
 
   it('refuses to publish an Event edited since it was loaded, with EVENT_CONFLICT', async () => {
@@ -532,10 +532,24 @@ describe('event.getPublished', () => {
         shortCode: created.shortCode,
         slug: created.slug,
         org: { name: 'Acme', slug },
+        status: 'published',
         soldOut: false,
       },
       viewer: null,
     })
+  })
+
+  it('shows a Cancelled Event as Cancelled', async () => {
+    const org = await orgWithPublishedEvent()
+    await cancelEvent(org.owner, org, org.current.version)
+
+    const page = await call(
+      event.getPublished,
+      { code: org.code },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(page.event).toMatchObject({ title: 'Tech Summit', status: 'cancelled' })
   })
 
   it('shows an in-person Event with its venue', async () => {
@@ -574,14 +588,6 @@ describe('event.getPublished', () => {
       'a Draft Event',
       async () => {
         const { owner, created } = await orgWithEvent(summit)
-        return { owner, code: created.shortCode }
-      },
-    ],
-    [
-      'a Cancelled Event',
-      async () => {
-        const { owner, created } = await orgWithPublishedEvent(onlineSummit)
-        await cancel(owner, created.id)
         return { owner, code: created.shortCode }
       },
     ],
