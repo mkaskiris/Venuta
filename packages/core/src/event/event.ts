@@ -126,9 +126,9 @@ export async function changeEventStatus(
 /**
  * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
  * still at `version` and hasn't started, with every active Registration for
- * it. Cancelled is final. Returns the Event and the emails of the attendees
- * whose Registrations it cancelled, or undefined when the Org has no such
- * Event. Callers check the Member may.
+ * it. Cancelled is final. Returns the Event and the attendees whose
+ * Registrations it cancelled, as email recipients, or undefined when the Org
+ * has no such Event. Callers check the Member may.
  */
 export async function cancelEvent(
   db: Db,
@@ -137,14 +137,17 @@ export async function cancelEvent(
   version: number,
   personId: string,
 ): Promise<
-  | Result<{ event: Event; cancelledEmails: string[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'>
+  | Result<
+      { event: Event; attendees: { id: string; email: string }[] },
+      'EVENT_CONFLICT' | 'EVENT_STARTED'
+    >
   | undefined
 > {
   const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
   if (cancelled) {
-    const attendees = await findPersonsAsShown(db, cancelled.personIds)
-    const cancelledEmails = [...attendees.values()].map((attendee) => attendee.email)
-    return ok({ event: toEvent(cancelled.event), cancelledEmails })
+    const shown = await findPersonsAsShown(db, cancelled.personIds)
+    const attendees = [...shown].map(([id, { email }]) => ({ id, email }))
+    return ok({ event: toEvent(cancelled.event), attendees })
   }
   const found = await events.findByShortCode(db, orgId, shortCode)
   if (!found) return undefined

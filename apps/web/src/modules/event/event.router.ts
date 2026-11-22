@@ -5,7 +5,6 @@ import {
   cancelRegistration,
   changeEventStatus,
   createEvent,
-  type EmailMessage,
   findEvent,
   findOrgMembership,
   findPublishedEvent,
@@ -13,8 +12,8 @@ import {
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
-  type Mailer,
   pageInput,
+  type Recipient,
   registerForEvent,
   statusTargets,
   updateEvent,
@@ -31,20 +30,24 @@ const code = z.string()
 const version = z.number().int().nonnegative()
 
 /**
- * Sends the emails `build` makes after the write committed, so a failure is
- * logged as `what` rather than undoing the write.
+ * Runs `deliver` after the write committed, so a failure is logged as `what`
+ * rather than undoing the write. Failed recipients are logged by id, never address.
  */
 async function sendAfterCommit(
-  mailer: Mailer,
   what: string,
-  build: (emails: typeof registrationEmails) => Promise<EmailMessage | EmailMessage[]>,
+  deliver: (emails: typeof registrationEmails) => Promise<{ failed: Recipient[] } | undefined>,
 ): Promise<void> {
   try {
     // Loaded here so a Worker cold start for any other procedure skips React Email
     // (the chunk is ~318 KB, ~15 ms to evaluate in Node).
     const emails = await import('#/modules/event/registration-email.server')
-    const built = await build(emails)
-    await Promise.all([built].flat().map((message) => mailer.send(message)))
+    const failed = (await deliver(emails))?.failed ?? []
+    if (failed.length) {
+      console.error(
+        `${what} failed for ${failed.length} recipients`,
+        failed.map((recipient) => recipient.id),
+      )
+    }
   } catch (error) {
     console.error(`${what} failed`, error)
   }
@@ -100,16 +103,15 @@ export const event = {
       const result = await registerForEvent(context.getDb(), input.code, context.person.id)
       if (!result) throw new ORPCError('NOT_FOUND')
       const registered = orThrow(result, errors)
-      await sendAfterCommit(
-        context.mailer,
-        `Registration email for Event ${input.code}`,
-        (emails) =>
-          emails.registrationEmail({
+      await sendAfterCommit(`Registration email for Event ${input.code}`, async (emails) => {
+        await context.mailer.send(
+          await emails.registrationEmail({
             to: context.person.email,
             event: registered,
             baseUrl: context.baseUrl,
           }),
-      )
+        )
+      })
     }),
 
   /** Cancels the signed-in Person's Registration for the Event with short code `code`. */
@@ -142,14 +144,16 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       const cancelled = orThrow(result, errors)
       await sendAfterCommit(
-        context.mailer,
         `Registration cancelled email for Event ${input.code}`,
-        (emails) =>
-          emails.registrationCancelledEmail({
-            to: cancelled.email,
-            event: cancelled.event,
-            baseUrl: context.baseUrl,
-          }),
+        async (emails) => {
+          await context.mailer.send(
+            await emails.registrationCancelledEmail({
+              to: cancelled.email,
+              event: cancelled.event,
+              baseUrl: context.baseUrl,
+            }),
+          )
+        },
       )
     }),
 
@@ -209,17 +213,13 @@ export const event = {
         context.person.id,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      const { event: cancelled, cancelledEmails } = orThrow(result, errors)
-      if (cancelledEmails.length) {
-        await sendAfterCommit(
-          context.mailer,
-          `Event cancelled emails for Event ${input.code}`,
-          (emails) =>
-            emails.eventCancelledEmails({
-              to: cancelledEmails,
-              event: cancelled,
-              baseUrl: context.baseUrl,
-            }),
+      const { event: cancelled, attendees } = orThrow(result, errors)
+      if (attendees.length) {
+        await sendAfterCommit(`Event cancelled emails for Event ${input.code}`, async (emails) =>
+          context.mailer.sendToEach(
+            await emails.eventCancelledEmail({ event: cancelled, baseUrl: context.baseUrl }),
+            attendees,
+          ),
         )
       }
       return cancelled

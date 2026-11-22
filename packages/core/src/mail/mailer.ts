@@ -3,6 +3,11 @@ export interface EmailAddress {
   name?: string
 }
 
+/** One of many recipients of a message; `id` names them in logs instead of their address. */
+export interface Recipient extends EmailAddress {
+  id?: string
+}
+
 export interface EmailMessage {
   from: EmailAddress
   to: EmailAddress[]
@@ -28,4 +33,16 @@ export interface EmailAttachment {
  */
 export interface Mailer {
   send(message: EmailMessage): Promise<void>
+  /**
+   * Sends each recipient their own copy of `message`, batched and throttled as
+   * the provider allows. Never rejects for a recipient; `failed` lists those it
+   * couldn't send to, as passed.
+   */
+  sendToEach<TRecipient extends Recipient>(
+    message: MessageToEach,
+    recipients: readonly TRecipient[],
+  ): Promise<{ failed: TRecipient[] }>
 }
+
+/** A message for `Mailer.sendToEach`, which addresses each copy. */
+export type MessageToEach = Omit<EmailMessage, 'to'>

@@ -1,4 +1,11 @@
-import type { EmailAddress, EmailMessage, Mailer } from '@venuta/core'
+import {
+  type EmailAddress,
+  type EmailMessage,
+  type Mailer,
+  type MessageToEach,
+  type Recipient,
+  sendToEachLimited,
+} from '@venuta/core'
 
 export interface LocalMailerOptions {
   /** Mailpit base URL, e.g. http://localhost:8025 */
@@ -43,6 +50,13 @@ export class LocalMailer implements Mailer {
     if (!response.ok) {
       throw new Error(`Mailpit rejected message: ${response.status} ${await response.text()}`)
     }
+  }
+
+  sendToEach<TRecipient extends Recipient>(
+    message: MessageToEach,
+    recipients: readonly TRecipient[],
+  ) {
+    return sendToEachLimited((copy) => this.send(copy), message, recipients, 10)
   }
 }
 

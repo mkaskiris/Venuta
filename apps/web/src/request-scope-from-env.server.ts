@@ -1,5 +1,5 @@
 import { LocalMailer } from '@venuta/adapters/mail'
-import type { Mailer } from '@venuta/core'
+import { type Mailer, sendToEachLimited } from '@venuta/core'
 import { env } from '#/env'
 import { createRequestScope, type RequestScope } from './request-scope.server'
 
@@ -15,9 +15,11 @@ export function requestScopeFromEnv(): RequestScope {
 
 function createMailer(mailpitUrl: string | undefined): Mailer {
   if (mailpitUrl) return new LocalMailer({ baseUrl: mailpitUrl })
+  const unconfigured = async (): Promise<never> => {
+    throw new Error('No Mailer configured: set MAILPIT_URL (production mailer not built yet)')
+  }
   return {
-    send: async () => {
-      throw new Error('No Mailer configured: set MAILPIT_URL (production mailer not built yet)')
-    },
+    send: unconfigured,
+    sendToEach: (message, recipients) => sendToEachLimited(unconfigured, message, recipients, 1),
   }
 }
