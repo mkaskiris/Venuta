@@ -215,7 +215,7 @@
   "event_updated_email_when": "When: {before} → {after}",
   "event_updated_email_where": "Where: {before} → {after}",
   "event_updated_email_calendar": "The attached calendar file updates the Event in your calendar.",
-  "event_email_time_range": "{starts} to {ends}",
+  "event_email_time_range": "{starts} to {ends} ({zone})",
   "registration_register": "Register",
   "registration_registering": "Registering…",
   "registration_sign_in_to_register": "Sign in to register",

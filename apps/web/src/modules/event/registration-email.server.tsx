@@ -195,11 +195,12 @@ export async function eventCancelledEmail({
   }
 }
 
-/** `times` as a range, both ends in the zone they are in, with the zone named. */
+/** `times` as a range in their zone, named by its IANA id: an offset alone can't tell zones apart. */
 function timeRange(times: { startsAt: Date; endsAt: Date; timeZone: string }) {
   return m.event_email_time_range({
     starts: formatInZone(times.startsAt, times.timeZone),
     ends: formatInZone(times.endsAt, times.timeZone),
+    zone: times.timeZone,
   })
 }
 

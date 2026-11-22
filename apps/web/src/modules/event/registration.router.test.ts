@@ -1054,11 +1054,12 @@ describe('event.update with Registrations', () => {
     const updated = await update(org.owner, org, {
       startsAt: '2099-05-21T10:00',
       endsAt: '2099-05-21T18:00',
+      timeZone: 'Europe/Helsinki',
     })
 
     const [sent] = sentTo(org.mailer, emails[0] ?? '')
     expect(spaced(sent?.text)).toContain(
-      'When: May 20, 2099, 9:00 AM GMT+3 to May 20, 2099, 5:00 PM GMT+3 → May 21, 2099, 10:00 AM GMT+3 to May 21, 2099, 6:00 PM GMT+3',
+      'When: May 20, 2099, 9:00 AM GMT+3 to May 20, 2099, 5:00 PM GMT+3 (Europe/Athens) → May 21, 2099, 10:00 AM GMT+3 to May 21, 2099, 6:00 PM GMT+3 (Europe/Helsinki)',
     )
     expect(sent?.text).not.toContain('Where:')
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
