@@ -39,8 +39,10 @@ async function sendAfterCommit(
   build: (emails: typeof registrationEmails) => Promise<EmailMessage>,
 ): Promise<void> {
   try {
-    // Loaded here so a Worker cold start for any other procedure skips React Email.
-    await mailer.send(await build(await import('#/modules/event/registration-email.server')))
+    // Loaded here so a Worker cold start for any other procedure skips React Email
+    // (the chunk is ~318 KB, ~15 ms to evaluate in Node).
+    const emails = await import('#/modules/event/registration-email.server')
+    await mailer.send(await build(emails))
   } catch (error) {
     console.error(`${what} failed`, error)
   }
