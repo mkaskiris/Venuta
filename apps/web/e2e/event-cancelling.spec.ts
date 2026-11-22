@@ -1,0 +1,55 @@
+import { expect, test } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
+import {
+  addMember,
+  createEvent,
+  createOrg,
+  publishEvent,
+  signedInPerson,
+  signInPage,
+} from './arrange'
+import { emailTo } from './mailpit'
+import { gotoHydrated } from './session'
+import { screenshots } from './shots'
+
+test('an admin cancels an Event, its attendee is emailed and its public page says Cancelled', async ({
+  page,
+  request,
+}) => {
+  const admin = await signInPage(page, 'Adam Admin')
+  // The owner and then the attendee share `request`'s cookies, so the owner finishes first.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, admin, 'admin')
+  const slug = await createEvent(admin, org, { title: 'Tech Summit' })
+  await publishEvent(admin, org, slug)
+  const attendee = await signedInPerson(request, 'Ada Attendee')
+  await attendee.rpc('event/register', { code: shortCodeOf(slug) })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByText('1 registered')).toBeVisible()
+  await shot('published-event')
+
+  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText("This can't be undone.")
+  await expect(dialog).toContainText('Attendees will receive an email update (1 registered).')
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('confirm-cancel')
+  await dialog.getByRole('button', { name: 'Cancel Event' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel Event' })).toHaveCount(0)
+  await expect(page.getByText('0 registered')).toBeVisible()
+  await shot('cancelled')
+
+  const email = await emailTo(attendee.email, 'Tech Summit was cancelled')
+  expect(email.Text).toContain(`/events/${slug}`)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
+  await shot('public-page-cancelled')
+})
