@@ -199,7 +199,8 @@ export function updateStatus(
 /**
  * Cancels the Org's Published Event with `shortCode` as `cancelledBy`, if it
  * is still at `version` and hasn't started, with every active Registration
- * for it, freeing their places, in one transaction. Returns the Event and the
+ * for it, so its registered count stays the number of active Registrations,
+ * in one transaction. Returns the Event and the
  * Persons whose Registrations it cancelled, or undefined, changing nothing,
  * when the Org has no such Event, it changed since `version`, it isn't
  * Published or it has started.

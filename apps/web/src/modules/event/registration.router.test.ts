@@ -855,7 +855,7 @@ describe('event.cancel', () => {
     }
   })
 
-  it('cancels every active Registration as the organizer, freeing its place, and emails each of those attendees once', async () => {
+  it('cancels every active Registration as the organizer, setting its registered count to 0, and emails each of those attendees once', async () => {
     const { org, ada, emails } = await withAttendees()
     const [adaEmail, bobEmail, carolEmail] = emails
     const organizer = await personByEmail(org.owner.getDb(), await emailOf(org.owner))
