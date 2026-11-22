@@ -76,9 +76,10 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
 
 /**
  * Changes the Org's Event with `shortCode` and its capacity, if it is still at
- * `version`, or returns undefined when the Org has none. When its times or
- * location changed, returns what they were and the attendees with an active
- * Registration, as email recipients. Callers check the Member may.
+ * `version`, isn't Cancelled and hasn't ended, or returns undefined when the
+ * Org has none. When its times or location changed, returns what they were and
+ * the attendees with an active Registration, as email recipients. Callers check
+ * the Member may.
  */
 export async function updateEvent(
   db: Db,
@@ -87,12 +88,21 @@ export async function updateEvent(
   version: number,
   input: ValidEventInput,
 ): Promise<
-  | Result<{ event: Event; change: EventChange; attendees: Addressee[] }, 'EVENT_CONFLICT'>
+  | Result<
+      { event: Event; change: EventChange; attendees: Addressee[] },
+      'EVENT_CONFLICT' | 'EVENT_CANCELLED' | 'EVENT_ENDED'
+    >
   | undefined
 > {
   const { values, capacity } = toValues(input)
   const updated = await events.update(db, orgId, shortCode, version, values, capacity)
-  if (!updated) return conflictUnlessMissing(db, orgId, shortCode)
+  if (!updated) {
+    const found = await events.findByShortCode(db, orgId, shortCode)
+    if (!found) return undefined
+    if (found.status === 'cancelled') return fail('EVENT_CANCELLED')
+    if (found.endsAt <= new Date()) return fail('EVENT_ENDED')
+    return fail('EVENT_CONFLICT')
+  }
   const event = toEvent(updated.after)
   const { startsAt, endsAt, timeZone } = updated.before
   const change = changeOf(
@@ -110,11 +120,6 @@ type Addressee = { id: string; email: string }
 async function recipients(db: Db, personIds: string[]): Promise<Addressee[]> {
   const shown = await findPersonsAsShown(db, personIds)
   return [...shown].map(([id, { email }]) => ({ id, email }))
-}
-
-/** After a conditional write matched nothing: a conflict, or undefined when the Org has no such Event. */
-async function conflictUnlessMissing(db: Db, orgId: string, shortCode: string) {
-  return (await events.findByShortCode(db, orgId, shortCode)) ? fail('EVENT_CONFLICT') : undefined
 }
 
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */

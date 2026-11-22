@@ -271,7 +271,7 @@ export type EventPlaceRow = RowOf<typeof placeFields>
  * one transaction, if it is still at `version`. Returns its times and location
  * from `before` the change, the Event `after` it and the Persons with an active
  * Registration for it, or undefined, changing nothing, when the Org has no such
- * Event or it changed since `version`.
+ * Event, it changed since `version`, it is Cancelled or it has ended.
  */
 export function update(
   db: Db,
@@ -290,7 +290,14 @@ export function update(
     const [updated] = await tx
       .update(event)
       .set(values)
-      .where(and(scope, eq(event.version, version)))
+      .where(
+        and(
+          scope,
+          eq(event.version, version),
+          ne(event.status, 'cancelled'),
+          gt(event.endsAt, sql`now()`),
+        ),
+      )
       .returning(eventDetailFields)
     if (!updated) return undefined
     const [ticket] = await tx

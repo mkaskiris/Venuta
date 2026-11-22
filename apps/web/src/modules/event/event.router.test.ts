@@ -25,8 +25,8 @@ import { event } from './event.router'
 const summit: EventFormInput = {
   title: 'Tech Summit',
   description: 'Talks and workshops.',
-  startsAt: '2026-07-01T10:00',
-  endsAt: '2026-07-01T18:00',
+  startsAt: '2099-07-01T10:00',
+  endsAt: '2099-07-01T18:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
   capacity: 200,
@@ -44,8 +44,8 @@ describe('event.create', () => {
       id: expect.any(String),
       title: 'Tech Summit',
       description: 'Talks and workshops.',
-      startsAt: new Date('2026-07-01T07:00:00Z'),
-      endsAt: new Date('2026-07-01T15:00:00Z'),
+      startsAt: new Date('2099-07-01T07:00:00Z'),
+      endsAt: new Date('2099-07-01T15:00:00Z'),
       timeZone: 'Europe/Athens',
       status: 'draft',
       location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
@@ -82,7 +82,7 @@ describe('event.create', () => {
   })
 
   it.each<[string, Partial<Record<keyof EventFormInput, unknown>>]>([
-    ['an end before the start', { endsAt: '2026-07-01T09:00' }],
+    ['an end before the start', { endsAt: '2099-07-01T09:00' }],
     ['an end equal to the start', { endsAt: summit.startsAt }],
     ['a date that does not exist', { startsAt: '2026-02-30T10:00' }],
     ['a start in year 0', { startsAt: '0000-01-01T10:00' }],
@@ -170,8 +170,8 @@ describe('event.update', () => {
   const changed = {
     ...summit,
     title: 'Tech Summit 2026',
-    startsAt: '2026-10-25T03:30',
-    endsAt: '2026-10-25T12:00',
+    startsAt: '2099-10-25T03:30',
+    endsAt: '2099-10-25T12:00',
     location: { kind: 'online', url: 'https://meet.example.com/summit' },
     capacity: 50,
   } as const
@@ -188,8 +188,8 @@ describe('event.update', () => {
     expect(updated).toMatchObject({
       title: 'Tech Summit 2026',
       // 03:30 happens twice that night in Athens; the first is still summer time.
-      startsAt: new Date('2026-10-25T00:30:00Z'),
-      endsAt: new Date('2026-10-25T10:00:00Z'),
+      startsAt: new Date('2099-10-25T00:30:00Z'),
+      endsAt: new Date('2099-10-25T10:00:00Z'),
       location: changed.location,
       capacity: 50,
       shortCode: created.shortCode,
@@ -259,6 +259,36 @@ describe('event.update', () => {
     })
     const [stored] = await eventsOfOrg(owner, orgId)
     expect(stored).toMatchObject({ title: 'First save', version: 1 })
+  })
+
+  it.each([
+    [
+      'a Cancelled Event',
+      'EVENT_CANCELLED',
+      async () => {
+        const org = await orgWithPublishedEvent()
+        await cancelEvent(org.owner, org, org.current.version)
+        return org
+      },
+    ],
+    [
+      'an ended Event',
+      'EVENT_ENDED',
+      () => orgWithPublishedEvent({ startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }),
+    ],
+  ] as const)('refuses an edit to %s with %s, writing nothing', async (_, code, arrange) => {
+    const org = await arrange()
+    const version = await versionOf(org)
+
+    await expect(
+      call(
+        event.update,
+        { orgSlug: org.slug, code: org.code, version, event: changed },
+        { context: org.owner },
+      ),
+    ).rejects.toMatchObject({ code, status: 409, defined: true })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ title: 'Tech Summit', version })
   })
 
   it("refuses an edit made before another admin's publish, keeping its capacity", async () => {
@@ -354,8 +384,8 @@ describe('event.listOfOrg', () => {
           event: {
             ...summit,
             title: `Day ${day}`,
-            startsAt: `2026-07-${day}T10:00`,
-            endsAt: `2026-07-${day}T18:00`,
+            startsAt: `2099-07-${day}T10:00`,
+            endsAt: `2099-07-${day}T18:00`,
           },
         },
         { context: owner },
@@ -375,8 +405,8 @@ describe('event.listOfOrg', () => {
     expect(first.items[0]).toEqual({
       id: expect.any(String),
       title: 'Day 03',
-      startsAt: new Date('2026-07-03T07:00:00Z'),
-      endsAt: new Date('2026-07-03T15:00:00Z'),
+      startsAt: new Date('2099-07-03T07:00:00Z'),
+      endsAt: new Date('2099-07-03T15:00:00Z'),
       timeZone: 'Europe/Athens',
       status: 'draft',
       shortCode: expect.any(String),
@@ -525,8 +555,8 @@ describe('event.getPublished', () => {
       event: {
         title: 'Tech Summit',
         description: 'Talks and workshops.',
-        startsAt: new Date('2026-07-01T07:00:00Z'),
-        endsAt: new Date('2026-07-01T15:00:00Z'),
+        startsAt: new Date('2099-07-01T07:00:00Z'),
+        endsAt: new Date('2099-07-01T15:00:00Z'),
         timeZone: 'Europe/Athens',
         location: { kind: 'online' },
         shortCode: created.shortCode,
@@ -620,7 +650,7 @@ describe('the event table', () => {
   it.each([
     ['a venue and a join link', { onlineUrl: 'https://meet.example.com' }],
     ['a venue name without an address', { venueAddress: null }],
-    ['an end before the start', { endsAt: new Date('2026-07-01T06:00:00Z') }],
+    ['an end before the start', { endsAt: new Date('2099-07-01T06:00:00Z') }],
   ])('refuses %s', async (_, change) => {
     const { owner, orgId } = await ownedOrg()
 
@@ -632,8 +662,8 @@ describe('the event table', () => {
           id: crypto.randomUUID(),
           organizationId: orgId,
           title: 'Tech Summit',
-          startsAt: new Date('2026-07-01T07:00:00Z'),
-          endsAt: new Date('2026-07-01T15:00:00Z'),
+          startsAt: new Date('2099-07-01T07:00:00Z'),
+          endsAt: new Date('2099-07-01T15:00:00Z'),
           timeZone: 'Europe/Athens',
           venueName: 'Megaron',
           venueAddress: 'Athens',

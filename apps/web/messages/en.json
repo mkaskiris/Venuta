@@ -200,6 +200,8 @@
   "events_public_your_time": "Your time: {time}",
   "events_has_registrations": "People are registered for this Event, so it can't go back to Draft.",
   "events_started_error": "This Event has started, so it can't be cancelled.",
+  "events_cancelled_error": "This Event was cancelled, so it can't be edited.",
+  "events_ended_error": "This Event has ended, so it can't be edited.",
   "events_cancel": "Cancel Event",
   "events_cancel_title": "Cancel {title}?",
   "events_cancel_description": "This can't be undone. Its public page will say it's cancelled, and it will take no more registrations.",
