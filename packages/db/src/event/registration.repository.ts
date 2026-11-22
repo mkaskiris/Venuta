@@ -277,7 +277,6 @@ const attendeeFields = {
   personId: registration.personId,
   status: registration.status,
   createdAt: registration.createdAt,
-  cancelledBy: registration.cancelledBy,
 } as const
 
 type AttendeeRow = RowOf<typeof attendeeFields>
