@@ -43,7 +43,7 @@ The easiest defect to ship is a change that works on the path you tested and is 
 
 - **Roles.** Owner, admin and staff Members see and may do different things, and so do signed-in Persons who are not Members and signed-out visitors. Check each one the change reaches.
 - **Tenancy.** A second Org must not see or touch the first one's data. New queries are scoped by `org_id`.
-- **Reverse states.** If you added a way in, add the way out and a way to see it. Invite needs revoke, cancel needs reopen. A one-way door is a bug.
+- **Reverse states.** If you added a way in, add the way out and a way to see it. Invite needs revoke. A way in may be final when undoing it would move money or email people again; the ticket says so, and the confirm says it can't be undone. Any other one-way door is a bug.
 - **Side effects.** A change that should notify someone sends its email through `Mailer`; check it lands in Mailpit.
 - **Text.** New user-facing strings go through Paraglide so they can be translated.
 - **Docs.** Check whether the change makes `docs/CONTEXT.md`, `docs/STACK.md` or an ADR inaccurate.
