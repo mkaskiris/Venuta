@@ -43,6 +43,8 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel Event' })).toHaveCount(0)
   await expect(page.getByText('0 registered')).toBeVisible()
+  await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('cancelled')
 
   const email = await emailTo(attendee.email, 'Tech Summit was cancelled')

@@ -77,6 +77,13 @@ function ManageEvent() {
       setReloads((count) => count + 1)
     },
   }
+  // Only picks the view: the server refuses an edit once the Event is Cancelled or ended.
+  const closed =
+    event.status === 'cancelled'
+      ? m.events_cancelled_error()
+      : new Date(event.endsAt) <= new Date()
+        ? m.events_ended_error()
+        : null
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
@@ -90,10 +97,10 @@ function ManageEvent() {
           {m.events_public_link()}
         </Link>
       ) : null}
-      {canManageEvents(org.role) ? (
+      {canManageEvents(org.role) && !closed ? (
         <EditEvent key={reloads} {...writer} />
       ) : (
-        <EventDetails event={event} />
+        <EventDetails event={event} notice={closed ?? m.events_read_only()} />
       )}
       <AttendeeList orgSlug={orgSlug} event={event} canCancel={canManageEvents(org.role)} />
       <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
@@ -139,7 +146,7 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         pendingLabel={m.events_saving()}
         pending={update.isPending}
         disabled={writing}
-        error={update.isError && !isConflict(update.error) ? m.auth_something_wrong() : null}
+        error={isConflict(update.error) ? null : errorMessage(update.error)}
         registeredCount={event.registeredCount}
         onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
@@ -285,12 +292,12 @@ function ConflictAlert({
   )
 }
 
-/** What staff see: the Event as entered, with no way to change it. */
-function EventDetails({ event }: { event: Event }) {
+/** The Event as entered, with no way to change it, and `notice` saying why. */
+function EventDetails({ event, notice }: { event: Event; notice: string }) {
   const { location } = event
   return (
     <section className="space-y-4">
-      <p className="text-sm text-muted-foreground">{m.events_read_only()}</p>
+      <p className="text-sm text-muted-foreground">{notice}</p>
       {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
       <dl className="grid grid-cols-[8rem_1fr] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
         <dt>{m.events_field_starts_at()}</dt>
