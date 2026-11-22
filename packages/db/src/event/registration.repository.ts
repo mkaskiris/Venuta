@@ -348,22 +348,3 @@ export async function findOfEvent(
     )
   return found
 }
-
-/** The Persons with an active Registration for the Org's Event `eventId`. */
-export async function listActivePersonIds(
-  db: Db,
-  orgId: string,
-  eventId: string,
-): Promise<string[]> {
-  const rows = await db
-    .select({ personId: registration.personId })
-    .from(registration)
-    .where(
-      and(
-        eq(registration.organizationId, orgId),
-        eq(registration.eventId, eventId),
-        eq(registration.status, 'active'),
-      ),
-    )
-  return rows.map((row) => row.personId)
-}

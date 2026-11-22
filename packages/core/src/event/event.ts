@@ -1,6 +1,5 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
-import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
@@ -101,10 +100,7 @@ export async function updateEvent(
     event,
   )
   const told = change.timesBefore || change.locationBefore
-  // Read after commit: a Person registering meanwhile gets the new details in their confirmation.
-  const attendees = told
-    ? await recipients(db, await registrations.listActivePersonIds(db, orgId, event.id))
-    : []
+  const attendees = told ? await recipients(db, updated.personIds) : []
   return ok({ event, change, attendees })
 }
 
