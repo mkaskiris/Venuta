@@ -57,7 +57,7 @@ function toInput({ locationKind, venueName, address, url, capacity, ...rest }: E
     ...rest,
     location:
       locationKind === 'in_person'
-        ? { kind: locationKind, venueName, address }
+        ? { kind: locationKind, venueName: venueName.trim(), address: address.trim() }
         : { kind: locationKind, url },
     capacity: capacity.trim() ? Number(capacity) : null,
   } satisfies EventFormInput
@@ -128,7 +128,7 @@ export function EventForm({
   pending,
   disabled = false,
   error,
-  attendees = 0,
+  registeredCount = 0,
   onSave,
 }: {
   defaultValues: EventFormValues
@@ -139,7 +139,7 @@ export function EventForm({
   disabled?: boolean
   error: string | null
   /** Attendees a change to the times or location emails; the form says so once one is made. */
-  attendees?: number
+  registeredCount?: number
   onSave: (input: EventFormInput) => void
 }) {
   const form = useForm({
@@ -294,13 +294,13 @@ export function EventForm({
           />
         )}
       </form.Field>
-      {attendees > 0 ? (
-        <form.Subscribe selector={(state) => state.values}>
-          {(values) =>
-            changesTimeOrPlace(values, defaultValues) ? (
+      {registeredCount > 0 ? (
+        <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
+          {(changed) =>
+            changed ? (
               <Alert>
                 <AlertDescription>
-                  {m.events_attendees_notified({ count: attendees })}
+                  {m.events_attendees_notified({ count: registeredCount })}
                 </AlertDescription>
               </Alert>
             ) : null

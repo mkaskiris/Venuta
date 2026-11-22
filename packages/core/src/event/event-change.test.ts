@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeOf, type EventPlace } from './event-change.ts'
+import { changeOf, type EventChange, type EventPlace } from './event-change.ts'
 
 const megaron = { kind: 'in_person', venueName: 'Megaron', address: 'Athens' } as const
 
@@ -13,7 +13,7 @@ const summit: EventPlace = {
 const times = { startsAt: summit.startsAt, endsAt: summit.endsAt, timeZone: summit.timeZone }
 
 describe('changeOf', () => {
-  it.each<[string, Partial<EventPlace>, ReturnType<typeof changeOf>]>([
+  it.each<[string, Partial<EventPlace>, EventChange]>([
     ['nothing', {}, { timesBefore: null, locationBefore: null }],
     [
       'the same times as new Dates',

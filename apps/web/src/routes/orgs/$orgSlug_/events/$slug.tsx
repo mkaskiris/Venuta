@@ -140,7 +140,7 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         pending={update.isPending}
         disabled={writing}
         error={update.isError && !isConflict(update.error) ? m.auth_something_wrong() : null}
-        attendees={event.status === 'published' ? event.registeredCount : 0}
+        registeredCount={event.registeredCount}
         onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
       {isConflict(update.error) ? (
