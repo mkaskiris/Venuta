@@ -313,7 +313,8 @@ describe('event.register', () => {
 describe('event.cancelRegistration', () => {
   it('cancels as the attendee, frees the place and lets the Person register again on a new row', async () => {
     const org = await orgWithPublishedEvent({ capacity: 1 })
-    const attendee = await signedInPerson('Attendee')
+    const mailer = new InMemoryMailer()
+    const attendee = { ...(await signedInPerson('Attendee')), mailer }
     await register(attendee, org.code)
     const [first] = await registrationsOf(org.owner, org.id)
 
@@ -328,6 +329,7 @@ describe('event.cancelRegistration', () => {
     ])
     expect(await registeredCountOf(org.owner, org.id)).toBe(0)
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: false })
+    expect(mailer.sent.map((sent) => sent.subject)).toEqual(["You're registered for Tech Summit"])
 
     await register(attendee, org.code)
 
