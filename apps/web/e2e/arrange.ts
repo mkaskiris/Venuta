@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
+import { openRequestDb, schema } from '@venuta/db'
+import { eq } from 'drizzle-orm'
 import { linkInEmailTo } from './mailpit'
 import { newClientIp } from './session'
 
@@ -147,6 +150,36 @@ export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string
     version,
     status: 'published',
   })
+}
+
+/** `manager` cancels the Org's Published Event at URL segment `slug`. */
+export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
+  const { version } = await getEvent(manager, org, slug)
+  await manager.rpc('event/cancel', { orgSlug: org.slug, code: shortCodeOf(slug), version })
+}
+
+/**
+ * Moves the Event at URL segment `slug` into the past, straight in the app's database:
+ * no procedure accepts an end that has passed.
+ */
+export async function endEvent(slug: string) {
+  const code = shortCodeOf(slug)
+  if (!code) throw new Error(`No short code in ${slug}`)
+  if (!process.env.DATABASE_URL) {
+    process.loadEnvFile(fileURLToPath(new URL('../.env.local', import.meta.url)))
+  }
+  const { db, close } = openRequestDb(process.env.DATABASE_URL ?? '')
+  try {
+    await db
+      .update(schema.event)
+      .set({
+        startsAt: new Date('2025-05-20T06:00:00Z'),
+        endsAt: new Date('2025-05-20T14:00:00Z'),
+      })
+      .where(eq(schema.event.shortCode, code))
+  } finally {
+    await close()
+  }
 }
 
 /** A Published Event run by a new Org that Olive Owner owns; returns its URL segment. */

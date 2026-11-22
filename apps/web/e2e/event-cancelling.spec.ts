@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
   addMember,
+  cancelEvent,
   createEvent,
   createOrg,
   publishEvent,
@@ -54,4 +55,20 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
   await shot('public-page-cancelled')
+})
+
+test("a staff Member sees that a Cancelled Event can't be edited", async ({ page, request }) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, staff, 'staff')
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await cancelEvent(owner, org, slug)
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await shot('cancelled-read-only')
 })
