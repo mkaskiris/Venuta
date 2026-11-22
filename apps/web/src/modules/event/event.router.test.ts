@@ -1,5 +1,4 @@
 import { call } from '@orpc/server'
-import type { Event } from '@venuta/core'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,11 +13,12 @@ import {
   testContext,
 } from '#/testing/auth'
 import {
+  cancelEvent,
   orgWithEvent,
   orgWithPublishedEvent,
   publish,
   ticketTypesOf,
-  summit as upcoming,
+  versionOf,
 } from '#/testing/event'
 import { event } from './event.router'
 
@@ -410,16 +410,6 @@ describe('event.listOfOrg', () => {
   })
 })
 
-/** Publishes the Event, then cancels it, as an arrangement rather than the call under test. */
-async function publishAndCancel(context: ORPCContext, orgSlug: string, created: Event) {
-  const published = await publish(context, orgSlug, created)
-  return call(
-    event.changeStatus,
-    { orgSlug, code: created.shortCode, version: published.version, status: 'cancelled' },
-    { context },
-  )
-}
-
 describe('event.changeStatus', () => {
   it('publishes a Draft Event and moves it back to Draft', async () => {
     const { owner, slug, created } = await orgWithEvent(summit)
@@ -442,24 +432,24 @@ describe('event.changeStatus', () => {
 
   it.each([
     ['publish a Published Event', 'published', 'published'],
-    ['move a Draft Event to Draft', null, 'draft'],
-    ['cancel a Draft Event', null, 'cancelled'],
+    ['move a Draft Event to Draft', 'draft', 'draft'],
     ['publish a Cancelled Event', 'cancelled', 'published'],
     ['move a Cancelled Event to Draft', 'cancelled', 'draft'],
-    ['cancel a Cancelled Event', 'cancelled', 'cancelled'],
   ] as const)('refuses to %s with EVENT_CONFLICT', async (_, from, to) => {
-    const { owner, orgId, slug, created } = await orgWithEvent(upcoming)
-    const code = created.shortCode
-    if (from === 'published') await publish(owner, slug, created)
-    if (from === 'cancelled') await publishAndCancel(owner, slug, created)
+    const org = await orgWithPublishedEvent({}, { draft: from === 'draft' })
+    if (from === 'cancelled') await cancelEvent(org.owner, org, org.current.version)
     // The current version, so only the status refuses the move.
-    const { version } = await call(event.get, { orgSlug: slug, code }, { context: owner })
+    const version = await versionOf(org)
 
     await expect(
-      call(event.changeStatus, { orgSlug: slug, code, version, status: to }, { context: owner }),
+      call(
+        event.changeStatus,
+        { orgSlug: org.slug, code: org.code, version, status: to },
+        { context: org.owner },
+      ),
     ).rejects.toMatchObject({ code: 'EVENT_CONFLICT', status: 409, defined: true })
-    const [stored] = await eventsOfOrg(owner, orgId)
-    expect(stored).toMatchObject({ status: from ?? 'draft', version })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ status: from, version })
   })
 
   it('refuses to publish an Event edited since it was loaded, with EVENT_CONFLICT', async () => {
@@ -550,12 +540,12 @@ describe('event.getPublished', () => {
   })
 
   it('shows a Cancelled Event as Cancelled', async () => {
-    const { owner, slug, created } = await orgWithEvent(upcoming)
-    await publishAndCancel(owner, slug, created)
+    const org = await orgWithPublishedEvent()
+    await cancelEvent(org.owner, org, org.current.version)
 
     const page = await call(
       event.getPublished,
-      { code: created.shortCode },
+      { code: org.code },
       { context: testContext(createTestAuth()) },
     )
 

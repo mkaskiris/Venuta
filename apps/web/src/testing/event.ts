@@ -52,6 +52,23 @@ export function publish(
   )
 }
 
+export type PublishedOrg = Awaited<ReturnType<typeof orgWithPublishedEvent>>
+
+/** The Org's Event's version now, for a change that isn't about an outdated copy. */
+export async function versionOf(org: { owner: ORPCContext; slug: string; code: string }) {
+  const found = await call(event.get, { orgSlug: org.slug, code: org.code }, { context: org.owner })
+  return found.version
+}
+
+/** Cancels the Org's Event from `version`. */
+export function cancelEvent(
+  context: ORPCContext,
+  org: { slug: string; code: string },
+  version: number,
+) {
+  return call(event.cancel, { orgSlug: org.slug, code: org.code, version }, { context })
+}
+
 /** The Event's Ticket Types, first created first. */
 export function ticketTypesOf(context: ORPCContext, eventId: string) {
   return context

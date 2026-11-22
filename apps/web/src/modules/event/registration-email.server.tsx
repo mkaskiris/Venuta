@@ -145,16 +145,19 @@ export async function registrationCancelledEmail({
   }
 }
 
-/** Tells an attendee the organizers cancelled the Event, and with it their Registration. */
-export async function eventCancelledEmail({
+/**
+ * Tells each attendee in `to` the organizers cancelled the Event, and with it
+ * their Registration: one message each, rendered once.
+ */
+export async function eventCancelledEmails({
   to,
   event,
   baseUrl,
 }: {
-  to: string
+  to: string[]
   event: Event
   baseUrl: string
-}): Promise<EmailMessage> {
+}): Promise<EmailMessage[]> {
   const url = eventUrl(event.slug, baseUrl)
   const intro = m.event_cancelled_email_intro({ title: event.title })
   const email = (
@@ -164,11 +167,11 @@ export async function eventCancelledEmail({
       <Text>{url}</Text>
     </EventEmailFrame>
   )
-  return {
+  const message = {
     from: sender,
-    to: [{ email: to }],
     subject: m.event_cancelled_email_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
   }
+  return to.map((address) => ({ ...message, to: [{ email: address }] }))
 }

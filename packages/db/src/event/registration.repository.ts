@@ -17,7 +17,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
-import type { RowOf } from './event.repository.ts'
+import { isPublic, type RowOf } from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
@@ -223,12 +223,7 @@ export async function findRegistrationState(
       registration,
       and(ofItsEvent, eq(registration.personId, personId), eq(registration.status, 'active')),
     )
-    .where(
-      and(
-        eq(event.shortCode, shortCode),
-        or(ne(event.status, 'draft'), isNotNull(registration.id)),
-      ),
-    )
+    .where(and(eq(event.shortCode, shortCode), or(isPublic, isNotNull(registration.id))))
   return state
 }
 

@@ -5,8 +5,8 @@ import {
   eq,
   type GetColumnData,
   gt,
-  inArray,
   lt,
+  ne,
   or,
   type SQL,
   sql,
@@ -76,6 +76,9 @@ const listFields = {
 
 /** An Event as the Org's Event list shows it. */
 export type ListedEvent = RowOf<typeof listFields>
+
+/** Anyone may see a Published or Cancelled Event; only Members see a Draft. */
+export const isPublic: SQL = ne(event.status, 'draft')
 
 // No online_url: the public page never reads the join link.
 const publishedFields = {
@@ -150,7 +153,7 @@ export async function findPublishedByShortCode(
   const [row] = await db
     .select(publishedFields)
     .from(event)
-    .where(and(eq(event.shortCode, shortCode), inArray(event.status, ['published', 'cancelled'])))
+    .where(and(eq(event.shortCode, shortCode), isPublic))
   return row
 }
 

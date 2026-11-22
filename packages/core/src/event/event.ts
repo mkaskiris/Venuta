@@ -102,11 +102,9 @@ export async function findEvent(db: Db, orgId: string, shortCode: string) {
 }
 
 /**
- * Moves the Org's Event with `shortCode` to `to`, if it is still at `version`,
- * or returns undefined when the Org has none. Draft to Published, or back
- * while nobody is registered; Published to Cancelled, as `personId`, until it
- * starts, which cancels every active Registration. Returns the Event and the
- * emails of the attendees whose Registrations it cancelled. Callers check the Member may.
+ * Moves the Org's Event with `shortCode` to `to`, Draft to Published or back,
+ * if it is still at `version` and nobody is registered for it, or returns
+ * undefined when the Org has none. Callers check the Member may.
  */
 export async function changeEventStatus(
   db: Db,
@@ -114,32 +112,44 @@ export async function changeEventStatus(
   shortCode: string,
   version: number,
   to: StatusTarget,
+): Promise<Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS'> | undefined> {
+  const from = statusBefore(to)
+  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
+  if (moved) return ok(toEvent(moved))
+  const found = await events.findByShortCode(db, orgId, shortCode)
+  if (!found) return undefined
+  // Versions only grow, so a match here means only the Registrations refused the move.
+  if (found.version === version && found.status === from) return fail('EVENT_HAS_REGISTRATIONS')
+  return fail('EVENT_CONFLICT')
+}
+
+/**
+ * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
+ * still at `version` and hasn't started, with every active Registration for
+ * it. Cancelled is final. Returns the Event and the emails of the attendees
+ * whose Registrations it cancelled, or undefined when the Org has no such
+ * Event. Callers check the Member may.
+ */
+export async function cancelEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  version: number,
   personId: string,
 ): Promise<
-  | Result<
-      { event: Event; cancelledEmails: string[] },
-      'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS' | 'EVENT_STARTED'
-    >
+  | Result<{ event: Event; cancelledEmails: string[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'>
   | undefined
 > {
-  const from = statusBefore(to)
-  if (to === 'cancelled') {
-    const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
-    if (cancelled) {
-      const attendees = await findPersonsAsShown(db, cancelled.personIds)
-      const cancelledEmails = [...attendees.values()].map((attendee) => attendee.email)
-      return ok({ event: toEvent(cancelled.event), cancelledEmails })
-    }
-  } else {
-    const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
-    if (moved) return ok({ event: toEvent(moved), cancelledEmails: [] })
+  const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
+  if (cancelled) {
+    const attendees = await findPersonsAsShown(db, cancelled.personIds)
+    const cancelledEmails = [...attendees.values()].map((attendee) => attendee.email)
+    return ok({ event: toEvent(cancelled.event), cancelledEmails })
   }
   const found = await events.findByShortCode(db, orgId, shortCode)
   if (!found) return undefined
-  // Versions only grow, so a match here means only the start time or the Registrations refused the move.
-  if (found.version === version && found.status === from) {
-    return fail(to === 'cancelled' ? 'EVENT_STARTED' : 'EVENT_HAS_REGISTRATIONS')
-  }
+  // Versions only grow, so a match here means only the start time refused the cancel.
+  if (found.version === version && found.status === 'published') return fail('EVENT_STARTED')
   return fail('EVENT_CONFLICT')
 }
 

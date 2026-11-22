@@ -5,7 +5,7 @@
 export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
 export {
   type EventStatus,
-  nextStatuses,
+  nextStatus,
   type StatusTarget,
   statusTargets,
 } from './event/event-status.ts'
