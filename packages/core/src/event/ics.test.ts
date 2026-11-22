@@ -10,6 +10,7 @@ const summit = {
   location: 'Megaron, Athens',
   url: 'https://venuta.app/events/tech-summit-ab23cd45',
   stamp: new Date('2027-05-01T09:30:15Z'),
+  sequence: 3,
 }
 
 /** The lines of `ics`, unfolded as a calendar app reads them. */
@@ -29,6 +30,7 @@ describe('icsCalendar', () => {
         'BEGIN:VEVENT',
         'UID:event-1@venuta.app',
         'DTSTAMP:20270501T093015Z',
+        'SEQUENCE:3',
         'DTSTART:20270520T060000Z',
         'DTEND:20270520T140000Z',
         'SUMMARY:Tech Summit',

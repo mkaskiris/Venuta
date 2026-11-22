@@ -68,6 +68,19 @@ function moveEvent(context: ORPCContext, eventId: string, times: { startsAt: Dat
   return context.getDb().update(schema.event).set(times).where(eq(schema.event.id, eventId))
 }
 
+/** An Org's Published Event with Ada and Bob registered, and Carol's cancelled Registration. */
+async function withAttendees(input: Partial<EventFormInput> = {}) {
+  const org = await orgWithPublishedEvent(input)
+  const [ada, bob, carol] = await Promise.all(
+    ['Ada', 'Bob', 'Carol'].map((name) => signedInPerson(name)),
+  )
+  if (!ada || !bob || !carol) throw new Error('Not signed in')
+  for (const attendee of [ada, bob, carol]) await register(attendee, org.code)
+  await cancelRegistration(carol, org.code)
+  const emails = await Promise.all([ada, bob, carol].map(emailOf))
+  return { org, ada, emails }
+}
+
 function signedOut() {
   return testContext(createTestAuth())
 }
@@ -265,6 +278,7 @@ describe('event.register', () => {
       const ics = sent?.attachments?.[0]?.content.replaceAll('\r\n ', '')
       expect(ics).toContain('SUMMARY:Tech Summit')
       expect(ics).toContain('DTSTART:20990520T060000Z')
+      expect(ics).toContain(`SEQUENCE:${org.current.version}`)
       expect(ics).toContain(`LOCATION:${joinLink}`)
       expect(ics).toContain(`URL:http://localhost:3000/events/${org.eventSlug}`)
     })
@@ -826,19 +840,6 @@ describe('event.changeStatus with Registrations', () => {
 })
 
 describe('event.cancel', () => {
-  /** An Org's Published Event with Ada and Bob registered, and Carol's cancelled Registration. */
-  async function withAttendees(input: Partial<EventFormInput> = {}) {
-    const org = await orgWithPublishedEvent(input)
-    const [ada, bob, carol] = await Promise.all(
-      ['Ada', 'Bob', 'Carol'].map((name) => signedInPerson(name)),
-    )
-    if (!ada || !bob || !carol) throw new Error('Not signed in')
-    for (const attendee of [ada, bob, carol]) await register(attendee, org.code)
-    await cancelRegistration(carol, org.code)
-    const emails = await Promise.all([ada, bob, carol].map(emailOf))
-    return { org, ada, emails }
-  }
-
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const { org } = await withAttendees()
     const context = await contextOf(caller, org)
@@ -1006,5 +1007,118 @@ describe('event.cancel', () => {
     }
 
     expect(outcomes).toEqual(outcomes.map(() => ({ active: 0, registered: 0 })))
+  })
+})
+
+describe('event.update with Registrations', () => {
+  function update(context: ORPCContext, org: PublishedOrg, input: Partial<EventFormInput>) {
+    return call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, ...input },
+      },
+      { context },
+    )
+  }
+
+  /** `text` with every run of white space as one space, as toLocaleString puts narrow ones in times. */
+  function spaced(text: string | undefined) {
+    return text?.replace(/\s+/g, ' ')
+  }
+
+  const online = { kind: 'online', url: joinLink } as const
+
+  it.each<[string, Partial<EventFormInput>]>([
+    ['start', { startsAt: '2099-05-20T10:00' }],
+    ['end', { endsAt: '2099-05-20T18:00' }],
+    ['time zone', { timeZone: 'Europe/London' }],
+    ['location', { location: online }],
+  ])('emails each active attendee once when the %s changes', async (_, change) => {
+    const { org, emails } = await withAttendees()
+    const [adaEmail, bobEmail] = emails
+
+    await update(org.owner, org, change)
+
+    expect(org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()).toEqual(
+      [adaEmail, bobEmail].sort(),
+    )
+    expect(org.mailer.sent[0]?.subject).toBe('Tech Summit has changed')
+  })
+
+  it("shows the old and new times in the Event's zone, with a calendar file that updates the entry", async () => {
+    const { org, emails } = await withAttendees()
+
+    const updated = await update(org.owner, org, {
+      startsAt: '2099-05-21T10:00',
+      endsAt: '2099-05-21T18:00',
+    })
+
+    const [sent] = sentTo(org.mailer, emails[0] ?? '')
+    expect(spaced(sent?.text)).toContain(
+      'When: May 20, 2099, 9:00 AM GMT+3 to May 20, 2099, 5:00 PM GMT+3 → May 21, 2099, 10:00 AM GMT+3 to May 21, 2099, 6:00 PM GMT+3',
+    )
+    expect(sent?.text).not.toContain('Where:')
+    expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.attachments).toEqual([
+      {
+        filename: `${org.eventSlug}.ics`,
+        contentType: 'text/calendar',
+        content: expect.any(String),
+      },
+    ])
+    const ics = sent?.attachments?.[0]?.content.replaceAll('\r\n ', '')
+    expect(ics).toContain(`UID:${org.id}@localhost:3000`)
+    expect(ics).toContain('DTSTART:20990521T070000Z')
+    expect(ics).toContain(`SEQUENCE:${updated.version}`)
+    expect(updated.version).toBeGreaterThan(org.current.version)
+  })
+
+  it('shows the old and new location, and no times when they stayed', async () => {
+    const { org, emails } = await withAttendees()
+
+    await update(org.owner, org, { location: online })
+
+    const [sent] = sentTo(org.mailer, emails[0] ?? '')
+    expect(sent?.text).toContain(`Where: Megaron, Vasilissis Sofias, Athens → ${joinLink}`)
+    expect(sent?.text).not.toContain('When:')
+    expect(sent?.attachments?.[0]?.content).toContain(`LOCATION:${joinLink}`)
+  })
+
+  it('sends nothing when only the title, description or capacity change', async () => {
+    const { org } = await withAttendees()
+
+    await update(org.owner, org, {
+      title: 'Tech Summit 2099',
+      description: 'New talks.',
+      capacity: 100,
+    })
+
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('sends nothing when nobody is registered any more', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Attendee')
+    await register(attendee, org.code)
+    await cancelRegistration(attendee, org.code)
+    org.mailer.clear()
+
+    await update(org.owner, org, { startsAt: '2099-05-20T10:00' })
+
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it("can't change another Org's Event by its code, sending nothing", async () => {
+    const { org } = await withAttendees()
+    const other = await ownedOrg()
+
+    await expect(
+      update(other.owner, { ...org, slug: other.slug }, { startsAt: '2099-05-20T10:00' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(org.mailer.sent).toEqual([])
+    expect(other.mailer.sent).toEqual([])
   })
 })

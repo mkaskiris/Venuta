@@ -254,9 +254,22 @@ export function cancel(
   })
 }
 
+const placeFields = {
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  venueName: event.venueName,
+  venueAddress: event.venueAddress,
+  onlineUrl: event.onlineUrl,
+} as const
+
+/** When and where an Event happens, as stored. */
+export type EventPlaceRow = RowOf<typeof placeFields>
+
 /**
  * Changes the Org's Event with `shortCode` and its Ticket Type's capacity, in
- * one transaction, if it is still at `version`. Returns undefined, changing
+ * one transaction, if it is still at `version`. Returns its times and location
+ * from `before` the change and the Event `after` it, or undefined, changing
  * nothing, when the Org has no such Event or it changed since `version`.
  */
 export function update(
@@ -266,18 +279,16 @@ export function update(
   version: number,
   values: EventValues,
   capacity: number | null,
-): Promise<EventDetails | undefined> {
+): Promise<{ before: EventPlaceRow; after: EventDetails } | undefined> {
   return db.transaction(async (tx) => {
+    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
+    // Held to commit, so `before` is the row the update below changes.
+    const [before] = await tx.select(placeFields).from(event).where(scope).for('update')
+    if (!before) return undefined
     const [updated] = await tx
       .update(event)
       .set(values)
-      .where(
-        and(
-          eq(event.organizationId, orgId),
-          eq(event.shortCode, shortCode),
-          eq(event.version, version),
-        ),
-      )
+      .where(and(scope, eq(event.version, version)))
       .returning(eventDetailFields)
     if (!updated) return undefined
     const [ticket] = await tx
@@ -286,7 +297,7 @@ export function update(
       .where(and(eq(ticketType.organizationId, orgId), eq(ticketType.eventId, updated.id)))
       .returning({ registeredCount: ticketType.registeredCount })
     if (!ticket) throw new Error(`Event ${updated.id} has no Ticket Type`)
-    return { ...updated, capacity, registeredCount: ticket.registeredCount }
+    return { before, after: { ...updated, capacity, registeredCount: ticket.registeredCount } }
   })
 }
 
