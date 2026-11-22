@@ -140,6 +140,7 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         pending={update.isPending}
         disabled={writing}
         error={update.isError && !isConflict(update.error) ? m.auth_something_wrong() : null}
+        registeredCount={event.registeredCount}
         onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
       {isConflict(update.error) ? (
@@ -234,7 +235,7 @@ function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }
       description={[
         m.events_cancel_description(),
         ...(event.registeredCount > 0
-          ? [m.events_cancel_attendees({ count: event.registeredCount })]
+          ? [m.events_attendees_notified({ count: event.registeredCount })]
           : []),
       ]}
       keepLabel={m.events_cancel_keep()}

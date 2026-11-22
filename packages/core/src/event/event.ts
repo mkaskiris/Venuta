@@ -3,6 +3,7 @@ import * as events from '@venuta/db/event/event.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
+import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
@@ -75,7 +76,9 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
 
 /**
  * Changes the Org's Event with `shortCode` and its capacity, if it is still at
- * `version`, or returns undefined when the Org has none. Callers check the Member may.
+ * `version`, or returns undefined when the Org has none. When its times or
+ * location changed, returns what they were and the attendees with an active
+ * Registration, as email recipients. Callers check the Member may.
  */
 export async function updateEvent(
   db: Db,
@@ -83,11 +86,30 @@ export async function updateEvent(
   shortCode: string,
   version: number,
   input: ValidEventInput,
-): Promise<Result<Event, 'EVENT_CONFLICT'> | undefined> {
+): Promise<
+  | Result<{ event: Event; change: EventChange; attendees: Addressee[] }, 'EVENT_CONFLICT'>
+  | undefined
+> {
   const { values, capacity } = toValues(input)
   const updated = await events.update(db, orgId, shortCode, version, values, capacity)
-  if (updated) return ok(toEvent(updated))
-  return conflictUnlessMissing(db, orgId, shortCode)
+  if (!updated) return conflictUnlessMissing(db, orgId, shortCode)
+  const event = toEvent(updated.after)
+  const { startsAt, endsAt, timeZone } = updated.before
+  const change = changeOf(
+    { startsAt, endsAt, timeZone, location: locationOf(updated.before) },
+    event,
+  )
+  const told = change.timesBefore || change.locationBefore
+  const attendees = told ? await recipients(db, updated.personIds) : []
+  return ok({ event, change, attendees })
+}
+
+/** An email recipient: the Person's id, for logs, and address. */
+type Addressee = { id: string; email: string }
+
+async function recipients(db: Db, personIds: string[]): Promise<Addressee[]> {
+  const shown = await findPersonsAsShown(db, personIds)
+  return [...shown].map(([id, { email }]) => ({ id, email }))
 }
 
 /** After a conditional write matched nothing: a conflict, or undefined when the Org has no such Event. */
@@ -137,16 +159,11 @@ export async function cancelEvent(
   version: number,
   personId: string,
 ): Promise<
-  | Result<
-      { event: Event; attendees: { id: string; email: string }[] },
-      'EVENT_CONFLICT' | 'EVENT_STARTED'
-    >
-  | undefined
+  Result<{ event: Event; attendees: Addressee[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'> | undefined
 > {
   const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
   if (cancelled) {
-    const shown = await findPersonsAsShown(db, cancelled.personIds)
-    const attendees = [...shown].map(([id, { email }]) => ({ id, email }))
+    const attendees = await recipients(db, cancelled.personIds)
     return ok({ event: toEvent(cancelled.event), attendees })
   }
   const found = await events.findByShortCode(db, orgId, shortCode)

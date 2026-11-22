@@ -37,6 +37,7 @@ const registeredEventFields = {
   venueAddress: event.venueAddress,
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
+  version: event.version,
 } as const
 
 /** The Event a Person just registered for. */

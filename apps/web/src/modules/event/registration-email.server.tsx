@@ -2,6 +2,7 @@ import {
   type CancelledRegistration,
   type EmailMessage,
   type Event,
+  type EventChange,
   icsCalendar,
   type MessageToEach,
   type RegisteredEvent,
@@ -27,13 +28,42 @@ function eventUrl(slug: string, baseUrl: string) {
   return new URL(`/events/${slug}`, baseUrl).toString()
 }
 
-/** The shell every Event email shares: the Event's title, `intro` and start, then `children`. */
+type Location = Event['location']
+
+/** Where `location` is, as one line. */
+function placeOf(location: Location) {
+  return location.kind === 'online' ? location.url : `${location.venueName}, ${location.address}`
+}
+
+/** `event` as an .ics file. The same UID and a growing SEQUENCE make a calendar app update its entry. */
+function calendarFile(
+  event: Pick<
+    Event,
+    'id' | 'title' | 'description' | 'startsAt' | 'endsAt' | 'version' | 'slug' | 'location'
+  >,
+  baseUrl: string,
+) {
+  const content = icsCalendar({
+    uid: `${event.id}@${new URL(baseUrl).host}`,
+    title: event.title,
+    description: event.description,
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    location: placeOf(event.location),
+    url: eventUrl(event.slug, baseUrl),
+    stamp: new Date(),
+    sequence: event.version,
+  })
+  return { filename: `${event.slug}.ics`, contentType: 'text/calendar', content }
+}
+
+/** The shell every Event email shares: the Event's title and `intro`, then `children`. */
 function EventEmailFrame({
   event,
   intro,
   children,
 }: {
-  event: { title: string; startsAt: Date; timeZone: string }
+  event: { title: string }
   intro: string
   children: ReactNode
 }) {
@@ -45,13 +75,17 @@ function EventEmailFrame({
         <Container>
           <Heading as="h1">{event.title}</Heading>
           <Text>{intro}</Text>
-          <Text>
-            {m.registration_email_when({ time: formatInZone(event.startsAt, event.timeZone) })}
-          </Text>
           {children}
         </Container>
       </Body>
     </Html>
+  )
+}
+
+/** When the Event starts, in its own zone. */
+function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) {
+  return (
+    <Text>{m.registration_email_when({ time: formatInZone(event.startsAt, event.timeZone) })}</Text>
   )
 }
 
@@ -66,27 +100,14 @@ export async function registrationEmail({
   baseUrl: string
 }): Promise<EmailMessage> {
   const url = eventUrl(event.slug, baseUrl)
-  const { location } = event
-  const place =
-    location.kind === 'online' ? location.url : `${location.venueName}, ${location.address}`
-  const email = <RegistrationEmail event={event} place={place} url={url} />
-  const ics = icsCalendar({
-    uid: `${event.id}@${new URL(baseUrl).host}`,
-    title: event.title,
-    description: event.description,
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    location: place,
-    url,
-    stamp: new Date(),
-  })
+  const email = <RegistrationEmail event={event} place={placeOf(event.location)} url={url} />
   return {
     from: sender,
     to: [{ email: to }],
     subject: m.registration_email_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
-    attachments: [{ filename: `${event.slug}.ics`, contentType: 'text/calendar', content: ics }],
+    attachments: [calendarFile(event, baseUrl)],
   }
 }
 
@@ -103,6 +124,7 @@ function RegistrationEmail({
   const intro = m.registration_email_intro({ title: event.title })
   return (
     <EventEmailFrame event={event} intro={intro}>
+      <EventStart event={event} />
       {location.kind === 'online' ? (
         <Text>
           {m.registration_email_join()} <Link href={location.url}>{location.url}</Link>
@@ -132,6 +154,7 @@ export async function registrationCancelledEmail({
   const intro = m.registration_cancelled_email_intro({ title: event.title })
   const email = (
     <EventEmailFrame event={event} intro={intro}>
+      <EventStart event={event} />
       <Text>{m.registration_cancelled_email_again()}</Text>
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
@@ -158,6 +181,7 @@ export async function eventCancelledEmail({
   const intro = m.event_cancelled_email_intro({ title: event.title })
   const email = (
     <EventEmailFrame event={event} intro={intro}>
+      <EventStart event={event} />
       <Text>{m.event_cancelled_email_registration()}</Text>
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
@@ -168,5 +192,61 @@ export async function eventCancelledEmail({
     subject: m.event_cancelled_email_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
+  }
+}
+
+/** `times` as a range in their zone, named by its IANA id: an offset alone can't tell zones apart. */
+function timeRange(times: { startsAt: Date; endsAt: Date; timeZone: string }) {
+  return m.event_email_time_range({
+    starts: formatInZone(times.startsAt, times.timeZone),
+    ends: formatInZone(times.endsAt, times.timeZone),
+    zone: times.timeZone,
+  })
+}
+
+/**
+ * Tells attendees how the Event's times or location changed, old and new, with
+ * a calendar file that updates the entry their Registration email added.
+ */
+export async function eventUpdatedEmail({
+  event,
+  change,
+  baseUrl,
+}: {
+  event: Event
+  change: EventChange
+  baseUrl: string
+}): Promise<MessageToEach> {
+  const url = eventUrl(event.slug, baseUrl)
+  const intro = m.event_updated_email_intro({ title: event.title })
+  const email = (
+    <EventEmailFrame event={event} intro={intro}>
+      {change.timesBefore ? (
+        <Text>
+          {m.event_updated_email_when({
+            before: timeRange(change.timesBefore),
+            after: timeRange(event),
+          })}
+        </Text>
+      ) : null}
+      {change.locationBefore ? (
+        <Text>
+          {m.event_updated_email_where({
+            before: placeOf(change.locationBefore),
+            after: placeOf(event.location),
+          })}
+        </Text>
+      ) : null}
+      <Button href={url}>{m.registration_email_view()}</Button>
+      <Text>{url}</Text>
+      <Text>{m.event_updated_email_calendar()}</Text>
+    </EventEmailFrame>
+  )
+  return {
+    from: sender,
+    subject: m.event_updated_email_subject({ title: event.title }),
+    html: await render(email),
+    text: await render(email, { plainText: true }),
+    attachments: [calendarFile(event, baseUrl)],
   }
 }

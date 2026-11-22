@@ -168,7 +168,7 @@ export const event = {
     return createEvent(context.getDb(), context.org.id, input.event)
   }),
 
-  /** Changes the Org's Event with short code `code`. */
+  /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
   update: orgScopedWith({ code, version, event: eventFormInput })
     .errors(errorsFor('EVENT_CONFLICT'))
     .handler(async ({ context, input, errors }) => {
@@ -181,7 +181,16 @@ export const event = {
         input.event,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      return orThrow(result, errors)
+      const { event: updated, change, attendees } = orThrow(result, errors)
+      if (attendees.length) {
+        await sendAfterCommit(`Event updated emails for Event ${input.code}`, async (emails) =>
+          context.mailer.sendToEach(
+            await emails.eventUpdatedEmail({ event: updated, change, baseUrl: context.baseUrl }),
+            attendees,
+          ),
+        )
+      }
+      return updated
     }),
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */

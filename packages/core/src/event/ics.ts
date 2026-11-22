@@ -11,6 +11,8 @@ export interface CalendarEvent {
   url: string
   /** When the file was made. */
   stamp: Date
+  /** Grows with each change, so a calendar app replaces its copy rather than keeping the older one. */
+  sequence: number
 }
 
 /** `event` as an .ics file. */
@@ -24,6 +26,7 @@ export function icsCalendar(event: CalendarEvent): string {
     'BEGIN:VEVENT',
     `UID:${text(event.uid)}`,
     `DTSTAMP:${utc(event.stamp)}`,
+    `SEQUENCE:${event.sequence}`,
     `DTSTART:${utc(event.startsAt)}`,
     `DTEND:${utc(event.endsAt)}`,
     `SUMMARY:${text(event.title)}`,
