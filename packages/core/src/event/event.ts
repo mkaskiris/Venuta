@@ -1,5 +1,6 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
+import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
@@ -101,9 +102,11 @@ export async function findEvent(db: Db, orgId: string, shortCode: string) {
 }
 
 /**
- * Moves the Org's Event with `shortCode` to `to`, Draft to Published or back,
- * if it is still at `version` and nobody is registered for it, or returns
- * undefined when the Org has none. Callers check the Member may.
+ * Moves the Org's Event with `shortCode` to `to`, if it is still at `version`,
+ * or returns undefined when the Org has none. Draft to Published, or back
+ * while nobody is registered; Published to Cancelled, as `personId`, until it
+ * starts, which cancels every active Registration. Returns the Event and the
+ * emails of the attendees whose Registrations it cancelled. Callers check the Member may.
  */
 export async function changeEventStatus(
   db: Db,
@@ -111,19 +114,37 @@ export async function changeEventStatus(
   shortCode: string,
   version: number,
   to: StatusTarget,
-): Promise<Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS'> | undefined> {
+  personId: string,
+): Promise<
+  | Result<
+      { event: Event; cancelledEmails: string[] },
+      'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS' | 'EVENT_STARTED'
+    >
+  | undefined
+> {
   const from = statusBefore(to)
-  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
-  if (moved) return ok(toEvent(moved))
+  if (to === 'cancelled') {
+    const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
+    if (cancelled) {
+      const attendees = await findPersonsAsShown(db, cancelled.personIds)
+      const cancelledEmails = [...attendees.values()].map((attendee) => attendee.email)
+      return ok({ event: toEvent(cancelled.event), cancelledEmails })
+    }
+  } else {
+    const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
+    if (moved) return ok({ event: toEvent(moved), cancelledEmails: [] })
+  }
   const found = await events.findByShortCode(db, orgId, shortCode)
   if (!found) return undefined
-  // Versions only grow, so a match here means only the Registrations refused the move.
-  if (found.version === version && found.status === from) return fail('EVENT_HAS_REGISTRATIONS')
+  // Versions only grow, so a match here means only the start time or the Registrations refused the move.
+  if (found.version === version && found.status === from) {
+    return fail(to === 'cancelled' ? 'EVENT_STARTED' : 'EVENT_HAS_REGISTRATIONS')
+  }
   return fail('EVENT_CONFLICT')
 }
 
 /**
- * The Published Event with `shortCode` as anyone may see it, or undefined.
+ * The Published or Cancelled Event with `shortCode` as anyone may see it, or undefined.
  * It has no join link: only Members and registered attendees get that.
  */
 export async function findPublishedEvent(db: Db, shortCode: string) {

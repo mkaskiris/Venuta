@@ -178,9 +178,12 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
+  /**
+   * Publishes the Org's Draft Event with short code `code`, moves a Published
+   * one back to Draft, or cancels it and emails each attendee whose Registration that cancelled.
+   */
   changeStatus: orgScopedWith({ code, version, status: z.enum(statusTargets) })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS', 'EVENT_STARTED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await changeEventStatus(
@@ -189,8 +192,20 @@ export const event = {
         input.code,
         input.version,
         input.status,
+        context.person.id,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      return orThrow(result, errors)
+      const { event: changed, cancelledEmails } = orThrow(result, errors)
+      await Promise.all(
+        cancelledEmails.map((to) =>
+          sendAfterCommit(
+            context.mailer,
+            `Event cancelled email for Event ${input.code}`,
+            (emails) =>
+              emails.eventCancelledEmail({ to, event: changed, baseUrl: context.baseUrl }),
+          ),
+        ),
+      )
+      return changed
     }),
 }

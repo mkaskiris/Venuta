@@ -1,7 +1,19 @@
-import { and, type Column, desc, eq, type GetColumnData, lt, or, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  type Column,
+  desc,
+  eq,
+  type GetColumnData,
+  gt,
+  inArray,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
-import { event, ticketType } from './event.schema.ts'
+import { event, registration, ticketType } from './event.schema.ts'
 
 /** What an owner or admin sets on an Event, as stored. */
 export type EventValues = Pick<
@@ -75,6 +87,7 @@ const publishedFields = {
   venueName: event.venueName,
   venueAddress: event.venueAddress,
   shortCode: event.shortCode,
+  status: event.status,
   organizationId: event.organizationId,
   // Qualified by hand: a one-table select leaves `id` bare, which would name ticket_type's.
   soldOut: sql<boolean>`not exists (select 1 from ${ticketType}
@@ -82,7 +95,7 @@ const publishedFields = {
       and (${ticketType.capacity} is null or ${ticketType.registeredCount} < ${ticketType.capacity}))`,
 } as const
 
-/** A Published Event as anyone may see it, with the id of the Org that runs it. */
+/** A Published or Cancelled Event as anyone may see it, with the id of the Org that runs it. */
 export type PublishedEventRow = RowOf<typeof publishedFields>
 
 /**
@@ -127,8 +140,8 @@ export async function findByShortCode(
 }
 
 /**
- * The Published Event with `shortCode`, in any Org, or undefined. A public
- * read: it filters to Published itself, so no other Event ever leaves it.
+ * The Published or Cancelled Event with `shortCode`, in any Org, or undefined.
+ * A public read: it filters out Drafts itself, so no Draft ever leaves it.
  */
 export async function findPublishedByShortCode(
   db: Db,
@@ -137,7 +150,7 @@ export async function findPublishedByShortCode(
   const [row] = await db
     .select(publishedFields)
     .from(event)
-    .where(and(eq(event.shortCode, shortCode), eq(event.status, 'published')))
+    .where(and(eq(event.shortCode, shortCode), inArray(event.status, ['published', 'cancelled'])))
   return row
 }
 
@@ -177,6 +190,63 @@ export function updateStatus(
       )
       .returning(detailFields)
     return updated
+  })
+}
+
+/**
+ * Cancels the Org's Published Event with `shortCode` as `cancelledBy`, if it
+ * is still at `version` and hasn't started, with every active Registration
+ * for it, freeing their places, in one transaction. Returns the Event and the
+ * Persons whose Registrations it cancelled, or undefined, changing nothing,
+ * when the Org has no such Event, it changed since `version`, it isn't
+ * Published or it has started.
+ */
+export function cancel(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  version: number,
+  cancelledBy: string,
+): Promise<{ event: EventDetails; personIds: string[] } | undefined> {
+  return db.transaction(async (tx) => {
+    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
+    // Waits out a register or cancel holding the Event, so every committed Registration is cancelled below (docs/adr/0005).
+    await tx.select({ id: event.id }).from(event).where(scope).for('update')
+    const [cancelled] = await tx
+      .update(event)
+      .set({ status: 'cancelled' })
+      .from(ticketType)
+      .where(
+        and(
+          scope,
+          eq(event.version, version),
+          eq(event.status, 'published'),
+          gt(event.startsAt, sql`now()`),
+          eq(ticketType.eventId, event.id),
+          eq(ticketType.organizationId, orgId),
+        ),
+      )
+      .returning(detailFields)
+    if (!cancelled) return undefined
+    const attendees = await tx
+      .update(registration)
+      .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
+      .where(
+        and(
+          eq(registration.organizationId, orgId),
+          eq(registration.eventId, cancelled.id),
+          eq(registration.status, 'active'),
+        ),
+      )
+      .returning({ personId: registration.personId })
+    await tx
+      .update(ticketType)
+      .set({ registeredCount: 0 })
+      .where(and(eq(ticketType.organizationId, orgId), eq(ticketType.eventId, cancelled.id)))
+    return {
+      event: { ...cancelled, registeredCount: 0 },
+      personIds: attendees.map((attendee) => attendee.personId),
+    }
   })
 }
 

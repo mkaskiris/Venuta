@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { Event } from '@venuta/core'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +13,13 @@ import {
   signedInMember,
   testContext,
 } from '#/testing/auth'
-import { orgWithEvent, orgWithPublishedEvent, publish, ticketTypesOf } from '#/testing/event'
+import {
+  orgWithEvent,
+  orgWithPublishedEvent,
+  publish,
+  ticketTypesOf,
+  summit as upcoming,
+} from '#/testing/event'
 import { event } from './event.router'
 
 const summit: EventFormInput = {
@@ -403,13 +410,14 @@ describe('event.listOfOrg', () => {
   })
 })
 
-/** Cancels the Event directly, since no procedure does yet. */
-function cancel(context: ORPCContext, eventId: string) {
-  return context
-    .getDb()
-    .update(schema.event)
-    .set({ status: 'cancelled' })
-    .where(eq(schema.event.id, eventId))
+/** Publishes the Event, then cancels it, as an arrangement rather than the call under test. */
+async function publishAndCancel(context: ORPCContext, orgSlug: string, created: Event) {
+  const published = await publish(context, orgSlug, created)
+  return call(
+    event.changeStatus,
+    { orgSlug, code: created.shortCode, version: published.version, status: 'cancelled' },
+    { context },
+  )
 }
 
 describe('event.changeStatus', () => {
@@ -435,13 +443,15 @@ describe('event.changeStatus', () => {
   it.each([
     ['publish a Published Event', 'published', 'published'],
     ['move a Draft Event to Draft', null, 'draft'],
+    ['cancel a Draft Event', null, 'cancelled'],
     ['publish a Cancelled Event', 'cancelled', 'published'],
     ['move a Cancelled Event to Draft', 'cancelled', 'draft'],
+    ['cancel a Cancelled Event', 'cancelled', 'cancelled'],
   ] as const)('refuses to %s with EVENT_CONFLICT', async (_, from, to) => {
-    const { owner, orgId, slug, created } = await orgWithEvent(summit)
+    const { owner, orgId, slug, created } = await orgWithEvent(upcoming)
     const code = created.shortCode
     if (from === 'published') await publish(owner, slug, created)
-    if (from === 'cancelled') await cancel(owner, created.id)
+    if (from === 'cancelled') await publishAndCancel(owner, slug, created)
     // The current version, so only the status refuses the move.
     const { version } = await call(event.get, { orgSlug: slug, code }, { context: owner })
 
@@ -532,10 +542,24 @@ describe('event.getPublished', () => {
         shortCode: created.shortCode,
         slug: created.slug,
         org: { name: 'Acme', slug },
+        status: 'published',
         soldOut: false,
       },
       viewer: null,
     })
+  })
+
+  it('shows a Cancelled Event as Cancelled', async () => {
+    const { owner, slug, created } = await orgWithEvent(upcoming)
+    await publishAndCancel(owner, slug, created)
+
+    const page = await call(
+      event.getPublished,
+      { code: created.shortCode },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(page.event).toMatchObject({ title: 'Tech Summit', status: 'cancelled' })
   })
 
   it('shows an in-person Event with its venue', async () => {
@@ -574,14 +598,6 @@ describe('event.getPublished', () => {
       'a Draft Event',
       async () => {
         const { owner, created } = await orgWithEvent(summit)
-        return { owner, code: created.shortCode }
-      },
-    ],
-    [
-      'a Cancelled Event',
-      async () => {
-        const { owner, created } = await orgWithPublishedEvent(onlineSummit)
-        await cancel(owner, created.id)
         return { owner, code: created.shortCode }
       },
     ],

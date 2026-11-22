@@ -208,8 +208,8 @@ type RegistrationState = RowOf<typeof stateFields>
 
 /**
  * The state of the Event with `shortCode` for the Person, or undefined when
- * there is no such Event or the Person can't see it: it isn't Published and
- * they aren't registered. Read after a guarded write refused, to say why.
+ * there is no such Event or the Person can't see it: it is a Draft and they
+ * aren't registered. Read after a guarded write refused, to say why.
  */
 export async function findRegistrationState(
   db: Db,
@@ -226,7 +226,7 @@ export async function findRegistrationState(
     .where(
       and(
         eq(event.shortCode, shortCode),
-        or(eq(event.status, 'published'), isNotNull(registration.id)),
+        or(ne(event.status, 'draft'), isNotNull(registration.id)),
       ),
     )
   return state
