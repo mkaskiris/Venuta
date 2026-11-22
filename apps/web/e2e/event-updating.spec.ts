@@ -33,11 +33,11 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   await expect(note).toHaveCount(0)
   await shot('title-changed-no-note')
 
-  await page.getByLabel('Starts').fill('2027-05-20T10:00')
+  await page.getByLabel('Starts').fill('2099-05-20T10:00')
   await expect(note).toBeVisible()
   await shot('start-changed-note')
 
-  await page.getByLabel('Starts').fill('2027-05-20T09:00')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
   await expect(note).toHaveCount(0)
   await page.getByLabel('Venue').fill('Onassis Stegi')
   await expect(note).toBeVisible()
@@ -89,6 +89,8 @@ test('an owner saving an Event cancelled since the form opened is told so and se
 
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
+  // The form shows the same message on refusal; only the read-only view drops the fields.
+  await expect(page.getByLabel('Title')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Tech Summit', exact: true })).toBeVisible()
   await shot('refused-read-only')
 })
