@@ -1,19 +1,9 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee, Event } from '@venuta/core'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '#/components/ui/alert-dialog'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -23,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { errorMessage } from '#/lib/orpc-errors'
+import { ConfirmCancel } from '#/modules/event/confirm-cancel'
 import {
   eventQuery,
   eventRegistrationsQuery,
@@ -151,10 +141,8 @@ function CancelAttendee({
   attendee: Attendee
 }) {
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
   const cancel = useMutation(
     orpc.event.cancelAttendeeRegistration.mutationOptions({
-      onSuccess: () => setOpen(false),
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
       onSettled: () =>
         Promise.all([
@@ -168,15 +156,8 @@ function CancelAttendee({
   )
 
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (cancel.isPending) return
-        cancel.reset()
-        setOpen(next)
-      }}
-    >
-      <AlertDialogTrigger asChild>
+    <ConfirmCancel
+      trigger={
         <Button
           variant="outline"
           size="sm"
@@ -184,33 +165,16 @@ function CancelAttendee({
         >
           {m.attendees_cancel()}
         </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{m.attendees_cancel_title({ name: attendee.name })}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {m.attendees_cancel_description({ name: attendee.name })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {cancel.isError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(cancel.error)}</AlertDescription>
-          </Alert>
-        ) : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={cancel.isPending}>
-            {m.attendees_cancel_keep()}
-          </AlertDialogCancel>
-          {/* Not AlertDialogAction, which closes the dialog before the cancel lands. */}
-          <Button
-            variant="destructive"
-            disabled={cancel.isPending}
-            onClick={() => cancel.mutate({ orgSlug, code, registrationId: attendee.id })}
-          >
-            {cancel.isPending ? m.attendees_cancelling() : m.attendees_cancel_confirm()}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      }
+      title={m.attendees_cancel_title({ name: attendee.name })}
+      description={[m.attendees_cancel_description({ name: attendee.name })]}
+      keepLabel={m.attendees_cancel_keep()}
+      confirmLabel={m.attendees_cancel_confirm()}
+      pendingLabel={m.attendees_cancelling()}
+      mutation={cancel}
+      onConfirm={(close) =>
+        cancel.mutate({ orgSlug, code, registrationId: attendee.id }, { onSuccess: close })
+      }
+    />
   )
 }

@@ -2,23 +2,14 @@ import { isDefinedError } from '@orpc/client'
 import { useIsMutating, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import type { Event } from '@venuta/core'
-import { nextStatuses, shortCodeOf } from '@venuta/core/rules'
+import { nextStatus, shortCodeOf } from '@venuta/core/rules'
 import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '#/components/ui/alert-dialog'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { AttendeeList } from '#/modules/event/attendee-list'
+import { ConfirmCancel } from '#/modules/event/confirm-cancel'
 import {
   cacheEvent,
   eventQuery,
@@ -161,7 +152,7 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
   )
 }
 
-/** Publishes a Draft Event, moves a Published one back to Draft, or cancels it. */
+/** Publishes a Draft Event, moves a Published one back to Draft, or cancels it before it starts. */
 function EventStatusActions(props: WriterProps) {
   const { orgSlug, event, version, writing, onWritten, onReloaded } = props
   const queryClient = useQueryClient()
@@ -173,10 +164,8 @@ function EventStatusActions(props: WriterProps) {
       },
     }),
   )
-  const targets = nextStatuses(event.status)
-  const target = targets.find((to) => to !== 'cancelled')
-  const cancellable = targets.includes('cancelled') && new Date(event.startsAt) > new Date()
-  if (!target && !cancellable) return null
+  const target = nextStatus(event.status)
+  if (!target) return null
   const action = {
     published: {
       label: m.events_publish(),
@@ -191,25 +180,22 @@ function EventStatusActions(props: WriterProps) {
       hint: null,
     },
   } as const
+  const primary = action[target]
+  // Only hides the button: the server refuses a cancel once the Event starts.
+  const started = new Date(event.startsAt) <= new Date()
 
   return (
     <section className="space-y-2">
-      {target && action[target].hint ? (
-        <p className="text-sm text-muted-foreground">{action[target].hint}</p>
-      ) : null}
+      {primary.hint ? <p className="text-sm text-muted-foreground">{primary.hint}</p> : null}
       <div className="flex gap-2">
-        {target ? (
-          <Button
-            variant={action[target].variant}
-            disabled={writing}
-            onClick={() =>
-              change.mutate({ orgSlug, code: event.shortCode, version, status: target })
-            }
-          >
-            {change.isPending ? action[target].pendingLabel : action[target].label}
-          </Button>
-        ) : null}
-        {cancellable ? <CancelEvent {...props} /> : null}
+        <Button
+          variant={primary.variant}
+          disabled={writing}
+          onClick={() => change.mutate({ orgSlug, code: event.shortCode, version, status: target })}
+        >
+          {change.isPending ? primary.pendingLabel : primary.label}
+        </Button>
+        {event.status === 'published' && !started ? <CancelEvent {...props} /> : null}
       </div>
       {isConflict(change.error) ? (
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
@@ -225,13 +211,11 @@ function EventStatusActions(props: WriterProps) {
 /** Cancels the Event, and with it every active Registration, once the organizer confirms. */
 function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
   const cancel = useMutation(
-    orpc.event.changeStatus.mutationOptions({
-      onSuccess: (changed) => {
-        onWritten(changed.version)
-        cacheEvent(queryClient, orgSlug, changed)
-        setOpen(false)
+    orpc.event.cancel.mutationOptions({
+      onSuccess: (cancelled) => {
+        onWritten(cancelled.version)
+        cacheEvent(queryClient, orgSlug, cancelled)
         void queryClient.invalidateQueries({
           queryKey: eventRegistrationsQuery(orgSlug, event.shortCode).queryKey,
         })
@@ -240,53 +224,32 @@ function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }
   )
 
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (cancel.isPending) return
-        cancel.reset()
-        setOpen(next)
-      }}
-    >
-      <AlertDialogTrigger asChild>
+    <ConfirmCancel
+      trigger={
         <Button variant="destructive" disabled={writing}>
           {m.events_cancel()}
         </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{m.events_cancel_title({ title: event.title })}</AlertDialogTitle>
-          <AlertDialogDescription>{m.events_cancel_description()}</AlertDialogDescription>
-          {event.registeredCount > 0 ? (
-            <AlertDialogDescription>
-              {m.events_cancel_attendees({ count: event.registeredCount })}
-            </AlertDialogDescription>
-          ) : null}
-        </AlertDialogHeader>
-        {isConflict(cancel.error) ? (
+      }
+      title={m.events_cancel_title({ title: event.title })}
+      description={[
+        m.events_cancel_description(),
+        ...(event.registeredCount > 0
+          ? [m.events_cancel_attendees({ count: event.registeredCount })]
+          : []),
+      ]}
+      keepLabel={m.events_cancel_keep()}
+      confirmLabel={m.events_cancel_confirm()}
+      pendingLabel={m.events_cancelling()}
+      mutation={cancel}
+      alert={
+        isConflict(cancel.error) ? (
           <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
-        ) : cancel.isError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(cancel.error)}</AlertDescription>
-          </Alert>
-        ) : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={cancel.isPending}>
-            {m.events_cancel_keep()}
-          </AlertDialogCancel>
-          {/* Not AlertDialogAction, which closes the dialog before the cancel lands. */}
-          <Button
-            variant="destructive"
-            disabled={cancel.isPending}
-            onClick={() =>
-              cancel.mutate({ orgSlug, code: event.shortCode, version, status: 'cancelled' })
-            }
-          >
-            {cancel.isPending ? m.events_cancelling() : m.events_cancel_confirm()}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        ) : undefined
+      }
+      onConfirm={(close) =>
+        cancel.mutate({ orgSlug, code: event.shortCode, version }, { onSuccess: close })
+      }
+    />
   )
 }
 
