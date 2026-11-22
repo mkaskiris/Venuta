@@ -140,15 +140,19 @@ export async function changeEventStatus(
   shortCode: string,
   version: number,
   to: StatusTarget,
-): Promise<Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS'> | undefined> {
+): Promise<
+  Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS' | 'EVENT_ENDED'> | undefined
+> {
   const from = statusBefore(to)
-  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to)
+  const now = new Date()
+  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to, now)
   if (moved) return ok(toEvent(moved))
   const found = await events.findByShortCode(db, orgId, shortCode)
   if (!found) return undefined
-  // Versions only grow, so a match here means only the Registrations refused the move.
-  if (found.version === version && found.status === from) return fail('EVENT_HAS_REGISTRATIONS')
-  return fail('EVENT_CONFLICT')
+  // Versions only grow, so a match here means only the end time or the Registrations refused the move.
+  if (found.version !== version || found.status !== from) return fail('EVENT_CONFLICT')
+  if (to === 'published' && found.endsAt <= now) return fail('EVENT_ENDED')
+  return fail('EVENT_HAS_REGISTRATIONS')
 }
 
 /**

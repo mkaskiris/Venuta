@@ -65,7 +65,7 @@ test('an owner sees an ended Event read-only, with no Save', async ({ page }) =>
   const shot = screenshots(page)
 
   await page.goto(`/orgs/${org.slug}/events/${slug}`)
-  await expect(page.getByText("This Event has ended, so it can't be edited.")).toBeVisible()
+  await expect(page.getByText("This Event has ended, so it can't be changed.")).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('ended-read-only')

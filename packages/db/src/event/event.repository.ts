@@ -159,9 +159,10 @@ export async function findPublishedByShortCode(
 
 /**
  * Moves the Org's Event with `shortCode` from status `from` to `to`, if it is
- * still at `version` and nobody is registered for it. Returns undefined when
- * the Org has no such Event, it changed since `version`, it is no longer in
- * `from` or it has Registrations.
+ * still at `version`, nobody is registered for it and, when publishing, it
+ * hasn't ended by `now`. Returns undefined when the Org has no such Event, it
+ * changed since `version`, it is no longer in `from`, it has Registrations or
+ * it would be Published after its end.
  */
 export function updateStatus(
   db: Db,
@@ -170,6 +171,7 @@ export function updateStatus(
   version: number,
   from: EventDetails['status'],
   to: EventDetails['status'],
+  now: Date,
 ): Promise<EventDetails | undefined> {
   return db.transaction(async (tx) => {
     const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
@@ -184,6 +186,7 @@ export function updateStatus(
           scope,
           eq(event.version, version),
           eq(event.status, from),
+          to === 'published' ? gt(event.endsAt, now) : undefined,
           eq(ticketType.eventId, event.id),
           eq(ticketType.organizationId, orgId),
           // Inside the subquery, ticket_type is the subquery's own, not the one joined above.

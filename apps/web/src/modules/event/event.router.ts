@@ -195,7 +195,7 @@ export const event = {
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
   changeStatus: orgScopedWith({ code, version, status: z.enum(statusTargets) })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await changeEventStatus(

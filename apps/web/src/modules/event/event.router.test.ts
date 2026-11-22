@@ -519,6 +519,35 @@ describe('event.changeStatus', () => {
     expect(drafted).toEqual({ ...created, status: 'draft', version: 2 })
   })
 
+  it('refuses to publish a Draft Event that has ended with EVENT_ENDED, keeping it Draft', async () => {
+    const org = await orgWithPublishedEvent({}, { draft: true })
+    await moveEvent(org.owner, org.id, past)
+    const version = await versionOf(org)
+
+    await expect(
+      call(
+        event.changeStatus,
+        { orgSlug: org.slug, code: org.code, version, status: 'published' },
+        { context: org.owner },
+      ),
+    ).rejects.toMatchObject({ code: 'EVENT_ENDED', status: 409, defined: true })
+    const [stored] = await eventsOfOrg(org.owner, org.orgId)
+    expect(stored).toMatchObject({ status: 'draft', version })
+  })
+
+  it('moves a Published Event that has ended back to Draft', async () => {
+    const org = await orgWithPublishedEvent()
+    await moveEvent(org.owner, org.id, past)
+
+    const drafted = await call(
+      event.changeStatus,
+      { orgSlug: org.slug, code: org.code, version: await versionOf(org), status: 'draft' },
+      { context: org.owner },
+    )
+
+    expect(drafted).toMatchObject({ status: 'draft' })
+  })
+
   it.each([
     ['publish a Published Event', 'published', 'published'],
     ['move a Draft Event to Draft', 'draft', 'draft'],
