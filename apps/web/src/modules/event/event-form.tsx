@@ -63,6 +63,18 @@ function toInput({ locationKind, venueName, address, url, capacity, ...rest }: E
   } satisfies EventFormInput
 }
 
+/** Whether `values` would change when or where the Event happens, as saved in `saved`. */
+function changesTimeOrPlace(values: EventFormValues, saved: EventFormValues) {
+  const next = toInput(values)
+  const before = toInput(saved)
+  return (
+    next.startsAt !== before.startsAt ||
+    next.endsAt !== before.endsAt ||
+    next.timeZone !== before.timeZone ||
+    JSON.stringify(next.location) !== JSON.stringify(before.location)
+  )
+}
+
 const invalidMessage: Record<FieldName, () => string> = {
   title: m.events_title_invalid,
   description: m.events_description_invalid,
@@ -116,6 +128,7 @@ export function EventForm({
   pending,
   disabled = false,
   error,
+  attendees = 0,
   onSave,
 }: {
   defaultValues: EventFormValues
@@ -125,6 +138,8 @@ export function EventForm({
   /** Holds the submit button while something else is writing. */
   disabled?: boolean
   error: string | null
+  /** Attendees a change to the times or location emails; the form says so once one is made. */
+  attendees?: number
   onSave: (input: EventFormInput) => void
 }) {
   const form = useForm({
@@ -279,6 +294,19 @@ export function EventForm({
           />
         )}
       </form.Field>
+      {attendees > 0 ? (
+        <form.Subscribe selector={(state) => state.values}>
+          {(values) =>
+            changesTimeOrPlace(values, defaultValues) ? (
+              <Alert>
+                <AlertDescription>
+                  {m.events_attendees_notified({ count: attendees })}
+                </AlertDescription>
+              </Alert>
+            ) : null
+          }
+        </form.Subscribe>
+      ) : null}
       <form.Subscribe selector={(state) => state.errors}>
         {([formError]) => {
           const shown = error ?? formError
