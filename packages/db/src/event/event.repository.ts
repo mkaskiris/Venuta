@@ -271,7 +271,8 @@ export type EventPlaceRow = RowOf<typeof placeFields>
  * one transaction, if it is still at `version`. Returns its times and location
  * from `before` the change, the Event `after` it and the Persons with an active
  * Registration for it, or undefined, changing nothing, when the Org has no such
- * Event, it changed since `version`, it is Cancelled or it has ended.
+ * Event, it changed since `version`, it is Cancelled, or it is Published and
+ * ended by `now`.
  */
 export function update(
   db: Db,
@@ -280,6 +281,7 @@ export function update(
   version: number,
   values: EventValues,
   capacity: number | null,
+  now: Date,
 ): Promise<{ before: EventPlaceRow; after: EventDetails; personIds: string[] } | undefined> {
   return db.transaction(async (tx) => {
     const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
@@ -295,7 +297,7 @@ export function update(
           scope,
           eq(event.version, version),
           ne(event.status, 'cancelled'),
-          gt(event.endsAt, sql`now()`),
+          or(eq(event.status, 'draft'), gt(event.endsAt, now)),
         ),
       )
       .returning(eventDetailFields)

@@ -14,8 +14,10 @@ import {
 } from '#/testing/auth'
 import {
   cancelEvent,
+  moveEvent,
   orgWithEvent,
   orgWithPublishedEvent,
+  past,
   publish,
   ticketTypesOf,
   versionOf,
@@ -73,6 +75,12 @@ describe('event.create', () => {
     ])
   })
 
+  it('creates an Event that has started', async () => {
+    const { created } = await orgWithEvent({ ...summit, startsAt: '2020-05-20T09:00' })
+
+    expect(created.startsAt).toEqual(new Date('2020-05-20T06:00:00Z'))
+  })
+
   it('creates an online Event', async () => {
     const location = { kind: 'online', url: 'https://meet.example.com/summit' } as const
 
@@ -84,6 +92,7 @@ describe('event.create', () => {
   it.each<[string, Partial<Record<keyof EventFormInput, unknown>>]>([
     ['an end before the start', { endsAt: '2099-07-01T09:00' }],
     ['an end equal to the start', { endsAt: summit.startsAt }],
+    ['an end that has passed', { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }],
     ['a date that does not exist', { startsAt: '2026-02-30T10:00' }],
     ['a start in year 0', { startsAt: '0000-01-01T10:00' }],
     ['an end in year 10000 in UTC', { endsAt: '9999-12-31T23:00', timeZone: 'America/New_York' }],
@@ -261,24 +270,58 @@ describe('event.update', () => {
     expect(stored).toMatchObject({ title: 'First save', version: 1 })
   })
 
-  it.each([
+  it.each<[string, Partial<EventFormInput>, string | null]>([
+    ['a start that has passed', { startsAt: '2020-05-20T09:00' }, null],
     [
-      'a Cancelled Event',
+      'an end that has passed',
+      { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' },
+      'BAD_REQUEST',
+    ],
+  ])('given %s: refused with %s', async (_, times, refusal) => {
+    const { owner, orgId, slug, created } = await orgWithEvent(summit)
+
+    const updated = call(
+      event.update,
+      {
+        orgSlug: slug,
+        code: created.shortCode,
+        version: created.version,
+        event: { ...changed, ...times },
+      },
+      { context: owner },
+    )
+
+    if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
+    else await expect(updated).resolves.toMatchObject({ title: changed.title })
+    const [stored] = await eventsOfOrg(owner, orgId)
+    expect(stored?.title).toBe(refusal ? summit.title : changed.title)
+  })
+
+  /** An Org's Published Event, then cancelled, and the version an edit sends. */
+  async function cancelled(sends: 'current' | 'outdated') {
+    const org = await orgWithPublishedEvent()
+    await cancelEvent(org.owner, org, org.current.version)
+    return { org, version: sends === 'current' ? await versionOf(org) : org.current.version }
+  }
+
+  it.each([
+    ['a Cancelled Event', 'EVENT_CANCELLED', () => cancelled('current')],
+    [
+      'a Cancelled Event, from before it was cancelled',
       'EVENT_CANCELLED',
+      () => cancelled('outdated'),
+    ],
+    [
+      'a Published Event that has ended',
+      'EVENT_ENDED',
       async () => {
         const org = await orgWithPublishedEvent()
-        await cancelEvent(org.owner, org, org.current.version)
-        return org
+        await moveEvent(org.owner, org.id, past)
+        return { org, version: await versionOf(org) }
       },
     ],
-    [
-      'an ended Event',
-      'EVENT_ENDED',
-      () => orgWithPublishedEvent({ startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }),
-    ],
   ] as const)('refuses an edit to %s with %s, writing nothing', async (_, code, arrange) => {
-    const org = await arrange()
-    const version = await versionOf(org)
+    const { org, version } = await arrange()
 
     await expect(
       call(
@@ -288,7 +331,23 @@ describe('event.update', () => {
       ),
     ).rejects.toMatchObject({ code, status: 409, defined: true })
     const [stored] = await eventsOfOrg(org.owner, org.orgId)
-    expect(stored).toMatchObject({ title: 'Tech Summit', version })
+    expect(stored).toMatchObject({ title: 'Tech Summit' })
+  })
+
+  it('changes a Draft Event that has ended', async () => {
+    const org = await orgWithPublishedEvent({}, { draft: true })
+    await moveEvent(org.owner, org.id, past)
+
+    const updated = await call(
+      event.update,
+      { orgSlug: org.slug, code: org.code, version: await versionOf(org), event: changed },
+      { context: org.owner },
+    )
+
+    expect(updated).toMatchObject({
+      title: changed.title,
+      endsAt: new Date('2099-10-25T10:00:00Z'),
+    })
   })
 
   it("refuses an edit made before another admin's publish, keeping its capacity", async () => {

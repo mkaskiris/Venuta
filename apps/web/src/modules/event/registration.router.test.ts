@@ -20,8 +20,10 @@ import {
 } from '#/testing/auth'
 import {
   cancelEvent,
+  moveEvent,
   orgWithPublishedEvent,
   type PublishedOrg,
+  past,
   publish,
   summit,
   ticketTypesOf,
@@ -30,9 +32,6 @@ import {
 import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
-
-/** Times that have passed: an Event at them has started and ended. */
-const past = { startsAt: '2020-05-20T09:00', endsAt: '2020-05-20T17:00' }
 
 function register(context: ORPCContext, code: string) {
   return call(event.register, { code }, { context })
@@ -61,11 +60,6 @@ async function registeredCountOf(context: ORPCContext, eventId: string) {
     .from(schema.ticketType)
     .where(eq(schema.ticketType.eventId, eventId))
   return ticket?.count
-}
-
-/** Moves the Event's times, as no procedure on a Published Event with Registrations may. */
-function moveEvent(context: ORPCContext, eventId: string, times: { startsAt: Date; endsAt: Date }) {
-  return context.getDb().update(schema.event).set(times).where(eq(schema.event.id, eventId))
 }
 
 /** An Org's Published Event with Ada and Bob registered, and Carol's cancelled Registration. */
@@ -135,7 +129,15 @@ describe('event.register', () => {
   })
 
   it.each([
-    ['an Event that has started', 'REGISTRATION_CLOSED', () => orgWithPublishedEvent(past)],
+    [
+      'an Event that has started',
+      'REGISTRATION_CLOSED',
+      async () => {
+        const org = await orgWithPublishedEvent()
+        await moveEvent(org.owner, org.id, past)
+        return org
+      },
+    ],
     [
       'a Cancelled Event',
       'REGISTRATION_CLOSED',
@@ -728,10 +730,7 @@ describe('event.listMine', () => {
       await register(attendee, org.code)
     }
     await cancelRegistration(attendee, cancelled.code)
-    await moveEvent(ended.owner, ended.id, {
-      startsAt: new Date('2020-05-20T06:00:00Z'),
-      endsAt: new Date('2020-05-20T14:00:00Z'),
-    })
+    await moveEvent(ended.owner, ended.id, past)
     await cancelEvent(eventCancelled.owner, eventCancelled, eventCancelled.current.version)
     await register(await signedInPerson('Someone else'), notRegistered.code)
 

@@ -178,7 +178,7 @@
   "events_title_invalid": "Enter a title of up to 120 characters.",
   "events_description_invalid": "Keep the description under 5000 characters.",
   "events_starts_at_invalid": "Enter a start date and time between the years 1900 and 9000.",
-  "events_ends_at_invalid": "Enter an end date and time after the start, no later than the year 9000.",
+  "events_ends_at_invalid": "Enter an end date and time in the future, after the start, no later than the year 9000.",
   "events_time_zone_invalid": "Choose a time zone.",
   "events_venue_name_invalid": "Enter the venue's name, up to 200 characters.",
   "events_address_invalid": "Enter the venue's address, up to 500 characters.",

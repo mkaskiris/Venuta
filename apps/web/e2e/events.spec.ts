@@ -32,7 +32,9 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Capacity').fill('200')
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(
-    page.getByText('Enter an end date and time after the start, no later than the year 9000.'),
+    page.getByText(
+      'Enter an end date and time in the future, after the start, no later than the year 9000.',
+    ),
   ).toBeVisible()
   await shot('end-before-start')
 

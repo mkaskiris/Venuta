@@ -4,8 +4,8 @@ import { eventInput } from './event-input.ts'
 const valid = {
   title: 'Tech Summit',
   description: 'Talks and workshops.',
-  startsAt: new Date('2026-03-29T08:00:00Z'),
-  endsAt: new Date('2026-03-29T17:00:00Z'),
+  startsAt: new Date('2099-03-29T08:00:00Z'),
+  endsAt: new Date('2099-03-29T17:00:00Z'),
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
   capacity: 200,
@@ -21,6 +21,11 @@ describe('eventInput', () => {
     expect(
       eventInput.parse({ ...valid, description: undefined, capacity: null, location: online }),
     ).toMatchObject({ description: '', capacity: null, location: online })
+  })
+
+  it('accepts a start that has passed, if the end has not', () => {
+    const range = { startsAt: new Date('2020-05-20T06:00:00Z'), endsAt: valid.endsAt }
+    expect(eventInput.parse({ ...valid, ...range })).toMatchObject(range)
   })
 
   it('accepts times from the start of 1900 to the end of 9000', () => {
@@ -44,7 +49,12 @@ describe('eventInput', () => {
     ['a blank title', { title: '   ' }, 'title'],
     ['a title over 120 characters', { title: 'a'.repeat(121) }, 'title'],
     ['a description over 5000 characters', { description: 'a'.repeat(5001) }, 'description'],
-    ['an end before the start', { endsAt: new Date('2026-03-29T07:59:00Z') }, 'endsAt'],
+    ['an end before the start', { endsAt: new Date('2099-03-29T07:59:00Z') }, 'endsAt'],
+    [
+      'an end that has passed',
+      { startsAt: new Date('2020-05-20T06:00:00Z'), endsAt: new Date('2020-05-20T14:00:00Z') },
+      'endsAt',
+    ],
     ['an end equal to the start', { endsAt: valid.startsAt }, 'endsAt'],
     ['a start before 1900', { startsAt: new Date('1899-12-31T23:59:00Z') }, 'startsAt'],
     ['an end after 9000', { endsAt: new Date('9001-01-01T00:00:00Z') }, 'endsAt'],

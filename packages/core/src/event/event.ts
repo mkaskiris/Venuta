@@ -76,10 +76,10 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
 
 /**
  * Changes the Org's Event with `shortCode` and its capacity, if it is still at
- * `version`, isn't Cancelled and hasn't ended, or returns undefined when the
- * Org has none. When its times or location changed, returns what they were and
- * the attendees with an active Registration, as email recipients. Callers check
- * the Member may.
+ * `version`, isn't Cancelled and isn't a Published Event that has ended, or
+ * returns undefined when the Org has none. When its times or location changed,
+ * returns what they were and the attendees with an active Registration, as
+ * email recipients. Callers check the Member may.
  */
 export async function updateEvent(
   db: Db,
@@ -95,12 +95,13 @@ export async function updateEvent(
   | undefined
 > {
   const { values, capacity } = toValues(input)
-  const updated = await events.update(db, orgId, shortCode, version, values, capacity)
+  const now = new Date()
+  const updated = await events.update(db, orgId, shortCode, version, values, capacity, now)
   if (!updated) {
     const found = await events.findByShortCode(db, orgId, shortCode)
     if (!found) return undefined
     if (found.status === 'cancelled') return fail('EVENT_CANCELLED')
-    if (found.endsAt <= new Date()) return fail('EVENT_ENDED')
+    if (found.status === 'published' && found.endsAt <= now) return fail('EVENT_ENDED')
     return fail('EVENT_CONFLICT')
   }
   const event = toEvent(updated.after)

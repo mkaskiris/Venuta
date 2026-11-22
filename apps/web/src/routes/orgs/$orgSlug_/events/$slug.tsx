@@ -77,11 +77,11 @@ function ManageEvent() {
       setReloads((count) => count + 1)
     },
   }
-  // Only picks the view: the server refuses an edit once the Event is Cancelled or ended.
+  // Only picks the view: the server refuses an edit to a Cancelled or ended Published Event.
   const closed =
     event.status === 'cancelled'
       ? m.events_cancelled_error()
-      : new Date(event.endsAt) <= new Date()
+      : event.status === 'published' && new Date(event.endsAt) <= new Date()
         ? m.events_ended_error()
         : null
 
@@ -134,6 +134,17 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
           params: { orgSlug, slug: updated.slug },
           replace: true,
         })
+      },
+      onError: (error) => {
+        // Refused for good, so the refetched Event swaps the form for the read-only view.
+        if (
+          isDefinedError(error) &&
+          (error.code === 'EVENT_CANCELLED' || error.code === 'EVENT_ENDED')
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: eventQuery(orgSlug, event.shortCode).queryKey,
+          })
+        }
       },
     }),
   )
