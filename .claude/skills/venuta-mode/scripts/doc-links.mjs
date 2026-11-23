@@ -36,6 +36,16 @@ const resolve = (from, ref) =>
     .map((p) => p.replace(/\\/g, '/'))
     .find((p) => existsSync(p))
 
+// A gitignored path (`apps/web/.env.local`) is a real pointer that a fresh checkout lacks.
+const ignored = (p) => {
+  try {
+    execFileSync('git', ['check-ignore', '-q', p])
+    return true
+  } catch {
+    return false
+  }
+}
+
 const problems = []
 const report = (file, text, index, msg) => {
   const line = text.slice(0, index).split('\n').length
@@ -67,7 +77,7 @@ for (const file of files) {
       !/^(\.claude|\.github|apps|packages|docs|scripts)\//.test(m[1])
     )
       continue
-    if (!resolve(file, m[1])) report(file, text, m.index, `missing path: ${m[1]}`)
+    if (!resolve(file, m[1]) && !ignored(m[1])) report(file, text, m.index, `missing path: ${m[1]}`)
   }
 
   // CLAUDE.md "Heading", `docs/STACK.md`, "Heading", docs/STACK.md's "Heading"

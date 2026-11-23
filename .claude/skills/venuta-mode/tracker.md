@@ -5,7 +5,7 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
 - **Team:** `venuta`.
 - **Specs are Projects:** the spec is the Project description and its tickets live in the Project. Mark it Completed when its last ticket closes. Follow-ups the spec ruled out of scope stay outside it.
 - **Agent-ready label:** `ready-for-agent`.
-- **Statuses:** Linear's GitHub integration moves the ticket when its PR opens and merges, and attaches the PR link; agents leave statuses alone.
+- **Statuses:** Linear's GitHub integration moves the ticket when its PR opens and merges, and attaches the PR link; agents leave statuses alone. A ticket that ships no PR, such as a spike, is marked Done once its findings comment is posted.
 - **Blocking:** Linear's native "blocked by" relation.
 - **Every ticket** uses the body below, whether `venuta-tickets` made it or it was filed mid-thread (a follow-up, a review finding, a retro item). Fill Decisions with what the conversation settled, and Open questions with what it didn't; the thread that picks the ticket up starts from both.
 - **Fallback** when Linear is unreachable: one Markdown file per issue under `.scratch/<feature-slug>/`, numbered `01-<slug>.md` in dependency order, with a `Blocked by:` line.

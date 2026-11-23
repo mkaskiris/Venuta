@@ -8,7 +8,12 @@ import { join } from 'node:path'
 // A gap longer than this with nothing running is idle (a rate limit, a break), not work.
 const IDLE_MS = 5 * 60_000
 
-const projectDir = join(homedir(), '.claude', 'projects', process.cwd().replace(/[:\\/ ]/g, '-'))
+const projectDir = join(
+  homedir(),
+  '.claude',
+  'projects',
+  process.cwd().replace(/[^a-zA-Z0-9]/g, '-'),
+)
 const sessionId =
   process.argv[2] ??
   readdirSync(projectDir)
