@@ -1,6 +1,6 @@
 # 1. Layering and modules
 
-Status: accepted (VEN-12); how modules are cut and which way they depend added for VEN-56
+Status: accepted 2026-11-15 (VEN-12) · amended 2026-11-27 (VEN-56)
 
 ## Context
 
