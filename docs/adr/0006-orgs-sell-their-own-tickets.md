@@ -1,6 +1,6 @@
 # 6. Orgs sell their own tickets; VAT rates are entered, not calculated
 
-Status: accepted
+Status: accepted 2026-11-22
 
 Each Org is the seller of its tickets: Stripe Connect direct charges on the Org's own account, so the Org owes the VAT and its account issues receipts, invoices and credit notes, while Venuta is never liable for VAT. EU VAT on event admission is due where the event takes place, so the organizer enters a rate per Ticket Type (prices include VAT) and we apply it as a free manual Stripe Tax Rate. We dropped Stripe Tax, which charges per transaction and makes every Org register its taxes in Stripe, to calculate what the venue already fixes.
 

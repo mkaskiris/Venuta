@@ -5,6 +5,12 @@
  */
 // Folders under packages/core/src and packages/db/src that are infrastructure, not modules.
 const infra = '(mail|testing|schema)'
+// Modules from the bottom up. Each may import only the ones before it, so modules
+// can't depend on each other in a loop (docs/adr/0001-layering.md). Reordering needs
+// the developer's sign-off.
+const modules = ['identity', 'organization', 'event']
+const moduleDir = (name) => `^packages/(core|db)/src/${name}/`
+const anyModule = '^packages/(core|db)/src/([^/]+)/'
 
 module.exports = {
   forbidden: [
@@ -68,6 +74,24 @@ module.exports = {
           `^packages/(core|db)/src/${infra}/`,
         ],
       },
+    },
+    ...modules.map((name, rank) => ({
+      name: 'modules-import-lower-ranks',
+      severity: 'error',
+      comment: `${name} may import only the modules ranked below it in \`modules\` at the top of this file (${modules.slice(0, rank).join(', ') || 'none'}). A higher module reaches up by orchestrating, never the reverse (docs/adr/0001-layering.md).`,
+      from: { path: moduleDir(name) },
+      to: {
+        path: anyModule,
+        pathNot: [moduleDir(`(${modules.slice(0, rank + 1).join('|')})`), moduleDir(infra)],
+      },
+    })),
+    {
+      name: 'modules-are-ranked',
+      severity: 'error',
+      comment:
+        'A module missing from `modules` at the top of this file may not import or be imported by another module. Add it at its rank (docs/adr/0001-layering.md).',
+      from: { path: anyModule, pathNot: [moduleDir(`(${modules.join('|')})`), moduleDir(infra)] },
+      to: { path: anyModule, pathNot: ['^packages/(core|db)/src/$2/', moduleDir(infra)] },
     },
     {
       name: 'tables-only-for-foreign-keys',

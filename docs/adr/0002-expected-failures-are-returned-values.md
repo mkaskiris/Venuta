@@ -1,6 +1,6 @@
 # 2. Expected failures are returned values
 
-Status: accepted (VEN-26)
+Status: accepted 2026-11-16 (VEN-26)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 5. Concurrent writes
 
-Status: accepted (VEN-45)
+Status: accepted 2026-11-19 (VEN-45)
 
 ## Context
 

@@ -22,7 +22,10 @@ The active discipline of keeping `docs/CONTEXT.md` (the glossary) and `docs/adr/
   ```md
   # <Short title of the decision>
 
+  Status: accepted YYYY-MM-DD (VEN-NN)
+
   <1–3 sentences: the context, what we decided, and why.>
   ```
 
+  When a later ticket changes it, rewrite the affected text and append ` · amended YYYY-MM-DD (VEN-NN)` to the Status line; `pnpm check:adr` checks the format.
   Add `Considered options` or `Consequences` sections only when they carry real information.
