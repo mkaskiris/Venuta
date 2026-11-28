@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
-import { canEditOrg, canInvite } from '#/auth/roles'
+import { canInvite } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { isCode } from '#/lib/orpc-errors'
@@ -53,15 +53,9 @@ function OrgPage() {
         <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
           {m.org_events_link()}
         </Link>
-        {canEditOrg(org.role) ? (
-          <Link
-            to="/orgs/$orgSlug/settings"
-            params={{ orgSlug }}
-            className="block text-sm underline"
-          >
-            {m.org_settings_link()}
-          </Link>
-        ) : null}
+        <Link to="/orgs/$orgSlug/settings" params={{ orgSlug }} className="block text-sm underline">
+          {m.org_settings_link()}
+        </Link>
         {canInvite(org.role) ? (
           <Link
             to="/orgs/$orgSlug/members"

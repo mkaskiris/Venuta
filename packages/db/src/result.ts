@@ -22,6 +22,14 @@ export type BusinessErrorCode =
   | 'ALREADY_REGISTERED'
   /** The Registration was cancelled already. */
   | 'REGISTRATION_NOT_ACTIVE'
+  /** No payment provider is set up in this environment (no Stripe key). */
+  | 'PAYMENTS_NOT_CONFIGURED'
+  /** Stripe has no such account for Venuta, e.g. it was closed. */
+  | 'PAYMENT_ACCOUNT_UNREACHABLE'
+  /** A new Stripe account needs the country the Org is based in. */
+  | 'PAYMENT_COUNTRY_REQUIRED'
+  /** The Org's Stripe account is connected, so it can't be replaced; disconnect it first. */
+  | 'PAYMENT_ACCOUNT_CONNECTED'
 
 /**
  * What a repository or service returns when it can fail in an expected way:

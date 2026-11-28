@@ -4,7 +4,7 @@
  * @type {import('dependency-cruiser').IConfiguration}
  */
 // Folders under packages/core/src and packages/db/src that are infrastructure, not modules.
-const infra = '(mail|testing|schema)'
+const infra = '(mail|payments|testing|schema)'
 // Modules from the bottom up. Each may import only the ones before it, so modules
 // can't depend on each other in a loop (docs/adr/0001-layering.md). Reordering needs
 // the developer's sign-off.
@@ -60,7 +60,7 @@ module.exports = {
       name: 'modules-import-through-index',
       severity: 'error',
       comment:
-        "A module (a folder under packages/core/src or packages/db/src, e.g. identity) may import another module only through that module's index.ts, its public API (docs/adr/0001-layering.md). mail, testing and schema are infrastructure, not modules.",
+        "A module (a folder under packages/core/src or packages/db/src, e.g. identity) may import another module only through that module's index.ts, its public API (docs/adr/0001-layering.md). mail, payments, testing and schema are infrastructure, not modules.",
       from: {
         path: '^packages/(core|db)/src/([^/]+)/',
         pathNot: `^packages/(core|db)/src/${infra}/`,

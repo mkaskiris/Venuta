@@ -5,3 +5,10 @@ export { listMembersOfOrg } from './member.ts'
 export { findOrg, findOrgMembership, listOrgsOfPerson, type Org } from './org.ts'
 export { orgName, orgNameLimits } from './org-name.ts'
 export { orgSlug, orgSlugLimits, orgSlugPattern } from './org-slug.ts'
+export {
+  connectNewPaymentAccount,
+  connectPaymentAccount,
+  disconnectPaymentAccount,
+  type PaymentAccountStatus,
+  paymentAccountStatus,
+} from './payment-account.ts'

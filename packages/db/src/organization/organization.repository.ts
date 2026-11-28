@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
@@ -46,4 +46,65 @@ export function listForPerson(db: Db, personId: string): Promise<OrgFields[]> {
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.personId, personId))
     .orderBy(asc(organization.name), asc(organization.slug))
+}
+
+/** The Org's Stripe account: the one connected, or the previous one while disconnected. */
+export type OrgPaymentAccount = { accountId: string | null; connected: boolean }
+
+export async function findPaymentAccount(db: Db, orgId: string): Promise<OrgPaymentAccount> {
+  const [row] = await db
+    .select({
+      accountId: organization.paymentAccountId,
+      connected: sql<boolean>`${organization.paymentConnectedAt} is not null`,
+    })
+    .from(organization)
+    .where(eq(organization.id, orgId))
+  if (!row) throw new Error(`No Org ${orgId}`)
+  return row
+}
+
+/**
+ * Stores `accountId` as the Org's connected Stripe account, only while the Org
+ * is disconnected and still has `replacing` (null: no account yet), so of two
+ * at once only the first lands (docs/adr/0005-concurrent-writes.md). Returns
+ * the account the Org has afterwards, whichever call stored it.
+ */
+export async function storePaymentAccount(
+  db: Db,
+  orgId: string,
+  replacing: string | null,
+  accountId: string,
+): Promise<OrgPaymentAccount> {
+  await db
+    .update(organization)
+    .set({ paymentProvider: 'stripe', paymentAccountId: accountId, paymentConnectedAt: sql`now()` })
+    .where(
+      and(
+        eq(organization.id, orgId),
+        isNull(organization.paymentConnectedAt),
+        replacing === null
+          ? isNull(organization.paymentAccountId)
+          : eq(organization.paymentAccountId, replacing),
+      ),
+    )
+  return findPaymentAccount(db, orgId)
+}
+
+/** Connects the Org's stored Stripe account again; a no-op while it's connected. */
+export async function markPaymentAccountConnected(db: Db, orgId: string): Promise<void> {
+  await db
+    .update(organization)
+    .set({ paymentConnectedAt: sql`now()` })
+    .where(
+      and(
+        eq(organization.id, orgId),
+        isNotNull(organization.paymentAccountId),
+        isNull(organization.paymentConnectedAt),
+      ),
+    )
+}
+
+/** Disconnects the Org's Stripe account, keeping its id as the previous account. */
+export async function markPaymentAccountDisconnected(db: Db, orgId: string): Promise<void> {
+  await db.update(organization).set({ paymentConnectedAt: null }).where(eq(organization.id, orgId))
 }

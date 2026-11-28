@@ -67,3 +67,8 @@ export function assignableRoles(role: string, targetRole: string): readonly Memb
 export function canManageEvents(role: string) {
   return role === 'owner' || role === 'admin'
 }
+
+/** Whether a Member with `role` may connect and disconnect the Org's Stripe account. Every Member sees its status. */
+export function canManagePayments(role: string) {
+  return role === 'owner'
+}

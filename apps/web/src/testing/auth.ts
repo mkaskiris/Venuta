@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { InMemoryMailer } from '@venuta/core/testing'
+import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
 import { createDb, type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { inject } from 'vitest'
@@ -11,6 +11,9 @@ export const testSecret = 'test-secret-at-least-32-chars-long!!'
 
 // One pool per test file: a pool per Person would exhaust Postgres's connections.
 let testDb: Db | undefined
+
+/** The Stripe stand-in every context in a test file shares, as every request shares Stripe. */
+export const testPayments = new InMemoryPayments()
 
 /** A real Better Auth instance on the test database, with mail recorded in memory. */
 export function createTestAuth() {
@@ -38,7 +41,14 @@ export function testContext(
   { auth, db, mailer }: { auth: Auth; db: Db; mailer: InMemoryMailer },
   headers = new Headers(),
 ): ORPCContext {
-  return { getDb: () => db, getAuth: () => auth, mailer, baseUrl: testBaseUrl, headers }
+  return {
+    getDb: () => db,
+    getAuth: () => auth,
+    mailer,
+    payments: testPayments,
+    baseUrl: testBaseUrl,
+    headers,
+  }
 }
 
 type SignUpInput = ReturnType<typeof newSignUp>

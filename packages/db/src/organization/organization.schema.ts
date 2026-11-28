@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { check, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
 import { person } from '../identity/tables.ts'
 
@@ -8,15 +9,35 @@ import { person } from '../identity/tables.ts'
 // the two in sync; Better Auth checks this schema at runtime.
 
 /** An Org: the tenant that runs events. `/orgs/<slug>` is its home; the slug never changes. */
-export const organization = pgTable('organization', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
-  logo: text('logo'),
-  /** JSON, as Better Auth stores it. */
-  metadata: text('metadata'),
-  ...timestamps,
-})
+export const organization = pgTable(
+  'organization',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull().unique(),
+    logo: text('logo'),
+    /** JSON, as Better Auth stores it. */
+    metadata: text('metadata'),
+    // Ours, not Better Auth's: its adapter reads and writes only the fields it knows.
+    paymentProvider: text('payment_provider', { enum: ['stripe'] }),
+    /** The Org's Stripe account. Kept after a disconnect, as the account to reconnect. */
+    paymentAccountId: text('payment_account_id'),
+    /** Null while disconnected or never connected. */
+    paymentConnectedAt: timestamp('payment_connected_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    check('organization_payment_provider', sql`${table.paymentProvider} in ('stripe')`),
+    check(
+      'organization_payment_account',
+      sql`(${table.paymentProvider} is null) = (${table.paymentAccountId} is null)`,
+    ),
+    check(
+      'organization_payment_connected',
+      sql`${table.paymentConnectedAt} is null or ${table.paymentAccountId} is not null`,
+    ),
+  ],
+)
 
 /** A Member: a Person's membership in an Org, with a role (owner, admin or staff). */
 export const member = pgTable(

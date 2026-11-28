@@ -3,14 +3,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./mail": "./src/mail/index.ts"
+    "./mail": "./src/mail/index.ts",
+    "./payments": "./src/payments/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@venuta/core": "workspace:*"
+    "@venuta/core": "workspace:*",
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "typescript": "^6.0.2",

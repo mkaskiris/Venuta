@@ -25,6 +25,10 @@ export const businessErrors = {
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },
+  PAYMENTS_NOT_CONFIGURED: { status: 409, message: m.payments_not_configured() },
+  PAYMENT_ACCOUNT_UNREACHABLE: { status: 409, message: m.payments_account_unreachable() },
+  PAYMENT_COUNTRY_REQUIRED: { status: 422, message: m.payments_country_required() },
+  PAYMENT_ACCOUNT_CONNECTED: { status: 409, message: m.payments_account_connected() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */

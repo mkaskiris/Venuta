@@ -1,0 +1,121 @@
+import { type Db, fail, ok, type Result } from '@venuta/db'
+import * as orgs from '@venuta/db/organization/organization.repository'
+import type { PaymentCountry } from '../payments/payment-country.ts'
+import type {
+  PaymentAccount,
+  PaymentAccountState,
+  Payments,
+  PaymentsFailure,
+} from '../payments/payments.ts'
+
+/**
+ * What the Org's Members see of its Stripe account. Never the account id: it
+ * stays on the server.
+ */
+export type PaymentAccountStatus =
+  | {
+      state: 'not_connected'
+      /** The account disconnected last, which the owner may reconnect. */
+      previousAccount: { displayName: string | null } | null
+    }
+  | ({ state: PaymentAccountState } & Omit<PaymentAccount, 'state'>)
+
+/** Where Stripe's onboarding sends the owner back to. */
+export type OnboardingUrls = { returnUrl: string; refreshUrl: string }
+
+/** The Org's Stripe account as Stripe reports it now; nothing of it is stored. */
+export async function paymentAccountStatus(
+  db: Db,
+  payments: Payments,
+  orgId: string,
+): Promise<Result<PaymentAccountStatus, PaymentsFailure>> {
+  const { accountId, connected } = await orgs.findPaymentAccount(db, orgId)
+  if (!accountId) return ok({ state: 'not_connected', previousAccount: null })
+  const account = await payments.readAccount(accountId)
+  if (!connected) {
+    // A previous account Stripe no longer has can still be replaced by a new one.
+    if (!account.ok && account.reason === 'PAYMENT_ACCOUNT_UNREACHABLE') {
+      return ok({ state: 'not_connected', previousAccount: { displayName: null } })
+    }
+    if (!account.ok) return account
+    return ok({
+      state: 'not_connected',
+      previousAccount: { displayName: account.value.displayName },
+    })
+  }
+  return account
+}
+
+/**
+ * Connects the Org's Stripe account: its previous one if it has one, else a
+ * new one in `country`, which only a new one needs. Returns an onboarding link while Stripe still needs
+ * details, which is also how the owner resumes unfinished onboarding.
+ */
+export async function connectPaymentAccount(
+  db: Db,
+  payments: Payments,
+  org: { id: string; name: string },
+  country: PaymentCountry | undefined,
+  urls: OnboardingUrls,
+): Promise<Result<{ onboardingUrl: string | null }, PaymentsFailure | 'PAYMENT_COUNTRY_REQUIRED'>> {
+  let { accountId } = await orgs.findPaymentAccount(db, org.id)
+  if (!accountId) {
+    if (!country) return fail('PAYMENT_COUNTRY_REQUIRED')
+    const created = await payments.createAccount(org, country)
+    if (!created.ok) return created
+    // A Connect that ran at the same time may have stored its account first; use that one.
+    accountId = (await orgs.storePaymentAccount(db, org.id, null, created.value.accountId))
+      .accountId
+  }
+  if (!accountId) throw new Error(`Org ${org.id} has no Stripe account after storing one`)
+  await orgs.markPaymentAccountConnected(db, org.id)
+  return onboardingLinkIfIncomplete(payments, accountId, urls)
+}
+
+/**
+ * Replaces the Org's previous Stripe account with a new one and connects it.
+ * Refused while an account is connected: that one is disconnected first.
+ */
+export async function connectNewPaymentAccount(
+  db: Db,
+  payments: Payments,
+  org: { id: string; name: string },
+  country: PaymentCountry,
+  urls: OnboardingUrls,
+): Promise<
+  Result<{ onboardingUrl: string | null }, PaymentsFailure | 'PAYMENT_ACCOUNT_CONNECTED'>
+> {
+  const current = await orgs.findPaymentAccount(db, org.id)
+  if (current.connected) return fail('PAYMENT_ACCOUNT_CONNECTED')
+  const created = await payments.createAccount(org, country)
+  if (!created.ok) return created
+  const stored = await orgs.storePaymentAccount(
+    db,
+    org.id,
+    current.accountId,
+    created.value.accountId,
+  )
+  if (stored.accountId !== created.value.accountId) return fail('PAYMENT_ACCOUNT_CONNECTED')
+  return onboardingLinkIfIncomplete(payments, stored.accountId, urls)
+}
+
+/**
+ * Disconnects the Org's Stripe account. Stripe isn't told: the account stays as it is.
+ * Callers go through event's `disconnectPayments`, which checks `canDisconnectPayments` first.
+ */
+export function disconnectPaymentAccount(db: Db, orgId: string) {
+  return orgs.markPaymentAccountDisconnected(db, orgId)
+}
+
+async function onboardingLinkIfIncomplete(
+  payments: Payments,
+  accountId: string,
+  urls: OnboardingUrls,
+): Promise<Result<{ onboardingUrl: string | null }, PaymentsFailure>> {
+  const account = await payments.readAccount(accountId)
+  if (!account.ok) return account
+  if (account.value.state !== 'onboarding_incomplete') return ok({ onboardingUrl: null })
+  const link = await payments.createOnboardingLink(accountId, urls)
+  if (!link.ok) return link
+  return ok({ onboardingUrl: link.value.url })
+}
