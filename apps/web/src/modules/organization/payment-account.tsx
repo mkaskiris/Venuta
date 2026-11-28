@@ -58,7 +58,7 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
           </Alert>
         ) : null}
         {status ? <p className="text-sm">{stateText(status.state)}</p> : null}
-        {status && status.state !== 'not_connected' && status.defaultCurrency ? (
+        {status && 'defaultCurrency' in status && status.defaultCurrency ? (
           <p className="text-sm text-muted-foreground">
             {m.payments_currency({ currency: status.defaultCurrency.toUpperCase() })}
           </p>
@@ -135,6 +135,8 @@ function stateText(state: PaymentAccountStatus['state']) {
       return m.payments_restricted()
     case 'can_take_payments':
       return m.payments_can_take_payments()
+    case 'unreachable':
+      return m.payments_unreachable()
   }
 }
 

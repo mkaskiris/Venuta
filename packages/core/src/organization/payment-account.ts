@@ -19,6 +19,8 @@ export type PaymentAccountStatus =
       previousAccount: { displayName: string | null } | null
     }
   | ({ state: PaymentAccountState } & Omit<PaymentAccount, 'state'>)
+  /** Connected, but Stripe no longer has the account (e.g. closed); the owner disconnects it. */
+  | { state: 'unreachable' }
 
 /** Where Stripe's onboarding sends the owner back to. */
 export type OnboardingUrls = { returnUrl: string; refreshUrl: string }
@@ -42,6 +44,9 @@ export async function paymentAccountStatus(
       state: 'not_connected',
       previousAccount: { displayName: account.value.displayName },
     })
+  }
+  if (!account.ok && account.reason === 'PAYMENT_ACCOUNT_UNREACHABLE') {
+    return ok({ state: 'unreachable' })
   }
   return account
 }

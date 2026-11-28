@@ -267,6 +267,7 @@
   "payments_onboarding_incomplete": "Connected, but Stripe still needs some details before you can take payments.",
   "payments_restricted": "Connected, but Stripe has restricted this account, so it can't take payments. Check your Stripe dashboard.",
   "payments_can_take_payments": "Connected and can take payments.",
+  "payments_unreachable": "Connected, but Venuta can't reach this Stripe account. It may have been closed. Disconnect it to set up a new one.",
   "payments_currency": "Default currency: {currency}",
   "payments_connect": "Connect Stripe",
   "payments_resume": "Resume onboarding",

@@ -97,6 +97,19 @@ describe('paymentAccount.status', () => {
 
     expect(await status(org.owner, org)).toMatchObject({ state: 'restricted' })
   })
+  it('shows a connected account Stripe no longer has as unreachable, which the owner can disconnect and replace', async () => {
+    const org = await connectedOrg('can_take_payments')
+    const previous = await accountIdOf(org)
+    testPayments.accounts.delete(previous)
+
+    expect(await status(org.owner, org)).toEqual({ state: 'unreachable' })
+
+    await disconnect(org.owner, org)
+    await connectNew(org.owner, org)
+
+    expect(await accountIdOf(org)).not.toBe(previous)
+    expect(await status(org.owner, org)).toMatchObject({ state: 'onboarding_incomplete' })
+  })
 })
 
 describe('paymentAccount.connect', () => {
