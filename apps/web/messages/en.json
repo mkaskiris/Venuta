@@ -273,6 +273,7 @@
   "payments_resume": "Resume onboarding",
   "payments_reconnect": "Reconnect {name}",
   "payments_reconnect_unnamed": "Reconnect the previous account",
+  "payments_previous_unreachable": "Venuta can't reach your previous Stripe account. It may have been closed.",
   "payments_new_account": "Set up a new Stripe account",
   "payments_opening": "Opening Stripe…",
   "payments_disconnect": "Disconnect Stripe",

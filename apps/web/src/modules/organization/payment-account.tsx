@@ -141,14 +141,30 @@ function NotConnected({
   busy,
   onConnect,
   onConnectNew,
-}: { previousAccount: { displayName: string | null } | null } & Actions) {
+}: {
+  previousAccount: Extract<PaymentAccountStatus, { state: 'not_connected' }>['previousAccount']
+} & Actions) {
+  const newAccount = (
+    <CountryForm
+      label={m.payments_new_account()}
+      variant="outline"
+      busy={busy}
+      onSubmit={onConnectNew}
+    />
+  )
   return (
     <>
       <p className="text-sm">{m.payments_not_connected()}</p>
-      {owner && !previousAccount ? (
+      {owner && previousAccount === null ? (
         <CountryForm label={m.payments_connect()} busy={busy} onSubmit={onConnect} />
       ) : null}
-      {owner && previousAccount ? (
+      {owner && previousAccount === 'unreachable' ? (
+        <>
+          <p className="text-sm text-muted-foreground">{m.payments_previous_unreachable()}</p>
+          {newAccount}
+        </>
+      ) : null}
+      {owner && typeof previousAccount === 'object' && previousAccount ? (
         <>
           <Button disabled={busy} onClick={() => onConnect()}>
             {busy
@@ -157,12 +173,7 @@ function NotConnected({
                 ? m.payments_reconnect({ name: previousAccount.displayName })
                 : m.payments_reconnect_unnamed()}
           </Button>
-          <CountryForm
-            label={m.payments_new_account()}
-            variant="outline"
-            busy={busy}
-            onSubmit={onConnectNew}
-          />
+          {newAccount}
         </>
       ) : null}
     </>

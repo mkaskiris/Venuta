@@ -166,6 +166,28 @@ describe('paymentAccount.connect', () => {
     expect(await status(other.owner, other)).toMatchObject({ state: 'can_take_payments' })
   })
 
+  it("refuses another Org's owner as for an unknown Org, and changes nothing", async () => {
+    const org = await connectedOrg('can_take_payments')
+    const other = await ownedOrg()
+    const stranger = { ...other.owner, payments: org.payments }
+
+    const results = await Promise.allSettled([
+      status(stranger, org),
+      connect(stranger, org, 'NL'),
+      disconnect(stranger, org),
+      connectNew(stranger, org),
+    ])
+
+    expect(results.map((result) => result.status === 'rejected' && result.reason.code)).toEqual([
+      'NOT_FOUND',
+      'NOT_FOUND',
+      'NOT_FOUND',
+      'NOT_FOUND',
+    ])
+    expect(await storedOf(org)).toMatchObject({ connectedAt: expect.any(Date) })
+    expect(await status(org.owner, org)).toMatchObject({ state: 'can_take_payments' })
+  })
+
   it.each(ownerOnly)('refuses %s with %s and stores nothing', async (caller, refusal) => {
     const org = await ownedOrg()
     const context = await contextOf(caller, org)
@@ -246,14 +268,18 @@ describe('paymentAccount.disconnect', () => {
     expect(await storedOf(org)).toMatchObject({ connectedAt: expect.any(Date) })
   })
 
-  it('shows a previous account Stripe no longer has, without its name', async () => {
+  it("won't reconnect a previous account Stripe no longer has, and offers only a new one", async () => {
     const org = await connectedOrg('can_take_payments')
     await disconnect(org.owner, org)
     org.payments.accounts.delete(await accountIdOf(org))
 
+    await expect(connect(org.owner, org)).rejects.toMatchObject({
+      code: 'PAYMENT_ACCOUNT_UNREACHABLE',
+    })
+    expect(await storedOf(org)).toMatchObject({ connectedAt: null })
     expect(await status(org.owner, org)).toEqual({
       state: 'not_connected',
-      previousAccount: { displayName: null },
+      previousAccount: 'unreachable',
     })
   })
 })

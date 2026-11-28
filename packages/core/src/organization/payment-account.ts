@@ -10,8 +10,11 @@ import type { PaymentAccount, Payments, PaymentsFailure } from '../payments/paym
 export type PaymentAccountStatus =
   | {
       state: 'not_connected'
-      /** The account disconnected last, which the owner may reconnect. */
-      previousAccount: { displayName: string | null } | null
+      /**
+       * The account disconnected last, which the owner may reconnect; `unreachable`
+       * once Stripe no longer has it, so only a new account can replace it.
+       */
+      previousAccount: { displayName: string | null } | 'unreachable' | null
     }
   | PaymentAccount
   /** Connected, but Stripe no longer has the account (e.g. closed); the owner disconnects it. */
@@ -34,10 +37,9 @@ export async function paymentAccountStatus(
   if (!read.ok && read.reason !== 'PAYMENT_ACCOUNT_UNREACHABLE') return read
   const account = read.ok ? read.value : null
   if (connected) return ok(account ?? { state: 'unreachable' })
-  // A previous account Stripe no longer has can still be replaced by a new one.
   return ok({
     state: 'not_connected',
-    previousAccount: { displayName: account?.displayName ?? null },
+    previousAccount: account ? { displayName: account.displayName } : 'unreachable',
   })
 }
 
@@ -56,8 +58,11 @@ export async function connectPaymentAccount(
 ): Promise<Result<{ onboardingUrl: string | null }, PaymentsFailure | 'PAYMENT_COUNTRY_REQUIRED'>> {
   const { accountId } = await orgs.findPaymentAccount(db, org.id)
   if (accountId) {
+    // Checked first, so an account Stripe no longer has is never connected again.
+    const account = await payments.readAccount(accountId)
+    if (!account.ok) return account
     await orgs.markPaymentAccountConnected(db, org.id)
-    return onboardingLinkIfIncomplete(payments, accountId, urls)
+    return onboardingLinkIfIncomplete(payments, account.value, accountId, urls)
   }
   if (!country) return fail('PAYMENT_COUNTRY_REQUIRED')
   const created = await payments.createAccount(org, country)
@@ -68,7 +73,9 @@ export async function connectPaymentAccount(
   }
   // A Connect that ran at the same time stored its account first; use that one.
   if (!stored.accountId) throw new Error(`Org ${org.id} has no Stripe account after storing one`)
-  return onboardingLinkIfIncomplete(payments, stored.accountId, urls)
+  const winner = await payments.readAccount(stored.accountId)
+  if (!winner.ok) return winner
+  return onboardingLinkIfIncomplete(payments, winner.value, stored.accountId, urls)
 }
 
 /**
@@ -108,12 +115,11 @@ export function disconnectPaymentAccount(db: Db, orgId: string) {
 
 async function onboardingLinkIfIncomplete(
   payments: Payments,
+  account: PaymentAccount,
   accountId: string,
   urls: OnboardingUrls,
 ): Promise<Connected> {
-  const account = await payments.readAccount(accountId)
-  if (!account.ok) return account
-  if (account.value.state !== 'onboarding_incomplete') return ok({ onboardingUrl: null })
+  if (account.state !== 'onboarding_incomplete') return ok({ onboardingUrl: null })
   return onboardingLink(payments, accountId, urls)
 }
 

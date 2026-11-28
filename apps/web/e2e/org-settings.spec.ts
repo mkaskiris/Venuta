@@ -32,6 +32,22 @@ test('an owner edits the Org name and logo in its settings', async ({ page }) =>
   await shot('org-page-new-name')
 })
 
+test('an owner sees how to connect Stripe in its settings', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/settings`)
+  await expect(page.getByText('Not connected.')).toBeVisible()
+  // Prefilled from the browser's region (Playwright's default locale is en-US).
+  await expect(page.getByLabel('Country your organization is based in')).toHaveValue('US')
+  const connect = page.getByRole('button', { name: 'Connect Stripe' })
+  await expect(connect).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Disconnect Stripe' })).toHaveCount(0)
+  await connect.scrollIntoViewIfNeeded()
+  await shot('stripe-not-connected')
+})
+
 test('an admin edits the Org name in its settings', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -67,6 +83,7 @@ test("staff see the Org's Stripe status in its settings, but can't edit the Org"
   await expect(page.getByText('Only the owner can connect or disconnect Stripe.')).toBeVisible()
   await expect(page.getByLabel('Name')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Connect Stripe' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Disconnect Stripe' })).toHaveCount(0)
   await shot('settings-for-staff')
 })
 
