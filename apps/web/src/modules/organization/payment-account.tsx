@@ -24,11 +24,16 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
     if (onboardingUrl) window.location.assign(onboardingUrl)
     else void queryClient.invalidateQueries({ queryKey: statusQuery.queryKey })
   }
+  // A refused connect means Stripe or the Org changed since the status was read.
+  const refreshStatus = () => queryClient.invalidateQueries({ queryKey: statusQuery.queryKey })
   const connect = useMutation(
-    orpc.paymentAccount.connect.mutationOptions({ onSuccess: onConnected }),
+    orpc.paymentAccount.connect.mutationOptions({ onSuccess: onConnected, onError: refreshStatus }),
   )
   const connectNew = useMutation(
-    orpc.paymentAccount.connectNew.mutationOptions({ onSuccess: onConnected }),
+    orpc.paymentAccount.connectNew.mutationOptions({
+      onSuccess: onConnected,
+      onError: refreshStatus,
+    }),
   )
   const disconnect = useMutation(
     orpc.paymentAccount.disconnect.mutationOptions({

@@ -61,8 +61,12 @@ export async function connectPaymentAccount(
     // Checked first, so an account Stripe no longer has is never connected again.
     const account = await payments.readAccount(accountId)
     if (!account.ok) return account
-    await orgs.markPaymentAccountConnected(db, org.id)
-    return onboardingLinkIfIncomplete(payments, account.value, accountId, urls)
+    const stored = await orgs.markPaymentAccountConnected(db, org.id, accountId)
+    if (stored.accountId === accountId) {
+      return onboardingLinkIfIncomplete(payments, account.value, accountId, urls)
+    }
+    // A new account replaced this one meanwhile; use that one.
+    return useStoredAccount(payments, org.id, stored.accountId, urls)
   }
   if (!country) return fail('PAYMENT_COUNTRY_REQUIRED')
   const created = await payments.createAccount(org, country)
@@ -72,10 +76,19 @@ export async function connectPaymentAccount(
     return onboardingLink(payments, stored.accountId, urls)
   }
   // A Connect that ran at the same time stored its account first; use that one.
-  if (!stored.accountId) throw new Error(`Org ${org.id} has no Stripe account after storing one`)
-  const winner = await payments.readAccount(stored.accountId)
-  if (!winner.ok) return winner
-  return onboardingLinkIfIncomplete(payments, winner.value, stored.accountId, urls)
+  return useStoredAccount(payments, org.id, stored.accountId, urls)
+}
+
+async function useStoredAccount(
+  payments: Payments,
+  orgId: string,
+  accountId: string | null,
+  urls: OnboardingUrls,
+) {
+  if (!accountId) throw new Error(`Org ${orgId} has no Stripe account after storing one`)
+  const account = await payments.readAccount(accountId)
+  if (!account.ok) return account
+  return onboardingLinkIfIncomplete(payments, account.value, accountId, urls)
 }
 
 /**

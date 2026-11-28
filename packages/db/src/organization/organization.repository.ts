@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
@@ -91,17 +91,22 @@ export async function storePaymentAccount(
 }
 
 /** Connects the Org's stored Stripe account again; a no-op while it's connected. */
-export async function markPaymentAccountConnected(db: Db, orgId: string): Promise<void> {
+export async function markPaymentAccountConnected(
+  db: Db,
+  orgId: string,
+  accountId: string,
+): Promise<OrgPaymentAccount> {
   await db
     .update(organization)
     .set({ paymentConnectedAt: sql`now()` })
     .where(
       and(
         eq(organization.id, orgId),
-        isNotNull(organization.paymentAccountId),
+        eq(organization.paymentAccountId, accountId),
         isNull(organization.paymentConnectedAt),
       ),
     )
+  return findPaymentAccount(db, orgId)
 }
 
 /** Disconnects the Org's Stripe account, keeping its id as the previous account. */
