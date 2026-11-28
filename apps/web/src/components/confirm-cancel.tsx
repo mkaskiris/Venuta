@@ -14,7 +14,7 @@ import { Button } from '#/components/ui/button'
 import { errorMessage } from '#/lib/orpc-errors'
 
 /**
- * A cancel the organizer confirms first. `onConfirm` runs the cancel and calls
+ * A destructive action the person confirms first. `onConfirm` runs it and calls
  * `close` once it lands; while it is pending the dialog stays open. A failure
  * shows `alert` when given, else the error's message.
  */

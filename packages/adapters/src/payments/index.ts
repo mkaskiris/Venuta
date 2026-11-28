@@ -1,1 +1,1 @@
-export { paymentAccountOf, StripePayments } from './stripe-payments.ts'
+export { StripePayments } from './stripe-payments.ts'

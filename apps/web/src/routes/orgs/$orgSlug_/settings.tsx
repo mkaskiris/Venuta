@@ -13,10 +13,7 @@ import { PaymentAccountCard } from '#/modules/organization/payment-account'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/**
- * An owner or admin edits the Org's name and logo; the slug never changes.
- * Every Member sees the Org's Stripe account, which only the owner connects.
- */
+/** An owner or admin edits the Org's name and logo; the slug never changes. */
 export const Route = createFileRoute('/orgs/$orgSlug_/settings')({
   ssr: 'data-only',
   loader: async ({ context, location, params: { orgSlug } }) => {
@@ -36,18 +33,24 @@ function saveError(error: AuthClientError) {
   }
 }
 
-function OrgSettings() {
-  const { orgSlug } = Route.useParams()
-  const { data: org } = useSuspenseQuery({
+type Org = ReturnType<typeof useOrg>
+
+function useOrg(orgSlug: string) {
+  return useSuspenseQuery({
     ...orpc.org.get.queryOptions({ input: { orgSlug } }),
     // The loader just fetched it.
     refetchOnMount: false,
-  })
+  }).data
+}
+
+function OrgSettings() {
+  const { orgSlug } = Route.useParams()
+  const org = useOrg(orgSlug)
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-12">
       <h1 className="text-2xl font-semibold">{m.org_settings_title()}</h1>
-      {canEditOrg(org.role) ? <OrgDetailsCard /> : null}
+      {canEditOrg(org.role) ? <OrgDetailsCard org={org} orgSlug={orgSlug} /> : null}
       <PaymentAccountCard orgSlug={orgSlug} role={org.role} />
       <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="text-sm underline">
         {m.org_back()}
@@ -56,12 +59,7 @@ function OrgSettings() {
   )
 }
 
-function OrgDetailsCard() {
-  const { orgSlug } = Route.useParams()
-  const { data: org } = useSuspenseQuery({
-    ...orpc.org.get.queryOptions({ input: { orgSlug } }),
-    refetchOnMount: false,
-  })
+function OrgDetailsCard({ org, orgSlug }: { org: Org; orgSlug: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const form = useAuthForm(async (data) => {

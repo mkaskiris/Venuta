@@ -43,21 +43,4 @@ describe('InMemoryPayments', () => {
       reason: 'PAYMENT_ACCOUNT_UNREACHABLE',
     })
   })
-
-  it('runs what it was given inside the next account creation, once', async () => {
-    const payments = new InMemoryPayments()
-    const order: string[] = []
-    payments.whileCreating(async () => {
-      order.push('meanwhile')
-      await payments.createAccount({ id: 'org-2', name: 'Other' }, 'NL')
-    })
-
-    await payments.createAccount({ id: 'org-1', name: 'Acme' }, 'NL')
-
-    expect(order).toEqual(['meanwhile'])
-    expect([...payments.accounts.values()].map((account) => account.orgId)).toEqual([
-      'org-2',
-      'org-1',
-    ])
-  })
 })

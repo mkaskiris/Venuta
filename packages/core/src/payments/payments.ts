@@ -1,11 +1,11 @@
-import { fail, type Result } from '@venuta/db'
+import { type BusinessErrorCode, fail, type Result } from '@venuta/db'
 import type { PaymentCountry } from './payment-country.ts'
 
 /** Why a Payments call failed in a way the person can act on. Anything else is thrown. */
-export type PaymentsFailure =
-  | 'PAYMENTS_NOT_CONFIGURED'
-  /** The provider has no such account for this platform, e.g. it was closed. */
-  | 'PAYMENT_ACCOUNT_UNREACHABLE'
+export type PaymentsFailure = Extract<
+  BusinessErrorCode,
+  'PAYMENTS_NOT_CONFIGURED' | 'PAYMENT_ACCOUNT_UNREACHABLE'
+>
 
 /**
  * What the provider says of a connected account: Stripe still needs details from

@@ -2,18 +2,20 @@ import { fail, ok } from '@venuta/db'
 import type { PaymentCountry } from '../payments/payment-country.ts'
 import type { PaymentAccount, Payments } from '../payments/payments.ts'
 
+// Module-wide, so two fakes never hand out the same account id, as Stripe wouldn't.
+let created = 0
+
 /** Test adapter: keeps accounts in memory; tests set the state Stripe would report. */
 export class InMemoryPayments implements Payments {
   readonly accounts = new Map<string, PaymentAccount & { orgId: string; country: PaymentCountry }>()
   readonly links: { accountId: string; returnUrl: string; refreshUrl: string }[] = []
-  #created = 0
   #whileCreating: (() => Promise<unknown>) | undefined
 
   async createAccount(org: { id: string; name: string }, country: PaymentCountry) {
     const meanwhile = this.#whileCreating
     this.#whileCreating = undefined
     await meanwhile?.()
-    const accountId = `acct_test_${++this.#created}`
+    const accountId = `acct_test_${++created}`
     this.accounts.set(accountId, {
       orgId: org.id,
       country,

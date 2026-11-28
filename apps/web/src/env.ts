@@ -11,7 +11,6 @@ export const env = createEnv({
     BETTER_AUTH_SECRET: z.string().min(32),
     /** Local Mailpit inbox. Unset where no Mailer exists yet (sending then throws). */
     MAILPIT_URL: z.url().optional(),
-    /** Stripe secret key (test mode outside production). Unset, Org settings shows payments not configured. */
     STRIPE_SECRET_KEY: z.string().min(1).optional(),
   },
 

@@ -18,7 +18,6 @@ function onboardingUrls(context: ORPCContext, orgSlug: string) {
 
 const paymentsErrors = errorsFor('PAYMENTS_NOT_CONFIGURED', 'PAYMENT_ACCOUNT_UNREACHABLE')
 
-/** The Org's Stripe account: every Member sees its status, only the owner connects or disconnects it. */
 export const paymentAccount = {
   /** Read live from Stripe on every call. */
   status: orgScoped
@@ -67,7 +66,6 @@ export const paymentAccount = {
       )
     }),
 
-  /** Stripe isn't told: the account stays as it is, and the Org keeps it as its previous one. */
   disconnect: orgScoped.handler(async ({ context, errors }) => {
     if (!canManagePayments(context.role)) throw new ORPCError('FORBIDDEN')
     orThrow(await disconnectPayments(context.getDb(), context.org.id), errors)

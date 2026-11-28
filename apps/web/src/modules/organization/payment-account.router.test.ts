@@ -4,14 +4,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import {
-  contextOf,
-  onOwnConnection,
-  ownedOrg,
-  refusals,
-  testBaseUrl,
-  testPayments,
-} from '#/testing/auth'
+import { contextOf, onOwnConnection, ownedOrg, refusals, testBaseUrl } from '#/testing/auth'
 import { paymentAccount } from './payment-account.router'
 
 type Org = Awaited<ReturnType<typeof ownedOrg>>
@@ -57,7 +50,7 @@ async function accountIdOf(org: Org) {
 async function connectedOrg(state: 'onboarding_incomplete' | 'restricted' | 'can_take_payments') {
   const org = await ownedOrg()
   await connect(org.owner, org, 'NL')
-  testPayments.update(await accountIdOf(org), { state, defaultCurrency: 'eur' })
+  org.payments.update(await accountIdOf(org), { state, defaultCurrency: 'eur' })
   return org
 }
 
@@ -97,10 +90,11 @@ describe('paymentAccount.status', () => {
 
     expect(await status(org.owner, org)).toMatchObject({ state: 'restricted' })
   })
+
   it('shows a connected account Stripe no longer has as unreachable, which the owner can disconnect and replace', async () => {
     const org = await connectedOrg('can_take_payments')
     const previous = await accountIdOf(org)
-    testPayments.accounts.delete(previous)
+    org.payments.accounts.delete(previous)
 
     expect(await status(org.owner, org)).toEqual({ state: 'unreachable' })
 
@@ -121,16 +115,12 @@ describe('paymentAccount.connect', () => {
     const accountId = await accountIdOf(org)
     const settings = `${testBaseUrl}/orgs/${org.slug}/settings`
     expect(await storedOf(org)).toMatchObject({ provider: 'stripe', connectedAt: expect.any(Date) })
-    expect(testPayments.accounts.get(accountId)).toMatchObject({ orgId: org.orgId, country: 'NL' })
+    expect(org.payments.accounts.get(accountId)).toMatchObject({ orgId: org.orgId, country: 'NL' })
     expect(onboardingUrl).toEqual(expect.any(String))
-    expect(testPayments.links.at(-1)).toEqual({
-      accountId,
-      returnUrl: settings,
-      refreshUrl: settings,
-    })
+    expect(org.payments.links).toEqual([{ accountId, returnUrl: settings, refreshUrl: settings }])
     expect(await status(org.owner, org)).toMatchObject({ state: 'onboarding_incomplete' })
 
-    testPayments.update(accountId, { state: 'can_take_payments', defaultCurrency: 'eur' })
+    org.payments.update(accountId, { state: 'can_take_payments', defaultCurrency: 'eur' })
 
     expect(await status(org.owner, org)).toEqual({
       state: 'can_take_payments',
@@ -142,12 +132,11 @@ describe('paymentAccount.connect', () => {
   it('resumes unfinished onboarding with a fresh link to the same account', async () => {
     const org = await connectedOrg('onboarding_incomplete')
     const accountId = await accountIdOf(org)
-    const linksBefore = testPayments.links.length
 
     const { onboardingUrl } = await connect(org.owner, org)
 
     expect(onboardingUrl).toEqual(expect.any(String))
-    expect(testPayments.links.slice(linksBefore).map((link) => link.accountId)).toEqual([accountId])
+    expect(org.payments.links.map((link) => link.accountId)).toEqual([accountId, accountId])
     expect(await accountIdOf(org)).toBe(accountId)
   })
 
@@ -155,7 +144,7 @@ describe('paymentAccount.connect', () => {
     const org = await ownedOrg()
     let winner: { onboardingUrl: string | null } | undefined
     // The second Connect runs to the end while the first waits on Stripe.
-    testPayments.whileCreating(async () => {
+    org.payments.whileCreating(async () => {
       winner = await connect(onOwnConnection(org.owner), org, 'NL')
     })
 
@@ -164,10 +153,7 @@ describe('paymentAccount.connect', () => {
     const accountId = await accountIdOf(org)
     expect(winner?.onboardingUrl).toEqual(expect.any(String))
     expect(loser.onboardingUrl).toEqual(expect.any(String))
-    expect(testPayments.links.slice(-2).map((link) => link.accountId)).toEqual([
-      accountId,
-      accountId,
-    ])
+    expect(org.payments.links.map((link) => link.accountId)).toEqual([accountId, accountId])
   })
 
   it('leaves another Org untouched', async () => {
@@ -263,7 +249,7 @@ describe('paymentAccount.disconnect', () => {
   it('shows a previous account Stripe no longer has, without its name', async () => {
     const org = await connectedOrg('can_take_payments')
     await disconnect(org.owner, org)
-    testPayments.accounts.delete(await accountIdOf(org))
+    org.payments.accounts.delete(await accountIdOf(org))
 
     expect(await status(org.owner, org)).toEqual({
       state: 'not_connected',
@@ -303,9 +289,9 @@ describe('reconnecting', () => {
 
     const accountId = await accountIdOf(org)
     expect(accountId).not.toBe(previous)
-    expect(testPayments.accounts.get(accountId)).toMatchObject({ country: 'DE' })
+    expect(org.payments.accounts.get(accountId)).toMatchObject({ country: 'DE' })
     expect(onboardingUrl).toEqual(expect.any(String))
-    expect(testPayments.links.at(-1)?.accountId).toBe(accountId)
+    expect(org.payments.links.at(-1)?.accountId).toBe(accountId)
     expect(await status(org.owner, org)).toMatchObject({ state: 'onboarding_incomplete' })
   })
 

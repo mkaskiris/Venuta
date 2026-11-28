@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee, Event } from '@venuta/core'
 import { useMemo } from 'react'
+import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -13,7 +14,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { ConfirmCancel } from '#/modules/event/confirm-cancel'
 import {
   eventQuery,
   eventRegistrationsQuery,

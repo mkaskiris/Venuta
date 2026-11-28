@@ -1,20 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PaymentAccountStatus } from '@venuta/core'
-import { type PaymentCountry, paymentCountries } from '@venuta/core/rules'
-import { useId, useState } from 'react'
+import { type PaymentCountry, paymentCountries, paymentCountry } from '@venuta/core/rules'
+import { type ReactNode, useId, useState } from 'react'
 import { canManagePayments } from '#/auth/roles'
+import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { errorMessage } from '#/lib/orpc-errors'
-import { ConfirmCancel } from '#/modules/event/confirm-cancel'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
-/** The Org's Stripe account: every Member sees its status; the owner connects and disconnects it. */
+/** The Org's Stripe account, as Stripe reports it now. */
 export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: string }) {
   const queryClient = useQueryClient()
   const statusQuery = orpc.paymentAccount.status.queryOptions({ input: { orgSlug } })
@@ -57,49 +57,19 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
             <AlertDescription>{errorMessage(error)}</AlertDescription>
           </Alert>
         ) : null}
-        {status ? <p className="text-sm">{stateText(status.state)}</p> : null}
-        {status && 'defaultCurrency' in status && status.defaultCurrency ? (
-          <p className="text-sm text-muted-foreground">
-            {m.payments_currency({ currency: status.defaultCurrency.toUpperCase() })}
-          </p>
-        ) : null}
         {writeError ? (
           <Alert variant="destructive">
             <AlertDescription>{writeError}</AlertDescription>
           </Alert>
         ) : null}
-        {status && owner ? (
-          status.state === 'not_connected' ? (
-            status.previousAccount ? (
-              <div className="space-y-4">
-                <Button disabled={busy} onClick={() => connect.mutate({ orgSlug })}>
-                  {busy
-                    ? m.payments_opening()
-                    : status.previousAccount.displayName
-                      ? m.payments_reconnect({ name: status.previousAccount.displayName })
-                      : m.payments_reconnect_unnamed()}
-                </Button>
-                <CountryForm
-                  label={m.payments_new_account()}
-                  variant="outline"
-                  busy={busy}
-                  onSubmit={(country) => connectNew.mutate({ orgSlug, country })}
-                />
-              </div>
-            ) : (
-              <CountryForm
-                label={m.payments_connect()}
-                busy={busy}
-                onSubmit={(country) => connect.mutate({ orgSlug, country })}
-              />
-            )
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {status.state === 'onboarding_incomplete' ? (
-                <Button disabled={busy} onClick={() => connect.mutate({ orgSlug })}>
-                  {busy ? m.payments_opening() : m.payments_resume()}
-                </Button>
-              ) : null}
+        {status ? (
+          <StatusView
+            status={status}
+            owner={owner}
+            busy={busy}
+            onConnect={(country) => connect.mutate({ orgSlug, country })}
+            onConnectNew={(country) => connectNew.mutate({ orgSlug, country })}
+            disconnectButton={
               <ConfirmCancel
                 trigger={
                   <Button variant="outline" disabled={busy}>
@@ -114,8 +84,8 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
                 mutation={disconnect}
                 onConfirm={(close) => disconnect.mutate({ orgSlug }, { onSuccess: close })}
               />
-            </div>
-          )
+            }
+          />
         ) : null}
         {status && !owner ? (
           <p className="text-sm text-muted-foreground">{m.payments_owner_only()}</p>
@@ -125,25 +95,115 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
   )
 }
 
-function stateText(state: PaymentAccountStatus['state']) {
-  switch (state) {
+type Actions = {
+  owner: boolean
+  busy: boolean
+  /** Without a country, reconnects or resumes the stored account. */
+  onConnect: (country?: PaymentCountry) => void
+  onConnectNew: (country: PaymentCountry) => void
+  disconnectButton: ReactNode
+}
+
+/** What Stripe reports, and the owner's buttons for it. */
+function StatusView({ status, ...actions }: { status: PaymentAccountStatus } & Actions) {
+  switch (status.state) {
     case 'not_connected':
-      return m.payments_not_connected()
+      return <NotConnected previousAccount={status.previousAccount} {...actions} />
     case 'onboarding_incomplete':
-      return m.payments_onboarding_incomplete()
+      return (
+        <Connected
+          text={m.payments_onboarding_incomplete()}
+          currency={status.defaultCurrency}
+          resume
+          {...actions}
+        />
+      )
     case 'restricted':
-      return m.payments_restricted()
+      return (
+        <Connected text={m.payments_restricted()} currency={status.defaultCurrency} {...actions} />
+      )
     case 'can_take_payments':
-      return m.payments_can_take_payments()
+      return (
+        <Connected
+          text={m.payments_can_take_payments()}
+          currency={status.defaultCurrency}
+          {...actions}
+        />
+      )
     case 'unreachable':
-      return m.payments_unreachable()
+      return <Connected text={m.payments_unreachable()} currency={null} {...actions} />
   }
+}
+
+function NotConnected({
+  previousAccount,
+  owner,
+  busy,
+  onConnect,
+  onConnectNew,
+}: { previousAccount: { displayName: string | null } | null } & Actions) {
+  return (
+    <>
+      <p className="text-sm">{m.payments_not_connected()}</p>
+      {owner && !previousAccount ? (
+        <CountryForm label={m.payments_connect()} busy={busy} onSubmit={onConnect} />
+      ) : null}
+      {owner && previousAccount ? (
+        <>
+          <Button disabled={busy} onClick={() => onConnect()}>
+            {busy
+              ? m.payments_opening()
+              : previousAccount.displayName
+                ? m.payments_reconnect({ name: previousAccount.displayName })
+                : m.payments_reconnect_unnamed()}
+          </Button>
+          <CountryForm
+            label={m.payments_new_account()}
+            variant="outline"
+            busy={busy}
+            onSubmit={onConnectNew}
+          />
+        </>
+      ) : null}
+    </>
+  )
+}
+
+function Connected({
+  text,
+  currency,
+  resume = false,
+  owner,
+  busy,
+  onConnect,
+  disconnectButton,
+}: { text: string; currency: string | null; resume?: boolean } & Actions) {
+  return (
+    <>
+      <p className="text-sm">{text}</p>
+      {currency ? (
+        <p className="text-sm text-muted-foreground">
+          {m.payments_currency({ currency: currency.toUpperCase() })}
+        </p>
+      ) : null}
+      {owner ? (
+        <div className="flex flex-wrap gap-2">
+          {resume ? (
+            <Button disabled={busy} onClick={() => onConnect()}>
+              {busy ? m.payments_opening() : m.payments_resume()}
+            </Button>
+          ) : null}
+          {disconnectButton}
+        </div>
+      ) : null}
+    </>
+  )
 }
 
 /** The browser's region when a Stripe account can be in it. */
 function browserCountry(): string {
   const region = new Intl.Locale(navigator.language).maximize().region
-  return paymentCountries.find((country) => country === region) ?? ''
+  return paymentCountry.safeParse(region).data ?? ''
 }
 
 /** A new Stripe account: the owner picks its country, which Stripe never lets change. */
@@ -170,8 +230,8 @@ function CountryForm({
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault()
-        const picked = paymentCountries.find((code) => code === country)
-        if (picked) onSubmit(picked)
+        const picked = paymentCountry.safeParse(country)
+        if (picked.success) onSubmit(picked.data)
       }}
     >
       <Label htmlFor={`${id}-country`}>{m.payments_country()}</Label>
