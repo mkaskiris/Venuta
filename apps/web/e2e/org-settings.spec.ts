@@ -32,6 +32,22 @@ test('an owner edits the Org name and logo in its settings', async ({ page }) =>
   await shot('org-page-new-name')
 })
 
+test('an owner sees how to connect Stripe in its settings', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/settings`)
+  await expect(page.getByText('Not connected.')).toBeVisible()
+  // Prefilled from the browser's region (Playwright's default locale is en-US).
+  await expect(page.getByLabel('Country your organization is based in')).toHaveValue('US')
+  const connect = page.getByRole('button', { name: 'Connect Stripe' })
+  await expect(connect).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Disconnect Stripe' })).toHaveCount(0)
+  await connect.scrollIntoViewIfNeeded()
+  await shot('stripe-not-connected')
+})
+
 test('an admin edits the Org name in its settings', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -50,7 +66,10 @@ test('an admin edits the Org name in its settings', async ({ page, request }) =>
   await shot('org-page-new-name')
 })
 
-test('staff have no settings, and are sent back to the Org page', async ({ page, request }) => {
+test("staff see the Org's Stripe status in its settings, but can't edit the Org", async ({
+  page,
+  request,
+}) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
@@ -58,13 +77,14 @@ test('staff have no settings, and are sent back to the Org page', async ({ page,
 
   await page.goto(`/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Organization settings' })).toHaveCount(0)
-  await shot('org-page-no-settings-link')
+  await page.getByRole('link', { name: 'Organization settings' }).click()
 
-  await page.goto(`/orgs/${org.slug}/settings`)
-  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
-  await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible()
-  await shot('settings-redirects-to-org-page')
+  await expect(page.getByText('Not connected.')).toBeVisible()
+  await expect(page.getByText('Only the owner can connect or disconnect Stripe.')).toBeVisible()
+  await expect(page.getByLabel('Name')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Connect Stripe' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Disconnect Stripe' })).toHaveCount(0)
+  await shot('settings-for-staff')
 })
 
 test("a non-member gets Organization not found for an Org's settings", async ({

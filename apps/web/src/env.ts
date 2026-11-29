@@ -11,6 +11,7 @@ export const env = createEnv({
     BETTER_AUTH_SECRET: z.string().min(32),
     /** Local Mailpit inbox. Unset where no Mailer exists yet (sending then throws). */
     MAILPIT_URL: z.url().optional(),
+    STRIPE_SECRET_KEY: z.string().min(1).optional(),
   },
 
   /**

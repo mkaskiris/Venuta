@@ -13,6 +13,7 @@ export {
 export type { EventChange } from './event-change.ts'
 export { eventInput, eventLimits, type ValidEventInput } from './event-input.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
+export { canDisconnectPayments, disconnectPayments } from './payment-account.ts'
 export {
   type Attendee,
   type CancelledRegistration,

@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { InMemoryMailer } from '@venuta/core/testing'
+import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
 import { createDb, type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { inject } from 'vitest'
@@ -12,13 +12,13 @@ export const testSecret = 'test-secret-at-least-32-chars-long!!'
 // One pool per test file: a pool per Person would exhaust Postgres's connections.
 let testDb: Db | undefined
 
-/** A real Better Auth instance on the test database, with mail recorded in memory. */
+/** A real Better Auth instance on the test database, with mail and Stripe in memory. */
 export function createTestAuth() {
   testDb ??= createDb(inject('databaseUrl'))
   const db = testDb
   const mailer = new InMemoryMailer()
   const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
-  return { auth, db, mailer }
+  return { auth, db, mailer, payments: new InMemoryPayments() }
 }
 
 let secondDb: Db | undefined
@@ -35,10 +35,17 @@ export function onOwnConnection(context: ORPCContext): ORPCContext {
 
 /** The oRPC context for a call made with `headers`. */
 export function testContext(
-  { auth, db, mailer }: { auth: Auth; db: Db; mailer: InMemoryMailer },
+  { auth, db, mailer, payments }: ReturnType<typeof createTestAuth>,
   headers = new Headers(),
 ): ORPCContext {
-  return { getDb: () => db, getAuth: () => auth, mailer, baseUrl: testBaseUrl, headers }
+  return {
+    getDb: () => db,
+    getAuth: () => auth,
+    mailer,
+    payments,
+    baseUrl: testBaseUrl,
+    headers,
+  }
 }
 
 type SignUpInput = ReturnType<typeof newSignUp>
@@ -151,8 +158,13 @@ export function refusals(forStaff: 'FORBIDDEN' | null) {
 
 type Caller = ReturnType<typeof refusals>[number][0]
 
-/** The context of someone with `caller`'s relation to the Org. */
+/** The context of someone with `caller`'s relation to the Org, on the owner's Stripe, as every request shares Stripe. */
 export async function contextOf(caller: Caller, org: { owner: ORPCContext; orgId: string }) {
+  const context = await personOf(caller, org)
+  return { ...context, payments: org.owner.payments }
+}
+
+async function personOf(caller: Caller, org: { owner: ORPCContext; orgId: string }) {
   switch (caller) {
     case 'owner':
       return org.owner
@@ -185,7 +197,7 @@ export function createOrg(context: ORPCContext, body: { name: string; slug: stri
 
 /**
  * An Org named Acme, owned by a new signed-in Person. `mailer` records what
- * the owner's requests send, starting empty.
+ * the owner's requests send, starting empty; `payments` is the owner's Stripe.
  */
 export async function ownedOrg() {
   const services = createTestAuth()
@@ -195,5 +207,5 @@ export async function ownedOrg() {
   const created = await createOrg(owner, { name: 'Acme', slug })
   if (!created) throw new Error('Org not created')
   services.mailer.clear()
-  return { owner, mailer: services.mailer, orgId: created.id, slug }
+  return { owner, mailer: services.mailer, payments: services.payments, orgId: created.id, slug }
 }

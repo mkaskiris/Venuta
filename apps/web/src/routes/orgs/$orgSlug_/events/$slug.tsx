@@ -5,11 +5,11 @@ import type { Event } from '@venuta/core'
 import { nextStatus, shortCodeOf } from '@venuta/core/rules'
 import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
+import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { AttendeeList } from '#/modules/event/attendee-list'
-import { ConfirmCancel } from '#/modules/event/confirm-cancel'
 import {
   cacheEvent,
   eventQuery,

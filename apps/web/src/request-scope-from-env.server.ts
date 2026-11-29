@@ -1,5 +1,6 @@
 import { LocalMailer } from '@venuta/adapters/mail'
-import { type Mailer, sendToEachLimited } from '@venuta/core'
+import { StripePayments } from '@venuta/adapters/payments'
+import { type Mailer, notConfiguredPayments, sendToEachLimited } from '@venuta/core'
 import { env } from '#/env'
 import { createRequestScope, type RequestScope } from './request-scope.server'
 
@@ -8,6 +9,9 @@ export function requestScopeFromEnv(): RequestScope {
   return createRequestScope({
     databaseUrl: env.DATABASE_URL,
     mailer: createMailer(env.MAILPIT_URL),
+    payments: env.STRIPE_SECRET_KEY
+      ? new StripePayments(env.STRIPE_SECRET_KEY)
+      : notConfiguredPayments,
     baseUrl: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
   })

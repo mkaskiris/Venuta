@@ -1,22 +1,23 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { imageUrlLimits, orgNameLimits } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { canEditOrg } from '#/auth/roles'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
-import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
+import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { loadMembership } from '#/modules/organization/org-guard'
+import { PaymentAccountCard } from '#/modules/organization/payment-account'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** An owner or admin edits the Org's name and logo. The slug never changes. */
+/** An owner or admin edits the Org's name and logo; the slug never changes. */
 export const Route = createFileRoute('/orgs/$orgSlug_/settings')({
   ssr: 'data-only',
   loader: async ({ context, location, params: { orgSlug } }) => {
-    const org = await loadMembership(context.queryClient, orgSlug, location)
-    if (!canEditOrg(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
+    await loadMembership(context.queryClient, orgSlug, location)
   },
   component: OrgSettings,
 })
@@ -32,13 +33,33 @@ function saveError(error: AuthClientError) {
   }
 }
 
-function OrgSettings() {
-  const { orgSlug } = Route.useParams()
-  const { data: org } = useSuspenseQuery({
+type Org = ReturnType<typeof useOrg>
+
+function useOrg(orgSlug: string) {
+  return useSuspenseQuery({
     ...orpc.org.get.queryOptions({ input: { orgSlug } }),
     // The loader just fetched it.
     refetchOnMount: false,
-  })
+  }).data
+}
+
+function OrgSettings() {
+  const { orgSlug } = Route.useParams()
+  const org = useOrg(orgSlug)
+
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-12">
+      <h1 className="text-2xl font-semibold">{m.org_settings_title()}</h1>
+      {canEditOrg(org.role) ? <OrgDetailsCard org={org} orgSlug={orgSlug} /> : null}
+      <PaymentAccountCard orgSlug={orgSlug} role={org.role} />
+      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="text-sm underline">
+        {m.org_back()}
+      </Link>
+    </main>
+  )
+}
+
+function OrgDetailsCard({ org, orgSlug }: { org: Org; orgSlug: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const form = useAuthForm(async (data) => {
@@ -64,42 +85,42 @@ function OrgSettings() {
   })
 
   return (
-    <AuthCard
-      title={m.org_settings_title()}
-      description={m.org_settings_description()}
-      footer={
-        <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="underline">
-          {m.org_back()}
-        </Link>
-      }
-    >
-      <AuthForm form={form} submitLabel={m.org_save()} pendingLabel={m.org_saving()}>
-        <div className="space-y-2">
-          <Label htmlFor="name">{m.org_name()}</Label>
-          <Input
-            id="name"
-            name="name"
-            defaultValue={org.name}
-            autoComplete="organization"
-            required
-            maxLength={orgNameLimits.max}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="logo">{m.org_logo()}</Label>
-          <Input
-            id="logo"
-            name="logo"
-            type="url"
-            defaultValue={org.logo ?? ''}
-            maxLength={imageUrlLimits.max}
-            aria-describedby="logo-hint"
-          />
-          <p id="logo-hint" className="text-sm text-muted-foreground">
-            {m.org_logo_hint()}
-          </p>
-        </div>
-      </AuthForm>
-    </AuthCard>
+    <Card className="w-full max-w-sm">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-xl">{m.org_details_title()}</h2>
+        </CardTitle>
+        <CardDescription>{m.org_settings_description()}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <AuthForm form={form} submitLabel={m.org_save()} pendingLabel={m.org_saving()}>
+          <div className="space-y-2">
+            <Label htmlFor="name">{m.org_name()}</Label>
+            <Input
+              id="name"
+              name="name"
+              defaultValue={org.name}
+              autoComplete="organization"
+              required
+              maxLength={orgNameLimits.max}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="logo">{m.org_logo()}</Label>
+            <Input
+              id="logo"
+              name="logo"
+              type="url"
+              defaultValue={org.logo ?? ''}
+              maxLength={imageUrlLimits.max}
+              aria-describedby="logo-hint"
+            />
+            <p id="logo-hint" className="text-sm text-muted-foreground">
+              {m.org_logo_hint()}
+            </p>
+          </div>
+        </AuthForm>
+      </CardContent>
+    </Card>
   )
 }
