@@ -146,6 +146,20 @@ describe('a price above 0', () => {
     expect(await ticketTypesOf(org.owner, org.id)).toMatchObject([{ priceCents: 0 }])
   })
 
+  it('is kept by an edit that leaves it, even while Stripe is unreachable; a new one is refused', async () => {
+    const org = await orgWithPublishedEvent()
+    const accountId = await connectStripe(org)
+    const added = await add(org.owner, org, paid)
+    org.payments.accounts.delete(accountId)
+
+    const renamed = await update(org.owner, org, added, { ...paid, name: 'VIP lounge' })
+
+    expect(renamed).toMatchObject({ name: 'VIP lounge', priceCents: 12100 })
+    await expect(
+      update(org.owner, org, renamed, { ...paid, priceCents: 15000 }),
+    ).rejects.toMatchObject({ code: 'PAYMENTS_NOT_ENABLED' })
+  })
+
   it('is taken once the Stripe account can take payments, read live', async () => {
     const org = await orgWithPublishedEvent()
     const accountId = await connectStripe(org, { state: 'restricted' })

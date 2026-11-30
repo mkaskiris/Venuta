@@ -193,7 +193,11 @@ export function remove(
   })
 }
 
-const stateFields = { version: ticketType.version, hasRegistrations } as const
+const stateFields = {
+  version: ticketType.version,
+  priceCents: ticketType.priceCents,
+  hasRegistrations,
+} as const
 
 /** A Ticket Type as a refused write reads it, to say why. */
 export type TicketTypeState = RowOf<typeof stateFields>
