@@ -10,6 +10,7 @@ import {
   timestamp,
   unique,
   uniqueIndex,
+  varchar,
 } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
 import { person } from '../identity/tables.ts'
@@ -101,6 +102,40 @@ export const ticketType = pgTable(
 )
 
 /**
+ * One checkout of one or more Registrations for an Event, by the buyer
+ * `person_id`. Its total is the sum of its Registrations' prices.
+ */
+export const order = pgTable(
+  'order',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    personId: text('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    totalCents: integer('total_cents').notNull(),
+    /** An ISO 4217 code; `core` holds the list and narrows what it reads. */
+    currency: varchar('currency', { length: 3 }).notNull(),
+    status: text('status', { enum: ['pending', 'completed', 'cancelled'] }).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
+    // Target of registration's foreign key, which keeps a Registration in its Order's Org and Event.
+    unique('order_org_id_event_id_id_unique').on(table.organizationId, table.eventId, table.id),
+    index('order_person_id_idx').on(table.personId),
+    check('order_total_cents', sql`${table.totalCents} >= 0`),
+    check('order_status', sql`${table.status} in ('pending', 'completed', 'cancelled')`),
+  ],
+)
+
+/**
  * A Person's place at an Event, on one of its Ticket Types. Registering again
  * after a cancel adds a row, so a Person has at most one active row per Event.
  */
@@ -113,12 +148,18 @@ export const registration = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     eventId: text('event_id').notNull(),
     ticketTypeId: text('ticket_type_id').notNull(),
+    orderId: text('order_id').notNull(),
     personId: text('person_id')
       .notNull()
       .references(() => person.id, { onDelete: 'cascade' }),
-    status: text('status', { enum: ['active', 'cancelled'] })
+    status: text('status', { enum: ['pending', 'active', 'cancelled'] })
       .notNull()
       .default('active'),
+    /** The Ticket Type's price, VAT included, when it was sold. */
+    priceCents: integer('price_cents').notNull(),
+    /** VAT rate in basis points: 2100 is 21%. */
+    vatRateBp: integer('vat_rate_bp').notNull(),
+    vatAmountCents: integer('vat_amount_cents').notNull(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     /** Who cancelled: the attendee, or else an organizer. Null once that Person is deleted. */
     cancelledBy: text('cancelled_by').references(() => person.id, { onDelete: 'set null' }),
@@ -135,17 +176,26 @@ export const registration = pgTable(
       columns: [table.organizationId, table.eventId, table.ticketTypeId],
       foreignColumns: [ticketType.organizationId, ticketType.eventId, ticketType.id],
     }).onDelete('cascade'),
-    // Active rows only: a cancelled Registration stays in the attendee list.
+    foreignKey({
+      name: 'registration_org_id_event_id_order_id_fk',
+      columns: [table.organizationId, table.eventId, table.orderId],
+      foreignColumns: [order.organizationId, order.eventId, order.id],
+    }).onDelete('cascade'),
+    // Pending and active rows: a cancelled Registration stays in the attendee list.
     uniqueIndex('registration_event_id_person_id_active_unique')
       .on(table.eventId, table.personId)
-      .where(sql`${table.status} = 'active'`),
+      .where(sql`${table.status} in ('pending', 'active')`),
     index('registration_event_id_created_at_idx').on(
       table.eventId,
       table.createdAt.desc(),
       table.id.desc(),
     ),
     index('registration_person_id_idx').on(table.personId),
-    check('registration_status', sql`${table.status} in ('active', 'cancelled')`),
+    index('registration_order_id_idx').on(table.orderId),
+    check('registration_status', sql`${table.status} in ('pending', 'active', 'cancelled')`),
+    check('registration_price_cents', sql`${table.priceCents} >= 0`),
+    check('registration_vat_rate_bp', sql`${table.vatRateBp} between 0 and 10000`),
+    check('registration_vat_amount_cents', sql`${table.vatAmountCents} >= 0`),
     check(
       'registration_cancelled_at',
       sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`,

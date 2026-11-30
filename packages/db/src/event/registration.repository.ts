@@ -18,7 +18,7 @@ import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
 import { isPublic, type RowOf } from './event.repository.ts'
-import { event, registration, ticketType } from './event.schema.ts'
+import { event, order, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
 const ofItsEvent: SQL | undefined = and(
@@ -60,8 +60,8 @@ async function lockEvent(tx: Tx, shortCode: string): Promise<void> {
 }
 
 /**
- * Registers the Person for the Event with `shortCode` with a new Registration,
- * in one transaction. Returns undefined,
+ * Registers the Person for the Event with `shortCode` with a new Registration
+ * in a new completed Order, in one transaction. Returns undefined,
  * writing nothing, when there is no such Event, it isn't Published, it has
  * started or it is full; ALREADY_REGISTERED when the Person's Registration is active.
  */
@@ -69,7 +69,11 @@ export async function register(
   db: Db,
   shortCode: string,
   personId: string,
-  registrationId: string,
+  {
+    registrationId,
+    orderId,
+    currency,
+  }: { registrationId: string; orderId: string; currency: string },
 ): Promise<Result<RegisteredEventRow, 'ALREADY_REGISTERED'> | undefined> {
   try {
     return await db.transaction(async (tx) => {
@@ -106,24 +110,41 @@ export async function register(
           ...registeredEventFields,
           organizationId: ticketType.organizationId,
           ticketTypeId: ticketType.id,
+          priceCents: ticketType.priceCents,
         })
       if (!place) return undefined
-      const { organizationId, ticketTypeId, ...registeredEvent } = place
+      const { organizationId, ticketTypeId, priceCents, ...registeredEvent } = place
+      const eventId = place.id
+      // Its one Registration's price is its total.
+      await tx.insert(order).values({
+        id: orderId,
+        organizationId,
+        eventId,
+        personId,
+        totalCents: priceCents,
+        currency,
+        status: 'completed',
+      })
       const [registered] = await tx
         .insert(registration)
         .values({
           id: registrationId,
           organizationId,
-          eventId: place.id,
+          eventId,
           ticketTypeId,
+          orderId,
           personId,
+          priceCents,
+          // Ticket Types get a VAT rate in VEN-58.
+          vatRateBp: 0,
+          vatAmountCents: 0,
         })
         .onConflictDoNothing({
           target: [registration.eventId, registration.personId],
-          where: sql`${registration.status} = 'active'`,
+          where: sql`${registration.status} in ('pending', 'active')`,
         })
         .returning({ id: registration.id })
-      // Their Registration is active already: give the place back.
+      // Their Registration is active already: give the place back and drop the Order.
       if (!registered) tx.rollback()
       return ok(registeredEvent)
     })

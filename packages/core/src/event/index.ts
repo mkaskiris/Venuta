@@ -1,5 +1,7 @@
 // The event module's public API (Event, Ticket Type). Other modules and apps
 // import event only through this file.
+
+export { type Currency, currencies, currency } from './currency.ts'
 export {
   cancelEvent,
   changeEventStatus,

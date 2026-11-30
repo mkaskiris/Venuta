@@ -1,1 +1,1 @@
-export { event, registration, ticketType } from './event.schema.ts'
+export { event, order, registration, ticketType } from './event.schema.ts'
