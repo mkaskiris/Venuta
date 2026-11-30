@@ -318,6 +318,8 @@
   "ticket_types_saving": "Saving…",
   "ticket_types_close": "Close",
   "ticket_types_free": "Free",
+  "ticket_types_taken": "{taken} taken",
+  "ticket_types_taken_of": "{taken} of {capacity} taken",
   "ticket_types_vat": "incl. {rate}% VAT",
   "ticket_types_conflict": "This ticket type changed since you opened it. Reload to see the latest version.",
   "ticket_types_has_registrations": "This ticket type has registrations, so it can't be deleted.",

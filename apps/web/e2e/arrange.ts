@@ -105,11 +105,19 @@ export async function addMember(
   await person.post('/organization/accept-invitation', { invitationId: invitation.id })
 }
 
-/** `manager` (an owner or admin) creates a Draft Event in the Org; returns its URL segment. */
+type TicketType = { id: string; name: string; version: number }
+
+/**
+ * `manager` (an owner or admin) creates a Draft Event in the Org, its free
+ * Ticket Type holding `capacity`, no limit by default; returns its URL segment.
+ */
 export async function createEvent(
   manager: ApiPerson,
   org: ApiOrg,
-  event: {
+  {
+    capacity = null,
+    ...event
+  }: {
     title: string
     capacity?: number | null
     startsAt?: string
@@ -117,11 +125,38 @@ export async function createEvent(
     location?: { kind: 'online'; url: string }
   },
 ) {
-  const created = await manager.rpc<{ slug: string }>('event/create', {
+  const created = await manager.rpc<{ slug: string; shortCode: string }>('event/create', {
     orgSlug: org.slug,
     event: { ...defaultEvent, ...event },
   })
+  if (capacity !== null) {
+    const code = created.shortCode
+    const [ticket] = await manager.rpc<TicketType[]>('event/ticketTypes', {
+      orgSlug: org.slug,
+      code,
+    })
+    if (!ticket) throw new Error('No Ticket Type')
+    await manager.rpc('event/updateTicketType', {
+      orgSlug: org.slug,
+      code,
+      ticketTypeId: ticket.id,
+      version: ticket.version,
+      ticketType: { name: ticket.name, priceCents: 0, vatRateBp: 0, capacity },
+    })
+  }
   return created.slug
+}
+
+/** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type. */
+export async function register(person: ApiPerson, slug: string) {
+  const code = shortCodeOf(slug)
+  const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
+    'event/getPublished',
+    { code },
+  )
+  const [ticket] = event.ticketTypes
+  if (!ticket) throw new Error('No Ticket Type')
+  await person.rpc('event/register', { code, ticketTypeId: ticket.id })
 }
 
 /** What `createEvent` sets on an Event unless told otherwise. */
@@ -131,7 +166,6 @@ const defaultEvent = {
   endsAt: '2099-05-20T17:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-  capacity: null,
 }
 
 function getEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
@@ -158,6 +192,24 @@ export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string)
   await manager.rpc('event/cancel', { orgSlug: org.slug, code: shortCodeOf(slug), version })
 }
 
+/** Loads apps/web/.env.local, as the dev server does, unless the environment is set already. */
+function loadAppEnv() {
+  if (!process.env.DATABASE_URL) {
+    process.loadEnvFile(fileURLToPath(new URL('../.env.local', import.meta.url)))
+  }
+}
+
+/** Runs `write` on the app's database, for state no procedure arranges. */
+async function inAppDb(write: (db: ReturnType<typeof openRequestDb>['db']) => Promise<unknown>) {
+  loadAppEnv()
+  const { db, close } = openRequestDb(process.env.DATABASE_URL ?? '')
+  try {
+    await write(db)
+  } finally {
+    await close()
+  }
+}
+
 /**
  * Moves the Event at URL segment `slug` into the past, straight in the app's database:
  * no procedure accepts an end that has passed.
@@ -165,21 +217,38 @@ export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string)
 export async function endEvent(slug: string) {
   const code = shortCodeOf(slug)
   if (!code) throw new Error(`No short code in ${slug}`)
-  if (!process.env.DATABASE_URL) {
-    process.loadEnvFile(fileURLToPath(new URL('../.env.local', import.meta.url)))
-  }
-  const { db, close } = openRequestDb(process.env.DATABASE_URL ?? '')
-  try {
-    await db
+  await inAppDb((db) =>
+    db
       .update(schema.event)
       .set({
         startsAt: new Date('2025-05-20T06:00:00Z'),
         endsAt: new Date('2025-05-20T14:00:00Z'),
       })
-      .where(eq(schema.event.shortCode, code))
-  } finally {
-    await close()
-  }
+      .where(eq(schema.event.shortCode, code)),
+  )
+}
+
+/** The developer's pre-onboarded Stripe test account, or undefined when this machine has none. */
+export function testStripeAccount() {
+  loadAppEnv()
+  return process.env.STRIPE_SECRET_KEY ? process.env.STRIPE_TEST_CONNECTED_ACCOUNT : undefined
+}
+
+/**
+ * Connects the Stripe test account `accountId` to the Org, straight in the
+ * app's database: onboarding a new account needs a real Stripe login.
+ */
+export async function connectStripe(org: ApiOrg, accountId: string) {
+  await inAppDb((db) =>
+    db
+      .update(schema.organization)
+      .set({
+        paymentProvider: 'stripe',
+        paymentAccountId: accountId,
+        paymentConnectedAt: new Date(),
+      })
+      .where(eq(schema.organization.slug, org.slug)),
+  )
 }
 
 /** A Published Event run by a new Org that Olive Owner owns; returns its URL segment. */

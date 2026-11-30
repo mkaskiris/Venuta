@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import type { Event } from '@venuta/core'
-import { eventLimits } from '@venuta/core/rules'
+import { type Currency, currencies, eventLimits } from '@venuta/core/rules'
 import type { ComponentProps, ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -22,7 +22,7 @@ const blankValues = {
   venueName: '',
   address: '',
   url: '',
-  capacity: '',
+  currency: 'EUR' as Currency,
 }
 
 /** One string per input, as the inputs hold them; `toInput` turns them into the server's input. */
@@ -30,9 +30,9 @@ export type EventFormValues = typeof blankValues
 
 type FieldName = keyof EventFormValues
 
-/** A blank form for a new Event in `timeZone`. */
-export function newEventValues(timeZone: string): EventFormValues {
-  return { ...blankValues, timeZone }
+/** A blank form for a new Event in `timeZone` and `currency`. */
+export function newEventValues(timeZone: string, currency: Currency): EventFormValues {
+  return { ...blankValues, timeZone, currency }
 }
 
 /** The form for `event`, its times as wall-clock times in its own time zone. */
@@ -48,18 +48,17 @@ export function eventValues(event: Event): EventFormValues {
     venueName: location.kind === 'in_person' ? location.venueName : '',
     address: location.kind === 'in_person' ? location.address : '',
     url: location.kind === 'online' ? location.url : '',
-    capacity: event.capacity === null ? '' : String(event.capacity),
+    currency: event.currency,
   }
 }
 
-function toInput({ locationKind, venueName, address, url, capacity, ...rest }: EventFormValues) {
+function toInput({ locationKind, venueName, address, url, ...rest }: EventFormValues) {
   return {
     ...rest,
     location:
       locationKind === 'in_person'
         ? { kind: locationKind, venueName: venueName.trim(), address: address.trim() }
         : { kind: locationKind, url },
-    capacity: capacity.trim() ? Number(capacity) : null,
   } satisfies EventFormInput
 }
 
@@ -85,7 +84,7 @@ const invalidMessage: Record<FieldName, () => string> = {
   venueName: m.events_venue_name_invalid,
   address: m.events_address_invalid,
   url: m.events_url_invalid,
-  capacity: m.events_capacity_invalid,
+  currency: m.events_invalid,
 }
 
 /** The field that shows an issue at each path of the server's input. */
@@ -100,7 +99,7 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   'location.venueName': 'venueName',
   'location.address': 'address',
   'location.url': 'url',
-  capacity: 'capacity',
+  currency: 'currency',
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
@@ -129,6 +128,8 @@ export function EventForm({
   disabled = false,
   error,
   registeredCount = 0,
+  accountCurrency,
+  currencyLocked = false,
   onSave,
 }: {
   defaultValues: EventFormValues
@@ -140,12 +141,18 @@ export function EventForm({
   error: string | null
   /** Attendees a change to the times or location emails; the form says so once one is made. */
   registeredCount?: number
+  /** The Org's Stripe account's default currency, uppercase, or null with no account connected. */
+  accountCurrency: string | null
+  /** The Event has Orders, which fix its currency. */
+  currencyLocked?: boolean
   onSave: (input: EventFormInput) => void
 }) {
   const form = useForm({
     defaultValues,
     validators: { onSubmit: validate },
-    onSubmit: ({ value }) => onSave(toInput(value)),
+    // A locked currency is left out, so the Event keeps its own.
+    onSubmit: ({ value }) =>
+      onSave(currencyLocked ? { ...toInput(value), currency: undefined } : toInput(value)),
   })
 
   return (
@@ -280,20 +287,48 @@ export function EventForm({
           )
         }
       </form.Subscribe>
-      <form.Field name="capacity">
+      <form.Field name="currency">
         {(field) => (
-          <TextField
+          <Field
             field={field}
-            label={m.events_field_capacity()}
-            hint={m.events_field_capacity_hint()}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={eventLimits.capacity}
-            step={1}
-          />
+            label={m.events_field_currency()}
+            hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
+          >
+            {(control) => (
+              <NativeSelect
+                {...control}
+                value={currencyLocked ? defaultValues.currency : field.state.value}
+                disabled={currencyLocked}
+                onChange={(e) => {
+                  const chosen = currencies.find((code) => code === e.target.value)
+                  if (chosen) field.handleChange(chosen)
+                }}
+              >
+                {currencies.map((code) => (
+                  <NativeSelectOption key={code} value={code}>
+                    {code}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
         )}
       </form.Field>
+      {accountCurrency ? (
+        <form.Subscribe
+          selector={(state) => (currencyLocked ? defaultValues.currency : state.values.currency)}
+        >
+          {(chosen) =>
+            chosen === accountCurrency ? null : (
+              <Alert>
+                <AlertDescription>
+                  {m.events_currency_fee_warning({ account: accountCurrency, currency: chosen })}
+                </AlertDescription>
+              </Alert>
+            )
+          }
+        </form.Subscribe>
+      ) : null}
       {registeredCount > 0 ? (
         <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
           {(changed) =>
@@ -342,7 +377,7 @@ type ControlProps = {
 }
 
 /** A label, the control `children` renders, an optional hint and the field's first error. */
-function Field({
+export function Field({
   field,
   label,
   hint,
@@ -383,7 +418,12 @@ function Field({
 
 type FieldLabels = { field: FormField<string>; label: string; hint?: string }
 
-function TextField({ field, label, hint, ...props }: FieldLabels & ComponentProps<typeof Input>) {
+export function TextField({
+  field,
+  label,
+  hint,
+  ...props
+}: FieldLabels & ComponentProps<typeof Input>) {
   return (
     <Field field={field} label={label} hint={hint}>
       {(control) => (

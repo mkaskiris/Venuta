@@ -14,9 +14,13 @@ import {
   cacheEvent,
   eventQuery,
   eventRegistrationsQuery,
+  paymentAccountQuery,
   statusLabel,
+  ticketTypesQuery,
+  useAccountCurrency,
 } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
+import { TicketTypes } from '#/modules/event/ticket-types'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { orpc } from '#/orpc/client'
@@ -44,6 +48,11 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
         replace: true,
       })
     }
+    await Promise.all([
+      context.queryClient.ensureQueryData(ticketTypesQuery(orgSlug, code)),
+      // Only advice on the form, so a failed read doesn't hold up the page.
+      context.queryClient.prefetchQuery(paymentAccountQuery(orgSlug)),
+    ])
   },
   component: ManageEvent,
   notFoundComponent: EventNotFound,
@@ -102,6 +111,11 @@ function ManageEvent() {
       ) : (
         <EventDetails event={event} notice={closed ?? m.events_read_only()} />
       )}
+      <TicketTypes
+        orgSlug={orgSlug}
+        event={event}
+        canManage={canManageEvents(org.role) && !closed}
+      />
       <AttendeeList orgSlug={orgSlug} event={event} canCancel={canManageEvents(org.role)} />
       <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
         {m.events_back()}
@@ -123,6 +137,7 @@ interface WriterProps {
 function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const accountCurrency = useAccountCurrency(orgSlug)
   const update = useMutation(
     orpc.event.update.mutationOptions({
       onSuccess: async (updated) => {
@@ -136,10 +151,13 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         })
       },
       onError: (error) => {
-        // Refused for good, so the refetched Event swaps the form for the read-only view.
+        // Refused for good, so the refetched Event swaps the form for the read-only view
+        // or locks its currency.
         if (
           isDefinedError(error) &&
-          (error.code === 'EVENT_CANCELLED' || error.code === 'EVENT_ENDED')
+          (error.code === 'EVENT_CANCELLED' ||
+            error.code === 'EVENT_ENDED' ||
+            error.code === 'CURRENCY_LOCKED')
         ) {
           void queryClient.invalidateQueries({
             queryKey: eventQuery(orgSlug, event.shortCode).queryKey,
@@ -159,6 +177,8 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         disabled={writing}
         error={isConflict(update.error) ? null : errorMessage(update.error)}
         registeredCount={event.registeredCount}
+        accountCurrency={accountCurrency}
+        currencyLocked={event.hasOrders}
         onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
       {isConflict(update.error) ? (
@@ -330,8 +350,8 @@ function EventDetails({ event, notice }: { event: Event; notice: string }) {
             <dd>{location.url}</dd>
           </>
         )}
-        <dt>{m.events_field_capacity()}</dt>
-        <dd>{event.capacity ?? m.events_capacity_unlimited()}</dd>
+        <dt>{m.events_field_currency()}</dt>
+        <dd>{event.currency}</dd>
       </dl>
     </section>
   )

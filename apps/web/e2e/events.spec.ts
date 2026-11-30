@@ -29,7 +29,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Time zone').selectOption('Europe/Athens')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
-  await page.getByLabel('Capacity').fill('200')
+  await expect(page.getByLabel('Currency')).toHaveValue('EUR')
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(
     page.getByText(
@@ -50,7 +50,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await page.getByLabel('Location').selectOption('online')
   await page.getByLabel('Join link').fill('https://meet.example.com/summit')
-  await page.getByLabel('Capacity').fill('')
+  await page.getByLabel('Currency').selectOption('GBP')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await expect(page).toHaveURL(/\/events\/tech-summit-2027-[a-z2-9]{8}$/)
@@ -59,7 +59,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
   await expect(page.getByLabel('Location')).toHaveValue('online')
   await expect(page.getByLabel('Join link')).toHaveValue('https://meet.example.com/summit')
-  await expect(page.getByLabel('Capacity')).toHaveValue('')
+  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
   await shot('edited')
 
   await page.getByRole('link', { name: 'Back to Events' }).click()
@@ -70,7 +70,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
 test('staff see an Event but cannot change it', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 200 })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 

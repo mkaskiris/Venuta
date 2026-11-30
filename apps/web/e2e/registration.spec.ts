@@ -1,6 +1,5 @@
 import { type APIRequestContext, expect, test } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core'
-import { newEmail, publishedEvent, signedInPerson, signInPage } from './arrange'
+import { newEmail, publishedEvent, register, signedInPerson, signInPage } from './arrange'
 import { emailTo } from './mailpit'
 import { signIn, useOwnClientIp } from './session'
 import { screenshots } from './shots'
@@ -81,7 +80,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
 test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   const slug = await summit(request, 1)
   const first = await signedInPerson(request, 'First')
-  await first.rpc('event/register', { code: shortCodeOf(slug) })
+  await register(first, slug)
   const shot = screenshots(page)
 
   await page.goto(`/events/${slug}`)
