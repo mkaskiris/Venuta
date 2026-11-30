@@ -98,14 +98,16 @@ function ManageEvent() {
         <h1 className="text-3xl font-bold">{event.title}</h1>
         <p className="text-muted-foreground">{statusLabel(event.status)}</p>
       </header>
-      {canManageEvents(org.role) ? <EventStatusActions key={reloads} {...writer} /> : null}
+      {canManageEvents(org.role) ? (
+        <EventStatusActions key={`status-${reloads}`} {...writer} />
+      ) : null}
       {event.status !== 'draft' ? (
         <Link to="/events/$slug" params={{ slug: event.slug }} className="block text-sm underline">
           {m.events_public_link()}
         </Link>
       ) : null}
       {canManageEvents(org.role) && !closed ? (
-        <EditEvent key={reloads} {...writer} />
+        <EditEvent key={`edit-${reloads}`} {...writer} />
       ) : (
         <EventDetails event={event} notice={closed ?? m.events_read_only()} />
       )}
