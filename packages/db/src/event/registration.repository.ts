@@ -13,7 +13,6 @@ import {
   sql,
   TransactionRollbackError,
 } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
@@ -60,25 +59,32 @@ async function lockEvent(tx: Tx, shortCode: string): Promise<void> {
 }
 
 /**
- * Registers the Person for the Event with `shortCode` with a new Registration
- * in a new completed Order, in one transaction. Returns undefined,
- * writing nothing, when there is no such Event, it isn't Published, it has
- * started or it is full; ALREADY_REGISTERED when the Person's Registration is active.
+ * Registers the Person for the Event with `shortCode` on its free Ticket Type
+ * `ticketTypeId`, with a new Registration in a new completed Order in the
+ * Event's currency, in one transaction. The Registration keeps the Ticket
+ * Type's price and VAT rate, and the VAT `vatAmountOf` finds in that price.
+ * Returns undefined, writing nothing, when there is no such Event or Ticket
+ * Type, the Event isn't Published or has started, or the Ticket Type isn't
+ * free or is full; ALREADY_REGISTERED when the Person's Registration is active.
  */
 export async function register(
   db: Db,
   shortCode: string,
+  ticketTypeId: string,
   personId: string,
   {
     registrationId,
     orderId,
-    currency,
-  }: { registrationId: string; orderId: string; currency: string },
+    vatAmountOf,
+  }: {
+    registrationId: string
+    orderId: string
+    vatAmountOf: (priceCents: number, vatRateBp: number) => number
+  },
 ): Promise<Result<RegisteredEventRow, 'ALREADY_REGISTERED'> | undefined> {
   try {
     return await db.transaction(async (tx) => {
       await lockEvent(tx, shortCode)
-      const first = alias(ticketType, 'first_ticket_type')
       // Takes the place in one statement, so two registrations can't both take the last one (docs/adr/0005).
       const [place] = await tx
         .update(ticketType)
@@ -89,18 +95,9 @@ export async function register(
             eq(event.shortCode, shortCode),
             eq(ticketType.eventId, event.id),
             eq(ticketType.organizationId, event.organizationId),
-            // An Event has one Ticket Type until Ticket Types can be chosen: its first.
-            eq(
-              ticketType.id,
-              tx
-                .select({ id: first.id })
-                .from(first)
-                .where(
-                  and(eq(first.organizationId, event.organizationId), eq(first.eventId, event.id)),
-                )
-                .orderBy(asc(first.createdAt), asc(first.id))
-                .limit(1),
-            ),
+            eq(ticketType.id, ticketTypeId),
+            // Paid Ticket Types are bought through Stripe Checkout (VEN-59).
+            eq(ticketType.priceCents, 0),
             eq(event.status, 'published'),
             gt(event.startsAt, sql`now()`),
             or(isNull(ticketType.capacity), lt(ticketType.registeredCount, ticketType.capacity)),
@@ -109,11 +106,12 @@ export async function register(
         .returning({
           ...registeredEventFields,
           organizationId: ticketType.organizationId,
-          ticketTypeId: ticketType.id,
+          currency: event.currency,
           priceCents: ticketType.priceCents,
+          vatRateBp: ticketType.vatRateBp,
         })
       if (!place) return undefined
-      const { organizationId, ticketTypeId, priceCents, ...registeredEvent } = place
+      const { organizationId, currency, priceCents, vatRateBp, ...registeredEvent } = place
       const eventId = place.id
       // Its one Registration's price is its total.
       await tx.insert(order).values({
@@ -135,9 +133,8 @@ export async function register(
           orderId,
           personId,
           priceCents,
-          // Ticket Types get a VAT rate in VEN-58.
-          vatRateBp: 0,
-          vatAmountCents: 0,
+          vatRateBp,
+          vatAmountCents: vatAmountOf(priceCents, vatRateBp),
         })
         .onConflictDoNothing({
           target: [registration.eventId, registration.personId],
@@ -247,6 +244,26 @@ export async function findRegistrationState(
     )
     .where(and(eq(event.shortCode, shortCode), or(isPublic, isNotNull(registration.id))))
   return state
+}
+
+/**
+ * The Ticket Type `ticketTypeId` of the Event with `shortCode`, as registering
+ * on it sees it, or undefined when the Event has no such Ticket Type.
+ */
+export async function findTicketTypeOfEvent(
+  db: Db,
+  shortCode: string,
+  ticketTypeId: string,
+): Promise<{ free: boolean } | undefined> {
+  const [found] = await db
+    .select({ free: sql<boolean>`${ticketType.priceCents} = 0` })
+    .from(ticketType)
+    .innerJoin(
+      event,
+      and(eq(event.id, ticketType.eventId), eq(event.organizationId, ticketType.organizationId)),
+    )
+    .where(and(eq(event.shortCode, shortCode), eq(ticketType.id, ticketTypeId)))
+  return found
 }
 
 /** The Event with `shortCode`'s join link, if the Person's Registration for it is active. */

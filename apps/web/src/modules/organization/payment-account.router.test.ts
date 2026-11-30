@@ -3,8 +3,11 @@ import { notConfiguredPayments } from '@venuta/core'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { event } from '#/modules/event/event.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, onOwnConnection, ownedOrg, refusals, testBaseUrl } from '#/testing/auth'
+import { cancelEvent, moveEvent, orgWithPublishedEvent, past, versionOf } from '#/testing/event'
+import { connectStripe } from '#/testing/organization'
 import { paymentAccount } from './payment-account.router'
 
 type Org = Awaited<ReturnType<typeof ownedOrg>>
@@ -266,6 +269,56 @@ describe('paymentAccount.disconnect', () => {
 
     await expect(disconnect(context, org)).rejects.toMatchObject({ code: refusal })
     expect(await storedOf(org)).toMatchObject({ connectedAt: expect.any(Date) })
+  })
+
+  /** The Org's Event, with a Ticket Type priced above 0, left in `state`. */
+  async function sellingPaidTickets(state: 'published' | 'draft' | 'ended' | 'cancelled') {
+    const org = await orgWithPublishedEvent({}, { draft: state === 'draft' })
+    await connectStripe(org)
+    await call(
+      event.addTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketType: { name: 'VIP', priceCents: 5000, vatRateBp: 2100, capacity: null },
+      },
+      { context: org.owner },
+    )
+    if (state === 'ended') await moveEvent(org.owner, org.id, past)
+    if (state === 'cancelled') await cancelEvent(org.owner, org, await versionOf(org))
+    return org
+  }
+
+  it('refuses while a Published Event that has not ended sells paid tickets, with PAID_TICKETS_ON_SALE', async () => {
+    const org = await sellingPaidTickets('published')
+
+    await expect(disconnect(org.owner, org)).rejects.toMatchObject({
+      code: 'PAID_TICKETS_ON_SALE',
+      status: 409,
+      defined: true,
+    })
+    expect(await storedOf(org)).toMatchObject({ connectedAt: expect.any(Date) })
+  })
+
+  it.each([
+    'draft',
+    'ended',
+    'cancelled',
+  ] as const)('disconnects when the Event with paid tickets is %s', async (state) => {
+    const org = await sellingPaidTickets(state)
+
+    await disconnect(org.owner, org)
+
+    expect(await storedOf(org)).toMatchObject({ connectedAt: null })
+  })
+
+  it("isn't held back by another Org's paid tickets", async () => {
+    await sellingPaidTickets('published')
+    const org = await connectedOrg('can_take_payments')
+
+    await disconnect(org.owner, org)
+
+    expect(await storedOf(org)).toMatchObject({ connectedAt: null })
   })
 
   it("won't reconnect a previous account Stripe no longer has, and offers only a new one", async () => {

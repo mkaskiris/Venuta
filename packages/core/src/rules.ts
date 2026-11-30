@@ -2,6 +2,17 @@
 // path to @venuta/db at runtime (depcruise `rules-stay-off-the-server`).
 // Browser code imports only this entry; the root `@venuta/core` is server-only.
 
+export {
+  amountText,
+  type Currency,
+  currencies,
+  currency,
+  defaultCurrencyOf,
+  formatMoney,
+  parseMoney,
+  parseVatRate,
+  vatRateText,
+} from './event/currency.ts'
 export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
 export {
   type EventStatus,
@@ -10,6 +21,11 @@ export {
   statusTargets,
 } from './event/event-status.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
+export {
+  type TicketTypeInput,
+  ticketTypeInput,
+  ticketTypeLimits,
+} from './event/ticket-type-input.ts'
 export {
   type ProfileInput,
   profileInput,

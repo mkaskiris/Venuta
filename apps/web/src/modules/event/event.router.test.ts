@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import { notConfiguredPayments } from '@venuta/core'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +11,7 @@ import {
   ownedOrg,
   refusals,
   signedInMember,
+  signedInPerson,
   testContext,
 } from '#/testing/auth'
 import {
@@ -19,9 +21,11 @@ import {
   orgWithPublishedEvent,
   past,
   publish,
+  register,
   ticketTypesOf,
   versionOf,
 } from '#/testing/event'
+import { connectStripe } from '#/testing/organization'
 import { event } from './event.router'
 
 const summit: EventFormInput = {
@@ -31,7 +35,6 @@ const summit: EventFormInput = {
   endsAt: '2099-07-01T18:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-  capacity: 200,
 }
 
 function eventsOfOrg(context: ORPCContext, orgId: string) {
@@ -51,28 +54,65 @@ describe('event.create', () => {
       timeZone: 'Europe/Athens',
       status: 'draft',
       location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-      capacity: 200,
+      currency: 'EUR',
+      capacity: null,
       registeredCount: 0,
+      hasOrders: false,
       shortCode: expect.stringMatching(/^[a-z2-9]{8}$/),
       slug: `tech-summit-${created.shortCode}`,
       version: 0,
     })
   })
 
-  it.each([
-    [200, 200],
-    [null, null],
-  ])('gives it one free "General admission" Ticket Type with capacity %s', async (capacity, stored) => {
-    const { owner, orgId, created } = await orgWithEvent({ ...summit, capacity })
+  it('gives it one free "General admission" Ticket Type at 0% VAT with no limit', async () => {
+    const { owner, orgId, created } = await orgWithEvent(summit)
 
     expect(await ticketTypesOf(owner, created.id)).toEqual([
       expect.objectContaining({
         organizationId: orgId,
         name: 'General admission',
         priceCents: 0,
-        capacity: stored,
+        vatRateBp: 0,
+        capacity: null,
       }),
     ])
+  })
+
+  it.each([
+    ["the Stripe account's default currency", { defaultCurrency: 'gbp' }, undefined, 'GBP'],
+    ['EUR for an account currency outside the list', { defaultCurrency: 'chf' }, undefined, 'EUR'],
+    [
+      'EUR for an account still onboarding without one',
+      { state: 'onboarding_incomplete', defaultCurrency: null },
+      undefined,
+      'EUR',
+    ],
+    ['EUR with no account connected', null, undefined, 'EUR'],
+    ['the currency it names over the account’s', { defaultCurrency: 'gbp' }, 'USD', 'USD'],
+  ] as const)('creates it in %s', async (_, account, currency, expected) => {
+    const org = await ownedOrg()
+    if (account) await connectStripe(org, account)
+
+    const created = await call(
+      event.create,
+      { orgSlug: org.slug, event: { ...summit, currency } },
+      { context: org.owner },
+    )
+
+    expect(created.currency).toBe(expected)
+  })
+
+  it('creates it in EUR when Stripe is not configured', async () => {
+    const org = await ownedOrg()
+    await connectStripe(org, { defaultCurrency: 'gbp' })
+
+    const created = await call(
+      event.create,
+      { orgSlug: org.slug, event: summit },
+      { context: { ...org.owner, payments: notConfiguredPayments } },
+    )
+
+    expect(created.currency).toBe('EUR')
   })
 
   it('creates an Event that has started', async () => {
@@ -182,10 +222,10 @@ describe('event.update', () => {
     startsAt: '2099-10-25T03:30',
     endsAt: '2099-10-25T12:00',
     location: { kind: 'online', url: 'https://meet.example.com/summit' },
-    capacity: 50,
+    currency: 'GBP',
   } as const
 
-  it('changes the Event and its capacity, keeping its short code', async () => {
+  it('changes the Event and its currency, keeping its short code', async () => {
     const { owner, slug, created } = await orgWithEvent(summit)
 
     const updated = await call(
@@ -200,7 +240,7 @@ describe('event.update', () => {
       startsAt: new Date('2099-10-25T00:30:00Z'),
       endsAt: new Date('2099-10-25T10:00:00Z'),
       location: changed.location,
-      capacity: 50,
+      currency: 'GBP',
       shortCode: created.shortCode,
       slug: `tech-summit-2026-${created.shortCode}`,
       version: 1,
@@ -208,24 +248,38 @@ describe('event.update', () => {
     expect(
       await call(event.get, { orgSlug: slug, code: created.shortCode }, { context: owner }),
     ).toEqual(updated)
-    expect(await ticketTypesOf(owner, created.id)).toMatchObject([{ capacity: 50 }])
   })
 
-  it('removes the capacity', async () => {
-    const { owner, slug, created } = await orgWithEvent(summit)
+  it('keeps its currency when the edit names none', async () => {
+    const { owner, slug, created } = await orgWithEvent({ ...summit, currency: 'USD' })
 
-    await call(
+    const updated = await call(
       event.update,
-      {
-        orgSlug: slug,
-        code: created.shortCode,
-        version: created.version,
-        event: { ...summit, capacity: null },
-      },
+      { orgSlug: slug, code: created.shortCode, version: created.version, event: summit },
       { context: owner },
     )
 
-    expect(await ticketTypesOf(owner, created.id)).toMatchObject([{ capacity: null }])
+    expect(updated.currency).toBe('USD')
+  })
+
+  it.each([
+    ['an active Registration', false],
+    ['a Registration since cancelled', true],
+  ])('refuses a new currency once it has an Order, from %s, with CURRENCY_LOCKED', async (_, cancelled) => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Ada')
+    await register(attendee, org.code)
+    if (cancelled) await call(event.cancelRegistration, { code: org.code }, { context: attendee })
+    const version = await versionOf(org)
+    const edit = (currency: 'EUR' | 'GBP') =>
+      call(
+        event.update,
+        { orgSlug: org.slug, code: org.code, version, event: { ...summit, currency } },
+        { context: org.owner },
+      )
+
+    await expect(edit('GBP')).rejects.toMatchObject({ code: 'CURRENCY_LOCKED', defined: true })
+    await expect(edit('EUR')).resolves.toMatchObject({ currency: 'EUR', hasOrders: true })
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
@@ -350,7 +404,7 @@ describe('event.update', () => {
     })
   })
 
-  it("refuses an edit made before another admin's publish, keeping its capacity", async () => {
+  it("refuses an edit made before another admin's publish", async () => {
     const org = await orgWithEvent(summit)
     const admin = await signedInMember(org.orgId, 'admin')
     await publish(admin, org.slug, org.created)
@@ -368,8 +422,7 @@ describe('event.update', () => {
       ),
     ).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
     const [stored] = await eventsOfOrg(org.owner, org.orgId)
-    expect(stored).toMatchObject({ title: summit.title, status: 'published' })
-    expect(await ticketTypesOf(org.owner, org.created.id)).toMatchObject([{ capacity: 200 }])
+    expect(stored).toMatchObject({ title: summit.title, status: 'published', currency: 'EUR' })
   })
 
   it('saves after a publish from the version the publish returned', async () => {
@@ -652,6 +705,10 @@ describe('event.getPublished', () => {
         org: { name: 'Acme', slug },
         status: 'published',
         soldOut: false,
+        currency: 'EUR',
+        ticketTypes: [
+          { id: expect.any(String), name: 'General admission', priceCents: 0, soldOut: false },
+        ],
       },
       viewer: null,
     })
@@ -756,6 +813,7 @@ describe('the event table', () => {
           venueName: 'Megaron',
           venueAddress: 'Athens',
           shortCode: 'abcdefgh',
+          currency: 'EUR',
           ...change,
         }),
     ).rejects.toMatchObject({ cause: { code: '23514' } })

@@ -22,20 +22,19 @@ import {
   cancelEvent,
   moveEvent,
   orgWithPublishedEvent,
+  type PublishedEventInput,
   type PublishedOrg,
   past,
   publish,
+  register,
   summit,
   ticketTypesOf,
   versionOf,
 } from '#/testing/event'
+import { connectStripe } from '#/testing/organization'
 import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
-
-function register(context: ORPCContext, code: string) {
-  return call(event.register, { code }, { context })
-}
 
 function cancelRegistration(context: ORPCContext, code: string) {
   return call(event.cancelRegistration, { code }, { context })
@@ -63,7 +62,7 @@ async function registeredCountOf(context: ORPCContext, eventId: string) {
 }
 
 /** An Org's Published Event with Ada and Bob registered, and Carol's cancelled Registration. */
-async function withAttendees(input: Partial<EventFormInput> = {}) {
+async function withAttendees(input: PublishedEventInput = {}) {
   const org = await orgWithPublishedEvent(input)
   const [ada, bob, carol] = await Promise.all(
     ['Ada', 'Bob', 'Carol'].map((name) => signedInPerson(name)),
@@ -184,30 +183,83 @@ describe('event.register', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
-  it('takes the place on one Ticket Type when the Event has two', async () => {
-    const org = await orgWithPublishedEvent()
-    const [first] = await ticketTypesOf(org.owner, org.id)
-    await org.owner
+  it('takes the place on the Ticket Type it names, keeping its VAT rate in an Order in the Event’s currency', async () => {
+    const org = await orgWithPublishedEvent({ currency: 'GBP' })
+    const vip = await call(
+      event.addTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 2000, capacity: 10 },
+      },
+      { context: org.owner },
+    )
+
+    await register(await signedInPerson('Attendee'), org.code, vip.id)
+
+    expect(
+      (await ticketTypesOf(org.owner, org.id)).map(({ name, registeredCount }) => ({
+        name,
+        registeredCount,
+      })),
+    ).toEqual([
+      { name: 'General admission', registeredCount: 0 },
+      { name: 'VIP', registeredCount: 1 },
+    ])
+    const [registration] = await registrationsOf(org.owner, org.id)
+    expect(registration).toMatchObject({
+      ticketTypeId: vip.id,
+      priceCents: 0,
+      vatRateBp: 2000,
+      vatAmountCents: 0,
+    })
+    const orders = await org.owner
       .getDb()
-      .insert(schema.ticketType)
-      .values({
-        id: crypto.randomUUID(),
-        organizationId: org.orgId,
-        eventId: org.id,
-        name: 'VIP',
-        createdAt: new Date(Date.now() + 60_000),
-      })
+      .select()
+      .from(schema.order)
+      .where(eq(schema.order.eventId, org.id))
+    expect(orders).toMatchObject([{ totalCents: 0, currency: 'GBP', status: 'completed' }])
+  })
 
-    await register(await signedInPerson('Attendee'), org.code)
+  it('refuses a paid Ticket Type with TICKET_TYPE_NOT_FREE until it can be bought, writing nothing', async () => {
+    const org = await orgWithPublishedEvent()
+    await connectStripe(org)
+    const paid = await call(
+      event.addTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketType: { name: 'VIP', priceCents: 12100, vatRateBp: 2100, capacity: null },
+      },
+      { context: org.owner },
+    )
 
-    const counts = (await ticketTypesOf(org.owner, org.id)).map((ticket) => [
-      ticket.id === first?.id,
-      ticket.registeredCount,
-    ])
-    expect(counts.sort()).toEqual([
-      [false, 0],
-      [true, 1],
-    ])
+    await expect(
+      register(await signedInPerson('Attendee'), org.code, paid.id),
+    ).rejects.toMatchObject({ code: 'TICKET_TYPE_NOT_FREE', status: 409, defined: true })
+    expect(await registrationsOf(org.owner, org.id)).toEqual([])
+    expect(
+      await call(event.getPublished, { code: org.code }, { context: signedOut() }),
+    ).toMatchObject({
+      event: {
+        currency: 'EUR',
+        ticketTypes: [
+          { name: 'General admission', priceCents: 0, soldOut: false },
+          { id: paid.id, name: 'VIP', priceCents: 12100, soldOut: false },
+        ],
+      },
+    })
+  })
+
+  it("answers NOT_FOUND to another Event's Ticket Type, writing nothing", async () => {
+    const org = await orgWithPublishedEvent()
+    const other = await orgWithPublishedEvent()
+
+    await expect(
+      register(await signedInPerson('Attendee'), org.code, other.ticketTypeId),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await registeredCountOf(other.owner, other.id)).toBe(0)
+    expect(await registrationsOf(org.owner, org.id)).toEqual([])
   })
 
   it('gives the last place to exactly one of two Persons registering at once', async () => {
@@ -530,7 +582,7 @@ describe('event.cancelAttendeeRegistration', () => {
   }
 
   /** An Org's Published Event and one attendee's active Registration for it. */
-  async function withAttendee(input: Partial<EventFormInput> = {}) {
+  async function withAttendee(input: PublishedEventInput = {}) {
     const org = await orgWithPublishedEvent(input)
     const attendee = await signedInPerson('Ada')
     await register(attendee, org.code)
@@ -1087,14 +1139,10 @@ describe('event.update with Registrations', () => {
     expect(sent?.attachments?.[0]?.content).toContain(`LOCATION:${joinLink}`)
   })
 
-  it('sends nothing when only the title, description or capacity change', async () => {
+  it('sends nothing when only the title or description change', async () => {
     const { org } = await withAttendees()
 
-    await update(org.owner, org, {
-      title: 'Tech Summit 2099',
-      description: 'New talks.',
-      capacity: 100,
-    })
+    await update(org.owner, org, { title: 'Tech Summit 2099', description: 'New talks.' })
 
     expect(org.mailer.sent).toEqual([])
   })

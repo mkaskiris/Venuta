@@ -29,6 +29,14 @@ export const businessErrors = {
   PAYMENT_ACCOUNT_UNREACHABLE: { status: 409, message: m.payments_account_unreachable() },
   PAYMENT_COUNTRY_REQUIRED: { status: 422, message: m.payments_country_required() },
   PAYMENT_ACCOUNT_CONNECTED: { status: 409, message: m.payments_account_connected() },
+  PAYMENTS_NOT_ENABLED: { status: 409, message: m.payments_not_enabled() },
+  PAID_TICKETS_ON_SALE: { status: 409, message: m.payments_paid_tickets_on_sale() },
+  TICKET_TYPE_CONFLICT: { status: 409, message: m.ticket_types_conflict() },
+  TICKET_TYPE_HAS_REGISTRATIONS: { status: 409, message: m.ticket_types_has_registrations() },
+  CAPACITY_BELOW_REGISTERED: { status: 409, message: m.ticket_types_capacity_below_registered() },
+  LAST_TICKET_TYPE: { status: 409, message: m.ticket_types_last() },
+  CURRENCY_LOCKED: { status: 409, message: m.events_currency_locked() },
+  TICKET_TYPE_NOT_FREE: { status: 409, message: m.registration_not_free() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */

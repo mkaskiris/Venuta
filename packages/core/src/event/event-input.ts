@@ -1,13 +1,13 @@
 import { z } from 'zod'
+import { currency } from './currency.ts'
 
-/** Maximum lengths and capacity, shared by the schema and the Event form. */
+/** Maximum lengths, shared by the schema and the Event form. */
 export const eventLimits = {
   title: 120,
   description: 5000,
   venueName: 200,
   address: 500,
   url: 2048,
-  capacity: 1_000_000,
 }
 
 /**
@@ -57,8 +57,8 @@ export const eventInput = z
     endsAt: instant,
     timeZone,
     location: eventLocation,
-    /** The most Registrations the Event takes; null for no limit. */
-    capacity: z.number().int().min(1).max(eventLimits.capacity).nullable(),
+    /** Left out: a new Event takes the Org's Stripe account's currency, an edit keeps its own. */
+    currency: currency.optional(),
   })
   .refine((event) => event.endsAt > event.startsAt, { path: ['endsAt'] })
   // A past start is fine; a past end would make a Published Event uneditable from the start.

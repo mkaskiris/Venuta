@@ -15,8 +15,12 @@ export function defaultCurrencyOf(accountCurrency: string | null): Currency {
 
 /** The currency's decimal places, as `Intl` knows them (2 for EUR, 0 for JPY). */
 function fractionDigitsOf(code: Currency): number {
-  return new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions()
-    .maximumFractionDigits
+  const { maximumFractionDigits } = new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency: code,
+  }).resolvedOptions()
+  // Always set for the currency style; typed optional for other styles.
+  return maximumFractionDigits ?? 2
 }
 
 /**
@@ -52,7 +56,7 @@ export function amountText(minor: number, code: Currency): string {
 /** `minor` units of `code` for display, in `locale`'s format, such as "€12.50". */
 export function formatMoney(minor: number, code: Currency, locale?: string): string {
   const format = new Intl.NumberFormat(locale, { style: 'currency', currency: code })
-  return format.format(minor / 10 ** format.resolvedOptions().maximumFractionDigits)
+  return format.format(minor / 10 ** fractionDigitsOf(code))
 }
 
 /** A VAT rate typed as a percentage, such as "19.5", in basis points; undefined when it isn't one. */

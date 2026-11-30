@@ -30,6 +30,22 @@ export type BusinessErrorCode =
   | 'PAYMENT_COUNTRY_REQUIRED'
   /** The Org's Stripe account is connected, so it can't be replaced; disconnect it first. */
   | 'PAYMENT_ACCOUNT_CONNECTED'
+  /** The Org's Stripe account can't take payments, so a Ticket Type can't be priced above 0. */
+  | 'PAYMENTS_NOT_ENABLED'
+  /** A Published Event that hasn't ended sells paid Ticket Types, so Stripe can't be disconnected. */
+  | 'PAID_TICKETS_ON_SALE'
+  /** The Ticket Type changed since the write's copy (docs/adr/0005). */
+  | 'TICKET_TYPE_CONFLICT'
+  /** The Ticket Type has Registrations, so it can't be deleted. */
+  | 'TICKET_TYPE_HAS_REGISTRATIONS'
+  /** The Ticket Type's capacity can't drop below its active Registrations. */
+  | 'CAPACITY_BELOW_REGISTERED'
+  /** An Event keeps at least one Ticket Type. */
+  | 'LAST_TICKET_TYPE'
+  /** The Event has Orders in its currency, so the currency can't change. */
+  | 'CURRENCY_LOCKED'
+  /** The Ticket Type is paid, and paid ones can't be registered for yet (VEN-59). */
+  | 'TICKET_TYPE_NOT_FREE'
 
 /**
  * What a repository or service returns when it can fail in an expected way:

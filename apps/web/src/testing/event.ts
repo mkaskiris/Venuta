@@ -1,6 +1,6 @@
 import { call } from '@orpc/server'
 import { schema } from '@venuta/db'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { event } from '#/modules/event/event.router'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
@@ -25,18 +25,74 @@ export const summit: EventFormInput = {
   endsAt: '2099-05-20T17:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-  capacity: null,
 }
 
-/** An Org with one Event, `summit` unless `input` says otherwise, Published unless `draft`. */
+/** What `orgWithPublishedEvent` changes from `summit`, and its Ticket Type's capacity. */
+export type PublishedEventInput = Partial<EventFormInput> & { capacity?: number | null }
+
+/**
+ * An Org with one Event, `summit` unless `input` says otherwise, Published
+ * unless `draft`. Its one free Ticket Type takes `capacity`, no limit by default.
+ */
 export async function orgWithPublishedEvent(
-  input: Partial<EventFormInput> = {},
+  { capacity = null, ...input }: PublishedEventInput = {},
   { draft = false } = {},
 ) {
   const org = await orgWithEvent({ ...summit, ...input })
   const { created } = org
+  const [ticket] = await call(
+    event.ticketTypes,
+    { orgSlug: org.slug, code: created.shortCode },
+    { context: org.owner },
+  )
+  if (!ticket) throw new Error('No Ticket Type')
+  if (capacity !== null) {
+    await call(
+      event.updateTicketType,
+      {
+        orgSlug: org.slug,
+        code: created.shortCode,
+        ticketTypeId: ticket.id,
+        version: ticket.version,
+        ticketType: { ...ticket, capacity },
+      },
+      { context: org.owner },
+    )
+  }
   const current = draft ? created : await publish(org.owner, org.slug, created)
-  return { ...org, code: created.shortCode, id: created.id, eventSlug: created.slug, current }
+  return {
+    ...org,
+    code: created.shortCode,
+    id: created.id,
+    eventSlug: created.slug,
+    ticketTypeId: ticket.id,
+    current,
+  }
+}
+
+/**
+ * The first Ticket Type of the Event with short code `code`, in any Org, as
+ * registering on it needs; a made-up id when there is no such Event.
+ */
+export async function firstTicketTypeOf(context: ORPCContext, code: string) {
+  const [first] = await context
+    .getDb()
+    .select({ id: schema.ticketType.id })
+    .from(schema.ticketType)
+    .innerJoin(schema.event, eq(schema.event.id, schema.ticketType.eventId))
+    .where(eq(schema.event.shortCode, code))
+    .orderBy(asc(schema.ticketType.createdAt), asc(schema.ticketType.id))
+    .limit(1)
+  return first?.id ?? crypto.randomUUID()
+}
+
+/** Registers the context's Person for the Event with short code `code`, on `ticketTypeId` or else its first Ticket Type. */
+export async function register(context: ORPCContext, code: string, ticketTypeId?: string) {
+  return call(
+    event.register,
+    { code, ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)) },
+    { context },
+  )
 }
 
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */

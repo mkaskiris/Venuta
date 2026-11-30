@@ -66,8 +66,11 @@ export const paymentAccount = {
       )
     }),
 
-  disconnect: orgScoped.handler(async ({ context, errors }) => {
-    if (!canManagePayments(context.role)) throw new ORPCError('FORBIDDEN')
-    orThrow(await disconnectPayments(context.getDb(), context.org.id), errors)
-  }),
+  /** Refused while a Published Event that hasn't ended sells paid Ticket Types. */
+  disconnect: orgScoped
+    .errors(errorsFor('PAID_TICKETS_ON_SALE'))
+    .handler(async ({ context, errors }) => {
+      if (!canManagePayments(context.role)) throw new ORPCError('FORBIDDEN')
+      orThrow(await disconnectPayments(context.getDb(), context.org.id), errors)
+    }),
 }

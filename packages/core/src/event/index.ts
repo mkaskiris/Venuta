@@ -1,7 +1,17 @@
 // The event module's public API (Event, Ticket Type). Other modules and apps
 // import event only through this file.
 
-export { type Currency, currencies, currency } from './currency.ts'
+export {
+  amountText,
+  type Currency,
+  currencies,
+  currency,
+  defaultCurrencyOf,
+  formatMoney,
+  parseMoney,
+  parseVatRate,
+  vatRateText,
+} from './currency.ts'
 export {
   cancelEvent,
   changeEventStatus,
@@ -28,3 +38,12 @@ export {
   registerForEvent,
 } from './registration.ts'
 export { eventSlug, shortCodeOf } from './short-code.ts'
+export {
+  addTicketType,
+  deleteTicketType,
+  listTicketTypes,
+  type TicketType,
+  updateTicketType,
+} from './ticket-type.ts'
+export { type TicketTypeInput, ticketTypeInput, ticketTypeLimits } from './ticket-type-input.ts'
+export { vatAmountCents } from './vat.ts'
