@@ -7,4 +7,4 @@ Each Org is the seller of its tickets: Stripe Connect direct charges on the Org'
 ## Consequences
 
 - Online Events sold to consumers owe VAT in the buyer's country; with one entered rate that risk is the Org's, and the form says so.
-- Invoices are Stripe post-payment invoices, issued only when the buyer asks, at a per-invoice fee the Org is expected to pay, unconfirmed until VEN-55.
+- Invoices are Stripe post-payment invoices, issued only when the buyer asks, at a per-invoice fee the Org is expected to pay (unconfirmed, VEN-55).
