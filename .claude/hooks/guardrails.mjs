@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Claude Code PreToolUse guardrail for Venuta (see docs/STACK.md "Guardrails").
 // GitHub Free has no branch protection, so this hook stops agents from pushing to main,
-// force-pushing, or destroying local work. Deliberately minimal while there are no
+// force-pushing, destroying local work, or closing a ticket with a PR that doesn't finish it.
+// Deliberately minimal while there are no
 // environments; the stricter release-stage rules are tracked in Linear VEN-5.
 // Reads the hook payload on stdin; a deny exits 2 with the reason on stderr.
 // Plain Node (no jq, no deps) so it runs the same in Git Bash on Windows and on Linux CI.
@@ -136,7 +137,37 @@ function checkSegment(words, cwd, ctx) {
     const c = w.findIndex((x) => /^-(c|command)$/i.test(x))
     if (c !== -1 && w[c + 1]) return checkCommand(w[c + 1], cwd, ctx)
   }
+  if (cmd === 'gh') return checkGhPrCreate(w, cwd, ctx)
   return cmd === 'git' ? checkGit(w, cwd, ctx) : null
+}
+
+// Linear links a PR to each ticket id in its title and marks that ticket Done on merge,
+// so only the ticket's own branch may name it there (an ADR-only PR closed VEN-56 this way).
+export function checkPrTitle(title, head) {
+  const branch = (head ?? '').toLowerCase()
+  for (const [id] of String(title ?? '').matchAll(/\bVEN-\d+\b/gi)) {
+    const lower = id.toLowerCase()
+    if (new RegExp(`(^|[^a-z0-9])${lower}(?!\\d)`).test(branch)) continue
+    return {
+      decision: 'deny',
+      reason:
+        `BLOCKED by .claude/hooks/guardrails.mjs: the PR title names ${id} but branch ` +
+        `\`${head}\` doesn't, so merging would mark ${id} Done. Drop ${id} from the title and ` +
+        `write "Part of ${id}" in the body, which links without closing. If this PR does ` +
+        `finish ${id}, open it from a branch whose name carries ${lower}.`,
+    }
+  }
+  return null
+}
+
+function checkGhPrCreate(words, cwd, ctx) {
+  if (words[1] !== 'pr' || words[2] !== 'create') return null
+  const value = (...names) => {
+    const k = words.findIndex((x) => names.includes(x.split('=')[0]))
+    if (k === -1) return undefined
+    return words[k].includes('=') ? words[k].slice(words[k].indexOf('=') + 1) : words[k + 1]
+  }
+  return checkPrTitle(value('--title', '-t'), value('--head', '-H') ?? ctx.currentBranch?.(cwd))
 }
 
 export function checkCommand(command, cwd, ctx = {}) {
@@ -154,6 +185,9 @@ export function evaluate(payload, ctx = {}) {
     return checkCommand(input.command, cwd, ctx)
   if (/^mcp__github__(push_files|create_or_update_file)$/.test(tool) && input.branch === 'main')
     return deny('writing files directly to `main` on GitHub; use a PR')
+  if (tool === 'mcp__github__create_pull_request') return checkPrTitle(input.title, input.head)
+  if (tool === 'mcp__t3-code__pull_request_create')
+    return checkPrTitle(input.title, ctx.currentBranch?.(cwd))
   return null
 }
 
