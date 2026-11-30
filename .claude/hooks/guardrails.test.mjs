@@ -105,6 +105,8 @@ describe('a PR title names only the ticket its branch carries', () => {
     assert.equal(t3('feat: orders (VEN-56)', 'me/ven-56-every-registration'), 'allow'))
   test('a branch carrying a longer id does not count', () =>
     assert.equal(t3('feat: x (VEN-5)', 'me/ven-56-orders'), 'deny'))
+  test('a branch naming a ticket the title omits is denied', () =>
+    assert.equal(t3('chore(agents): retro', 'chore/retro-ven-56-closed'), 'deny'))
   test('a title without a ticket id is allowed', () =>
     assert.equal(t3('chore(agents): retro', 'chore/retro'), 'allow'))
   test('GitHub MCP checks its head branch', () => {
