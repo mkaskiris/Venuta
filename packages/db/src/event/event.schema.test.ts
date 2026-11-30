@@ -12,9 +12,9 @@ beforeAll(async () => {
     insert into organization (id, name, slug) values ('org', 'Org', 'org');
     insert into person (id, name, email)
       values ('ada', 'Ada', 'ada@example.com'), ('bob', 'Bob', 'bob@example.com');
-    insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code)
+    insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
       values ('event', 'org', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
-        'Europe/Athens', 'https://example.com/join', 'abcd2345');
+        'Europe/Athens', 'https://example.com/join', 'abcd2345', 'EUR');
     insert into ticket_type (id, org_id, event_id, name) values ('tt', 'org', 'event', 'General');
     insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
       values ('order', 'org', 'event', 'ada', 0, 'EUR', 'completed');
@@ -83,6 +83,47 @@ describe('a Registration', () => {
     })
 
     await expect(insertRegistration({ status: 'active' })).rejects.toMatchObject({ code: '23505' })
+  })
+})
+
+function insertTicketType(vatRateBp: number) {
+  return pool.query(
+    `insert into ticket_type (id, org_id, event_id, name, vat_rate_bp)
+      values ($1, 'org', 'event', 'VIP', $2)`,
+    [`tt-${next++}`, vatRateBp],
+  )
+}
+
+describe('a Ticket Type', () => {
+  it.each([0, 2100, 10000])('may have a VAT rate of %i bp', async (vatRateBp) => {
+    await expect(insertTicketType(vatRateBp)).resolves.toBeDefined()
+  })
+
+  it.each([-1, 10001])('is refused a VAT rate of %i bp', async (vatRateBp) => {
+    await expect(insertTicketType(vatRateBp)).rejects.toMatchObject({ code: '23514' })
+  })
+
+  it('is free, at 0% VAT and version 0, unless set', async () => {
+    const { rows } = await pool.query(
+      `select price_cents, vat_rate_bp, version from ticket_type where id = 'tt'`,
+    )
+    expect(rows).toEqual([{ price_cents: 0, vat_rate_bp: 0, version: 0 }])
+  })
+})
+
+describe('an Event', () => {
+  it.each([
+    ['without a currency', null, '23502'],
+    ['with a currency code longer than 3 letters', 'EURO', '22001'],
+  ])('is refused %s', async (_case, currency, code) => {
+    await expect(
+      pool.query(
+        `insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+          values ($1, 'org', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+            'Europe/Athens', 'https://example.com/join', $2, $3)`,
+        [`event-${next}`, `zzzz${String(next++).padStart(4, '2')}`.slice(0, 8), currency],
+      ),
+    ).rejects.toMatchObject({ code })
   })
 })
 
