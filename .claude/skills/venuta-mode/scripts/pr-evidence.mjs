@@ -251,13 +251,31 @@ if (!files.length) {
   process.exit(1)
 }
 
-const release = 'pr-evidence'
 let urls
 if (dry) {
   urls = new Map(files.map((f) => [f, join(out, f)]))
 } else {
-  // A draft: the repo's releases are immutable once published, and a draft never makes a tag.
-  if (spawnSync('gh', ['release', 'view', release], { stdio: 'ignore' }).status !== 0) {
+  // Drafts: the repo's releases are immutable once published, and a draft never makes a tag.
+  // A release holds at most 1000 assets, and deleting one breaks the PRs that show it, so a
+  // full release is left as it is and the next one, `pr-evidence-<n>`, takes new uploads.
+  const drafts = run('gh', [
+    'api',
+    'repos/{owner}/{repo}/releases',
+    '--paginate',
+    '--jq',
+    '.[] | select(.draft and (.tag_name | test("^pr-evidence(-[0-9]+)?$"))) | [.tag_name, (.assets | length)] | @tsv',
+  ])
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [tag, count] = line.split('\t')
+      return { tag, count: Number(count), n: Number(tag.split('-')[2] ?? 1) }
+    })
+    .sort((a, b) => a.n - b.n)
+  const last = drafts.at(-1)
+  let release = last?.tag
+  if (!last || last.count + files.length > 1000) {
+    release = last ? `pr-evidence-${last.n + 1}` : 'pr-evidence'
     run('gh', [
       'release',
       'create',
