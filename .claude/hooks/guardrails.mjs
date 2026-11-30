@@ -141,23 +141,32 @@ function checkSegment(words, cwd, ctx) {
   return cmd === 'git' ? checkGit(w, cwd, ctx) : null
 }
 
-// Linear links a PR to each ticket id in its title and marks that ticket Done on merge,
-// so only the ticket's own branch may name it there (an ADR-only PR closed VEN-56 this way).
+// Linear links a PR to each ticket id in its title or branch name and marks that ticket Done on
+// merge, so a PR names a ticket in both or neither: only the ticket's own PR finishes it.
+// An ADR-only PR titled "(VEN-56)" closed VEN-56 this way, and a retro branch named after it nearly did again.
+const ticketIds = (text) =>
+  new Set(
+    [...String(text ?? '').matchAll(/(?:^|[^a-z0-9])(ven-\d+)(?!\d)/gi)].map((m) =>
+      m[1].toUpperCase(),
+    ),
+  )
+
 export function checkPrTitle(title, head) {
-  const branch = (head ?? '').toLowerCase()
-  for (const [id] of String(title ?? '').matchAll(/\bVEN-\d+\b/gi)) {
-    const lower = id.toLowerCase()
-    if (new RegExp(`(^|[^a-z0-9])${lower}(?!\\d)`).test(branch)) continue
-    return {
-      decision: 'deny',
-      reason:
-        `BLOCKED by .claude/hooks/guardrails.mjs: the PR title names ${id} but branch ` +
-        `\`${head}\` doesn't, so merging would mark ${id} Done. Drop ${id} from the title and ` +
-        `write "Part of ${id}" in the body, which links without closing. If this PR does ` +
-        `finish ${id}, open it from a branch whose name carries ${lower}.`,
-    }
+  const inTitle = ticketIds(title)
+  const inBranch = ticketIds(head)
+  const id = [...inTitle, ...inBranch].find((t) => !(inTitle.has(t) && inBranch.has(t)))
+  if (!id) return null
+  const where = inTitle.has(id)
+    ? `the title names ${id} but branch \`${head}\` doesn't`
+    : `branch \`${head}\` names ${id} but the title doesn't`
+  return {
+    decision: 'deny',
+    reason:
+      `BLOCKED by .claude/hooks/guardrails.mjs: ${where}, and Linear marks ${id} Done when ` +
+      `this merges. If the PR finishes ${id}, name it in both the title and the branch. If not, ` +
+      `drop it from both (rename the branch) and write "Part of ${id}" in the body, which links ` +
+      'without closing.',
   }
-  return null
 }
 
 function checkGhPrCreate(words, cwd, ctx) {
