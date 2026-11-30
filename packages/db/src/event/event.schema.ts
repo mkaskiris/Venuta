@@ -137,7 +137,7 @@ export const order = pgTable(
 
 /**
  * A Person's place at an Event, on one of its Ticket Types. Registering again
- * after a cancel adds a row, so a Person has at most one active row per Event.
+ * after a cancel adds a row, so a Person has at most one pending or active row per Event.
  */
 export const registration = pgTable(
   'registration',
