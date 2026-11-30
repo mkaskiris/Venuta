@@ -8,7 +8,7 @@ argument-hint: "[spec Project name or path]"
 # Venuta tickets
 
 1. **Gather**: work from the conversation, or fetch the spec Project the user passed (description and comments). If the code area is unfamiliar, `venuta-scout` maps it. Look for a **prefactor** that makes the change easy; it becomes the first ticket.
-2. **Slice vertically**: each ticket is a **tracer bullet**: a narrow but complete path through every layer (schema, `core`, oRPC, UI, tests), demoable on its own and sized for one fresh session.
+2. **Slice vertically**: each ticket is a **tracer bullet**: a narrow but complete path through every layer (schema, `core`, oRPC, UI, tests), demoable on its own and sized for one fresh session. A slice that would measure L ([gates.md](../venuta-mode/gates.md)) splits into thinner slices, each still crossing every layer.
    - **Wide refactors and schema changes** go expand → migrate in batches → contract, each batch its own ticket blocked by the expand.
 3. **Propose** the breakdown once, as a numbered list: title, blocked by, what it delivers, size and risk (per [gates.md](../venuta-mode/gates.md)), builder (`venuta-builder` or `venuta-builder-lite`), decisions and open questions. A ticket with a gates.md risk goes to `venuta-builder`, however small it looks. Each acceptance criterion names its test seam (unit, oRPC, route, e2e); walk the ticket's own actions in sequence (do A, then B) and check every criterion still holds. End with ➡️ "publish as is". Iterate until the user accepts.
 4. **Publish** per [tracker.md](../venuta-mode/tracker.md), blockers first so links use real ids, labelled `ready-for-agent`, in the spec's Project. Leave the Project description untouched.

@@ -60,3 +60,27 @@ console.log(`size: ${size}`)
 console.log(`base: ${base} (${mergeBase.slice(0, 7)})`)
 console.log(`files: ${files}, lines: ${lines}`)
 console.log(`risks: ${risks.size ? [...risks].join(', ') : 'none'}`)
+
+// Comment share of added production lines; gates.md caps it.
+const PROD = /\.(ts|tsx|js|mjs)$/
+const NOT_PROD = /(\.test\.|\/e2e\/|\/testing\/|^\.claude\/)/
+let added = 0
+let comments = 0
+for (const [file] of counted) {
+  if (!PROD.test(file) || NOT_PROD.test(file)) continue
+  const lines = untracked.includes(file)
+    ? readFileSync(file, 'utf8').split('\n')
+    : git('diff', '-U0', mergeBase, '--', file)
+        .split('\n')
+        .filter((l) => l.startsWith('+') && !l.startsWith('+++ '))
+        .map((l) => l.slice(1))
+  for (const line of lines) {
+    if (!line.trim()) continue
+    added++
+    if (/^\s*(\/\/|\/\*|\*)/.test(line)) comments++
+  }
+}
+const share = added ? Math.round((comments / added) * 100) : 0
+console.log(
+  `comments: ${comments} of ${added} added prod lines (${share}%)${share > 8 ? ' - over 8%, trim' : ''}`,
+)
