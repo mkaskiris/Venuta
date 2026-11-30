@@ -296,7 +296,8 @@ const img = (alt, f) => (f ? `![${alt}](${urls.get(f)})` : '')
 const blocks = ['## Evidence\n']
 for (const { test, rows, motion } of sections) {
   if (!rows.length && !motion) continue
-  const lines = [`**${test.title}**`]
+  // Folded per test, so a PR body with many tests stays short.
+  const lines = [`<details>\n<summary>${test.title}</summary>`]
   if (motion) {
     lines.push(`\n${img(test.title, motion.gif)}\n\n[Full video](${urls.get(motion.video)})`)
   }
@@ -311,6 +312,7 @@ for (const { test, rows, motion } of sections) {
     )
     lines.push(`\n${head}\n${body.join('\n')}`)
   }
+  lines.push('\n</details>')
   blocks.push(`${lines.join('\n')}\n`)
 }
 console.log(blocks.join('\n'))
