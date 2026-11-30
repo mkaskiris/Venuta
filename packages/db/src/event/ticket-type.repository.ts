@@ -115,7 +115,7 @@ export function update(
   shortCode: string,
   id: string,
   version: number,
-  values: TicketTypeValues,
+  values: TicketTypeValues & { capacity: number | null },
   now: Date,
 ): Promise<TicketTypeRow | undefined> {
   return db.transaction(async (tx) => {
@@ -130,9 +130,7 @@ export function update(
           eq(ticketType.eventId, eventId),
           eq(ticketType.id, id),
           eq(ticketType.version, version),
-          values.capacity === null || values.capacity === undefined
-            ? undefined
-            : lte(ticketType.registeredCount, values.capacity),
+          values.capacity === null ? undefined : lte(ticketType.registeredCount, values.capacity),
         ),
       )
       .returning(ticketTypeFields)
@@ -183,7 +181,6 @@ export function remove(
           eq(ticketType.organizationId, orgId),
           eq(ticketType.eventId, eventId),
           eq(ticketType.id, id),
-          eq(ticketType.registeredCount, 0),
           sql`not ${hasRegistrations}`,
           hasSibling,
         ),
@@ -226,8 +223,15 @@ export async function findState(
   return found
 }
 
-/** Whether a Published Event of the Org that hasn't ended at `now` has a Ticket Type priced above 0. */
-export async function hasPaidOnSale(db: Db, orgId: string, now: Date): Promise<boolean> {
+/**
+ * Whether a Ticket Type of the Org priced above 0 belongs to its Event with
+ * `shortCode`, or to a Published Event of the Org that hasn't ended at `onSaleAt`.
+ */
+export async function hasPaid(
+  db: Db,
+  orgId: string,
+  of: { shortCode: string } | { onSaleAt: Date },
+): Promise<boolean> {
   const [found] = await db
     .select({ id: ticketType.id })
     .from(ticketType)
@@ -236,25 +240,9 @@ export async function hasPaidOnSale(db: Db, orgId: string, now: Date): Promise<b
       and(
         eq(ticketType.organizationId, orgId),
         gt(ticketType.priceCents, 0),
-        eq(event.status, 'published'),
-        gt(event.endsAt, now),
-      ),
-    )
-    .limit(1)
-  return Boolean(found)
-}
-
-/** Whether the Org's Event with `shortCode` has a Ticket Type priced above 0. */
-export async function hasPaid(db: Db, orgId: string, shortCode: string): Promise<boolean> {
-  const [found] = await db
-    .select({ id: ticketType.id })
-    .from(ticketType)
-    .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
-    .where(
-      and(
-        eq(ticketType.organizationId, orgId),
-        eq(event.shortCode, shortCode),
-        gt(ticketType.priceCents, 0),
+        'shortCode' in of
+          ? eq(event.shortCode, of.shortCode)
+          : and(eq(event.status, 'published'), gt(event.endsAt, of.onSaleAt)),
       ),
     )
     .limit(1)

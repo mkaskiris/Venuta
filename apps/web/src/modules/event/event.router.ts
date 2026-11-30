@@ -178,10 +178,10 @@ export const event = {
     listRegisteredEvents(context.getDb(), context.person.id),
   ),
 
-  /** Creates a Draft Event in the Org, in the Org's Stripe account's currency unless it names one. */
+  /** Creates a Draft Event in the Org. */
   create: orgScopedWith({ event: eventFormInput }).handler(({ context, input }) => {
     if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-    return createEvent(context.getDb(), context.payments, context.org.id, input.event)
+    return createEvent(context.getDb(), context.org.id, input.event)
   }),
 
   /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */

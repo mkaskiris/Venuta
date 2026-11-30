@@ -120,7 +120,7 @@ export async function connectNewPaymentAccount(
 
 /**
  * Disconnects the Org's Stripe account. Stripe isn't told: the account stays as it is.
- * Callers go through event's `disconnectPayments`, which checks `canDisconnectPayments` first.
+ * Callers go through event's `disconnectPayments`, which checks for paid Ticket Types on sale first.
  */
 export function disconnectPaymentAccount(db: Db, orgId: string) {
   return orgs.markPaymentAccountDisconnected(db, orgId)

@@ -58,8 +58,7 @@ export const eventInput = z
     endsAt: instant,
     timeZone,
     location: eventLocation,
-    /** Left out: a new Event takes the Org's Stripe account's currency, an edit keeps its own. */
-    currency: currency.optional(),
+    currency,
   })
   .refine((event) => event.endsAt > event.startsAt, { path: ['endsAt'] })
   // A past start is fine; a past end would make a Published Event uneditable from the start.

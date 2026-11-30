@@ -9,7 +9,7 @@ import { currency } from './currency.ts'
 import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
-import { accountCurrency, canTakePayments } from './payment-account.ts'
+import { canTakePayments } from './payment-account.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
@@ -18,8 +18,8 @@ const shortCodeTries = 5
 /** The Ticket Type every new Event gets. */
 const generalAdmission = { name: 'General admission', priceCents: 0 }
 
-/** `input` as the stored columns; a missing currency leaves the stored one. */
-function toValues({ location, ...rest }: ValidEventInput): events.EventChanges {
+/** `input` as the stored columns. */
+function toValues({ location, ...rest }: ValidEventInput): events.EventValues {
   return {
     ...rest,
     venueName: location.kind === 'in_person' ? location.venueName : null,
@@ -82,19 +82,10 @@ export type Event = ReturnType<typeof toManagedEvent>
 
 /**
  * Creates a Draft Event in the Org with one free Ticket Type with no limit,
- * "General admission". Its currency is `input`'s, else the Org's Stripe
- * account's. Callers check the Member may.
+ * "General admission". Callers check the Member may.
  */
-export async function createEvent(
-  db: Db,
-  payments: Payments,
-  orgId: string,
-  input: ValidEventInput,
-): Promise<Event> {
-  const values = {
-    ...toValues(input),
-    currency: input.currency ?? (await accountCurrency(db, payments, orgId)),
-  }
+export async function createEvent(db: Db, orgId: string, input: ValidEventInput): Promise<Event> {
+  const values = toValues(input)
   for (let attempt = 0; attempt < shortCodeTries; attempt++) {
     const shortCode = newShortCode()
     const created = await events.insertWithTicketType(
@@ -189,7 +180,7 @@ export async function changeEventStatus(
   const now = new Date()
   if (
     to === 'published' &&
-    (await hasPaid(db, orgId, shortCode)) &&
+    (await hasPaid(db, orgId, { shortCode })) &&
     !(await canTakePayments(db, payments, orgId))
   ) {
     return fail('PAYMENTS_NOT_ENABLED')

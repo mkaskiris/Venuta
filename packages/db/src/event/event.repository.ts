@@ -31,9 +31,6 @@ export type EventValues = Pick<
   | 'currency'
 >
 
-/** An edit's values: the same, but a missing currency keeps the stored one. */
-export type EventChanges = Omit<EventValues, 'currency'> & { currency?: string | undefined }
-
 /** What an owner or admin sets on a Ticket Type, as stored. */
 export type TicketTypeValues = Pick<
   typeof ticketType.$inferInsert,
@@ -302,7 +299,7 @@ export function update(
   orgId: string,
   shortCode: string,
   version: number,
-  values: EventChanges,
+  values: EventValues,
   now: Date,
 ): Promise<{ before: EventPlaceRow; after: EventDetails; personIds: string[] } | undefined> {
   return db.transaction(async (tx) => {
@@ -319,9 +316,7 @@ export function update(
           scope,
           eq(event.version, version),
           isEditable(now),
-          values.currency === undefined
-            ? undefined
-            : or(eq(event.currency, values.currency), not(hasOrders)),
+          or(eq(event.currency, values.currency), not(hasOrders)),
         ),
       )
       .returning(eventDetailFields)

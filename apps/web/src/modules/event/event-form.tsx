@@ -57,11 +57,18 @@ export function eventValues(event: Event): EventFormValues {
 function toInput({ locationKind, venueName, address, url, currency, ...rest }: EventFormValues) {
   return {
     ...rest,
-    currency: currency || undefined,
     location:
       locationKind === 'in_person'
         ? { kind: locationKind, venueName: venueName.trim(), address: address.trim() }
         : { kind: locationKind, url },
+  }
+}
+
+/** The server's input for `values`, in the currency the select shows. */
+function toEventInput(values: EventFormValues, defaultCurrency: Currency) {
+  return {
+    ...toInput(values),
+    currency: values.currency || defaultCurrency,
   } satisfies EventFormInput
 }
 
@@ -106,8 +113,8 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
-function validate({ value }: { value: EventFormValues }) {
-  const result = eventFormInput.safeParse(toInput(value))
+function validate(value: EventFormValues, defaultCurrency: Currency) {
+  const result = eventFormInput.safeParse(toEventInput(value, defaultCurrency))
   if (result.success) return undefined
   const { fields, unplaced } = issuesByField(result.error.issues, fieldAtPath, invalidMessage)
   return { form: unplaced ? m.events_invalid() : undefined, fields }
@@ -149,13 +156,8 @@ export function EventForm({
 }) {
   const form = useForm({
     defaultValues,
-    validators: { onSubmit: validate },
-    // Sends the currency the select shows; a locked one is left out, so the Event keeps its own.
-    onSubmit: ({ value }) =>
-      onSave({
-        ...toInput(value),
-        currency: currencyLocked ? undefined : value.currency || defaultCurrency,
-      }),
+    validators: { onSubmit: ({ value }) => validate(value, defaultCurrency) },
+    onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
   })
 
   return (

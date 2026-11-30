@@ -166,6 +166,7 @@ const defaultEvent = {
   endsAt: '2099-05-20T17:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
+  currency: 'EUR',
 }
 
 function getEvent(manager: ApiPerson, org: ApiOrg, slug: string) {

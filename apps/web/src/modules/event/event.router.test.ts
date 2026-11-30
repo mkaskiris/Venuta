@@ -1,5 +1,6 @@
 import { call } from '@orpc/server'
 import { notConfiguredPayments } from '@venuta/core'
+import { currencies } from '@venuta/core/rules'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +37,7 @@ const summit: EventFormInput = {
   endsAt: '2099-07-01T18:00',
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
+  currency: 'EUR',
 }
 
 function eventsOfOrg(context: ORPCContext, orgId: string) {
@@ -79,20 +81,11 @@ describe('event.create', () => {
     ])
   })
 
-  it.each([
-    ["the Stripe account's default currency", { defaultCurrency: 'gbp' }, undefined, 'GBP'],
-    ['EUR for an account currency outside the list', { defaultCurrency: 'chf' }, undefined, 'EUR'],
-    [
-      'EUR for an account still onboarding without one',
-      { state: 'onboarding_incomplete', defaultCurrency: null },
-      undefined,
-      'EUR',
-    ],
-    ['EUR with no account connected', null, undefined, 'EUR'],
-    ['the currency it names over the account’s', { defaultCurrency: 'gbp' }, 'USD', 'USD'],
-  ] as const)('creates it in %s', async (_, account, currency, expected) => {
+  it.each(
+    currencies,
+  )("creates it in the currency it names, %s, whatever the Stripe account's", async (currency) => {
     const org = await ownedOrg()
-    if (account) await connectStripe(org, account)
+    await connectStripe(org, { defaultCurrency: 'gbp' })
 
     const created = await call(
       event.create,
@@ -100,20 +93,19 @@ describe('event.create', () => {
       { context: org.owner },
     )
 
-    expect(created.currency).toBe(expected)
+    expect(created.currency).toBe(currency)
   })
 
-  it('creates it in EUR when Stripe is not configured', async () => {
+  it('creates it when Stripe is not configured', async () => {
     const org = await ownedOrg()
-    await connectStripe(org, { defaultCurrency: 'gbp' })
 
     const created = await call(
       event.create,
-      { orgSlug: org.slug, event: summit },
+      { orgSlug: org.slug, event: { ...summit, currency: 'GBP' } },
       { context: { ...org.owner, payments: notConfiguredPayments } },
     )
 
-    expect(created.currency).toBe('EUR')
+    expect(created.currency).toBe('GBP')
   })
 
   it('creates an Event that has started', async () => {
@@ -140,6 +132,7 @@ describe('event.create', () => {
     ['an unknown time zone', { timeZone: 'Mars/Olympus_Mons' }],
     ['a venue and a join link', { location: { ...summit.location, url: 'https://x.example' } }],
     ['no location', { location: { kind: 'online' } }],
+    ['no currency', { currency: undefined }],
   ])('rejects %s and creates nothing', async (_, change) => {
     const { owner, orgId, slug } = await ownedOrg()
 
@@ -249,18 +242,6 @@ describe('event.update', () => {
     expect(
       await call(event.get, { orgSlug: slug, code: created.shortCode }, { context: owner }),
     ).toEqual(updated)
-  })
-
-  it('keeps its currency when the edit names none', async () => {
-    const { owner, slug, created } = await orgWithEvent({ ...summit, currency: 'USD' })
-
-    const updated = await call(
-      event.update,
-      { orgSlug: slug, code: created.shortCode, version: created.version, event: summit },
-      { context: owner },
-    )
-
-    expect(updated.currency).toBe('USD')
   })
 
   it.each([

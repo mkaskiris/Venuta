@@ -32,17 +32,6 @@ async function explainRefusal<R extends BusinessErrorCode = never>(
   return state && fail(ticket.reason(state))
 }
 
-/** A price above 0 needs the Org's Stripe account to take payments, read live. */
-async function checkPrice(
-  db: Db,
-  payments: Payments,
-  orgId: string,
-  input: TicketTypeInput,
-): Promise<Result<void, 'PAYMENTS_NOT_ENABLED'>> {
-  if (input.priceCents === 0 || (await canTakePayments(db, payments, orgId))) return ok(undefined)
-  return fail('PAYMENTS_NOT_ENABLED')
-}
-
 /**
  * The Org's Event with `shortCode`'s Ticket Types, first created first, or
  * undefined when the Org has no such Event. Callers check the reader may.
@@ -65,8 +54,10 @@ export async function addTicketType(
   input: TicketTypeInput,
 ): Promise<Result<TicketType, 'PAYMENTS_NOT_ENABLED' | EventClosed> | undefined> {
   const now = new Date()
-  const price = await checkPrice(db, payments, orgId, input)
-  if (!price.ok) return price
+  // A price above 0 needs the Org's Stripe account to take payments, read live.
+  if (input.priceCents > 0 && !(await canTakePayments(db, payments, orgId))) {
+    return fail('PAYMENTS_NOT_ENABLED')
+  }
   const added = await ticketTypes.insert(
     db,
     orgId,
@@ -106,10 +97,13 @@ export async function updateTicketType(
   const stored = await ticketTypes.findState(db, orgId, shortCode, id)
   if (!stored) return undefined
   if (stored.version !== version) return fail('TICKET_TYPE_CONFLICT')
-  // Only a new price needs Stripe.
-  if (stored.priceCents !== input.priceCents) {
-    const price = await checkPrice(db, payments, orgId, input)
-    if (!price.ok) return price
+  // Only a new price above 0 needs Stripe.
+  if (
+    stored.priceCents !== input.priceCents &&
+    input.priceCents > 0 &&
+    !(await canTakePayments(db, payments, orgId))
+  ) {
+    return fail('PAYMENTS_NOT_ENABLED')
   }
   const updated = await ticketTypes.update(db, orgId, shortCode, id, version, input, now)
   if (updated) return ok(updated)

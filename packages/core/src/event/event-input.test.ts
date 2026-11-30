@@ -16,11 +16,12 @@ describe('eventInput', () => {
     expect(eventInput.parse({ ...valid, title: '  Tech Summit  ' })).toEqual(valid)
   })
 
-  it('accepts an online Event without a description or currency', () => {
+  it('accepts an online Event without a description', () => {
     const online = { kind: 'online', url: 'https://meet.example.com/summit' } as const
-    expect(
-      eventInput.parse({ ...valid, description: undefined, currency: undefined, location: online }),
-    ).toMatchObject({ description: '', currency: undefined, location: online })
+    expect(eventInput.parse({ ...valid, description: undefined, location: online })).toMatchObject({
+      description: '',
+      location: online,
+    })
   })
 
   it('accepts a start that has passed, if the end has not', () => {
@@ -61,6 +62,7 @@ describe('eventInput', () => {
     ['an unknown time zone', { timeZone: 'Mars/Olympus_Mons' }, 'timeZone'],
     ['a UTC offset instead of a time zone', { timeZone: '+02:00' }, 'timeZone'],
     ['a currency outside the list', { currency: 'JPY' }, 'currency'],
+    ['no currency', { currency: undefined }, 'currency'],
     [
       'a venue without an address',
       { location: { kind: 'in_person', venueName: 'Megaron', address: ' ' } },
