@@ -2,13 +2,17 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import type { PageInput } from '../page.ts'
+import type { Currency } from './currency.ts'
 import { toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 
+/** A free Order's currency until VEN-58 gives the Event its own. */
+const freeOrderCurrency: Currency = 'EUR'
+
 /**
- * Registers the Person for the Published Event with `shortCode`, or registers
- * them again after they cancelled. Returns the Event, for the confirmation
- * email, or undefined when there is no such Event.
+ * Registers the Person for the Published Event with `shortCode` through a new
+ * free Order, or registers them again after they cancelled. Returns the Event,
+ * for the confirmation email, or undefined when there is no such Event.
  */
 export async function registerForEvent(
   db: Db,
@@ -17,7 +21,11 @@ export async function registerForEvent(
 ): Promise<
   Result<RegisteredEvent, 'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED'> | undefined
 > {
-  const registered = await registrations.register(db, shortCode, personId, crypto.randomUUID())
+  const registered = await registrations.register(db, shortCode, personId, {
+    registrationId: crypto.randomUUID(),
+    orderId: crypto.randomUUID(),
+    currency: freeOrderCurrency,
+  })
   if (registered) return registered.ok ? ok(toEvent(registered.value)) : registered
   // The write already refused, so this read only says why.
   const state = await registrations.findRegistrationState(db, shortCode, personId)

@@ -1122,3 +1122,104 @@ describe('event.update with Registrations', () => {
     expect(other.mailer.sent).toEqual([])
   })
 })
+
+describe('the Order a Registration is made through', () => {
+  function ordersOf(context: ORPCContext, eventId: string) {
+    return context.getDb().select().from(schema.order).where(eq(schema.order.eventId, eventId))
+  }
+
+  it('is one completed free Order in EUR, holding the Registration at its price of 0', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Attendee')
+
+    await register(attendee, org.code)
+
+    const session = await attendee.getAuth().api.getSession({ headers: attendee.headers })
+    const orders = await ordersOf(org.owner, org.id)
+    expect(orders).toEqual([
+      expect.objectContaining({
+        organizationId: org.orgId,
+        personId: session?.user.id,
+        totalCents: 0,
+        currency: 'EUR',
+        status: 'completed',
+      }),
+    ])
+    expect(await registrationsOf(org.owner, org.id)).toEqual([
+      expect.objectContaining({
+        orderId: orders[0]?.id,
+        priceCents: 0,
+        vatRateBp: 0,
+        vatAmountCents: 0,
+      }),
+    ])
+  })
+
+  it('is not left behind when the Person is already registered', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Attendee')
+    await register(attendee, org.code)
+
+    await expect(register(attendee, org.code)).rejects.toMatchObject({
+      code: 'ALREADY_REGISTERED',
+    })
+
+    expect(await ordersOf(org.owner, org.id)).toHaveLength(1)
+  })
+
+  it('stays when its Registration is cancelled, and registering again makes a new one', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Attendee')
+    await register(attendee, org.code)
+    const [first] = await ordersOf(org.owner, org.id)
+
+    await cancelRegistration(attendee, org.code)
+
+    expect(await ordersOf(org.owner, org.id)).toEqual([first])
+
+    await register(attendee, org.code)
+
+    const orders = await ordersOf(org.owner, org.id)
+    expect(orders).toHaveLength(2)
+    const second = orders.find((order) => order.id !== first?.id)
+    expect(second).toMatchObject({ status: 'completed', totalCents: 0 })
+    expect(await registrationsOf(org.owner, org.id)).toContainEqual(
+      expect.objectContaining({ status: 'active', orderId: second?.id }),
+    )
+  })
+
+  it("belongs to its Event's Org, which another Org can't read or cancel through", async () => {
+    const org = await orgWithPublishedEvent()
+    const other = await orgWithPublishedEvent()
+    const ada = await signedInPerson('Ada')
+    await register(ada, org.code)
+    await register(ada, other.code)
+    const [registration] = await registrationsOf(org.owner, org.id)
+    if (!registration) throw new Error('Not registered')
+
+    const asOther = { slug: other.slug, code: org.code }
+    await expect(
+      call(
+        event.listRegistrations,
+        { orgSlug: asOther.slug, code: asOther.code },
+        { context: other.owner },
+      ),
+    ).resolves.toEqual({ items: [], nextCursor: null })
+    await expect(
+      call(
+        event.cancelAttendeeRegistration,
+        { orgSlug: asOther.slug, code: asOther.code, registrationId: registration.id },
+        { context: other.owner },
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    const orders = await ordersOf(org.owner, org.id)
+    expect(orders).toEqual([
+      expect.objectContaining({ id: registration.orderId, organizationId: org.orgId }),
+    ])
+    expect(await ordersOf(other.owner, other.id)).toEqual([
+      expect.objectContaining({ organizationId: other.orgId }),
+    ])
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'active' }])
+  })
+})

@@ -31,7 +31,7 @@ describe('tenant foreign keys', () => {
     ).rejects.toMatchObject({ code: '23503' })
   })
 
-  it('refuses a Registration whose Ticket Type belongs to another Event', async () => {
+  it('refuses a Registration whose Ticket Type or Order belongs to another Event', async () => {
     await pool.query(`
       insert into organization (id, name, slug) values ('org-c', 'C', 'c');
       insert into person (id, name, email) values ('person-c', 'Ada', 'ada@example.com');
@@ -41,15 +41,30 @@ describe('tenant foreign keys', () => {
             'Europe/Athens', 'https://example.com/join', 'cdef2345'),
           ('event-c2', 'org-c', 'Meetup', '2026-08-01T10:00Z', '2026-08-01T18:00Z',
             'Europe/Athens', 'https://example.com/join', 'cdef6789');
-      insert into ticket_type (id, org_id, event_id, name) values ('tt-c2', 'org-c', 'event-c2', 'General');
+      insert into ticket_type (id, org_id, event_id, name)
+        values ('tt-c1', 'org-c', 'event-c1', 'General'), ('tt-c2', 'org-c', 'event-c2', 'General');
+      insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+        values
+          ('order-c1', 'org-c', 'event-c1', 'person-c', 0, 'EUR', 'completed'),
+          ('order-c2', 'org-c', 'event-c2', 'person-c', 0, 'EUR', 'completed');
     `)
-
-    await expect(
+    const registerOn = (id: string, ticketTypeId: string, orderId: string) =>
       pool.query(
-        `insert into registration (id, org_id, event_id, ticket_type_id, person_id)
-          values ('reg', 'org-c', 'event-c1', 'tt-c2', 'person-c')`,
-      ),
-    ).rejects.toMatchObject({ code: '23503' })
+        `insert into registration
+          (id, org_id, event_id, ticket_type_id, order_id, person_id, price_cents, vat_rate_bp, vat_amount_cents)
+          values ($1, 'org-c', 'event-c1', $2, $3, 'person-c', 0, 0, 0)`,
+        [id, ticketTypeId, orderId],
+      )
+
+    await expect(registerOn('reg-1', 'tt-c2', 'order-c1')).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'registration_org_id_event_id_ticket_type_id_fk',
+    })
+    await expect(registerOn('reg-2', 'tt-c1', 'order-c2')).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'registration_org_id_event_id_order_id_fk',
+    })
+    await expect(registerOn('reg-3', 'tt-c1', 'order-c1')).resolves.toBeDefined()
   })
 
   it('include org_id on both sides whenever both tables are tenant-owned', async () => {
