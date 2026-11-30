@@ -5,10 +5,12 @@ description: Venuta's rules for Playwright specs in apps/web/e2e. Use when writi
 
 # Venuta e2e
 
-A spec proves one feature in the browser, and its `shot()` calls become the PR's evidence (`.claude/skills/venuta-mode/scripts/pr-screenshots.mjs`, which makes a GIF and screenshots per test). Evidence that starts at sign-up buries the feature, so every test shows only the feature.
+A spec proves one feature in the browser, and its `shot()` calls become the PR's before/after evidence (`.claude/skills/venuta-mode/scripts/pr-evidence.mjs`). Evidence that starts at sign-up buries the feature, so every test shows only the feature.
 
 - **Set up through the API.** `e2e/arrange.ts` signs Persons up and in, creates Orgs and adds Members through `/api/auth`. Extend it when a test needs new state. Drive the UI only for the journey under test.
 - **First `shot()` after setup**, on the first screen of the feature.
+- **Same step names before and after.** Stills pair by `shot()` name, so keep a step's name when the screen changes.
+- **`@motion` only for motion or timing** (`test(title, { tag: '@motion' }, …)`): it adds a GIF and a full video to the evidence.
 - **One test per role or state** (owner, admin, staff, non-member, signed out), each titled as the behaviour it proves. The title names its GIF and screenshots.
 - **Own client IP per Person** (`newClientIp`, `signInPage`), so reruns aren't rate limited.
 - **Hydrate before the first click.** On a server-rendered page, navigate with `gotoHydrated` (`e2e/session.ts`); a click before React hydrates does nothing.
