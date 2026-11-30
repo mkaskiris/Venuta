@@ -4,6 +4,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
+import { paymentAccount } from '#/modules/organization/payment-account.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
@@ -553,6 +554,50 @@ describe('event.listOfOrg', () => {
 })
 
 describe('event.changeStatus', () => {
+  describe('with a Ticket Type priced above 0', () => {
+    /** A Draft Event with a paid Ticket Type, its Org's Stripe account then left `as`. */
+    async function draftWithPaidTickets(as: 'can_take_payments' | 'restricted' | 'disconnected') {
+      const org = await orgWithPublishedEvent({}, { draft: true })
+      const accountId = await connectStripe(org)
+      await call(
+        event.addTicketType,
+        {
+          orgSlug: org.slug,
+          code: org.code,
+          ticketType: { name: 'VIP', priceCents: 5000, vatRateBp: 2100, capacity: null },
+        },
+        { context: org.owner },
+      )
+      if (as === 'restricted') org.payments.update(accountId, { state: 'restricted' })
+      if (as === 'disconnected') {
+        await call(paymentAccount.disconnect, { orgSlug: org.slug }, { context: org.owner })
+      }
+      return org
+    }
+
+    it.each([
+      'restricted',
+      'disconnected',
+    ] as const)('refuses to publish it with a Stripe account %s, with PAYMENTS_NOT_ENABLED', async (as) => {
+      const org = await draftWithPaidTickets(as)
+
+      await expect(publish(org.owner, org.slug, org.current)).rejects.toMatchObject({
+        code: 'PAYMENTS_NOT_ENABLED',
+        defined: true,
+      })
+      const [stored] = await eventsOfOrg(org.owner, org.orgId)
+      expect(stored?.status).toBe('draft')
+    })
+
+    it('publishes it while the Stripe account can take payments', async () => {
+      const org = await draftWithPaidTickets('can_take_payments')
+
+      await expect(publish(org.owner, org.slug, org.current)).resolves.toMatchObject({
+        status: 'published',
+      })
+    })
+  })
+
   it('publishes a Draft Event and moves it back to Draft', async () => {
     const { owner, slug, created } = await orgWithEvent(summit)
     const code = created.shortCode

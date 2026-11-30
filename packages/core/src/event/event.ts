@@ -1,6 +1,6 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
-import { listOfPublished } from '@venuta/db/event/ticket-type.repository'
+import { hasPaid, listOfPublished } from '@venuta/db/event/ticket-type.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
@@ -9,7 +9,7 @@ import { currency } from './currency.ts'
 import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
-import { accountCurrency } from './payment-account.ts'
+import { accountCurrency, canTakePayments } from './payment-account.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
@@ -168,19 +168,32 @@ export async function findEvent(db: Db, orgId: string, shortCode: string) {
 /**
  * Moves the Org's Event with `shortCode` to `to`, Draft to Published or back,
  * if it is still at `version` and nobody is registered for it, or returns
- * undefined when the Org has none. Callers check the Member may.
+ * undefined when the Org has none. Publishing paid Ticket Types needs the
+ * Org's Stripe account to take payments, read live. Callers check the Member may.
  */
 export async function changeEventStatus(
   db: Db,
+  payments: Payments,
   orgId: string,
   shortCode: string,
   version: number,
   to: StatusTarget,
 ): Promise<
-  Result<Event, 'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS' | 'EVENT_ENDED'> | undefined
+  | Result<
+      Event,
+      'EVENT_CONFLICT' | 'EVENT_HAS_REGISTRATIONS' | 'EVENT_ENDED' | 'PAYMENTS_NOT_ENABLED'
+    >
+  | undefined
 > {
   const from = statusBefore(to)
   const now = new Date()
+  if (
+    to === 'published' &&
+    (await hasPaid(db, orgId, shortCode)) &&
+    !(await canTakePayments(db, payments, orgId))
+  ) {
+    return fail('PAYMENTS_NOT_ENABLED')
+  }
   const moved = await events.updateStatus(db, orgId, shortCode, version, from, to, now)
   if (moved) return ok(toManagedEvent(moved))
   const found = await events.findByShortCode(db, orgId, shortCode)

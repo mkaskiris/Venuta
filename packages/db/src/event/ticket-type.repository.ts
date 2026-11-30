@@ -239,3 +239,20 @@ export async function hasPaidOnSale(db: Db, orgId: string, now: Date): Promise<b
     .limit(1)
   return Boolean(found)
 }
+
+/** Whether the Org's Event with `shortCode` has a Ticket Type priced above 0. */
+export async function hasPaid(db: Db, orgId: string, shortCode: string): Promise<boolean> {
+  const [found] = await db
+    .select({ id: ticketType.id })
+    .from(ticketType)
+    .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
+    .where(
+      and(
+        eq(ticketType.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        gt(ticketType.priceCents, 0),
+      ),
+    )
+    .limit(1)
+  return Boolean(found)
+}
