@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+// Records a Playwright spec on the base ref and on the working tree, and prints PR evidence:
+// a before/after table of the `shot()` stills per test, plus a GIF and a link to the full video
+// for tests tagged `@motion`. Files go to the draft release `pr-evidence`; nothing is committed.
+// Usage: node .claude/skills/venuta-mode/scripts/pr-evidence.mjs <spec> <slug>
+//          [--grep <regex>] [--base <ref>] [--no-before] [--dry-run]
+// <spec>: Playwright spec path from the repo root. --grep: only the tests the PR changes.
+// --base (default origin/main): the "before" app, run from a temporary worktree on port 3000.
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+
+const args = process.argv.slice(2)
+const flag = (name) => args.includes(name)
+const option = (name) => {
+  const i = args.indexOf(name)
+  return i === -1 ? undefined : args[i + 1]
+}
+const dry = flag('--dry-run')
+const grep = option('--grep')
+const baseRef = flag('--no-before') ? undefined : (option('--base') ?? 'origin/main')
+const optionValues = new Set([grep, option('--base')])
+const [spec, slug] = args.filter((a) => !a.startsWith('--') && !optionValues.has(a))
+if (!spec || !slug) {
+  console.error(
+    'usage: pr-evidence.mjs <spec> <slug> [--grep <regex>] [--base <ref>] [--no-before] [--dry-run]',
+  )
+  process.exit(2)
+}
+if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) {
+  console.error('slug: lowercase letters, digits, ".", "_" and "-" only')
+  process.exit(2)
+}
+
+const isWin = process.platform === 'win32'
+const run = (cmd, a, opts = {}) =>
+  execFileSync(cmd, a, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    shell: isWin && (cmd === 'pnpm' || cmd === 'npx'),
+    ...opts,
+  })
+const git = (a, opts) => run('git', a, opts).trim()
+
+const root = git(['rev-parse', '--show-toplevel'])
+const specPath = resolve(root, spec)
+if (!existsSync(specPath)) {
+  console.error(`spec not found: ${spec}`)
+  process.exit(2)
+}
+const appDir = resolve(root, 'apps/web')
+const work = mkdtempSync(join(tmpdir(), 'pr-evidence-'))
+
+const slugOf = (title) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+/**
+ * Runs the spec from this checkout against the app served from `serverDir`.
+ * Returns the stills directory and each test in spec order, or undefined when the run broke.
+ */
+function record(label, serverDir, reuseExistingServer) {
+  const dir = join(work, label)
+  const shots = join(dir, 'shots')
+  mkdirSync(shots, { recursive: true })
+  const report = join(dir, 'report.json')
+  // Next to the app's own config, so it resolves the app's dependencies.
+  const cfgPath = join(appDir, `.pr-shots.${process.pid}.config.mjs`)
+  writeFileSync(
+    cfgPath,
+    `import { defineConfig, devices } from '@playwright/test'
+const viewport = { width: 1280, height: 800 }
+export default defineConfig({
+  testDir: ${JSON.stringify(dirname(specPath))},
+  testMatch: ${JSON.stringify(basename(specPath))},
+  outputDir: ${JSON.stringify(join(dir, 'results'))},
+  reporter: [['list'], ['json', { outputFile: ${JSON.stringify(report)} }]],
+  workers: 1,
+  timeout: 120_000,
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL: 'http://localhost:3000',
+    viewport,
+    video: { mode: 'on', size: viewport },
+    // Paces clicks and typing so the recording can be followed.
+    launchOptions: { slowMo: 300 },
+  },
+  webServer: {
+    command: 'pnpm dev',
+    cwd: ${JSON.stringify(serverDir)},
+    url: 'http://localhost:3000',
+    reuseExistingServer: ${reuseExistingServer},
+    timeout: 180_000,
+  },
+})
+`,
+  )
+  try {
+    const pwArgs = ['exec', 'playwright', 'test', '-c', basename(cfgPath)]
+    // Quoted on Windows, where the shell would split a pattern at a space.
+    if (grep) pwArgs.push('--grep', isWin ? JSON.stringify(grep) : grep)
+    // Relative to cwd: on Windows the shell would split an absolute path at a space.
+    const t = spawnSync('pnpm', pwArgs, {
+      cwd: appDir,
+      // Playwright's report goes to stderr: stdout carries only the Markdown for the PR body.
+      stdio: ['inherit', process.stderr, 'inherit'],
+      shell: isWin,
+      env: { ...process.env, SHOTS: shots },
+    })
+    if (t.status !== 0) console.error(`${label}: the spec failed`)
+  } finally {
+    rmSync(cfgPath, { force: true })
+  }
+  if (!existsSync(report)) return undefined
+  const tests = []
+  const collect = (suite) => {
+    for (const s of suite.specs ?? []) {
+      const result = s.tests.at(0)?.results.at(-1)
+      if (!result) continue
+      tests.push({
+        title: s.title,
+        slug: slugOf(s.title),
+        // The JSON report drops the tag's @.
+        motion: (s.tags ?? []).some((t) => t.replace(/^@/, '') === 'motion'),
+        passed: s.ok,
+        video: result.attachments.find((a) => a.name === 'video')?.path,
+      })
+    }
+    for (const child of suite.suites ?? []) collect(child)
+  }
+  for (const suite of JSON.parse(readFileSync(report, 'utf8')).suites) collect(suite)
+  return { shots, tests }
+}
+
+const after = record('after', appDir, true)
+if (!after?.tests.length || after.tests.some((t) => !t.passed)) {
+  console.error('the spec fails on the working tree; nothing published')
+  process.exit(1)
+}
+
+let before
+if (baseRef) {
+  // The base app runs from its own worktree; the spec and its helpers come from this
+  // checkout, so on the base the test stops where the feature is missing.
+  const wt = join(work, 'base')
+  if (baseRef.startsWith('origin/')) git(['fetch', 'origin', baseRef.slice('origin/'.length)])
+  git(['worktree', 'add', '--detach', wt, baseRef])
+  try {
+    run('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
+      cwd: wt,
+      stdio: ['ignore', process.stderr, 'inherit'],
+    })
+    copyFileSync(join(appDir, '.env.local'), join(wt, 'apps/web/.env.local'))
+    // Not reused: a server already on port 3000 is not the base app.
+    before = record('before', join(wt, 'apps/web'), false)
+  } finally {
+    // Not `git worktree remove`: on Windows it gives up on a deep node_modules.
+    rmSync(wt, { recursive: true, force: true, maxRetries: 5 })
+    git(['worktree', 'prune'])
+  }
+  if (!before) {
+    console.error('the base run did not start; nothing published')
+    process.exit(1)
+  }
+}
+
+const out = join(work, 'out')
+mkdirSync(out)
+const stillsOf = (dir, test) =>
+  readdirSync(dir)
+    .filter((f) => f.startsWith(`${test.slug}-`) && f.endsWith('.jpg'))
+    .sort()
+// `<test>-<NN>-<step>.jpg`: before and after are paired by step name, not number.
+const stepOf = (test, f) =>
+  f
+    .slice(test.slug.length + 1)
+    .replace(/^\d+-/, '')
+    .replace(/\.jpg$/, '')
+
+const sections = []
+for (const test of after.tests) {
+  const rows = stillsOf(after.shots, test).map((f) => {
+    const step = stepOf(test, f)
+    const name = `${slug}--${test.slug}--${step}--after.jpg`
+    copyFileSync(join(after.shots, f), join(out, name))
+    const row = { step, after: name }
+    const b = before && stillsOf(before.shots, test).find((g) => stepOf(test, g) === step)
+    if (b) {
+      row.before = `${slug}--${test.slug}--${step}--before.jpg`
+      copyFileSync(join(before.shots, b), join(out, row.before))
+    }
+    return row
+  })
+  let motion
+  if (test.motion && test.video && existsSync(test.video)) {
+    motion = { gif: `${slug}--${test.slug}.gif`, video: `${slug}--${test.slug}.webm` }
+    copyFileSync(test.video, join(out, motion.video))
+    // shots.ts records when the first step showed, so the GIF skips setup and hydration.
+    const start = join(after.shots, `${test.slug}.start`)
+    const skip = existsSync(start) ? Math.max(0, Number(readFileSync(start, 'utf8')) - 0.3) : 0
+    if (!gif(test.video, skip, join(out, motion.gif))) motion.gif = undefined
+  }
+  sections.push({ test, rows, motion })
+}
+
+function gif(video, skip, file) {
+  // npx puts the fetched package's node_modules/.bin on PATH; require it from there.
+  const locate =
+    "const p=require('path'),d=process.env.PATH.split(p.delimiter).find(x=>require('fs').existsSync(p.join(x,'..','ffmpeg-static')));console.log(require(p.join(d,'..','ffmpeg-static')))"
+  gif.ffmpeg ??= run('npx', [
+    '-y',
+    '-p',
+    'ffmpeg-static',
+    'node',
+    '-e',
+    JSON.stringify(locate),
+  ]).trim()
+  const r = spawnSync(
+    gif.ffmpeg,
+    [
+      '-y',
+      '-ss',
+      String(skip),
+      '-i',
+      video,
+      '-filter_complex',
+      'fps=10,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse',
+      file,
+    ],
+    { stdio: ['ignore', 'ignore', 'inherit'] },
+  )
+  if (r.status !== 0) console.error(`ffmpeg failed on ${video}; continuing without its GIF`)
+  return r.status === 0
+}
+
+const files = readdirSync(out)
+if (!files.length) {
+  console.error('no screenshots or video produced; nothing to publish')
+  process.exit(1)
+}
+
+const release = 'pr-evidence'
+let urls
+if (dry) {
+  urls = new Map(files.map((f) => [f, join(out, f)]))
+} else {
+  // A draft: the repo's releases are immutable once published, and a draft never makes a tag.
+  if (spawnSync('gh', ['release', 'view', release], { stdio: 'ignore' }).status !== 0) {
+    run('gh', [
+      'release',
+      'create',
+      release,
+      '--draft',
+      '--title',
+      'PR evidence',
+      '--notes',
+      'Screenshots and videos for PR bodies. Never published.',
+    ])
+  }
+  run('gh', ['release', 'upload', release, '--clobber', ...files.map((f) => join(out, f))])
+  const assets = JSON.parse(run('gh', ['release', 'view', release, '--json', 'assets'])).assets
+  urls = new Map(assets.map((a) => [a.name, a.url]))
+}
+
+const img = (alt, f) => (f ? `![${alt}](${urls.get(f)})` : '')
+const blocks = ['## Evidence\n']
+for (const { test, rows, motion } of sections) {
+  if (!rows.length && !motion) continue
+  const lines = [`**${test.title}**`]
+  if (motion) {
+    lines.push(`\n${img(test.title, motion.gif)}\n\n[Full video](${urls.get(motion.video)})`)
+  }
+  if (rows.length) {
+    const head = before
+      ? `| Step | Before (\`${baseRef}\`) | After |\n| --- | --- | --- |`
+      : '| Step | After |\n| --- | --- |'
+    const body = rows.map((r) =>
+      before
+        ? `| ${r.step} | ${img(`before: ${r.step}`, r.before)} | ${img(`after: ${r.step}`, r.after)} |`
+        : `| ${r.step} | ${img(`after: ${r.step}`, r.after)} |`,
+    )
+    lines.push(`\n${head}\n${body.join('\n')}`)
+  }
+  blocks.push(`${lines.join('\n')}\n`)
+}
+console.log(blocks.join('\n'))
+if (dry) console.error(`dry run: files kept in ${out}`)
+else rmSync(work, { recursive: true, force: true })

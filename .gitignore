@@ -25,5 +25,5 @@ coverage
 # agent scratch (venuta-review merge input)
 .claude/tmp
 
-# Left by pr-screenshots.mjs while a run is going
+# Left by pr-evidence.mjs while a run is going
 .pr-shots.*
