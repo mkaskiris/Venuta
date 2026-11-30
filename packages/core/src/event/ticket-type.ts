@@ -105,7 +105,8 @@ export async function updateTicketType(
   if (closed) return fail(closed)
   const stored = await ticketTypes.findState(db, orgId, shortCode, id)
   if (!stored) return undefined
-  // Only a new price needs Stripe; an edit from an older version is refused below anyway.
+  if (stored.version !== version) return fail('TICKET_TYPE_CONFLICT')
+  // Only a new price needs Stripe.
   if (stored.priceCents !== input.priceCents) {
     const price = await checkPrice(db, payments, orgId, input)
     if (!price.ok) return price

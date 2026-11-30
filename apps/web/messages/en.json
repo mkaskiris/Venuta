@@ -290,7 +290,7 @@
   "payments_country_pick": "Choose a country",
   "payments_checking": "Checking with Stripe…",
   "payments_country_hint": "Stripe needs it to set up the account, and it can't be changed later.",
-  "payments_not_enabled": "Connect a Stripe account that can take payments before setting a price above 0.",
+  "payments_not_enabled": "Paid tickets need a Stripe account that can take payments.",
   "payments_paid_tickets_on_sale": "A published Event sells paid tickets. Make them free, or move the Event to Draft, before disconnecting Stripe.",
   "events_currency_locked": "The currency can't change once the Event has orders.",
   "events_field_currency": "Currency",

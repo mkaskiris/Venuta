@@ -37,9 +37,7 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   await dialog.getByLabel('Capacity').fill('50')
   await dialog.getByRole('button', { name: 'Save ticket type' }).click()
   await expect(
-    dialog.getByText(
-      'Connect a Stripe account that can take payments before setting a price above 0.',
-    ),
+    dialog.getByText('Paid tickets need a Stripe account that can take payments.'),
   ).toBeVisible()
   await shot('paid-refused')
 
