@@ -89,3 +89,19 @@ test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Sign in to register' })).toHaveCount(0)
   await shot('sold-out')
 })
+
+test('a signed-in Person sees a full Event as sold out, with nothing to register for', async ({
+  page,
+  request,
+}) => {
+  const slug = await summit(request, 1)
+  await register(await signedInPerson(request, 'First'), slug)
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await page.goto(`/events/${slug}`)
+
+  await expect(page.getByText('Sold out')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
+  await shot('sold-out')
+})

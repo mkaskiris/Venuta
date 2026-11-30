@@ -173,9 +173,11 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                 {priceLabel(ticketType.priceCents, event.currency)}
               </p>
             </div>
-            {/* A sold-out Event says so once, above. */}
-            {ticketType.soldOut && !event.soldOut ? (
-              <p className="text-sm font-medium">{m.registration_sold_out()}</p>
+            {ticketType.soldOut ? (
+              // A sold-out Event says so once, above.
+              event.soldOut ? null : (
+                <p className="text-sm font-medium">{m.registration_sold_out()}</p>
+              )
             ) : open && ticketType.priceCents === 0 ? (
               <Button
                 disabled={pending}
