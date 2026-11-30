@@ -22,8 +22,10 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S** | `pnpm verify` |
 | **M** | `pnpm verify`, then review: Spec |
-| **L** | `/simplify` (built-in skill, briefed with the ticket's decisions as settled), then M, plus the Correctness reviewer, plus Playwright on the touched user journey |
+| **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's decisions as settled), then a Correctness re-check of the simplify diff alone; Playwright on the touched user journey |
 | **Risk** | Adds the Correctness reviewer, whatever the size |
+
+Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8%, the builder trims comments to CLAUDE.md "Taste" first.
 
 A `/simplify` fix that changes fetching, caching or navigation is a behaviour change: prove it with the e2e spec for that journey before you keep it.
 
