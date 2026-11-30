@@ -120,7 +120,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 
 ### Guardrails
 
-The repo is private on GitHub Free, so there is no branch protection; `.claude/hooks/guardrails.mjs` blocks pushes to `main`, force-pushes and other history-destroying commands. Stricter rules for the release stage are tracked in VEN-5.
+The repo is private on GitHub Free, so there is no branch protection; `.claude/hooks/guardrails.mjs` blocks pushes to `main`, force-pushes and other history-destroying commands, and a PR whose title names a ticket its branch doesn't (Linear would close that ticket on merge). Stricter rules for the release stage are tracked in VEN-5.
 
 - Agents hold no production credentials: only the Neon `venuta-nonprod` key and Stripe test-mode keys.
 - Only a human runs `pnpm release` and `wrangler rollback`. Production migrations run only inside the release workflow.

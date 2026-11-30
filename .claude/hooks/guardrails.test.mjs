@@ -89,6 +89,41 @@ describe('other tools', () => {
     assert.equal(evaluate({ tool_name: 'Write', tool_input: { file_path: 'x.ts' } }), null))
 })
 
+describe('a PR title names only the ticket its branch carries', () => {
+  const t3 = (title, branch) =>
+    evaluate(
+      { tool_name: 'mcp__t3-code__pull_request_create', tool_input: { title, body: '' } },
+      { currentBranch: () => branch },
+    )?.decision ?? 'allow'
+  const github = (title, head) =>
+    evaluate({ tool_name: 'mcp__github__create_pull_request', tool_input: { title, head } })
+      ?.decision ?? 'allow'
+
+  test('an ADR PR naming the ticket from another branch is denied', () =>
+    assert.equal(t3('docs(adr): module boundaries (VEN-56)', 'me/adr-module-boundaries'), 'deny'))
+  test("the ticket's own branch may name it", () =>
+    assert.equal(t3('feat: orders (VEN-56)', 'me/ven-56-every-registration'), 'allow'))
+  test('a branch carrying a longer id does not count', () =>
+    assert.equal(t3('feat: x (VEN-5)', 'me/ven-56-orders'), 'deny'))
+  test('a title without a ticket id is allowed', () =>
+    assert.equal(t3('chore(agents): retro', 'chore/retro'), 'allow'))
+  test('GitHub MCP checks its head branch', () => {
+    assert.equal(github('fix: x (VEN-9)', 'chore/other'), 'deny')
+    assert.equal(github('fix: x (VEN-9)', 'feat/ven-9-x'), 'allow')
+  })
+  test('gh pr create checks --title against --head or the current branch', () => {
+    assert.equal(run('gh pr create --title "docs: x (VEN-56)" --body y', 'docs/x'), 'deny')
+    assert.equal(run('gh pr create -t "feat: x (VEN-56)" -H me/ven-56-x', 'docs/x'), 'allow')
+    assert.equal(run('gh pr create --title="feat: x (VEN-56)"', 'feat/ven-56-x'), 'allow')
+  })
+  test('settings.json wires the PR tools', () => {
+    const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'))
+    const { matcher } = settings.hooks.PreToolUse[0]
+    for (const tool of ['mcp__github__create_pull_request', 'mcp__t3-code__pull_request_create'])
+      assert.match(tool, new RegExp(`^(${matcher})$`))
+  })
+})
+
 describe('hook wire format (spawns the script like Claude Code does)', () => {
   const script = fileURLToPath(new URL('./guardrails.mjs', import.meta.url))
   const hook = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8' })
