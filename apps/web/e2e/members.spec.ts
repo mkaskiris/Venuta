@@ -1,5 +1,6 @@
-import { expect, type Page, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addMember, createOrg, signedInPerson, signInPage } from './arrange'
+import { expect, test } from './fixtures'
 import { screenshots } from './shots'
 
 function memberRow(page: Page, email: string) {

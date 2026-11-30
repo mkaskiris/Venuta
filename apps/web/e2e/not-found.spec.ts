@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
 import { signInPage } from './arrange'
+import { expect, test } from './fixtures'
 import { screenshots } from './shots'
 
 test('an unknown URL shows the not-found screen with a link home', async ({ page }) => {

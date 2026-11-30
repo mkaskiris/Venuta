@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test'
 import {
   addMember,
   connectStripe,
@@ -9,6 +8,7 @@ import {
   signInPage,
   testStripeAccount,
 } from './arrange'
+import { expect, test } from './fixtures'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 

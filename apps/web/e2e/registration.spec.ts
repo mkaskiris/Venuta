@@ -1,7 +1,8 @@
-import { type APIRequestContext, expect, test } from '@playwright/test'
+import type { APIRequestContext } from '@playwright/test'
 import { newEmail, publishedEvent, register, signedInPerson, signInPage } from './arrange'
+import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
-import { signIn, useOwnClientIp } from './session'
+import { setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -63,7 +64,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
   const slug = await summit(request)
   const email = newEmail()
   await signedInPerson(request, 'Ada Attendee', undefined, email)
-  await useOwnClientIp(page)
+  await setOwnClientIp(page)
   const shot = screenshots(page)
 
   await page.goto(`/events/${slug}`)

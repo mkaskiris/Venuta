@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test'
 import { addMember, createOrg, signedInPerson, signInPage } from './arrange'
-import { useOwnClientIp } from './session'
+import { expect, test } from './fixtures'
+import { setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 test('an owner edits the Org name and logo in its settings', async ({ page }) => {
@@ -107,7 +107,7 @@ test("a signed-out visitor is sent to sign in from an Org's settings", async ({
 }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  await useOwnClientIp(page)
+  await setOwnClientIp(page)
   const shot = screenshots(page)
 
   await page.goto(`/orgs/${org.slug}/settings`)

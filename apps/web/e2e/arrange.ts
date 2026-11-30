@@ -5,7 +5,7 @@ import { shortCodeOf } from '@venuta/core'
 import { openRequestDb, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { linkInEmailTo } from './mailpit'
-import { newClientIp } from './session'
+import { newClientIp, setOwnClientIp } from './session'
 
 // Arranges a test through Better Auth's /api/auth endpoints instead of the UI,
 // so a spec's steps and screenshots show only the feature it tests.
@@ -65,7 +65,7 @@ export async function signedInPerson(
  */
 export async function signInPage(page: Page, name: string, email?: string) {
   const ip = newClientIp()
-  await page.setExtraHTTPHeaders({ 'cf-connecting-ip': ip })
+  await setOwnClientIp(page, ip)
   return signedInPerson(page.request, name, ip, email)
 }
 

@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test'
 import {
   cancelEvent,
   createEvent,
@@ -9,6 +8,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { screenshots } from './shots'
 

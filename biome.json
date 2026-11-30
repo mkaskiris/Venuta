@@ -41,6 +41,26 @@
   },
   "overrides": [
     {
+      "includes": ["apps/web/e2e/**/*.spec.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@playwright/test": {
+                    "importNames": ["test", "expect"],
+                    "message": "Import test and expect from ./fixtures, which fails a test on a console error."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/db/src/**/*.repository.ts"],
       "linter": {
         "rules": {
