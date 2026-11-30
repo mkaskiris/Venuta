@@ -23,7 +23,7 @@ const blankValues = {
   venueName: '',
   address: '',
   url: '',
-  /** Empty until chosen: a new Event then takes the Org's Stripe account's currency. */
+  /** Empty until chosen: the form then shows and sends `defaultCurrency`. */
   currency: '' as Currency | '',
 }
 
@@ -150,9 +150,12 @@ export function EventForm({
   const form = useForm({
     defaultValues,
     validators: { onSubmit: validate },
-    // A locked currency is left out, so the Event keeps its own.
+    // Sends the currency the select shows; a locked one is left out, so the Event keeps its own.
     onSubmit: ({ value }) =>
-      onSave(currencyLocked ? { ...toInput(value), currency: undefined } : toInput(value)),
+      onSave({
+        ...toInput(value),
+        currency: currencyLocked ? undefined : value.currency || defaultCurrency,
+      }),
   })
 
   return (

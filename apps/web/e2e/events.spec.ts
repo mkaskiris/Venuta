@@ -132,3 +132,34 @@ test('a save from an outdated copy is refused, and Reload brings the latest Even
   await expect(page.getByRole('heading', { name: 'Tech Summit by Olive' })).toBeVisible()
   await shot('saved-after-reload')
 })
+
+test('a new Event is saved in the currency its form shows', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  // The server sees no Stripe account (EUR); the form is told the account settles in GBP.
+  await page.route(
+    '**/api/rpc/paymentAccount/status',
+    async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      body.json = { state: 'can_take_payments', defaultCurrency: 'gbp', displayName: 'Acme' }
+      await route.fulfill({ response, json: body })
+    },
+    { times: 1 },
+  )
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
+  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+  await shot('currency-from-stripe')
+  await page.getByLabel('Title').fill('Tech Summit')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
+  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await page.getByLabel('Venue').fill('Megaron')
+  await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
+  await page.getByRole('button', { name: 'Create Event' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+})
