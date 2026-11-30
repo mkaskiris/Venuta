@@ -1,4 +1,4 @@
-import { type QueryClient, useQuery } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { Event, TicketType } from '@venuta/core'
 import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
@@ -37,21 +37,6 @@ export function cacheTicketTypes(
   )
   void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
-}
-
-/** The Org's Stripe account as Stripe reports it now. */
-export function paymentAccountQuery(orgSlug: string) {
-  return orpc.paymentAccount.status.queryOptions({ input: { orgSlug } })
-}
-
-/**
- * The Org's Stripe account's default currency, uppercase, or null when none is
- * connected or Stripe can't say. Advice only, so a failed read shows nothing.
- */
-export function useAccountCurrency(orgSlug: string): string | null {
-  const { data } = useQuery({ ...paymentAccountQuery(orgSlug), retry: false })
-  if (!data || !('defaultCurrency' in data)) return null
-  return data.defaultCurrency?.toUpperCase() ?? null
 }
 
 /** The Registrations for the Org's Event with short code `code`, newest first. */

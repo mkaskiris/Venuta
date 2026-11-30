@@ -66,7 +66,7 @@ export const event = pgTable(
   ],
 )
 
-/** A kind of admission to an Event, with a price including VAT, a VAT rate and an optional capacity. */
+/** A kind of admission to an Event, with a price and an optional capacity. */
 export const ticketType = pgTable(
   'ticket_type',
   {

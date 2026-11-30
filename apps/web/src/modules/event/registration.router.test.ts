@@ -298,7 +298,9 @@ describe('event.register', () => {
   ] as const)('refuses %s with %s', async (_, code, refusal, caller) => {
     const org = await orgWithPublishedEvent()
 
-    await expect(register(await caller('Attendee'), code ?? org.code)).rejects.toMatchObject({
+    await expect(
+      register(await caller('Attendee'), code ?? org.code, org.ticketTypeId),
+    ).rejects.toMatchObject({
       code: refusal,
     })
   })

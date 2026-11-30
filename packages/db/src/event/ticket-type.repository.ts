@@ -1,6 +1,14 @@
 import { and, asc, eq, gt, lte, type SQL, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
-import { isEditable, isPublic, type RowOf, type TicketTypeValues } from './event.repository.ts'
+import {
+  hasRoom,
+  isEditable,
+  isPublic,
+  type RowOf,
+  type TicketTypeValues,
+} from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
 
 const ticketTypeFields = {
@@ -32,7 +40,7 @@ const publishedFields = {
   id: ticketType.id,
   name: ticketType.name,
   priceCents: ticketType.priceCents,
-  soldOut: sql<boolean>`coalesce(${ticketType.registeredCount} >= ${ticketType.capacity}, false)`,
+  soldOut: sql<boolean>`not ${hasRoom}`,
 } as const
 
 /** A Ticket Type as the public Event page lists it. */
@@ -132,8 +140,26 @@ export function update(
   })
 }
 
-/** The Ticket Type's own `id`, qualified: Drizzle leaves a one-table statement's columns bare. */
-const ownId: SQL = sql`${ticketType}.${sql.identifier(ticketType.id.name)}`
+const own: Record<'orgId' | 'eventId' | 'id', SQL> = {
+  orgId: qualified(ticketType, ticketType.organizationId),
+  eventId: qualified(ticketType, ticketType.eventId),
+  id: qualified(ticketType, ticketType.id),
+}
+
+/** Whether the Ticket Type ever had a Registration, cancelled ones too: they stay in the attendee list. */
+const hasRegistrations: SQL<boolean> = sql<boolean>`exists (select 1 from ${registration}
+  where ${registration.organizationId} = ${own.orgId}
+    and ${registration.eventId} = ${own.eventId}
+    and ${registration.ticketTypeId} = ${own.id})`
+
+/** Whether the Ticket Type's Event has another one. */
+const hasSibling: SQL<boolean> = (() => {
+  const other = alias(ticketType, 'other')
+  return sql<boolean>`exists (select 1 from ${ticketType} as ${other}
+    where ${other.organizationId} = ${own.orgId}
+      and ${other.eventId} = ${own.eventId}
+      and ${other.id} <> ${own.id})`
+})()
 
 /**
  * Deletes the Org's Ticket Type `id` at its Event with `shortCode`, if it has
@@ -158,12 +184,8 @@ export function remove(
           eq(ticketType.eventId, eventId),
           eq(ticketType.id, id),
           eq(ticketType.registeredCount, 0),
-          // Cancelled ones too: they stay in the attendee list.
-          sql`not exists (select 1 from ${registration}
-            where ${registration.organizationId} = ${orgId}
-              and ${registration.ticketTypeId} = ${ownId})`,
-          sql`exists (select 1 from ${ticketType} as other
-            where other.org_id = ${orgId} and other.event_id = ${eventId} and other.id <> ${ownId})`,
+          sql`not ${hasRegistrations}`,
+          hasSibling,
         ),
       )
       .returning({ id: ticketType.id })
@@ -171,16 +193,10 @@ export function remove(
   })
 }
 
-const stateFields = {
-  version: ticketType.version,
-  registeredCount: ticketType.registeredCount,
-  hasRegistrations: sql<boolean>`exists (select 1 from ${registration}
-    where ${registration.organizationId} = ${ticketType.organizationId}
-      and ${registration.ticketTypeId} = ${ticketType.id})`,
-  isLast: sql<boolean>`not exists (select 1 from ${ticketType} as other
-    where other.org_id = ${ticketType.organizationId} and other.event_id = ${ticketType.eventId}
-      and other.id <> ${ticketType.id})`,
-} as const
+const stateFields = { version: ticketType.version, hasRegistrations } as const
+
+/** A Ticket Type as a refused write reads it, to say why. */
+export type TicketTypeState = RowOf<typeof stateFields>
 
 /**
  * The Org's Ticket Type `id` at its Event with `shortCode`, as its writes
@@ -191,7 +207,7 @@ export async function findState(
   orgId: string,
   shortCode: string,
   id: string,
-): Promise<RowOf<typeof stateFields> | undefined> {
+): Promise<TicketTypeState | undefined> {
   const [found] = await db
     .select(stateFields)
     .from(ticketType)

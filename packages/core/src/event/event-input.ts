@@ -30,7 +30,8 @@ const instant = z
   .min(new Date('1900-01-01T00:00:00Z'))
   .max(new Date('9000-12-31T23:59:59.999Z'))
 
-const text = (max: number) => z.string().trim().min(1).max(max)
+/** Trimmed text of 1 to `max` characters. */
+export const text = (max: number) => z.string().trim().min(1).max(max)
 
 /** Where an Event happens: exactly one of a venue (name and free-text address) or a join link. */
 const eventLocation = z.discriminatedUnion('kind', [

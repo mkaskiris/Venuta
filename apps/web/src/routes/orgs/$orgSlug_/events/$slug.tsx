@@ -14,15 +14,14 @@ import {
   cacheEvent,
   eventQuery,
   eventRegistrationsQuery,
-  paymentAccountQuery,
   statusLabel,
   ticketTypesQuery,
-  useAccountCurrency,
 } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
 import { TicketTypes } from '#/modules/event/ticket-types'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
+import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -37,10 +36,14 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
     await loadMembership(context.queryClient, orgSlug, location)
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
-    const event = await context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch((error) => {
+    const notFoundIfMissing = (error: unknown): never => {
       if (isCode(error, 'NOT_FOUND')) throw notFound()
       throw error
-    })
+    }
+    const [event] = await Promise.all([
+      context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch(notFoundIfMissing),
+      context.queryClient.ensureQueryData(ticketTypesQuery(orgSlug, code)).catch(notFoundIfMissing),
+    ])
     if (event.slug !== slug) {
       throw redirect({
         to: '/orgs/$orgSlug/events/$slug',
@@ -48,11 +51,6 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
         replace: true,
       })
     }
-    await Promise.all([
-      context.queryClient.ensureQueryData(ticketTypesQuery(orgSlug, code)),
-      // Only advice on the form, so a failed read doesn't hold up the page.
-      context.queryClient.prefetchQuery(paymentAccountQuery(orgSlug)),
-    ])
   },
   component: ManageEvent,
   notFoundComponent: EventNotFound,

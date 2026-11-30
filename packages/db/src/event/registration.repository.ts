@@ -5,7 +5,6 @@ import {
   eq,
   gt,
   isNotNull,
-  isNull,
   lt,
   ne,
   or,
@@ -16,7 +15,7 @@ import {
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
-import { isPublic, type RowOf } from './event.repository.ts'
+import { hasRoom, isPublic, type RowOf } from './event.repository.ts'
 import { event, order, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
@@ -100,7 +99,7 @@ export async function register(
             eq(ticketType.priceCents, 0),
             eq(event.status, 'published'),
             gt(event.startsAt, sql`now()`),
-            or(isNull(ticketType.capacity), lt(ticketType.registeredCount, ticketType.capacity)),
+            hasRoom,
           ),
         )
         .returning({

@@ -25,6 +25,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
+import { issuesByField } from '#/lib/form-issues'
 import { errorMessage } from '#/lib/orpc-errors'
 import { cacheTicketTypes, ticketTypesQuery } from '#/modules/event/event.queries'
 import { TextField } from '#/modules/event/event-form'
@@ -117,8 +118,6 @@ function TicketTypeDialog({
   trigger: ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  // The copy the form edits, taken when the dialog opens; a background refetch never changes it.
-  const [loaded, setLoaded] = useState(ticketType)
   const queryClient = useQueryClient()
   const code = event.shortCode
   const onSaved = (saved: TicketType) => {
@@ -133,10 +132,8 @@ function TicketTypeDialog({
   const conflict = isDefinedError(update.error) && update.error.code === 'TICKET_TYPE_CONFLICT'
   const reload = useMutation({
     mutationFn: () => queryClient.fetchQuery({ ...ticketTypesQuery(orgSlug, code), staleTime: 0 }),
-    onSuccess: (latest) => {
-      update.reset()
-      setLoaded(latest.find((each) => each.id === ticketType?.id))
-    },
+    // The refetch refreshes `ticketType`, whose new version remounts the form.
+    onSuccess: () => update.reset(),
   })
 
   return (
@@ -145,7 +142,6 @@ function TicketTypeDialog({
       onOpenChange={(next) => {
         if (save.isPending) return
         save.reset()
-        setLoaded(ticketType)
         setOpen(next)
       }}
     >
@@ -159,18 +155,18 @@ function TicketTypeDialog({
           </DialogTitle>
         </DialogHeader>
         <TicketTypeForm
-          key={`${loaded?.id}-${loaded?.version}`}
-          ticketType={loaded}
+          key={`${ticketType?.id}-${ticketType?.version}`}
+          ticketType={ticketType}
           currency={event.currency}
           pending={save.isPending}
           error={conflict ? null : errorMessage(save.error)}
           onSave={(input) => {
-            if (loaded) {
+            if (ticketType) {
               update.mutate({
                 orgSlug,
                 code,
-                ticketTypeId: loaded.id,
-                version: loaded.version,
+                ticketTypeId: ticketType.id,
+                version: ticketType.version,
                 ticketType: input,
               })
             } else add.mutate({ orgSlug, code, ticketType: input })
@@ -189,7 +185,7 @@ function TicketTypeDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" disabled={save.isPending}>
-              {m.ticket_types_close()}
+              {m.dialog_close()}
             </Button>
           </DialogClose>
         </DialogFooter>
@@ -251,15 +247,10 @@ function TicketTypeForm({
       onSubmit: ({ value }) => {
         const result = ticketTypeInput.safeParse(toInput(value, currency))
         if (result.success) return undefined
-        const fields: Partial<Record<FieldName, string>> = {}
-        for (const issue of result.error.issues) {
-          const field = fieldAtPath[issue.path.join('.')]
-          if (field) fields[field] ??= invalidMessage[field]()
-        }
-        return { fields }
+        return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
       },
     },
-    onSubmit: ({ value }) => onSave(ticketTypeInput.parse(toInput(value, currency))),
+    onSubmit: ({ value }) => onSave(toInput(value, currency)),
   })
 
   return (
@@ -324,7 +315,7 @@ function TicketTypeForm({
         </Alert>
       ) : null}
       <Button type="submit" disabled={pending}>
-        {pending ? m.ticket_types_saving() : m.ticket_types_save()}
+        {pending ? m.events_saving() : m.ticket_types_save()}
       </Button>
     </form>
   )

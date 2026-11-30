@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/com
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { errorMessage } from '#/lib/orpc-errors'
+import { paymentAccountQuery } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -17,7 +18,7 @@ import { getLocale } from '#/paraglide/runtime'
 /** The Org's Stripe account, as Stripe reports it now. */
 export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: string }) {
   const queryClient = useQueryClient()
-  const statusQuery = orpc.paymentAccount.status.queryOptions({ input: { orgSlug } })
+  const statusQuery = paymentAccountQuery(orgSlug)
   const { data: status, error, isPending } = useQuery(statusQuery)
   const owner = canManagePayments(role)
   const onConnected = ({ onboardingUrl }: { onboardingUrl: string | null }) => {

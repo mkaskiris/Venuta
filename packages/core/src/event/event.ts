@@ -5,7 +5,7 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
-import { type Currency, currency } from './currency.ts'
+import { currency } from './currency.ts'
 import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
@@ -16,20 +16,33 @@ import { eventSlug, newShortCode } from './short-code.ts'
 const shortCodeTries = 5
 
 /** The Ticket Type every new Event gets. */
-const generalAdmission = { name: 'General admission', priceCents: 0, vatRateBp: 0, capacity: null }
+const generalAdmission = { name: 'General admission', priceCents: 0 }
 
-/** `input` as the stored columns, in `inCurrency`. */
-function toValues(
-  { location, currency: _, ...rest }: ValidEventInput,
-  inCurrency: Currency,
-): events.EventValues {
+/** `input` as the stored columns; a missing currency leaves the stored one. */
+function toValues({ location, ...rest }: ValidEventInput): events.EventChanges {
   return {
     ...rest,
-    currency: inCurrency,
     venueName: location.kind === 'in_person' ? location.venueName : null,
     venueAddress: location.kind === 'in_person' ? location.address : null,
     onlineUrl: location.kind === 'online' ? location.url : null,
   }
+}
+
+function hasEnded(event: Pick<events.EventDetails, 'endsAt'>, now: Date) {
+  return event.endsAt <= now
+}
+
+/**
+ * Why the Event takes no edits, to it or its Ticket Types, at `now`: it is
+ * Cancelled, or Published and ended. Undefined when it takes them.
+ */
+export function closedToEdits(
+  event: Pick<events.EventDetails, 'status' | 'endsAt'>,
+  now: Date,
+): 'EVENT_CANCELLED' | 'EVENT_ENDED' | undefined {
+  if (event.status === 'cancelled') return 'EVENT_CANCELLED'
+  if (event.status === 'published' && hasEnded(event, now)) return 'EVENT_ENDED'
+  return undefined
 }
 
 /** Where the stored Event happens. */
@@ -78,7 +91,10 @@ export async function createEvent(
   orgId: string,
   input: ValidEventInput,
 ): Promise<Event> {
-  const values = toValues(input, input.currency ?? (await accountCurrency(db, payments, orgId)))
+  const values = {
+    ...toValues(input),
+    currency: input.currency ?? (await accountCurrency(db, payments, orgId)),
+  }
   for (let attempt = 0; attempt < shortCodeTries; attempt++) {
     const shortCode = newShortCode()
     const created = await events.insertWithTicketType(
@@ -114,16 +130,13 @@ export async function updateEvent(
   | undefined
 > {
   const now = new Date()
-  const found = await events.findByShortCode(db, orgId, shortCode)
-  if (!found) return undefined
-  const values = toValues(input, input.currency ?? currency.parse(found.currency))
-  const updated = await events.update(db, orgId, shortCode, version, values, now)
+  const updated = await events.update(db, orgId, shortCode, version, toValues(input), now)
   if (!updated) {
     // The write already refused, so this read only says why.
     const current = await events.findByShortCode(db, orgId, shortCode)
     if (!current) return undefined
-    if (current.status === 'cancelled') return fail('EVENT_CANCELLED')
-    if (current.status === 'published' && current.endsAt <= now) return fail('EVENT_ENDED')
+    const closed = closedToEdits(current, now)
+    if (closed) return fail(closed)
     if (current.version !== version) return fail('EVENT_CONFLICT')
     return fail('CURRENCY_LOCKED')
   }
@@ -174,7 +187,7 @@ export async function changeEventStatus(
   if (!found) return undefined
   // Versions only grow, so a match here means only the end time or the Registrations refused the move.
   if (found.version !== version || found.status !== from) return fail('EVENT_CONFLICT')
-  if (to === 'published' && found.endsAt <= now) return fail('EVENT_ENDED')
+  if (to === 'published' && hasEnded(found, now)) return fail('EVENT_ENDED')
   return fail('EVENT_HAS_REGISTRATIONS')
 }
 
@@ -212,13 +225,13 @@ export async function cancelEvent(
  * Members and registered attendees get that.
  */
 export async function findPublishedEvent(db: Db, shortCode: string) {
-  const row = await events.findPublishedByShortCode(db, shortCode)
-  if (!row) return undefined
-  const { venueName, venueAddress, organizationId, ...event } = row
-  const [org, ticketTypes] = await Promise.all([
-    findOrg(db, organizationId),
+  const [row, ticketTypes] = await Promise.all([
+    events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
   ])
+  if (!row) return undefined
+  const { venueName, venueAddress, organizationId, ...event } = row
+  const org = await findOrg(db, organizationId)
   // The foreign key cascades, so an Event's Org always exists.
   if (!org) throw new Error(`Org ${organizationId} of Event ${shortCode} is missing`)
   // The schema's CHECK guarantees a venue or a join link; no venue means online.

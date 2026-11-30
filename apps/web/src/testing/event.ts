@@ -70,10 +70,7 @@ export async function orgWithPublishedEvent(
   }
 }
 
-/**
- * The first Ticket Type of the Event with short code `code`, in any Org, as
- * registering on it needs; a made-up id when there is no such Event.
- */
+/** The first Ticket Type of the Event with short code `code`, in any Org, as registering on it needs. */
 export async function firstTicketTypeOf(context: ORPCContext, code: string) {
   const [first] = await context
     .getDb()
@@ -83,7 +80,8 @@ export async function firstTicketTypeOf(context: ORPCContext, code: string) {
     .where(eq(schema.event.shortCode, code))
     .orderBy(asc(schema.ticketType.createdAt), asc(schema.ticketType.id))
     .limit(1)
-  return first?.id ?? crypto.randomUUID()
+  if (!first) throw new Error(`No Event ${code}`)
+  return first.id
 }
 
 /** Registers the context's Person for the Event with short code `code`, on `ticketTypeId` or else its first Ticket Type. */

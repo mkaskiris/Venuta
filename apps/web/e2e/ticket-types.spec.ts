@@ -96,6 +96,8 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   const warning = page.getByText(/Stripe may charge a currency conversion fee \(about 2%\)/)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
+  // The form shows the account's currency once Stripe answers, after the page loads.
+  await page.waitForLoadState('networkidle')
   const currency = page.getByLabel('Currency')
   const accountCurrency = await currency.inputValue()
   const other = ['EUR', 'GBP', 'USD'].find((code) => code !== accountCurrency) ?? 'GBP'

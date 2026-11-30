@@ -12,6 +12,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { event, order, registration, ticketType } from './event.schema.ts'
@@ -30,6 +31,9 @@ export type EventValues = Pick<
   | 'currency'
 >
 
+/** An edit's values: the same, but a missing currency keeps the stored one. */
+export type EventChanges = Omit<EventValues, 'currency'> & { currency?: string | undefined }
+
 /** What an owner or admin sets on a Ticket Type, as stored. */
 export type TicketTypeValues = Pick<
   typeof ticketType.$inferInsert,
@@ -45,13 +49,11 @@ export type RowOf<TFields extends Record<string, Column | SQL>> = {
       : never
 }
 
-/**
- * The Event's own `column`, qualified by hand: inside a subquery on another
- * table, Drizzle leaves it bare, which would name that table's column.
- */
-function eventColumn(column: Column): SQL {
-  return sql`${event}.${sql.identifier(column.name)}`
-}
+const eventColumn = (column: Column): SQL => qualified(event, column)
+
+/** Whether a Ticket Type has a place left: no limit, or fewer Registrations than capacity. */
+export const hasRoom: SQL = sql`(${ticketType.capacity} is null
+  or ${ticketType.registeredCount} < ${ticketType.capacity})`
 
 /** The Event's Ticket Types, as a subquery's FROM and WHERE. */
 const itsTicketTypes: SQL = sql`${ticketType} where ${ticketType.eventId} = ${eventColumn(event.id)}
@@ -122,8 +124,7 @@ const publishedFields = {
   status: event.status,
   currency: event.currency,
   organizationId: event.organizationId,
-  soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes}
-    and (${ticketType.capacity} is null or ${ticketType.registeredCount} < ${ticketType.capacity}))`,
+  soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes} and ${hasRoom})`,
 } as const
 
 /** A Published or Cancelled Event as anyone may see it, with the id of the Org that runs it. */
@@ -301,7 +302,7 @@ export function update(
   orgId: string,
   shortCode: string,
   version: number,
-  values: EventValues,
+  values: EventChanges,
   now: Date,
 ): Promise<{ before: EventPlaceRow; after: EventDetails; personIds: string[] } | undefined> {
   return db.transaction(async (tx) => {
@@ -318,7 +319,9 @@ export function update(
           scope,
           eq(event.version, version),
           isEditable(now),
-          or(eq(event.currency, values.currency), not(hasOrders)),
+          values.currency === undefined
+            ? undefined
+            : or(eq(event.currency, values.currency), not(hasOrders)),
         ),
       )
       .returning(eventDetailFields)

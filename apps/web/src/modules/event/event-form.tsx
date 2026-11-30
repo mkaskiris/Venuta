@@ -8,6 +8,7 @@ import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { Textarea } from '#/components/ui/textarea'
+import { issuesByField } from '#/lib/form-issues'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
 import { toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -22,7 +23,8 @@ const blankValues = {
   venueName: '',
   address: '',
   url: '',
-  currency: 'EUR' as Currency,
+  /** Empty until chosen: a new Event then takes the Org's Stripe account's currency. */
+  currency: '' as Currency | '',
 }
 
 /** One string per input, as the inputs hold them; `toInput` turns them into the server's input. */
@@ -30,9 +32,9 @@ export type EventFormValues = typeof blankValues
 
 type FieldName = keyof EventFormValues
 
-/** A blank form for a new Event in `timeZone` and `currency`. */
-export function newEventValues(timeZone: string, currency: Currency): EventFormValues {
-  return { ...blankValues, timeZone, currency }
+/** A blank form for a new Event in `timeZone`. */
+export function newEventValues(timeZone: string): EventFormValues {
+  return { ...blankValues, timeZone }
 }
 
 /** The form for `event`, its times as wall-clock times in its own time zone. */
@@ -52,9 +54,10 @@ export function eventValues(event: Event): EventFormValues {
   }
 }
 
-function toInput({ locationKind, venueName, address, url, ...rest }: EventFormValues) {
+function toInput({ locationKind, venueName, address, url, currency, ...rest }: EventFormValues) {
   return {
     ...rest,
+    currency: currency || undefined,
     location:
       locationKind === 'in_person'
         ? { kind: locationKind, venueName: venueName.trim(), address: address.trim() }
@@ -106,14 +109,8 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
 function validate({ value }: { value: EventFormValues }) {
   const result = eventFormInput.safeParse(toInput(value))
   if (result.success) return undefined
-  const fields: Partial<Record<FieldName, string>> = {}
-  let form: string | undefined
-  for (const issue of result.error.issues) {
-    const field = fieldAtPath[issue.path.join('.')]
-    if (field) fields[field] ??= invalidMessage[field]()
-    else form ??= m.events_invalid()
-  }
-  return { form, fields }
+  const { fields, unplaced } = issuesByField(result.error.issues, fieldAtPath, invalidMessage)
+  return { form: unplaced ? m.events_invalid() : undefined, fields }
 }
 
 // Zones this runtime knows; an Event's zone is added when it isn't among them.
@@ -129,6 +126,7 @@ export function EventForm({
   error,
   registeredCount = 0,
   accountCurrency,
+  defaultCurrency = 'EUR',
   currencyLocked = false,
   onSave,
 }: {
@@ -143,6 +141,8 @@ export function EventForm({
   registeredCount?: number
   /** The Org's Stripe account's default currency, uppercase, or null with no account connected. */
   accountCurrency: string | null
+  /** The currency shown until one is chosen, for a new Event. */
+  defaultCurrency?: Currency
   /** The Event has Orders, which fix its currency. */
   currencyLocked?: boolean
   onSave: (input: EventFormInput) => void
@@ -297,7 +297,7 @@ export function EventForm({
             {(control) => (
               <NativeSelect
                 {...control}
-                value={currencyLocked ? defaultValues.currency : field.state.value}
+                value={field.state.value || defaultCurrency}
                 disabled={currencyLocked}
                 onChange={(e) => {
                   const chosen = currencies.find((code) => code === e.target.value)
@@ -315,9 +315,7 @@ export function EventForm({
         )}
       </form.Field>
       {accountCurrency ? (
-        <form.Subscribe
-          selector={(state) => (currencyLocked ? defaultValues.currency : state.values.currency)}
-        >
+        <form.Subscribe selector={(state) => state.values.currency || defaultCurrency}>
           {(chosen) =>
             chosen === accountCurrency ? null : (
               <Alert>
