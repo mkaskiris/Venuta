@@ -3,3 +3,5 @@
 *.jpg binary
 *.ico binary
 *.svg text eol=lf
+# Drizzle snapshots are generated; collapse them in PR diffs.
+packages/db/drizzle/meta/*.json linguist-generated=true -diff
