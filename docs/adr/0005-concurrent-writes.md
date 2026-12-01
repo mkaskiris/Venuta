@@ -1,6 +1,6 @@
 # 5. Concurrent writes
 
-Status: accepted 2026-11-19 (VEN-45), rewritten 2026-12-01
+Status: accepted 2026-11-19 (VEN-45) · amended 2026-12-01
 
 ## Context
 
