@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  bigint,
   char,
   check,
   foreignKey,
@@ -77,7 +78,7 @@ export const ticketType = pgTable(
     eventId: text('event_id').notNull(),
     name: text('name').notNull(),
     /** VAT included, in the Event's currency's minor units. */
-    priceCents: integer('price_cents').notNull().default(0),
+    priceCents: bigint('price_cents', { mode: 'number' }).notNull().default(0),
     /** VAT rate in basis points: 2100 is 21%. */
     vatRateBp: integer('vat_rate_bp').notNull().default(0),
     /** The most Registrations it takes; null for no limit. */
@@ -128,7 +129,7 @@ export const order = pgTable(
     personId: text('person_id')
       .notNull()
       .references(() => person.id, { onDelete: 'cascade' }),
-    totalCents: integer('total_cents').notNull(),
+    totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
     /** An ISO 4217 code; `core` holds the list and narrows what it reads. */
     currency: varchar('currency', { length: 3 }).notNull(),
     status: text('status', { enum: ['pending', 'completed', 'cancelled'] }).notNull(),
@@ -168,10 +169,10 @@ export const registration = pgTable(
       .notNull()
       .default('active'),
     /** The Ticket Type's price, VAT included, when it was sold. */
-    priceCents: integer('price_cents').notNull(),
+    priceCents: bigint('price_cents', { mode: 'number' }).notNull(),
     /** VAT rate in basis points: 2100 is 21%. */
     vatRateBp: integer('vat_rate_bp').notNull(),
-    vatAmountCents: integer('vat_amount_cents').notNull(),
+    vatAmountCents: bigint('vat_amount_cents', { mode: 'number' }).notNull(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     /** Who cancelled: the attendee, or else an organizer. Null once that Person is deleted. */
     cancelledBy: text('cancelled_by').references(() => person.id, { onDelete: 'set null' }),

@@ -1,5 +1,8 @@
+import { eq } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { order } from '../schema/index.ts'
 import { createTestDatabase, type TestDatabase } from '../testing/index.ts'
 
 let database: TestDatabase
@@ -54,11 +57,11 @@ function insertRegistration(values: Partial<typeof registration>, personId = 'ad
   )
 }
 
-function insertOrder(values: { total_cents?: number; status?: string }) {
+function insertOrder(values: { id?: string; total_cents?: number; status?: string }) {
   return pool.query(
     `insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
       values ($1, 'org', 'event', 'ada', $2, 'EUR', $3)`,
-    [`order-${next++}`, values.total_cents ?? 0, values.status ?? 'completed'],
+    [values.id ?? `order-${next++}`, values.total_cents ?? 0, values.status ?? 'completed'],
   )
 }
 
@@ -107,7 +110,8 @@ describe('a Ticket Type', () => {
     const { rows } = await pool.query(
       `select price_cents, vat_rate_bp, version from ticket_type where id = 'tt'`,
     )
-    expect(rows).toEqual([{ price_cents: 0, vat_rate_bp: 0, version: 0 }])
+    // pg returns a bigint as text; Drizzle's `mode: 'number'` reads it as a number.
+    expect(rows).toEqual([{ price_cents: '0', vat_rate_bp: 0, version: 0 }])
   })
 })
 
@@ -137,5 +141,19 @@ describe('an Order', () => {
 
   it.each(['pending', 'completed', 'cancelled'])('may be %s', async (status) => {
     await expect(insertOrder({ status })).resolves.toBeDefined()
+  })
+})
+
+describe('money', () => {
+  it('holds more than an integer column can and reads back as a number', async () => {
+    const id = `order-${next++}`
+    const totalCents = 2 ** 31 * 100
+    await insertOrder({ id, total_cents: totalCents })
+
+    const [row] = await drizzle(pool)
+      .select({ totalCents: order.totalCents })
+      .from(order)
+      .where(eq(order.id, id))
+    expect(row).toEqual({ totalCents })
   })
 })
