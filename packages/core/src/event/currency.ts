@@ -13,15 +13,8 @@ export function defaultCurrencyOf(accountCurrency: string | null): Currency {
   return parsed.success ? parsed.data : 'EUR'
 }
 
-/** The currency's decimal places, as `Intl` knows them (2 for EUR, 0 for JPY). */
-function fractionDigitsOf(code: Currency): number {
-  const { maximumFractionDigits } = new Intl.NumberFormat('en', {
-    style: 'currency',
-    currency: code,
-  }).resolvedOptions()
-  // Always set for the currency style; typed optional for other styles.
-  return maximumFractionDigits ?? 2
-}
+/** Minor units per major unit. Venuta assumes 2 decimals everywhere (ADR 0007). */
+const minorPerMajor = { EUR: 100, GBP: 100, USD: 100 } as const satisfies Record<Currency, 100>
 
 /**
  * `text` such as "12.50" or "12,5" as an integer of 1/10^`decimals` units,
@@ -38,25 +31,24 @@ function parseDecimal(text: string, decimals: number): number | undefined {
 
 /** `units` of 1/10^`decimals`, written as `parseDecimal` reads them, with every place. */
 function decimalText(units: number, decimals: number): string {
-  if (decimals === 0) return String(units)
   const digits = String(units).padStart(decimals + 1, '0')
   return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`
 }
 
-/** A price typed in `code`, such as "12.50", in minor units; undefined when it isn't one. */
-export function parseMoney(text: string, code: Currency): number | undefined {
-  return parseDecimal(text, fractionDigitsOf(code))
+/** A price typed such as "12.50", in minor units; undefined when it isn't one. */
+export function parseMoney(text: string): number | undefined {
+  return parseDecimal(text, 2)
 }
 
-/** `minor` units of `code` as a form shows them for editing, such as "12.50". */
-export function amountText(minor: number, code: Currency): string {
-  return decimalText(minor, fractionDigitsOf(code))
+/** `minor` units as a form shows them for editing, such as "12.50". */
+export function amountText(minor: number): string {
+  return decimalText(minor, 2)
 }
 
 /** `minor` units of `code` for display, in `locale`'s format, such as "€12.50". */
 export function formatMoney(minor: number, code: Currency, locale?: string): string {
   const format = new Intl.NumberFormat(locale, { style: 'currency', currency: code })
-  return format.format(minor / 10 ** fractionDigitsOf(code))
+  return format.format(minor / minorPerMajor[code])
 }
 
 /** A VAT rate typed as a percentage, such as "19.5", in basis points; undefined when it isn't one. */

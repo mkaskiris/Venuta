@@ -199,10 +199,10 @@ type TicketTypeValues = { name: string; price: string; vatRate: string; capacity
 type FieldName = keyof TicketTypeValues
 
 /** The form's strings as the server's input; a field that doesn't parse becomes NaN, which the schema refuses. */
-function toInput(values: TicketTypeValues, currency: Currency) {
+function toInput(values: TicketTypeValues) {
   return {
     name: values.name,
-    priceCents: parseMoney(values.price, currency) ?? Number.NaN,
+    priceCents: parseMoney(values.price) ?? Number.NaN,
     vatRateBp: parseVatRate(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
   } satisfies TicketTypeInput
@@ -239,18 +239,18 @@ function TicketTypeForm({
   const form = useForm({
     defaultValues: {
       name: ticketType?.name ?? '',
-      price: ticketType ? amountText(ticketType.priceCents, currency) : '',
+      price: ticketType ? amountText(ticketType.priceCents) : '',
       vatRate: ticketType ? vatRateText(ticketType.vatRateBp) : '0',
       capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
     },
     validators: {
       onSubmit: ({ value }) => {
-        const result = ticketTypeInput.safeParse(toInput(value, currency))
+        const result = ticketTypeInput.safeParse(toInput(value))
         if (result.success) return undefined
         return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
       },
     },
-    onSubmit: ({ value }) => onSave(toInput(value, currency)),
+    onSubmit: ({ value }) => onSave(toInput(value)),
   })
 
   return (

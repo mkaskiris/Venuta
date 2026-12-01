@@ -10,31 +10,32 @@ import {
 
 describe('parseMoney', () => {
   it.each([
-    ['12.50', 'EUR', 1250],
-    ['12,50', 'EUR', 1250],
-    ['12.5', 'EUR', 1250],
-    ['12', 'GBP', 1200],
-    [' 0 ', 'USD', 0],
-    ['0.10', 'EUR', 10],
-    ['19.99', 'USD', 1999],
-    ['1000000', 'EUR', 100_000_000],
-  ] as const)('reads %j in %s as %i minor units', (text, currency, minor) => {
-    expect(parseMoney(text, currency)).toBe(minor)
+    ['12.50', 1250],
+    ['12,50', 1250],
+    ['12.5', 1250],
+    ['12', 1200],
+    [' 0 ', 0],
+    ['0.10', 10],
+    ['0.29', 29], // 0.29 * 100 is 28.999999999999996 as floats
+    ['19.99', 1999],
+    ['1000000', 100_000_000],
+  ])('reads %j as %i minor units', (text, minor) => {
+    expect(parseMoney(text)).toBe(minor)
   })
 
   it.each(['', 'abc', '-1', '12.505', '1,000.00', '12.', '.5', '1e3'])('refuses %j', (text) => {
-    expect(parseMoney(text, 'EUR')).toBeUndefined()
+    expect(parseMoney(text)).toBeUndefined()
   })
 })
 
 describe('amountText', () => {
   it.each([
-    [1250, 'EUR', '12.50'],
-    [5, 'EUR', '0.05'],
-    [0, 'USD', '0.00'],
-  ] as const)('writes %i minor units of %s as %j, which parseMoney reads back', (minor, currency, text) => {
-    expect(amountText(minor, currency)).toBe(text)
-    expect(parseMoney(text, currency)).toBe(minor)
+    [1250, '12.50'],
+    [5, '0.05'],
+    [0, '0.00'],
+  ])('writes %i minor units as %j, which parseMoney reads back', (minor, text) => {
+    expect(amountText(minor)).toBe(text)
+    expect(parseMoney(text)).toBe(minor)
   })
 })
 
