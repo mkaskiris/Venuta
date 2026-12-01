@@ -85,7 +85,7 @@ export const ticketType = pgTable(
     capacity: integer('capacity'),
     /**
      * Its active Registrations, kept by the same transaction that changes one,
-     * so a guarded UPDATE can hold capacity under concurrency (docs/adr/0005).
+     * so a write under the Event's lock checks capacity without counting them.
      */
     registeredCount: integer('registered_count').notNull().default(0),
     /**

@@ -1,11 +1,12 @@
-import { and, asc, eq, gt, lte, type SQL, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import {
+  type EventTx,
   hasRoom,
-  isEditable,
   isPublic,
+  type LockedEvent,
   type RowOf,
   type TicketTypeValues,
 } from './event.repository.ts'
@@ -59,83 +60,46 @@ export function listOfPublished(db: Db, shortCode: string): Promise<PublishedTic
     .orderBy(...firstCreatedFirst)
 }
 
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
-
-/**
- * Locks the Org's Event with `shortCode` until the transaction ends, so its
- * status and end, and its Registrations, hold still while its Ticket Types
- * change (docs/adr/0005). Undefined when the Org has no such Event or it
- * takes no edits at `now`.
- */
-async function lockEditableEvent(
-  tx: Tx,
-  orgId: string,
-  shortCode: string,
-  now: Date,
-): Promise<string | undefined> {
-  const [held] = await tx
-    .select({ id: event.id, editable: sql<boolean>`coalesce(${isEditable(now)}, false)` })
-    .from(event)
-    .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
-    .for('update')
-  return held?.editable ? held.id : undefined
-}
-
-/**
- * Adds a Ticket Type to the Org's Event with `shortCode`. Undefined, adding
- * nothing, when the Org has no such Event or it takes no edits at `now`.
- */
-export function insert(
-  db: Db,
-  orgId: string,
-  shortCode: string,
+/** Adds a Ticket Type to the Event. */
+export async function insert(
+  tx: EventTx,
+  of: LockedEvent,
   values: TicketTypeValues & { id: string },
-  now: Date,
-): Promise<TicketTypeRow | undefined> {
-  return db.transaction(async (tx) => {
-    const eventId = await lockEditableEvent(tx, orgId, shortCode, now)
-    if (!eventId) return undefined
-    const [inserted] = await tx
-      .insert(ticketType)
-      .values({ ...values, organizationId: orgId, eventId })
-      .returning(ticketTypeFields)
-    return inserted
-  })
+): Promise<TicketTypeRow> {
+  const [inserted] = await tx
+    .insert(ticketType)
+    .values({ ...values, organizationId: of.organizationId, eventId: of.id })
+    .returning(ticketTypeFields)
+  if (!inserted) throw new Error(`Ticket Type ${values.id} was not inserted`)
+  return inserted
 }
 
-/**
- * Changes the Org's Ticket Type `id` at its Event with `shortCode`, if it is
- * still at `version` and its capacity stays at or above its registered count.
- * Undefined, changing nothing, when there is no such Ticket Type, either check
- * fails, or the Event takes no edits at `now`.
- */
-export function update(
-  db: Db,
-  orgId: string,
-  shortCode: string,
+const theTicketType = (of: LockedEvent, id: string): SQL | undefined =>
+  and(
+    eq(ticketType.organizationId, of.organizationId),
+    eq(ticketType.eventId, of.id),
+    eq(ticketType.id, id),
+  )
+
+/** Changes the Event's Ticket Type `id` at `version`. */
+export async function update(
+  tx: EventTx,
+  of: LockedEvent,
   id: string,
   version: number,
-  values: TicketTypeValues & { capacity: number | null },
-  now: Date,
+  values: TicketTypeValues,
 ): Promise<TicketTypeRow | undefined> {
-  return db.transaction(async (tx) => {
-    const eventId = await lockEditableEvent(tx, orgId, shortCode, now)
-    if (!eventId) return undefined
-    const [updated] = await tx
-      .update(ticketType)
-      .set({ ...values, version: sql`${ticketType.version} + 1` })
-      .where(
-        and(
-          eq(ticketType.organizationId, orgId),
-          eq(ticketType.eventId, eventId),
-          eq(ticketType.id, id),
-          eq(ticketType.version, version),
-          values.capacity === null ? undefined : lte(ticketType.registeredCount, values.capacity),
-        ),
-      )
-      .returning(ticketTypeFields)
-    return updated
-  })
+  const [updated] = await tx
+    .update(ticketType)
+    .set({ ...values, version: sql`${ticketType.version} + 1` })
+    .where(and(theTicketType(of, id), eq(ticketType.version, version)))
+    .returning(ticketTypeFields)
+  return updated
+}
+
+/** Deletes the Event's Ticket Type `id`. */
+export async function remove(tx: EventTx, of: LockedEvent, id: string): Promise<void> {
+  await tx.delete(ticketType).where(theTicketType(of, id))
 }
 
 const own: Record<'orgId' | 'eventId' | 'id', SQL> = {
@@ -159,58 +123,30 @@ const hasSibling: SQL<boolean> = (() => {
       and ${other.id} <> ${own.id})`
 })()
 
-/**
- * Deletes the Org's Ticket Type `id` at its Event with `shortCode`, if it has
- * never had a Registration and the Event keeps another. Returns whether it
- * did; false, changing nothing, also when the Event takes no edits at `now`.
- */
-export function remove(
-  db: Db,
-  orgId: string,
-  shortCode: string,
-  id: string,
-  now: Date,
-): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    const eventId = await lockEditableEvent(tx, orgId, shortCode, now)
-    if (!eventId) return false
-    const deleted = await tx
-      .delete(ticketType)
-      .where(
-        and(
-          eq(ticketType.organizationId, orgId),
-          eq(ticketType.eventId, eventId),
-          eq(ticketType.id, id),
-          sql`not ${hasRegistrations}`,
-          hasSibling,
-        ),
-      )
-      .returning({ id: ticketType.id })
-    return deleted.length > 0
-  })
-}
+const stateFields = { ...ticketTypeFields, hasRegistrations, hasSibling } as const
 
-const stateFields = {
-  version: ticketType.version,
-  priceCents: ticketType.priceCents,
-  hasRegistrations,
-} as const
-
-/** A Ticket Type as a refused write reads it, to say why. */
+/** A Ticket Type as its writes decide on it. */
 export type TicketTypeState = RowOf<typeof stateFields>
 
-/**
- * The Org's Ticket Type `id` at its Event with `shortCode`, as its writes
- * check it, or undefined. Read after a guarded write refused, to say why.
- */
+/** The Event's Ticket Type `id` as its writes decide on it, or undefined. */
 export async function findState(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+): Promise<TicketTypeState | undefined> {
+  const [found] = await tx.select(stateFields).from(ticketType).where(theTicketType(of, id))
+  return found
+}
+
+/** The Org's Ticket Type `id` at its Event with `shortCode`, or undefined. Takes no lock. */
+export async function findOfEvent(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
-): Promise<TicketTypeState | undefined> {
+): Promise<TicketTypeRow | undefined> {
   const [found] = await db
-    .select(stateFields)
+    .select(ticketTypeFields)
     .from(ticketType)
     .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
     .where(
