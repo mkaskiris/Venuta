@@ -7,7 +7,6 @@ import {
   gt,
   lt,
   ne,
-  not,
   or,
   type SQL,
   sql,
@@ -86,11 +85,6 @@ const eventDetailFields = {
 
 /** An Event as its manage page shows it, with its Ticket Types' capacity and active Registrations. */
 export type EventDetails = RowOf<typeof eventDetailFields>
-
-/** Whether the Event takes edits at `now`: it isn't Cancelled, and if Published it hasn't ended. */
-export function isEditable(now: Date): SQL | undefined {
-  return and(ne(event.status, 'cancelled'), or(eq(event.status, 'draft'), gt(event.endsAt, now)))
-}
 
 const listFields = {
   id: event.id,
@@ -182,161 +176,128 @@ export async function findPublishedByShortCode(
   return row
 }
 
+export type EventTx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+export type EventRow = typeof event.$inferSelect
+
+declare const locked: unique symbol
+
+/** An Event locked until its transaction ends. Only `withLockedEvent` makes one. */
+export type LockedEvent = EventRow & { readonly [locked]: true }
+
 /**
- * Moves the Org's Event with `shortCode` from status `from` to `to`, if it is
- * still at `version`, nobody is registered for it and, when publishing, it
- * hasn't ended by `now`. Returns undefined when the Org has no such Event, it
- * changed since `version`, it is no longer in `from`, it has Registrations or
- * it would be Published after its end.
+ * Runs `decide` in one transaction that first locks the Event (docs/adr/0005). A public key
+ * finds only Published or Cancelled Events. Undefined when there is no such Event.
  */
-export function updateStatus(
+export function withLockedEvent<T>(
   db: Db,
-  orgId: string,
-  shortCode: string,
-  version: number,
-  from: EventDetails['status'],
-  to: EventDetails['status'],
-  now: Date,
-): Promise<EventDetails | undefined> {
+  key: { orgId: string; shortCode: string } | { publicShortCode: string },
+  decide: (tx: EventTx, event: LockedEvent) => Promise<T>,
+): Promise<T | undefined> {
   return db.transaction(async (tx) => {
-    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
-    // Waits out a register or cancel holding the Event, so the next statement counts committed Registrations (docs/adr/0005).
-    await tx.select({ id: event.id }).from(event).where(scope).for('update')
-    const [updated] = await tx
-      .update(event)
-      .set({ status: to })
+    // Only the Event's own columns: after waiting on the lock, Postgres would
+    // read any joined row as it was before the wait (docs/adr/0005).
+    const [found] = await tx
+      .select()
+      .from(event)
       .where(
-        and(
-          scope,
-          eq(event.version, version),
-          eq(event.status, from),
-          to === 'published' ? gt(event.endsAt, now) : undefined,
-          sql`not exists (select 1 from ${itsTicketTypes} and ${ticketType.registeredCount} > 0)`,
-        ),
+        'orgId' in key
+          ? and(eq(event.organizationId, key.orgId), eq(event.shortCode, key.shortCode))
+          : and(eq(event.shortCode, key.publicShortCode), isPublic),
       )
-      .returning(eventDetailFields)
-    return updated
+      .for('no key update')
+    return found && decide(tx, found as LockedEvent)
   })
 }
 
+/** The rows of `table` under the locked Event, within its Org. */
+export function underEvent(
+  of: LockedEvent,
+  table: { organizationId: Column; eventId: Column },
+): SQL | undefined {
+  return and(eq(table.organizationId, of.organizationId), eq(table.eventId, of.id))
+}
+
+const theEvent = (of: LockedEvent): SQL | undefined =>
+  underEvent(of, { organizationId: event.organizationId, eventId: event.id })
+
+/** Whether any Order was made for the Event, which fixes its currency. */
+export async function hasOrder(tx: EventTx, of: LockedEvent): Promise<boolean> {
+  const [found] = await tx.select({ hasOrders }).from(event).where(theEvent(of))
+  return Boolean(found?.hasOrders)
+}
+
+export async function hasActiveRegistrations(tx: EventTx, of: LockedEvent): Promise<boolean> {
+  const [found] = await tx
+    .select({ id: ticketType.id })
+    .from(ticketType)
+    .where(and(underEvent(of, ticketType), gt(ticketType.registeredCount, 0)))
+    .limit(1)
+  return Boolean(found)
+}
+
+export async function attendeesOf(tx: EventTx, of: LockedEvent): Promise<string[]> {
+  const attendees = await tx
+    .select({ personId: registration.personId })
+    .from(registration)
+    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
+  return attendees.map((attendee) => attendee.personId)
+}
+
+export async function updateStatus(
+  tx: EventTx,
+  of: LockedEvent,
+  version: number,
+  to: EventDetails['status'],
+): Promise<EventDetails | undefined> {
+  const [updated] = await tx
+    .update(event)
+    .set({ status: to })
+    .where(and(theEvent(of), eq(event.version, version)))
+    .returning(eventDetailFields)
+  return updated
+}
+
 /**
- * Cancels the Org's Published Event with `shortCode` as `cancelledBy`, if it
- * is still at `version` and hasn't started, with every active Registration
- * for it, so its registered count stays the number of active Registrations,
- * in one transaction. Returns the Event and the
- * Persons whose Registrations it cancelled, or undefined, changing nothing,
- * when the Org has no such Event, it changed since `version`, it isn't
- * Published or it has started.
+ * Cancels the Event at `version` with its active Registrations, zeroing its registered
+ * counts. Returns the Persons whose Registrations it cancelled.
  */
-export function cancel(
-  db: Db,
-  orgId: string,
-  shortCode: string,
+export async function cancel(
+  tx: EventTx,
+  of: LockedEvent,
   version: number,
   cancelledBy: string,
 ): Promise<{ event: EventDetails; personIds: string[] } | undefined> {
-  return db.transaction(async (tx) => {
-    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
-    // Waits out a register or cancel holding the Event, so every committed Registration is cancelled below (docs/adr/0005).
-    await tx.select({ id: event.id }).from(event).where(scope).for('update')
-    const [cancelled] = await tx
-      .update(event)
-      .set({ status: 'cancelled' })
-      .where(
-        and(
-          scope,
-          eq(event.version, version),
-          eq(event.status, 'published'),
-          gt(event.startsAt, sql`now()`),
-        ),
-      )
-      .returning(eventDetailFields)
-    if (!cancelled) return undefined
-    const attendees = await tx
-      .update(registration)
-      .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
-      .where(
-        and(
-          eq(registration.organizationId, orgId),
-          eq(registration.eventId, cancelled.id),
-          eq(registration.status, 'active'),
-        ),
-      )
-      .returning({ personId: registration.personId })
-    await tx
-      .update(ticketType)
-      .set({ registeredCount: 0 })
-      .where(and(eq(ticketType.organizationId, orgId), eq(ticketType.eventId, cancelled.id)))
-    return {
-      event: { ...cancelled, registeredCount: 0 },
-      personIds: attendees.map((attendee) => attendee.personId),
-    }
-  })
+  const [cancelled] = await tx
+    .update(event)
+    .set({ status: 'cancelled' })
+    .where(and(theEvent(of), eq(event.version, version)))
+    .returning(eventDetailFields)
+  if (!cancelled) return undefined
+  const attendees = await tx
+    .update(registration)
+    .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
+    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
+    .returning({ personId: registration.personId })
+  await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
+  return {
+    event: { ...cancelled, registeredCount: 0 },
+    personIds: attendees.map((attendee) => attendee.personId),
+  }
 }
 
-const placeFields = {
-  startsAt: event.startsAt,
-  endsAt: event.endsAt,
-  timeZone: event.timeZone,
-  venueName: event.venueName,
-  venueAddress: event.venueAddress,
-  onlineUrl: event.onlineUrl,
-} as const
-
-/** When and where an Event happens, as stored. */
-export type EventPlaceRow = RowOf<typeof placeFields>
-
-/**
- * Changes the Org's Event with `shortCode`, if it is still at `version`.
- * Returns its times and location from `before` the change, the Event `after`
- * it and the Persons with an active Registration for it, or undefined,
- * changing nothing, when the Org has no such Event, it changed since
- * `version`, it is Cancelled, it is Published and ended by `now`, or its
- * currency would change after an Order was made for it.
- */
-export function update(
-  db: Db,
-  orgId: string,
-  shortCode: string,
+export async function update(
+  tx: EventTx,
+  of: LockedEvent,
   version: number,
   values: EventValues,
-  now: Date,
-): Promise<{ before: EventPlaceRow; after: EventDetails; personIds: string[] } | undefined> {
-  return db.transaction(async (tx) => {
-    const scope = and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode))
-    // Held to commit, so `before` is the row the update below changes and no Registration
-    // starts or ends before `personIds` is read (docs/adr/0005).
-    const [before] = await tx.select(placeFields).from(event).where(scope).for('update')
-    if (!before) return undefined
-    const [updated] = await tx
-      .update(event)
-      .set(values)
-      .where(
-        and(
-          scope,
-          eq(event.version, version),
-          isEditable(now),
-          or(eq(event.currency, values.currency), not(hasOrders)),
-        ),
-      )
-      .returning(eventDetailFields)
-    if (!updated) return undefined
-    const attendees = await tx
-      .select({ personId: registration.personId })
-      .from(registration)
-      .where(
-        and(
-          eq(registration.organizationId, orgId),
-          eq(registration.eventId, updated.id),
-          eq(registration.status, 'active'),
-        ),
-      )
-    return {
-      before,
-      after: updated,
-      personIds: attendees.map((attendee) => attendee.personId),
-    }
-  })
+): Promise<EventDetails | undefined> {
+  const [updated] = await tx
+    .update(event)
+    .set(values)
+    .where(and(theEvent(of), eq(event.version, version)))
+    .returning(eventDetailFields)
+  return updated
 }
 
 /**

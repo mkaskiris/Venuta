@@ -1,4 +1,4 @@
-import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
+import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as ticketTypes from '@venuta/db/event/ticket-type.repository'
 import type { Payments } from '../payments/payments.ts'
@@ -9,28 +9,6 @@ import type { TicketTypeInput } from './ticket-type-input.ts'
 export type TicketType = ticketTypes.TicketTypeRow
 
 type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
-
-/**
- * Why a guarded write to the Org's Event with `shortCode`, or to its Ticket
- * Type `ticket.id`, refused: the Event takes no edits at `now`, else
- * `ticket.reason` for the Ticket Type as it is. Undefined when there is no
- * such Event or Ticket Type, or nothing to blame.
- */
-async function explainRefusal<R extends BusinessErrorCode = never>(
-  db: Db,
-  orgId: string,
-  shortCode: string,
-  now: Date,
-  ticket?: { id: string; reason: (state: ticketTypes.TicketTypeState) => R },
-): Promise<Result<never, EventClosed | R> | undefined> {
-  const found = await events.findByShortCode(db, orgId, shortCode)
-  if (!found) return undefined
-  const closed = closedToEdits(found, now)
-  if (closed) return fail(closed)
-  if (!ticket) return undefined
-  const state = await ticketTypes.findState(db, orgId, shortCode, ticket.id)
-  return state && fail(ticket.reason(state))
-}
 
 /**
  * The Org's Event with `shortCode`'s Ticket Types, first created first, or
@@ -58,14 +36,11 @@ export async function addTicketType(
   if (input.priceCents > 0 && !(await canTakePayments(db, payments, orgId))) {
     return fail('PAYMENTS_NOT_ENABLED')
   }
-  const added = await ticketTypes.insert(
-    db,
-    orgId,
-    shortCode,
-    { ...input, id: crypto.randomUUID() },
-    now,
-  )
-  return added ? ok(added) : explainRefusal(db, orgId, shortCode, now)
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    return ok(await ticketTypes.insert(tx, event, { ...input, id: crypto.randomUUID() }))
+  })
 }
 
 /**
@@ -89,28 +64,25 @@ export async function updateTicketType(
   | undefined
 > {
   const now = new Date()
-  // A closed Event refuses before the live read of Stripe the price may need.
-  const found = await events.findByShortCode(db, orgId, shortCode)
-  if (!found) return undefined
-  const closed = closedToEdits(found, now)
-  if (closed) return fail(closed)
-  const stored = await ticketTypes.findState(db, orgId, shortCode, id)
-  if (!stored) return undefined
-  if (stored.version !== version) return fail('TICKET_TYPE_CONFLICT')
-  // Only a new price above 0 needs Stripe.
-  if (
-    stored.priceCents !== input.priceCents &&
-    input.priceCents > 0 &&
-    !(await canTakePayments(db, payments, orgId))
-  ) {
-    return fail('PAYMENTS_NOT_ENABLED')
-  }
-  const updated = await ticketTypes.update(db, orgId, shortCode, id, version, input, now)
-  if (updated) return ok(updated)
-  return explainRefusal(db, orgId, shortCode, now, {
-    id,
-    reason: (state) =>
-      state.version === version ? 'CAPACITY_BELOW_REGISTERED' : 'TICKET_TYPE_CONFLICT',
+  const changesPrice = (stored: { priceCents: number }) =>
+    stored.priceCents !== input.priceCents && input.priceCents > 0
+  // Stripe is asked before the lock; a matching version under it means this price is current.
+  const before =
+    input.priceCents > 0 ? await ticketTypes.findOfEvent(db, orgId, shortCode, id) : undefined
+  const canPay =
+    before && changesPrice(before) ? await canTakePayments(db, payments, orgId) : undefined
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    const stored = await ticketTypes.findState(tx, event, id)
+    if (!stored) return undefined
+    if (stored.version !== version) return fail('TICKET_TYPE_CONFLICT')
+    if (changesPrice(stored) && !canPay) return fail('PAYMENTS_NOT_ENABLED')
+    if (input.capacity !== null && stored.registeredCount > input.capacity) {
+      return fail('CAPACITY_BELOW_REGISTERED')
+    }
+    const saved = await ticketTypes.update(tx, event, id, version, input)
+    return saved && ok(saved)
   })
 }
 
@@ -128,10 +100,14 @@ export async function deleteTicketType(
   Result<null, 'TICKET_TYPE_HAS_REGISTRATIONS' | 'LAST_TICKET_TYPE' | EventClosed> | undefined
 > {
   const now = new Date()
-  if (await ticketTypes.remove(db, orgId, shortCode, id, now)) return ok(null)
-  return explainRefusal(db, orgId, shortCode, now, {
-    id,
-    reason: (state) =>
-      state.hasRegistrations ? 'TICKET_TYPE_HAS_REGISTRATIONS' : 'LAST_TICKET_TYPE',
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    const stored = await ticketTypes.findRemovalState(tx, event, id)
+    if (!stored) return undefined
+    if (stored.hasRegistrations) return fail('TICKET_TYPE_HAS_REGISTRATIONS')
+    if (!stored.hasSibling) return fail('LAST_TICKET_TYPE')
+    await ticketTypes.remove(tx, event, id)
+    return ok(null)
   })
 }

@@ -1,8 +1,9 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
+import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import type { PageInput } from '../page.ts'
-import { toEvent } from './event.ts'
+import { hasStarted, toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
@@ -25,24 +26,33 @@ export async function registerForEvent(
     >
   | undefined
 > {
-  const registered = await registrations.register(db, shortCode, ticketTypeId, personId, {
-    registrationId: crypto.randomUUID(),
-    orderId: crypto.randomUUID(),
-    vatAmountOf: vatAmountCents,
+  const now = new Date()
+  const key = { publicShortCode: shortCode }
+  return events.withLockedEvent(db, key, async (tx, event) => {
+    const state = await registrations.findRegisterState(tx, event, ticketTypeId, personId)
+    if (state.registered) return fail('ALREADY_REGISTERED')
+    if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    const { ticketType } = state
+    if (!ticketType) return undefined
+    // Paid Ticket Types are bought through Stripe Checkout (VEN-59).
+    if (ticketType.priceCents !== 0) return fail('TICKET_TYPE_NOT_FREE')
+    if (ticketType.capacity !== null && ticketType.registeredCount >= ticketType.capacity) {
+      return fail('SOLD_OUT')
+    }
+    const { priceCents, vatRateBp } = ticketType
+    await registrations.register(
+      tx,
+      event,
+      { id: ticketTypeId, priceCents, vatRateBp },
+      personId,
+      { registrationId: crypto.randomUUID(), orderId: crypto.randomUUID() },
+      vatAmountCents(priceCents, vatRateBp),
+    )
+    return ok(toEvent<events.EventRow>(event))
   })
-  if (registered) return registered.ok ? ok(toEvent(registered.value)) : registered
-  // The write already refused, so these reads only say why.
-  const state = await registrations.findRegistrationState(db, shortCode, personId)
-  if (!state) return undefined
-  if (state.registered) return fail('ALREADY_REGISTERED')
-  if (state.status !== 'published' || state.started) return fail('REGISTRATION_CLOSED')
-  const ticketType = await registrations.findTicketTypeOfEvent(db, shortCode, ticketTypeId)
-  if (!ticketType) return undefined
-  if (!ticketType.free) return fail('TICKET_TYPE_NOT_FREE')
-  return fail('SOLD_OUT')
 }
 
-export type RegisteredEvent = ReturnType<typeof toEvent<registrations.RegisteredEventRow>>
+export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>>
 
 /**
  * Cancels the Person's Registration for the Event with `shortCode` until it
@@ -53,9 +63,14 @@ export async function cancelRegistration(
   shortCode: string,
   personId: string,
 ): Promise<Result<null, 'REGISTRATION_CLOSED'> | undefined> {
-  if (await registrations.cancel(db, shortCode, personId)) return ok(null)
-  const state = await registrations.findRegistrationState(db, shortCode, personId)
-  return state?.registered ? fail('REGISTRATION_CLOSED') : undefined
+  const now = new Date()
+  return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
+    const active = await registrations.findActive(tx, event, personId)
+    if (!active) return undefined
+    if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    await registrations.cancel(tx, event, active, personId)
+    return ok(null)
+  })
 }
 
 /**
@@ -74,19 +89,21 @@ export async function cancelAttendeeRegistration(
 ): Promise<
   Result<CancelledRegistration, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'> | undefined
 > {
-  const cancelled = await registrations.cancelById(
-    db,
-    orgId,
-    shortCode,
-    registrationId,
-    organizerId,
-  )
-  if (!cancelled) {
-    const found = await registrations.findOfEvent(db, orgId, shortCode, registrationId)
+  const now = new Date()
+  const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const found = await registrations.findById(tx, event, registrationId)
     if (!found) return undefined
-    return fail(found.active ? 'REGISTRATION_CLOSED' : 'REGISTRATION_NOT_ACTIVE')
-  }
-  const { personId, event } = cancelled
+    if (found.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+    if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    await registrations.cancel(tx, event, found, organizerId)
+    const { title, startsAt, endsAt, timeZone } = event
+    return ok({
+      personId: found.personId,
+      event: { title, startsAt, endsAt, timeZone, shortCode: event.shortCode },
+    })
+  })
+  if (!cancelled?.ok) return cancelled
+  const { personId, event } = cancelled.value
   const attendee = (await findPersonsAsShown(db, [personId])).get(personId)
   if (!attendee) throw new Error(`Person ${personId} not found`)
   return ok({

@@ -32,6 +32,10 @@ function hasEnded(event: Pick<events.EventDetails, 'endsAt'>, now: Date) {
   return event.endsAt <= now
 }
 
+export function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) {
+  return event.startsAt <= now
+}
+
 /**
  * Why the Event takes no edits, to it or its Ticket Types, at `now`: it is
  * Cancelled, or Published and ended. Undefined when it takes them.
@@ -121,25 +125,26 @@ export async function updateEvent(
   | undefined
 > {
   const now = new Date()
-  const updated = await events.update(db, orgId, shortCode, version, toValues(input), now)
-  if (!updated) {
-    // The write already refused, so this read only says why.
-    const current = await events.findByShortCode(db, orgId, shortCode)
-    if (!current) return undefined
-    const closed = closedToEdits(current, now)
+  const values = toValues(input)
+  const updated = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, before) => {
+    const closed = closedToEdits(before, now)
     if (closed) return fail(closed)
-    if (current.version !== version) return fail('EVENT_CONFLICT')
-    return fail('CURRENCY_LOCKED')
-  }
-  const event = toManagedEvent(updated.after)
-  const { startsAt, endsAt, timeZone } = updated.before
-  const change = changeOf(
-    { startsAt, endsAt, timeZone, location: locationOf(updated.before) },
-    event,
-  )
-  const told = change.timesBefore || change.locationBefore
-  const attendees = told ? await recipients(db, updated.personIds) : []
-  return ok({ event, change, attendees })
+    if (before.version !== version) return fail('EVENT_CONFLICT')
+    if (before.currency !== values.currency && (await events.hasOrder(tx, before))) {
+      return fail('CURRENCY_LOCKED')
+    }
+    const after = await events.update(tx, before, version, values)
+    if (!after) return undefined
+    const event = toManagedEvent(after)
+    const { startsAt, endsAt, timeZone } = before
+    const change = changeOf({ startsAt, endsAt, timeZone, location: locationOf(before) }, event)
+    const told = change.timesBefore || change.locationBefore
+    const personIds = told ? await events.attendeesOf(tx, before) : []
+    return ok({ event, change, personIds })
+  })
+  if (!updated?.ok) return updated
+  const { personIds, ...rest } = updated.value
+  return ok({ ...rest, attendees: await recipients(db, personIds) })
 }
 
 /** An email recipient: the Person's id, for logs, and address. */
@@ -185,14 +190,13 @@ export async function changeEventStatus(
   ) {
     return fail('PAYMENTS_NOT_ENABLED')
   }
-  const moved = await events.updateStatus(db, orgId, shortCode, version, from, to, now)
-  if (moved) return ok(toManagedEvent(moved))
-  const found = await events.findByShortCode(db, orgId, shortCode)
-  if (!found) return undefined
-  // Versions only grow, so a match here means only the end time or the Registrations refused the move.
-  if (found.version !== version || found.status !== from) return fail('EVENT_CONFLICT')
-  if (to === 'published' && hasEnded(found, now)) return fail('EVENT_ENDED')
-  return fail('EVENT_HAS_REGISTRATIONS')
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    if (event.version !== version || event.status !== from) return fail('EVENT_CONFLICT')
+    if (to === 'published' && hasEnded(event, now)) return fail('EVENT_ENDED')
+    if (await events.hasActiveRegistrations(tx, event)) return fail('EVENT_HAS_REGISTRATIONS')
+    const moved = await events.updateStatus(tx, event, version, to)
+    return moved && ok(toManagedEvent(moved))
+  })
 }
 
 /**
@@ -211,16 +215,16 @@ export async function cancelEvent(
 ): Promise<
   Result<{ event: Event; attendees: Addressee[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'> | undefined
 > {
-  const cancelled = await events.cancel(db, orgId, shortCode, version, personId)
-  if (cancelled) {
-    const attendees = await recipients(db, cancelled.personIds)
-    return ok({ event: toManagedEvent(cancelled.event), attendees })
-  }
-  const found = await events.findByShortCode(db, orgId, shortCode)
-  if (!found) return undefined
-  // Versions only grow, so a match here means only the start time refused the cancel.
-  if (found.version === version && found.status === 'published') return fail('EVENT_STARTED')
-  return fail('EVENT_CONFLICT')
+  const now = new Date()
+  const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    if (event.version !== version || event.status !== 'published') return fail('EVENT_CONFLICT')
+    if (hasStarted(event, now)) return fail('EVENT_STARTED')
+    const done = await events.cancel(tx, event, version, personId)
+    return done && ok(done)
+  })
+  if (!cancelled?.ok) return cancelled
+  const attendees = await recipients(db, cancelled.value.personIds)
+  return ok({ event: toManagedEvent(cancelled.value.event), attendees })
 }
 
 /**
