@@ -66,8 +66,7 @@ export async function updateTicketType(
   const now = new Date()
   const changesPrice = (stored: { priceCents: number }) =>
     stored.priceCents !== input.priceCents && input.priceCents > 0
-  // Only a new price above 0 needs Stripe, asked before the lock. A matching
-  // version under the lock means the price read here is still the stored one.
+  // Stripe is asked before the lock; a matching version under it means this price is current.
   const before =
     input.priceCents > 0 ? await ticketTypes.findOfEvent(db, orgId, shortCode, id) : undefined
   const canPay =
@@ -104,7 +103,7 @@ export async function deleteTicketType(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    const stored = await ticketTypes.findState(tx, event, id)
+    const stored = await ticketTypes.findRemovalState(tx, event, id)
     if (!stored) return undefined
     if (stored.hasRegistrations) return fail('TICKET_TYPE_HAS_REGISTRATIONS')
     if (!stored.hasSibling) return fail('LAST_TICKET_TYPE')

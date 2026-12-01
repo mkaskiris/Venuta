@@ -3,7 +3,7 @@ import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import type { PageInput } from '../page.ts'
-import { toEvent } from './event.ts'
+import { hasStarted, toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
@@ -53,10 +53,6 @@ export async function registerForEvent(
 }
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>>
-
-function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) {
-  return event.startsAt <= now
-}
 
 /**
  * Cancels the Person's Registration for the Event with `shortCode` until it

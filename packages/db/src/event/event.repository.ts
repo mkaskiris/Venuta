@@ -176,10 +176,8 @@ export async function findPublishedByShortCode(
   return row
 }
 
-/** The transaction `withLockedEvent` opened. */
 export type EventTx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
-/** An Event as stored. */
 export type EventRow = typeof event.$inferSelect
 
 declare const locked: unique symbol
@@ -188,10 +186,8 @@ declare const locked: unique symbol
 export type LockedEvent = EventRow & { readonly [locked]: true }
 
 /**
- * Runs `decide` in one transaction that first locks the Org's Event with
- * `shortCode`, or with `publicShortCode` the Published or Cancelled Event in
- * any Org, so writes to one Event take turns (docs/adr/0005). Undefined,
- * without calling `decide`, when there is no such Event.
+ * Runs `decide` in one transaction that first locks the Event (docs/adr/0005). A public key
+ * finds only Published or Cancelled Events. Undefined when there is no such Event.
  */
 export function withLockedEvent<T>(
   db: Db,
@@ -214,51 +210,40 @@ export function withLockedEvent<T>(
   })
 }
 
+/** The rows of `table` under the locked Event, within its Org. */
+export function underEvent(
+  of: LockedEvent,
+  table: { organizationId: Column; eventId: Column },
+): SQL | undefined {
+  return and(eq(table.organizationId, of.organizationId), eq(table.eventId, of.id))
+}
+
 const theEvent = (of: LockedEvent): SQL | undefined =>
-  and(eq(event.organizationId, of.organizationId), eq(event.id, of.id))
+  underEvent(of, { organizationId: event.organizationId, eventId: event.id })
 
 /** Whether any Order was made for the Event, which fixes its currency. */
 export async function hasOrder(tx: EventTx, of: LockedEvent): Promise<boolean> {
-  const [found] = await tx
-    .select({ id: order.id })
-    .from(order)
-    .where(and(eq(order.organizationId, of.organizationId), eq(order.eventId, of.id)))
-    .limit(1)
-  return Boolean(found)
+  const [found] = await tx.select({ hasOrders }).from(event).where(theEvent(of))
+  return Boolean(found?.hasOrders)
 }
 
-/** Whether anybody is registered for the Event. */
-export async function hasRegistrations(tx: EventTx, of: LockedEvent): Promise<boolean> {
+export async function hasActiveRegistrations(tx: EventTx, of: LockedEvent): Promise<boolean> {
   const [found] = await tx
     .select({ id: ticketType.id })
     .from(ticketType)
-    .where(
-      and(
-        eq(ticketType.organizationId, of.organizationId),
-        eq(ticketType.eventId, of.id),
-        gt(ticketType.registeredCount, 0),
-      ),
-    )
+    .where(and(underEvent(of, ticketType), gt(ticketType.registeredCount, 0)))
     .limit(1)
   return Boolean(found)
 }
 
-/** The Persons with an active Registration for the Event. */
 export async function attendeesOf(tx: EventTx, of: LockedEvent): Promise<string[]> {
   const attendees = await tx
     .select({ personId: registration.personId })
     .from(registration)
-    .where(
-      and(
-        eq(registration.organizationId, of.organizationId),
-        eq(registration.eventId, of.id),
-        eq(registration.status, 'active'),
-      ),
-    )
+    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
   return attendees.map((attendee) => attendee.personId)
 }
 
-/** Moves the Event at `version` to status `to`. */
 export async function updateStatus(
   tx: EventTx,
   of: LockedEvent,
@@ -274,9 +259,8 @@ export async function updateStatus(
 }
 
 /**
- * Cancels the Event at `version` as `cancelledBy`, with every active
- * Registration for it, so its registered count stays the number of active
- * Registrations. Returns the Persons whose Registrations it cancelled.
+ * Cancels the Event at `version` with its active Registrations, zeroing its registered
+ * counts. Returns the Persons whose Registrations it cancelled.
  */
 export async function cancel(
   tx: EventTx,
@@ -293,25 +277,15 @@ export async function cancel(
   const attendees = await tx
     .update(registration)
     .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
-    .where(
-      and(
-        eq(registration.organizationId, of.organizationId),
-        eq(registration.eventId, of.id),
-        eq(registration.status, 'active'),
-      ),
-    )
+    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
     .returning({ personId: registration.personId })
-  await tx
-    .update(ticketType)
-    .set({ registeredCount: 0 })
-    .where(and(eq(ticketType.organizationId, of.organizationId), eq(ticketType.eventId, of.id)))
+  await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
   return {
     event: { ...cancelled, registeredCount: 0 },
     personIds: attendees.map((attendee) => attendee.personId),
   }
 }
 
-/** Changes the Event at `version`. */
 export async function update(
   tx: EventTx,
   of: LockedEvent,

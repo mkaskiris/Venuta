@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, gt, lt, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
-import type { EventTx, LockedEvent, RowOf } from './event.repository.ts'
+import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import { event, order, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
-const ofItsEvent: SQL | undefined = and(
+const joinItsEvent: SQL | undefined = and(
   eq(event.id, registration.eventId),
   eq(event.organizationId, registration.organizationId),
 )
@@ -17,13 +17,15 @@ const registrationFields = {
   status: registration.status,
 } as const
 
-/** A Registration as its writes decide on it. */
-export type RegistrationRow = RowOf<typeof registrationFields>
+type RegistrationRow = RowOf<typeof registrationFields>
 
-const ofTheEvent = (of: LockedEvent): SQL | undefined =>
-  and(eq(registration.organizationId, of.organizationId), eq(registration.eventId, of.id))
+const activeRegistrationOf = (of: LockedEvent, personId: string): SQL | undefined =>
+  and(
+    underEvent(of, registration),
+    eq(registration.personId, personId),
+    eq(registration.status, 'active'),
+  )
 
-/** The Person's active Registration for the Event, or undefined. */
 export async function findActive(
   tx: EventTx,
   of: LockedEvent,
@@ -32,9 +34,7 @@ export async function findActive(
   const [found] = await tx
     .select(registrationFields)
     .from(registration)
-    .where(
-      and(ofTheEvent(of), eq(registration.personId, personId), eq(registration.status, 'active')),
-    )
+    .where(activeRegistrationOf(of, personId))
   return found
 }
 
@@ -47,7 +47,7 @@ export async function findById(
   const [found] = await tx
     .select(registrationFields)
     .from(registration)
-    .where(and(ofTheEvent(of), eq(registration.id, id)))
+    .where(and(underEvent(of, registration), eq(registration.id, id)))
   return found
 }
 
@@ -72,11 +72,8 @@ export async function findRegisterState(
 ): Promise<RegisterState> {
   const [state] = await tx
     .select({
-      registered: sql<boolean>`exists (select 1 from ${registration} where ${and(
-        ofTheEvent(of),
-        eq(registration.personId, personId),
-        eq(registration.status, 'active'),
-      )})`,
+      registered: sql<boolean>`exists (select 1 from ${registration}
+        where ${activeRegistrationOf(of, personId)})`,
       ticketType: {
         priceCents: ticketType.priceCents,
         vatRateBp: ticketType.vatRateBp,
@@ -93,16 +90,11 @@ export async function findRegisterState(
         eq(ticketType.id, ticketTypeId),
       ),
     )
-    .where(and(eq(event.organizationId, of.organizationId), eq(event.id, of.id)))
+    .where(underEvent(of, { organizationId: event.organizationId, eventId: event.id }))
   if (!state) throw new Error(`Locked Event ${of.id} is missing`)
   return state
 }
 
-/**
- * Registers the Person for the Event on its Ticket Type `ticket`, with a new
- * Registration in a new completed Order in the Event's currency. The
- * Registration keeps the Ticket Type's price, VAT rate and `vatAmountCents`.
- */
 export async function register(
   tx: EventTx,
   of: LockedEvent,
@@ -115,13 +107,7 @@ export async function register(
   await tx
     .update(ticketType)
     .set({ registeredCount: sql`${ticketType.registeredCount} + 1` })
-    .where(
-      and(
-        eq(ticketType.organizationId, organizationId),
-        eq(ticketType.eventId, eventId),
-        eq(ticketType.id, ticket.id),
-      ),
-    )
+    .where(and(underEvent(of, ticketType), eq(ticketType.id, ticket.id)))
   // Its one Registration's price is its total.
   await tx.insert(order).values({
     id: ids.orderId,
@@ -145,7 +131,6 @@ export async function register(
   })
 }
 
-/** Cancels the Event's Registration `which` as `cancelledBy`, and frees its place. */
 export async function cancel(
   tx: EventTx,
   of: LockedEvent,
@@ -155,17 +140,11 @@ export async function cancel(
   await tx
     .update(registration)
     .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
-    .where(and(ofTheEvent(of), eq(registration.id, which.id)))
+    .where(and(underEvent(of, registration), eq(registration.id, which.id)))
   await tx
     .update(ticketType)
     .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
-    .where(
-      and(
-        eq(ticketType.organizationId, of.organizationId),
-        eq(ticketType.eventId, of.id),
-        eq(ticketType.id, which.ticketTypeId),
-      ),
-    )
+    .where(and(underEvent(of, ticketType), eq(ticketType.id, which.ticketTypeId)))
 }
 
 const listedFields = {
@@ -188,7 +167,7 @@ export async function findActiveRegistration(
   const [found] = await db
     .select({ onlineUrl: event.onlineUrl })
     .from(registration)
-    .innerJoin(event, ofItsEvent)
+    .innerJoin(event, joinItsEvent)
     .where(
       and(
         eq(event.shortCode, shortCode),
@@ -207,7 +186,7 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
   return db
     .select(listedFields)
     .from(registration)
-    .innerJoin(event, ofItsEvent)
+    .innerJoin(event, joinItsEvent)
     .where(
       and(
         eq(registration.personId, personId),
@@ -253,7 +232,7 @@ export async function listOfEvent(
   const rows = await db
     .select(attendeeFields)
     .from(registration)
-    .innerJoin(event, ofItsEvent)
+    .innerJoin(event, joinItsEvent)
     .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
     .orderBy(desc(registration.createdAt), desc(registration.id))
     .limit(limit + 1)

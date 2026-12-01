@@ -32,6 +32,10 @@ function hasEnded(event: Pick<events.EventDetails, 'endsAt'>, now: Date) {
   return event.endsAt <= now
 }
 
+export function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) {
+  return event.startsAt <= now
+}
+
 /**
  * Why the Event takes no edits, to it or its Ticket Types, at `now`: it is
  * Cancelled, or Published and ended. Undefined when it takes them.
@@ -189,7 +193,7 @@ export async function changeEventStatus(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     if (event.version !== version || event.status !== from) return fail('EVENT_CONFLICT')
     if (to === 'published' && hasEnded(event, now)) return fail('EVENT_ENDED')
-    if (await events.hasRegistrations(tx, event)) return fail('EVENT_HAS_REGISTRATIONS')
+    if (await events.hasActiveRegistrations(tx, event)) return fail('EVENT_HAS_REGISTRATIONS')
     const moved = await events.updateStatus(tx, event, version, to)
     return moved && ok(toManagedEvent(moved))
   })
@@ -214,7 +218,7 @@ export async function cancelEvent(
   const now = new Date()
   const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     if (event.version !== version || event.status !== 'published') return fail('EVENT_CONFLICT')
-    if (event.startsAt <= now) return fail('EVENT_STARTED')
+    if (hasStarted(event, now)) return fail('EVENT_STARTED')
     const done = await events.cancel(tx, event, version, personId)
     return done && ok(done)
   })

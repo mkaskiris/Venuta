@@ -9,6 +9,7 @@ import {
   type LockedEvent,
   type RowOf,
   type TicketTypeValues,
+  underEvent,
 } from './event.repository.ts'
 import { event, registration, ticketType } from './event.schema.ts'
 
@@ -60,7 +61,6 @@ export function listOfPublished(db: Db, shortCode: string): Promise<PublishedTic
     .orderBy(...firstCreatedFirst)
 }
 
-/** Adds a Ticket Type to the Event. */
 export async function insert(
   tx: EventTx,
   of: LockedEvent,
@@ -75,13 +75,8 @@ export async function insert(
 }
 
 const theTicketType = (of: LockedEvent, id: string): SQL | undefined =>
-  and(
-    eq(ticketType.organizationId, of.organizationId),
-    eq(ticketType.eventId, of.id),
-    eq(ticketType.id, id),
-  )
+  and(underEvent(of, ticketType), eq(ticketType.id, id))
 
-/** Changes the Event's Ticket Type `id` at `version`. */
 export async function update(
   tx: EventTx,
   of: LockedEvent,
@@ -97,7 +92,6 @@ export async function update(
   return updated
 }
 
-/** Deletes the Event's Ticket Type `id`. */
 export async function remove(tx: EventTx, of: LockedEvent, id: string): Promise<void> {
   await tx.delete(ticketType).where(theTicketType(of, id))
 }
@@ -123,30 +117,37 @@ const hasSibling: SQL<boolean> = (() => {
       and ${other.id} <> ${own.id})`
 })()
 
-const stateFields = { ...ticketTypeFields, hasRegistrations, hasSibling } as const
-
-/** A Ticket Type as its writes decide on it. */
-export type TicketTypeState = RowOf<typeof stateFields>
-
-/** The Event's Ticket Type `id` as its writes decide on it, or undefined. */
 export async function findState(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-): Promise<TicketTypeState | undefined> {
-  const [found] = await tx.select(stateFields).from(ticketType).where(theTicketType(of, id))
+): Promise<TicketTypeRow | undefined> {
+  const [found] = await tx.select(ticketTypeFields).from(ticketType).where(theTicketType(of, id))
   return found
 }
 
-/** The Org's Ticket Type `id` at its Event with `shortCode`, or undefined. Takes no lock. */
+const removalFields = { hasRegistrations, hasSibling } as const
+
+type RemovalState = RowOf<typeof removalFields>
+
+export async function findRemovalState(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+): Promise<RemovalState | undefined> {
+  const [found] = await tx.select(removalFields).from(ticketType).where(theTicketType(of, id))
+  return found
+}
+
+/** The price of the Org's Ticket Type `id` at its Event with `shortCode`, or undefined. Takes no lock. */
 export async function findOfEvent(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
-): Promise<TicketTypeRow | undefined> {
+): Promise<{ priceCents: number } | undefined> {
   const [found] = await db
-    .select(ticketTypeFields)
+    .select({ priceCents: ticketType.priceCents })
     .from(ticketType)
     .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
     .where(
