@@ -1,13 +1,13 @@
 import { z } from 'zod'
+import { currency } from './currency.ts'
 
-/** Maximum lengths and capacity, shared by the schema and the Event form. */
+/** Maximum lengths, shared by the schema and the Event form. */
 export const eventLimits = {
   title: 120,
   description: 5000,
   venueName: 200,
   address: 500,
   url: 2048,
-  capacity: 1_000_000,
 }
 
 /**
@@ -30,7 +30,8 @@ const instant = z
   .min(new Date('1900-01-01T00:00:00Z'))
   .max(new Date('9000-12-31T23:59:59.999Z'))
 
-const text = (max: number) => z.string().trim().min(1).max(max)
+/** Trimmed text of 1 to `max` characters. */
+export const text = (max: number) => z.string().trim().min(1).max(max)
 
 /** Where an Event happens: exactly one of a venue (name and free-text address) or a join link. */
 const eventLocation = z.discriminatedUnion('kind', [
@@ -57,8 +58,7 @@ export const eventInput = z
     endsAt: instant,
     timeZone,
     location: eventLocation,
-    /** The most Registrations the Event takes; null for no limit. */
-    capacity: z.number().int().min(1).max(eventLimits.capacity).nullable(),
+    currency,
   })
   .refine((event) => event.endsAt > event.startsAt, { path: ['endsAt'] })
   // A past start is fine; a past end would make a Published Event uneditable from the start.

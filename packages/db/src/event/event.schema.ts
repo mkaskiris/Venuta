@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  bigint,
   char,
   check,
   foreignKey,
@@ -40,6 +41,8 @@ export const event = pgTable(
     venueAddress: text('venue_address'),
     onlineUrl: text('online_url'),
     shortCode: char('short_code', { length: 8 }).notNull().unique(),
+    /** Its Ticket Types' and Orders' currency, an ISO 4217 code; `core` holds the list. */
+    currency: varchar('currency', { length: 3 }).notNull(),
     /** Bumped by every update, so a write from an outdated copy is refused (docs/adr/0005). */
     version: integer('version')
       .notNull()
@@ -74,7 +77,10 @@ export const ticketType = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     eventId: text('event_id').notNull(),
     name: text('name').notNull(),
-    priceCents: integer('price_cents').notNull().default(0),
+    /** VAT included, in the Event's currency's minor units. */
+    priceCents: bigint('price_cents', { mode: 'number' }).notNull().default(0),
+    /** VAT rate in basis points: 2100 is 21%. */
+    vatRateBp: integer('vat_rate_bp').notNull().default(0),
     /** The most Registrations it takes; null for no limit. */
     capacity: integer('capacity'),
     /**
@@ -82,6 +88,11 @@ export const ticketType = pgTable(
      * so a guarded UPDATE can hold capacity under concurrency (docs/adr/0005).
      */
     registeredCount: integer('registered_count').notNull().default(0),
+    /**
+     * Bumped by the edit only, not `$onUpdate` like the Event's: a Registration
+     * changes `registered_count`, and that mustn't refuse an edit (docs/adr/0005).
+     */
+    version: integer('version').notNull().default(0),
     ...timestamps,
   },
   (table) => [
@@ -98,6 +109,8 @@ export const ticketType = pgTable(
     ),
     check('ticket_type_capacity_positive', sql`${table.capacity} > 0`),
     check('ticket_type_registered_count', sql`${table.registeredCount} >= 0`),
+    check('ticket_type_price_cents', sql`${table.priceCents} >= 0`),
+    check('ticket_type_vat_rate_bp', sql`${table.vatRateBp} between 0 and 10000`),
   ],
 )
 
@@ -116,7 +129,7 @@ export const order = pgTable(
     personId: text('person_id')
       .notNull()
       .references(() => person.id, { onDelete: 'cascade' }),
-    totalCents: integer('total_cents').notNull(),
+    totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
     /** An ISO 4217 code; `core` holds the list and narrows what it reads. */
     currency: varchar('currency', { length: 3 }).notNull(),
     status: text('status', { enum: ['pending', 'completed', 'cancelled'] }).notNull(),
@@ -156,10 +169,10 @@ export const registration = pgTable(
       .notNull()
       .default('active'),
     /** The Ticket Type's price, VAT included, when it was sold. */
-    priceCents: integer('price_cents').notNull(),
+    priceCents: bigint('price_cents', { mode: 'number' }).notNull(),
     /** VAT rate in basis points: 2100 is 21%. */
     vatRateBp: integer('vat_rate_bp').notNull(),
-    vatAmountCents: integer('vat_amount_cents').notNull(),
+    vatAmountCents: bigint('vat_amount_cents', { mode: 'number' }).notNull(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     /** Who cancelled: the attendee, or else an organizer. Null once that Person is deleted. */
     cancelledBy: text('cancelled_by').references(() => person.id, { onDelete: 'set null' }),

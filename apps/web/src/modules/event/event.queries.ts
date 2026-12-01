@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Event } from '@venuta/core'
+import type { Event, TicketType } from '@venuta/core'
 import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -15,6 +15,28 @@ export function orgEventsQuery(orgSlug: string) {
 /** The Org's Event with short code `code`. */
 export function eventQuery(orgSlug: string, code: string) {
   return orpc.event.get.queryOptions({ input: { orgSlug, code } })
+}
+
+/** The Ticket Types of the Org's Event with short code `code`, first created first. */
+export function ticketTypesQuery(orgSlug: string, code: string) {
+  return orpc.event.ticketTypes.queryOptions({ input: { orgSlug, code } })
+}
+
+/**
+ * Caches the Event's Ticket Types after a write to one, and marks what shows
+ * them stale: the Event's registered count and capacity, and its public page.
+ */
+export function cacheTicketTypes(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  update: (ticketTypes: TicketType[]) => TicketType[],
+) {
+  queryClient.setQueryData(ticketTypesQuery(orgSlug, code).queryKey, (cached) =>
+    cached ? update(cached) : cached,
+  )
+  void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
 }
 
 /** The Registrations for the Org's Event with short code `code`, newest first. */

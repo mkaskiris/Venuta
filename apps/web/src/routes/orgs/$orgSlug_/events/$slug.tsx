@@ -15,10 +15,13 @@ import {
   eventQuery,
   eventRegistrationsQuery,
   statusLabel,
+  ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
+import { TicketTypes } from '#/modules/event/ticket-types'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
+import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -33,10 +36,14 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
     await loadMembership(context.queryClient, orgSlug, location)
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
-    const event = await context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch((error) => {
+    const notFoundIfMissing = (error: unknown): never => {
       if (isCode(error, 'NOT_FOUND')) throw notFound()
       throw error
-    })
+    }
+    const [event] = await Promise.all([
+      context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch(notFoundIfMissing),
+      context.queryClient.ensureQueryData(ticketTypesQuery(orgSlug, code)).catch(notFoundIfMissing),
+    ])
     if (event.slug !== slug) {
       throw redirect({
         to: '/orgs/$orgSlug/events/$slug',
@@ -91,17 +98,24 @@ function ManageEvent() {
         <h1 className="text-3xl font-bold">{event.title}</h1>
         <p className="text-muted-foreground">{statusLabel(event.status)}</p>
       </header>
-      {canManageEvents(org.role) ? <EventStatusActions key={reloads} {...writer} /> : null}
+      {canManageEvents(org.role) ? (
+        <EventStatusActions key={`status-${reloads}`} {...writer} />
+      ) : null}
       {event.status !== 'draft' ? (
         <Link to="/events/$slug" params={{ slug: event.slug }} className="block text-sm underline">
           {m.events_public_link()}
         </Link>
       ) : null}
       {canManageEvents(org.role) && !closed ? (
-        <EditEvent key={reloads} {...writer} />
+        <EditEvent key={`edit-${reloads}`} {...writer} />
       ) : (
         <EventDetails event={event} notice={closed ?? m.events_read_only()} />
       )}
+      <TicketTypes
+        orgSlug={orgSlug}
+        event={event}
+        canManage={canManageEvents(org.role) && !closed}
+      />
       <AttendeeList orgSlug={orgSlug} event={event} canCancel={canManageEvents(org.role)} />
       <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
         {m.events_back()}
@@ -123,6 +137,7 @@ interface WriterProps {
 function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const accountCurrency = useAccountCurrency(orgSlug)
   const update = useMutation(
     orpc.event.update.mutationOptions({
       onSuccess: async (updated) => {
@@ -136,10 +151,13 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         })
       },
       onError: (error) => {
-        // Refused for good, so the refetched Event swaps the form for the read-only view.
+        // Refused for good, so the refetched Event swaps the form for the read-only view
+        // or locks its currency.
         if (
           isDefinedError(error) &&
-          (error.code === 'EVENT_CANCELLED' || error.code === 'EVENT_ENDED')
+          (error.code === 'EVENT_CANCELLED' ||
+            error.code === 'EVENT_ENDED' ||
+            error.code === 'CURRENCY_LOCKED')
         ) {
           void queryClient.invalidateQueries({
             queryKey: eventQuery(orgSlug, event.shortCode).queryKey,
@@ -159,6 +177,8 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
         disabled={writing}
         error={isConflict(update.error) ? null : errorMessage(update.error)}
         registeredCount={event.registeredCount}
+        accountCurrency={accountCurrency}
+        currencyLocked={event.hasOrders}
         onSave={(input) => update.mutate({ orgSlug, code: event.shortCode, version, event: input })}
       />
       {isConflict(update.error) ? (
@@ -330,8 +350,8 @@ function EventDetails({ event, notice }: { event: Event; notice: string }) {
             <dd>{location.url}</dd>
           </>
         )}
-        <dt>{m.events_field_capacity()}</dt>
-        <dd>{event.capacity ?? m.events_capacity_unlimited()}</dd>
+        <dt>{m.events_field_currency()}</dt>
+        <dd>{event.currency}</dd>
       </dl>
     </section>
   )

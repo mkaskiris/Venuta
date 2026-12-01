@@ -1,13 +1,14 @@
-import { expect, type Page, test } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core'
+import type { Page } from '@playwright/test'
 import {
   addMember,
   createEvent,
   createOrg,
   publishEvent,
+  register,
   signedInPerson,
   signInPage,
 } from './arrange'
+import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { screenshots } from './shots'
 
@@ -24,9 +25,8 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 50 })
   await publishEvent(owner, org, slug)
-  const code = shortCodeOf(slug)
   const attendee = await signedInPerson(request, 'Ada Attendee')
-  await attendee.rpc('event/register', { code })
+  await register(attendee, slug)
   const shot = screenshots(page)
 
   await page.goto(`/orgs/${org.slug}/events/${slug}`)
@@ -52,7 +52,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   const email = await emailTo(attendee.email, 'Your registration for Tech Summit was cancelled')
   expect(email.Text).toContain(`/events/${slug}`)
 
-  await attendee.rpc('event/register', { code })
+  await register(attendee, slug)
   await page.reload()
   await expect(page.getByRole('row', { name: /Ada Attendee/ })).toHaveCount(2)
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
@@ -69,7 +69,7 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
   await publishEvent(owner, org, slug)
   await addMember(owner, org, staff, 'staff')
   const attendee = await signedInPerson(request, 'Ada Attendee')
-  await attendee.rpc('event/register', { code: shortCodeOf(slug) })
+  await register(attendee, slug)
   const shot = screenshots(page)
 
   await page.goto(`/orgs/${org.slug}/events/${slug}`)

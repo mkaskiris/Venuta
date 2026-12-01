@@ -1,8 +1,8 @@
-import { type APIRequestContext, expect, test } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core'
-import { newEmail, publishedEvent, signedInPerson, signInPage } from './arrange'
+import type { APIRequestContext } from '@playwright/test'
+import { newEmail, publishedEvent, register, signedInPerson, signInPage } from './arrange'
+import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
-import { signIn, useOwnClientIp } from './session'
+import { setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -64,7 +64,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
   const slug = await summit(request)
   const email = newEmail()
   await signedInPerson(request, 'Ada Attendee', undefined, email)
-  await useOwnClientIp(page)
+  await setOwnClientIp(page)
   const shot = screenshots(page)
 
   await page.goto(`/events/${slug}`)
@@ -81,12 +81,28 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
 test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   const slug = await summit(request, 1)
   const first = await signedInPerson(request, 'First')
-  await first.rpc('event/register', { code: shortCodeOf(slug) })
+  await register(first, slug)
   const shot = screenshots(page)
 
   await page.goto(`/events/${slug}`)
 
   await expect(page.getByText('Sold out')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign in to register' })).toHaveCount(0)
+  await shot('sold-out')
+})
+
+test('a signed-in Person sees a full Event as sold out, with nothing to register for', async ({
+  page,
+  request,
+}) => {
+  const slug = await summit(request, 1)
+  await register(await signedInPerson(request, 'First'), slug)
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await page.goto(`/events/${slug}`)
+
+  await expect(page.getByText('Sold out')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
   await shot('sold-out')
 })

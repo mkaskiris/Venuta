@@ -19,9 +19,9 @@ describe('tenant foreign keys', () => {
   it('refuses a Ticket Type whose Org differs from its Event’s Org', async () => {
     await pool.query(`
       insert into organization (id, name, slug) values ('org-a', 'A', 'a'), ('org-b', 'B', 'b');
-      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code)
+      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
         values ('event-a', 'org-a', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
-          'Europe/Athens', 'https://example.com/join', 'abcd2345');
+          'Europe/Athens', 'https://example.com/join', 'abcd2345', 'EUR');
     `)
 
     await expect(
@@ -35,12 +35,12 @@ describe('tenant foreign keys', () => {
     await pool.query(`
       insert into organization (id, name, slug) values ('org-c', 'C', 'c');
       insert into person (id, name, email) values ('person-c', 'Ada', 'ada@example.com');
-      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code)
+      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
         values
           ('event-c1', 'org-c', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
-            'Europe/Athens', 'https://example.com/join', 'cdef2345'),
+            'Europe/Athens', 'https://example.com/join', 'cdef2345', 'EUR'),
           ('event-c2', 'org-c', 'Meetup', '2026-08-01T10:00Z', '2026-08-01T18:00Z',
-            'Europe/Athens', 'https://example.com/join', 'cdef6789');
+            'Europe/Athens', 'https://example.com/join', 'cdef6789', 'EUR');
       insert into ticket_type (id, org_id, event_id, name)
         values ('tt-c1', 'org-c', 'event-c1', 'General'), ('tt-c2', 'org-c', 'event-c2', 'General');
       insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)

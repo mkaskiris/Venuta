@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import type { Event } from '@venuta/core'
-import { eventLimits } from '@venuta/core/rules'
+import { type Currency, currencies, eventLimits } from '@venuta/core/rules'
 import type { ComponentProps, ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -8,6 +8,7 @@ import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { Textarea } from '#/components/ui/textarea'
+import { issuesByField } from '#/lib/form-issues'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
 import { toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -22,7 +23,8 @@ const blankValues = {
   venueName: '',
   address: '',
   url: '',
-  capacity: '',
+  /** Empty until chosen: the form then shows and sends `defaultCurrency`. */
+  currency: '' as Currency | '',
 }
 
 /** One string per input, as the inputs hold them; `toInput` turns them into the server's input. */
@@ -48,18 +50,25 @@ export function eventValues(event: Event): EventFormValues {
     venueName: location.kind === 'in_person' ? location.venueName : '',
     address: location.kind === 'in_person' ? location.address : '',
     url: location.kind === 'online' ? location.url : '',
-    capacity: event.capacity === null ? '' : String(event.capacity),
+    currency: event.currency,
   }
 }
 
-function toInput({ locationKind, venueName, address, url, capacity, ...rest }: EventFormValues) {
+function toInput({ locationKind, venueName, address, url, currency, ...rest }: EventFormValues) {
   return {
     ...rest,
     location:
       locationKind === 'in_person'
         ? { kind: locationKind, venueName: venueName.trim(), address: address.trim() }
         : { kind: locationKind, url },
-    capacity: capacity.trim() ? Number(capacity) : null,
+  }
+}
+
+/** The server's input for `values`, in the currency the select shows. */
+function toEventInput(values: EventFormValues, defaultCurrency: Currency) {
+  return {
+    ...toInput(values),
+    currency: values.currency || defaultCurrency,
   } satisfies EventFormInput
 }
 
@@ -85,7 +94,7 @@ const invalidMessage: Record<FieldName, () => string> = {
   venueName: m.events_venue_name_invalid,
   address: m.events_address_invalid,
   url: m.events_url_invalid,
-  capacity: m.events_capacity_invalid,
+  currency: m.events_invalid,
 }
 
 /** The field that shows an issue at each path of the server's input. */
@@ -100,21 +109,15 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   'location.venueName': 'venueName',
   'location.address': 'address',
   'location.url': 'url',
-  capacity: 'capacity',
+  currency: 'currency',
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
-function validate({ value }: { value: EventFormValues }) {
-  const result = eventFormInput.safeParse(toInput(value))
+function validate(value: EventFormValues, defaultCurrency: Currency) {
+  const result = eventFormInput.safeParse(toEventInput(value, defaultCurrency))
   if (result.success) return undefined
-  const fields: Partial<Record<FieldName, string>> = {}
-  let form: string | undefined
-  for (const issue of result.error.issues) {
-    const field = fieldAtPath[issue.path.join('.')]
-    if (field) fields[field] ??= invalidMessage[field]()
-    else form ??= m.events_invalid()
-  }
-  return { form, fields }
+  const { fields, unplaced } = issuesByField(result.error.issues, fieldAtPath, invalidMessage)
+  return { form: unplaced ? m.events_invalid() : undefined, fields }
 }
 
 // Zones this runtime knows; an Event's zone is added when it isn't among them.
@@ -129,6 +132,9 @@ export function EventForm({
   disabled = false,
   error,
   registeredCount = 0,
+  accountCurrency,
+  defaultCurrency = 'EUR',
+  currencyLocked = false,
   onSave,
 }: {
   defaultValues: EventFormValues
@@ -140,12 +146,18 @@ export function EventForm({
   error: string | null
   /** Attendees a change to the times or location emails; the form says so once one is made. */
   registeredCount?: number
+  /** The Org's Stripe account's default currency, uppercase, or null with no account connected. */
+  accountCurrency: string | null
+  /** The currency shown until one is chosen, for a new Event. */
+  defaultCurrency?: Currency
+  /** The Event has Orders, which fix its currency. */
+  currencyLocked?: boolean
   onSave: (input: EventFormInput) => void
 }) {
   const form = useForm({
     defaultValues,
-    validators: { onSubmit: validate },
-    onSubmit: ({ value }) => onSave(toInput(value)),
+    validators: { onSubmit: ({ value }) => validate(value, defaultCurrency) },
+    onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
   })
 
   return (
@@ -280,20 +292,46 @@ export function EventForm({
           )
         }
       </form.Subscribe>
-      <form.Field name="capacity">
+      <form.Field name="currency">
         {(field) => (
-          <TextField
+          <Field
             field={field}
-            label={m.events_field_capacity()}
-            hint={m.events_field_capacity_hint()}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={eventLimits.capacity}
-            step={1}
-          />
+            label={m.events_field_currency()}
+            hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
+          >
+            {(control) => (
+              <NativeSelect
+                {...control}
+                value={field.state.value || defaultCurrency}
+                disabled={currencyLocked}
+                onChange={(e) => {
+                  const chosen = currencies.find((code) => code === e.target.value)
+                  if (chosen) field.handleChange(chosen)
+                }}
+              >
+                {currencies.map((code) => (
+                  <NativeSelectOption key={code} value={code}>
+                    {code}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
         )}
       </form.Field>
+      {accountCurrency ? (
+        <form.Subscribe selector={(state) => state.values.currency || defaultCurrency}>
+          {(chosen) =>
+            chosen === accountCurrency ? null : (
+              <Alert>
+                <AlertDescription>
+                  {m.events_currency_fee_warning({ account: accountCurrency, currency: chosen })}
+                </AlertDescription>
+              </Alert>
+            )
+          }
+        </form.Subscribe>
+      ) : null}
       {registeredCount > 0 ? (
         <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
           {(changed) =>
@@ -342,7 +380,7 @@ type ControlProps = {
 }
 
 /** A label, the control `children` renders, an optional hint and the field's first error. */
-function Field({
+export function Field({
   field,
   label,
   hint,
@@ -383,7 +421,12 @@ function Field({
 
 type FieldLabels = { field: FormField<string>; label: string; hint?: string }
 
-function TextField({ field, label, hint, ...props }: FieldLabels & ComponentProps<typeof Input>) {
+export function TextField({
+  field,
+  label,
+  hint,
+  ...props
+}: FieldLabels & ComponentProps<typeof Input>) {
   return (
     <Field field={field} label={label} hint={hint}>
       {(control) => (

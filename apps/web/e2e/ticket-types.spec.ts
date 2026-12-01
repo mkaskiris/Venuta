@@ -1,0 +1,142 @@
+import {
+  addMember,
+  connectStripe,
+  createEvent,
+  createOrg,
+  publishEvent,
+  signedInPerson,
+  signInPage,
+  testStripeAccount,
+} from './arrange'
+import { expect, test } from './fixtures'
+import { gotoHydrated } from './session'
+import { screenshots } from './shots'
+
+test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const tickets = page.getByRole('listitem')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByRole('heading', { name: 'Ticket types' })).toBeVisible()
+  await expect(tickets.filter({ hasText: 'General admission' })).toContainText('Free')
+  await shot('ticket-types')
+
+  await page.getByRole('button', { name: 'Add ticket type' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(
+    dialog.getByText(
+      "For online Events, choosing the right VAT rate is your organization's responsibility.",
+    ),
+  ).toBeVisible()
+  await dialog.getByLabel('Name').fill('VIP')
+  await dialog.getByLabel('Price including VAT (EUR)').fill('12.50')
+  await dialog.getByLabel('VAT rate (%)').fill('21')
+  await dialog.getByLabel('Capacity').fill('50')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+  await expect(
+    dialog.getByText('Paid tickets need a Stripe account that can take payments.'),
+  ).toBeVisible()
+  await shot('paid-refused')
+
+  await dialog.getByLabel('Price including VAT (EUR)').fill('0')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+  await expect(dialog).toHaveCount(0)
+  const vip = tickets.filter({ hasText: 'VIP' })
+  await expect(vip).toContainText('Free')
+  await expect(vip).toContainText('0 of 50 taken')
+  await shot('added')
+
+  await vip.getByRole('button', { name: 'Edit' }).click()
+  await expect(dialog.getByLabel('VAT rate (%)')).toHaveValue('21')
+  await dialog.getByLabel('Name').fill('VIP lounge')
+  await dialog.getByLabel('Capacity').fill('')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+  const lounge = tickets.filter({ hasText: 'VIP lounge' })
+  await expect(lounge).toContainText('0 taken')
+  await shot('edited')
+
+  await lounge.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(lounge).toHaveCount(0)
+  await expect(tickets.filter({ hasText: 'General admission' })).toBeVisible()
+  await shot('deleted')
+})
+
+test('staff see the Ticket Types but cannot change them', async ({ page, request }) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 50 })
+  await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
+  const shot = screenshots(page)
+
+  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toContainText(
+    '0 of 50 taken',
+  )
+  await expect(page.getByRole('button', { name: 'Add ticket type' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+  await shot('read-only')
+})
+
+test('with Stripe connected, an owner prices a Ticket Type, is warned about another currency, and the public page shows the price', async ({
+  page,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await connectStripe(org, accountId ?? '')
+  const shot = screenshots(page)
+  const warning = page.getByText(/Stripe may charge a currency conversion fee \(about 2%\)/)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
+  // The form shows the account's currency once Stripe answers, after the page loads.
+  await page.waitForLoadState('networkidle')
+  const currency = page.getByLabel('Currency')
+  const accountCurrency = await currency.inputValue()
+  const other = ['EUR', 'GBP', 'USD'].find((code) => code !== accountCurrency) ?? 'GBP'
+  await currency.selectOption(other)
+  await expect(warning).toContainText(`settles in ${other}`)
+  await shot('currency-warning')
+
+  await currency.selectOption(accountCurrency)
+  await expect(warning).toHaveCount(0)
+  await page.getByLabel('Title').fill('Tech Summit')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
+  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await page.getByLabel('Venue').fill('Megaron')
+  await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
+  await page.getByRole('button', { name: 'Create Event' }).click()
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add ticket type' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill('VIP')
+  await dialog.getByLabel(`Price including VAT (${accountCurrency})`).fill('12.50')
+  await dialog.getByLabel('VAT rate (%)').fill('19.5')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+  await expect(dialog).toHaveCount(0)
+  const price = new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency: accountCurrency,
+  }).format(12.5)
+  await expect(page.getByRole('listitem').filter({ hasText: 'VIP' })).toContainText(
+    `${price} · incl. 19.5% VAT`,
+  )
+  await shot('priced')
+
+  const slug = new URL(page.url()).pathname.split('/').at(-1) ?? ''
+  await publishEvent(owner, org, slug)
+  await gotoHydrated(page, `/events/${slug}`)
+  const general = page.getByRole('listitem').filter({ hasText: 'General admission' })
+  const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
+  await expect(general).toContainText('Free')
+  await expect(general.getByRole('button', { name: 'Register' })).toBeVisible()
+  await expect(vip).toContainText(price)
+  await expect(vip.getByRole('button')).toHaveCount(0)
+  await shot('public-prices')
+})

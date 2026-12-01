@@ -1,6 +1,7 @@
-import { expect, type Page, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import { createEvent, createOrg, endEvent, publishedEvent, signInPage } from './arrange'
+import { expect, test } from './fixtures'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'

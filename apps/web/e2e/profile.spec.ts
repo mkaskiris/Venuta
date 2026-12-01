@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
-import { signIn, useOwnClientIp } from './session'
+import { setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page }) => {
   const email = `${randomUUID()}@example.com`
   const password = 'correct horse battery staple'
   const shot = screenshots(page)
-  await useOwnClientIp(page)
+  await setOwnClientIp(page)
 
   await page.goto('/profile')
   await expect(page).toHaveURL(/\/sign-in/)

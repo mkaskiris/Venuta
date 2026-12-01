@@ -1,14 +1,14 @@
-import { expect, test } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core'
 import {
   addMember,
   cancelEvent,
   createEvent,
   createOrg,
   publishEvent,
+  register,
   signedInPerson,
   signInPage,
 } from './arrange'
+import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -25,7 +25,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   const slug = await createEvent(admin, org, { title: 'Tech Summit' })
   await publishEvent(admin, org, slug)
   const attendee = await signedInPerson(request, 'Ada Attendee')
-  await attendee.rpc('event/register', { code: shortCodeOf(slug) })
+  await register(attendee, slug)
   const shot = screenshots(page)
 
   await page.goto(`/orgs/${org.slug}/events/${slug}`)

@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { defaultCurrencyOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
 import { cacheEvent } from '#/modules/event/event.queries'
 import { EventForm, newEventValues } from '#/modules/event/event-form'
 import { loadMembership } from '#/modules/organization/org-guard'
+import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -23,6 +25,7 @@ function NewEvent() {
   const { orgSlug } = Route.useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const accountCurrency = useAccountCurrency(orgSlug)
   const create = useMutation(
     orpc.event.create.mutationOptions({
       onSuccess: async (created) => {
@@ -43,6 +46,8 @@ function NewEvent() {
       </header>
       <EventForm
         defaultValues={newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone)}
+        defaultCurrency={defaultCurrencyOf(accountCurrency)}
+        accountCurrency={accountCurrency}
         submitLabel={m.events_create()}
         pendingLabel={m.events_creating()}
         pending={create.isPending}

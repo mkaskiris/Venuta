@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
 import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
+import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
-import { useOwnClientIp } from './session'
+import { setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 const invitationSubject = "You're invited"
@@ -30,7 +30,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   // The invitee opens the link before having an account.
   const invitee = await browser.newPage()
   const inviteeShot = screenshots(invitee)
-  await useOwnClientIp(invitee)
+  await setOwnClientIp(invitee)
   const link = await linkInEmailTo(email, invitationSubject)
   await invitee.goto(link)
   await expect(invitee.getByRole('heading', { name: "You're invited" })).toBeVisible()

@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
+import { priceLabel } from '#/modules/event/price'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -110,8 +111,9 @@ function hasPassed(instant: Date) {
 type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
- * Registering for the Event, cancelling, or why neither is possible. A
- * signed-out visitor signs in first and comes back here.
+ * The Event's Ticket Types with their prices, and registering on a free one,
+ * cancelling, or why neither is possible. A paid one shows its price only,
+ * until it can be bought. A signed-out visitor signs in first and comes back here.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
@@ -123,7 +125,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   const pending = register.isPending || cancel.isPending
   const error = errorMessage(register.error) ?? errorMessage(cancel.error)
 
-  function action() {
+  function status() {
     if (viewer?.registered) {
       return (
         <div className="flex items-center gap-4">
@@ -154,22 +156,44 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         </Button>
       )
     }
-    return (
-      <Button
-        disabled={pending}
-        onClick={() => {
-          cancel.reset()
-          register.mutate({ code: event.shortCode })
-        }}
-      >
-        {register.isPending ? m.registration_registering() : m.registration_register()}
-      </Button>
-    )
+    return null
   }
+
+  const open = viewer && !viewer.registered && !started
 
   return (
     <section className="space-y-2">
-      {action()}
+      {status()}
+      <ul className="divide-y rounded-md border">
+        {event.ticketTypes.map((ticketType) => (
+          <li key={ticketType.id} className="flex items-center justify-between gap-4 p-3">
+            <div>
+              <p className="font-medium">{ticketType.name}</p>
+              <p className="text-sm text-muted-foreground">
+                {priceLabel(ticketType.priceCents, event.currency)}
+              </p>
+            </div>
+            {ticketType.soldOut ? (
+              // A sold-out Event says so once, above.
+              event.soldOut ? null : (
+                <p className="text-sm font-medium">{m.registration_sold_out()}</p>
+              )
+            ) : open && ticketType.priceCents === 0 ? (
+              <Button
+                disabled={pending}
+                onClick={() => {
+                  cancel.reset()
+                  register.mutate({ code: event.shortCode, ticketTypeId: ticketType.id })
+                }}
+              >
+                {register.isPending && register.variables?.ticketTypeId === ticketType.id
+                  ? m.registration_registering()
+                  : m.registration_register()}
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

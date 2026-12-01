@@ -7,13 +7,15 @@ import {
   gt,
   lt,
   ne,
+  not,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
-import { event, registration, ticketType } from './event.schema.ts'
+import { event, order, registration, ticketType } from './event.schema.ts'
 
 /** What an owner or admin sets on an Event, as stored. */
 export type EventValues = Pick<
@@ -26,10 +28,14 @@ export type EventValues = Pick<
   | 'venueName'
   | 'venueAddress'
   | 'onlineUrl'
+  | 'currency'
 >
 
-/** The Ticket Type every new Event gets. */
-export type TicketTypeValues = Pick<typeof ticketType.$inferInsert, 'name' | 'priceCents'>
+/** What an owner or admin sets on a Ticket Type, as stored. */
+export type TicketTypeValues = Pick<
+  typeof ticketType.$inferInsert,
+  'name' | 'priceCents' | 'vatRateBp' | 'capacity'
+>
 
 /** The row a selection of columns and SQL expressions reads as. */
 export type RowOf<TFields extends Record<string, Column | SQL>> = {
@@ -39,6 +45,21 @@ export type RowOf<TFields extends Record<string, Column | SQL>> = {
       ? T
       : never
 }
+
+const eventColumn = (column: Column): SQL => qualified(event, column)
+
+/** Whether a Ticket Type has a place left: no limit, or fewer Registrations than capacity. */
+export const hasRoom: SQL = sql`(${ticketType.capacity} is null
+  or ${ticketType.registeredCount} < ${ticketType.capacity})`
+
+/** The Event's Ticket Types, as a subquery's FROM and WHERE. */
+const itsTicketTypes: SQL = sql`${ticketType} where ${ticketType.eventId} = ${eventColumn(event.id)}
+  and ${ticketType.organizationId} = ${eventColumn(event.organizationId)}`
+
+/** Whether any Order was made for the Event, which fixes its currency. */
+const hasOrders: SQL<boolean> = sql<boolean>`exists (select 1 from ${order}
+  where ${order.eventId} = ${eventColumn(event.id)}
+    and ${order.organizationId} = ${eventColumn(event.organizationId)})`
 
 const eventDetailFields = {
   id: event.id,
@@ -52,17 +73,24 @@ const eventDetailFields = {
   venueAddress: event.venueAddress,
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
+  currency: event.currency,
   version: event.version,
+  /** Its Ticket Types' active Registrations. */
+  registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
+    from ${itsTicketTypes})`,
+  /** Its Ticket Types' capacities added up; null when any has no limit. */
+  capacity: sql<number | null>`(select case when bool_or(${ticketType.capacity} is null) then null
+    else sum(${ticketType.capacity})::int end from ${itsTicketTypes})`,
+  hasOrders,
 } as const
 
-const detailFields = {
-  ...eventDetailFields,
-  capacity: ticketType.capacity,
-  registeredCount: ticketType.registeredCount,
-} as const
+/** An Event as its manage page shows it, with its Ticket Types' capacity and active Registrations. */
+export type EventDetails = RowOf<typeof eventDetailFields>
 
-/** An Event as its manage page shows it, with its Ticket Type's capacity and active Registrations. */
-export type EventDetails = RowOf<typeof detailFields>
+/** Whether the Event takes edits at `now`: it isn't Cancelled, and if Published it hasn't ended. */
+export function isEditable(now: Date): SQL | undefined {
+  return and(ne(event.status, 'cancelled'), or(eq(event.status, 'draft'), gt(event.endsAt, now)))
+}
 
 const listFields = {
   id: event.id,
@@ -91,26 +119,23 @@ const publishedFields = {
   venueAddress: event.venueAddress,
   shortCode: event.shortCode,
   status: event.status,
+  currency: event.currency,
   organizationId: event.organizationId,
-  // Qualified by hand: a one-table select leaves `id` bare, which would name ticket_type's.
-  soldOut: sql<boolean>`not exists (select 1 from ${ticketType}
-    where ${ticketType.eventId} = ${event}.${sql.identifier(event.id.name)}
-      and (${ticketType.capacity} is null or ${ticketType.registeredCount} < ${ticketType.capacity}))`,
+  soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes} and ${hasRoom})`,
 } as const
 
 /** A Published or Cancelled Event as anyone may see it, with the id of the Org that runs it. */
 export type PublishedEventRow = RowOf<typeof publishedFields>
 
 /**
- * Inserts the Event and its one Ticket Type, holding `capacity`, in one
- * transaction. Returns undefined, inserting nothing, when another Event
- * already has `shortCode`.
+ * Inserts the Event and its first Ticket Type in one transaction. Returns
+ * undefined, inserting nothing, when another Event already has `shortCode`.
  */
 export function insertWithTicketType(
   db: Db,
   orgId: string,
   values: EventValues & { id: string; shortCode: string },
-  ticket: TicketTypeValues & { id: string; capacity: number | null },
+  ticket: TicketTypeValues & { id: string },
 ): Promise<EventDetails | undefined> {
   return db.transaction(async (tx) => {
     // The only check across Orgs: short codes are unique globally (docs/adr/0004).
@@ -118,26 +143,26 @@ export function insertWithTicketType(
       .insert(event)
       .values({ ...values, organizationId: orgId })
       .onConflictDoNothing({ target: event.shortCode })
-      .returning(eventDetailFields)
+      .returning({ id: event.id })
     if (!inserted) return undefined
     await tx.insert(ticketType).values({ ...ticket, organizationId: orgId, eventId: values.id })
-    return { ...inserted, capacity: ticket.capacity, registeredCount: 0 }
+    const [created] = await tx
+      .select(eventDetailFields)
+      .from(event)
+      .where(and(eq(event.organizationId, orgId), eq(event.id, inserted.id)))
+    return created
   })
 }
 
-/** The Org's Event with `shortCode`, with its Ticket Type's capacity, or undefined. */
+/** The Org's Event with `shortCode`, or undefined. */
 export async function findByShortCode(
   db: Db,
   orgId: string,
   shortCode: string,
 ): Promise<EventDetails | undefined> {
   const [row] = await db
-    .select(detailFields)
+    .select(eventDetailFields)
     .from(event)
-    .innerJoin(
-      ticketType,
-      and(eq(ticketType.eventId, event.id), eq(ticketType.organizationId, orgId)),
-    )
     .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
   return row
 }
@@ -180,21 +205,16 @@ export function updateStatus(
     const [updated] = await tx
       .update(event)
       .set({ status: to })
-      .from(ticketType)
       .where(
         and(
           scope,
           eq(event.version, version),
           eq(event.status, from),
           to === 'published' ? gt(event.endsAt, now) : undefined,
-          eq(ticketType.eventId, event.id),
-          eq(ticketType.organizationId, orgId),
-          // Inside the subquery, ticket_type is the subquery's own, not the one joined above.
-          sql`not exists (select 1 from ${ticketType}
-            where ${ticketType.eventId} = ${event.id} and ${ticketType.registeredCount} > 0)`,
+          sql`not exists (select 1 from ${itsTicketTypes} and ${ticketType.registeredCount} > 0)`,
         ),
       )
-      .returning(detailFields)
+      .returning(eventDetailFields)
     return updated
   })
 }
@@ -222,18 +242,15 @@ export function cancel(
     const [cancelled] = await tx
       .update(event)
       .set({ status: 'cancelled' })
-      .from(ticketType)
       .where(
         and(
           scope,
           eq(event.version, version),
           eq(event.status, 'published'),
           gt(event.startsAt, sql`now()`),
-          eq(ticketType.eventId, event.id),
-          eq(ticketType.organizationId, orgId),
         ),
       )
-      .returning(detailFields)
+      .returning(eventDetailFields)
     if (!cancelled) return undefined
     const attendees = await tx
       .update(registration)
@@ -270,12 +287,12 @@ const placeFields = {
 export type EventPlaceRow = RowOf<typeof placeFields>
 
 /**
- * Changes the Org's Event with `shortCode` and its Ticket Type's capacity, in
- * one transaction, if it is still at `version`. Returns its times and location
- * from `before` the change, the Event `after` it and the Persons with an active
- * Registration for it, or undefined, changing nothing, when the Org has no such
- * Event, it changed since `version`, it is Cancelled, or it is Published and
- * ended by `now`.
+ * Changes the Org's Event with `shortCode`, if it is still at `version`.
+ * Returns its times and location from `before` the change, the Event `after`
+ * it and the Persons with an active Registration for it, or undefined,
+ * changing nothing, when the Org has no such Event, it changed since
+ * `version`, it is Cancelled, it is Published and ended by `now`, or its
+ * currency would change after an Order was made for it.
  */
 export function update(
   db: Db,
@@ -283,7 +300,6 @@ export function update(
   shortCode: string,
   version: number,
   values: EventValues,
-  capacity: number | null,
   now: Date,
 ): Promise<{ before: EventPlaceRow; after: EventDetails; personIds: string[] } | undefined> {
   return db.transaction(async (tx) => {
@@ -299,18 +315,12 @@ export function update(
         and(
           scope,
           eq(event.version, version),
-          ne(event.status, 'cancelled'),
-          or(eq(event.status, 'draft'), gt(event.endsAt, now)),
+          isEditable(now),
+          or(eq(event.currency, values.currency), not(hasOrders)),
         ),
       )
       .returning(eventDetailFields)
     if (!updated) return undefined
-    const [ticket] = await tx
-      .update(ticketType)
-      .set({ capacity })
-      .where(and(eq(ticketType.organizationId, orgId), eq(ticketType.eventId, updated.id)))
-      .returning({ registeredCount: ticketType.registeredCount })
-    if (!ticket) throw new Error(`Event ${updated.id} has no Ticket Type`)
     const attendees = await tx
       .select({ personId: registration.personId })
       .from(registration)
@@ -323,7 +333,7 @@ export function update(
       )
     return {
       before,
-      after: { ...updated, capacity, registeredCount: ticket.registeredCount },
+      after: updated,
       personIds: attendees.map((attendee) => attendee.personId),
     }
   })

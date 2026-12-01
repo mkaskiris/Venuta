@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
   addMember,
@@ -8,6 +7,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { expect, test } from './fixtures'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -29,7 +29,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Time zone').selectOption('Europe/Athens')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
-  await page.getByLabel('Capacity').fill('200')
+  await expect(page.getByLabel('Currency')).toHaveValue('EUR')
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(
     page.getByText(
@@ -50,7 +50,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await page.getByLabel('Location').selectOption('online')
   await page.getByLabel('Join link').fill('https://meet.example.com/summit')
-  await page.getByLabel('Capacity').fill('')
+  await page.getByLabel('Currency').selectOption('GBP')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await expect(page).toHaveURL(/\/events\/tech-summit-2027-[a-z2-9]{8}$/)
@@ -59,7 +59,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
   await expect(page.getByLabel('Location')).toHaveValue('online')
   await expect(page.getByLabel('Join link')).toHaveValue('https://meet.example.com/summit')
-  await expect(page.getByLabel('Capacity')).toHaveValue('')
+  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
   await shot('edited')
 
   await page.getByRole('link', { name: 'Back to Events' }).click()
@@ -70,7 +70,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
 test('staff see an Event but cannot change it', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 200 })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
@@ -131,4 +131,35 @@ test('a save from an outdated copy is refused, and Reload brings the latest Even
   await expect(page.getByText('Event saved.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Tech Summit by Olive' })).toBeVisible()
   await shot('saved-after-reload')
+})
+
+test('a new Event is saved in the currency its form shows', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  // The server sees no Stripe account (EUR); the form is told the account settles in GBP.
+  await page.route(
+    '**/api/rpc/paymentAccount/status',
+    async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      body.json = { state: 'can_take_payments', defaultCurrency: 'gbp', displayName: 'Acme' }
+      await route.fulfill({ response, json: body })
+    },
+    { times: 1 },
+  )
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
+  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+  await shot('currency-from-stripe')
+  await page.getByLabel('Title').fill('Tech Summit')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
+  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await page.getByLabel('Venue').fill('Megaron')
+  await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
+  await page.getByRole('button', { name: 'Create Event' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
 })

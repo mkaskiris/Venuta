@@ -1,10 +1,12 @@
 import { ORPCError } from '@orpc/server'
 import {
+  addTicketType,
   cancelAttendeeRegistration,
   cancelEvent,
   cancelRegistration,
   changeEventStatus,
   createEvent,
+  deleteTicketType,
   findEvent,
   findOrgMembership,
   findPublishedEvent,
@@ -12,11 +14,14 @@ import {
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
+  listTicketTypes,
   pageInput,
   type Recipient,
   registerForEvent,
   statusTargets,
+  ticketTypeInput,
   updateEvent,
+  updateTicketType,
 } from '@venuta/core'
 import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
@@ -26,8 +31,9 @@ import type * as registrationEmails from '#/modules/event/registration-email.ser
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 
 const code = z.string()
-/** The Event's `version` the change was made from; an outdated one is refused. */
+/** The `version` of the Event or Ticket Type the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
+const ticketTypeId = z.string()
 
 /**
  * Runs `deliver` after the write committed, so a failure is logged as `what`
@@ -95,12 +101,22 @@ export const event = {
     }
   }),
 
-  /** Registers the signed-in Person for the Published Event with short code `code`, and emails them. */
+  /**
+   * Registers the signed-in Person for the Published Event with short code
+   * `code` on its free Ticket Type `ticketTypeId`, and emails them.
+   */
   register: authed
-    .input(z.object({ code }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
+    .input(z.object({ code, ticketTypeId }))
+    .errors(
+      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TICKET_TYPE_NOT_FREE'),
+    )
     .handler(async ({ context, input, errors }) => {
-      const result = await registerForEvent(context.getDb(), input.code, context.person.id)
+      const result = await registerForEvent(
+        context.getDb(),
+        input.code,
+        input.ticketTypeId,
+        context.person.id,
+      )
       if (!result) throw new ORPCError('NOT_FOUND')
       const registered = orThrow(result, errors)
       await sendAfterCommit(`Registration email for Event ${input.code}`, async (emails) => {
@@ -170,7 +186,7 @@ export const event = {
 
   /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
   update: orgScopedWith({ code, version, event: eventFormInput })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED', 'CURRENCY_LOCKED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await updateEvent(
@@ -195,11 +211,14 @@ export const event = {
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
   changeStatus: orgScopedWith({ code, version, status: z.enum(statusTargets) })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS', 'EVENT_ENDED'))
+    .errors(
+      errorsFor('EVENT_CONFLICT', 'EVENT_HAS_REGISTRATIONS', 'EVENT_ENDED', 'PAYMENTS_NOT_ENABLED'),
+    )
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await changeEventStatus(
         context.getDb(),
+        context.payments,
         context.org.id,
         input.code,
         input.version,
@@ -232,5 +251,76 @@ export const event = {
         )
       }
       return cancelled
+    }),
+
+  /** The Ticket Types of the Org's Event with short code `code`, first created first; an Event has a handful. */
+  ticketTypes: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const listed = await listTicketTypes(context.getDb(), context.org.id, input.code)
+    if (!listed) throw new ORPCError('NOT_FOUND')
+    return listed
+  }),
+
+  /** Adds a Ticket Type to the Org's Event with short code `code`. */
+  addTicketType: orgScopedWith({ code, ticketType: ticketTypeInput })
+    .errors(errorsFor('PAYMENTS_NOT_ENABLED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await addTicketType(
+        context.getDb(),
+        context.payments,
+        context.org.id,
+        input.code,
+        input.ticketType,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Changes the Ticket Type `ticketTypeId` of the Org's Event with short code `code`. */
+  updateTicketType: orgScopedWith({ code, ticketTypeId, version, ticketType: ticketTypeInput })
+    .errors(
+      errorsFor(
+        'PAYMENTS_NOT_ENABLED',
+        'TICKET_TYPE_CONFLICT',
+        'CAPACITY_BELOW_REGISTERED',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updateTicketType(
+        context.getDb(),
+        context.payments,
+        context.org.id,
+        input.code,
+        input.ticketTypeId,
+        input.version,
+        input.ticketType,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Deletes the Ticket Type `ticketTypeId` of the Org's Event with short code `code`. */
+  deleteTicketType: orgScopedWith({ code, ticketTypeId })
+    .errors(
+      errorsFor(
+        'TICKET_TYPE_HAS_REGISTRATIONS',
+        'LAST_TICKET_TYPE',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await deleteTicketType(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.ticketTypeId,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
     }),
 }

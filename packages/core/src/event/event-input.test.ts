@@ -8,7 +8,7 @@ const valid = {
   endsAt: new Date('2099-03-29T17:00:00Z'),
   timeZone: 'Europe/Athens',
   location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
-  capacity: 200,
+  currency: 'GBP',
 } as const
 
 describe('eventInput', () => {
@@ -16,11 +16,12 @@ describe('eventInput', () => {
     expect(eventInput.parse({ ...valid, title: '  Tech Summit  ' })).toEqual(valid)
   })
 
-  it('accepts an online Event without a description or capacity', () => {
+  it('accepts an online Event without a description', () => {
     const online = { kind: 'online', url: 'https://meet.example.com/summit' } as const
-    expect(
-      eventInput.parse({ ...valid, description: undefined, capacity: null, location: online }),
-    ).toMatchObject({ description: '', capacity: null, location: online })
+    expect(eventInput.parse({ ...valid, description: undefined, location: online })).toMatchObject({
+      description: '',
+      location: online,
+    })
   })
 
   it('accepts a start that has passed, if the end has not', () => {
@@ -60,8 +61,8 @@ describe('eventInput', () => {
     ['an end after 9000', { endsAt: new Date('9001-01-01T00:00:00Z') }, 'endsAt'],
     ['an unknown time zone', { timeZone: 'Mars/Olympus_Mons' }, 'timeZone'],
     ['a UTC offset instead of a time zone', { timeZone: '+02:00' }, 'timeZone'],
-    ['a capacity of 0', { capacity: 0 }, 'capacity'],
-    ['a fractional capacity', { capacity: 1.5 }, 'capacity'],
+    ['a currency outside the list', { currency: 'JPY' }, 'currency'],
+    ['no currency', { currency: undefined }, 'currency'],
     [
       'a venue without an address',
       { location: { kind: 'in_person', venueName: 'Megaron', address: ' ' } },
