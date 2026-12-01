@@ -183,6 +183,35 @@ describe('event.register', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
+  it('refuses a Person with a pending Registration with ALREADY_REGISTERED', async () => {
+    const org = await orgWithPublishedEvent()
+    const attendee = await signedInPerson('Attendee')
+    const db = org.owner.getDb()
+    const person = await personByEmail(db, await emailOf(attendee))
+    if (!person) throw new Error('No Person')
+    const pending = { organizationId: org.orgId, eventId: org.id, personId: person.id }
+    const orderId = crypto.randomUUID()
+    await db
+      .insert(schema.order)
+      .values({ ...pending, id: orderId, totalCents: 0, currency: 'EUR', status: 'pending' })
+    await db.insert(schema.registration).values({
+      ...pending,
+      id: crypto.randomUUID(),
+      ticketTypeId: org.ticketTypeId,
+      orderId,
+      status: 'pending',
+      priceCents: 0,
+      vatRateBp: 0,
+      vatAmountCents: 0,
+    })
+
+    await expect(register(attendee, org.code)).rejects.toMatchObject({
+      code: 'ALREADY_REGISTERED',
+      defined: true,
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+  })
+
   it('takes the place on the Ticket Type it names, keeping its VAT rate in an Order in the Event’s currency', async () => {
     const org = await orgWithPublishedEvent({ currency: 'GBP' })
     const vip = await call(

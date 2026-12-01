@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lt, ne, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
@@ -62,7 +62,7 @@ type RegisterState = {
 
 /**
  * The Event's Ticket Type `ticketTypeId`, null when it has none, and whether
- * the Person's Registration for the Event is active.
+ * the Person has a pending or active Registration for the Event.
  */
 export async function findRegisterState(
   tx: EventTx,
@@ -72,8 +72,12 @@ export async function findRegisterState(
 ): Promise<RegisterState> {
   const [state] = await tx
     .select({
-      registered: sql<boolean>`exists (select 1 from ${registration}
-        where ${activeRegistrationOf(of, personId)})`,
+      // Pending counts too, as in the unique index on (event_id, person_id).
+      registered: sql<boolean>`exists (select 1 from ${registration} where ${and(
+        underEvent(of, registration),
+        eq(registration.personId, personId),
+        inArray(registration.status, ['pending', 'active']),
+      )})`,
       ticketType: {
         priceCents: ticketType.priceCents,
         vatRateBp: ticketType.vatRateBp,
