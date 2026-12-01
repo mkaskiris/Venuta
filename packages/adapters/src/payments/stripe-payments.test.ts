@@ -53,8 +53,10 @@ const onboarded = process.env.STRIPE_TEST_CONNECTED_ACCOUNT
 // Against Stripe test mode. Fresh onboarding needs a real Stripe login, so
 // "can take payments" is read from a pre-onboarded account.
 describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
-  const payments = new StripePayments(secretKey ?? '')
-  const stripe = new Stripe(secretKey ?? '')
+  // A skipped describe still runs its body, and Stripe throws on an empty key.
+  const key = secretKey ?? 'sk_test_unset'
+  const payments = new StripePayments(key)
+  const stripe = new Stripe(key)
   const created: string[] = []
 
   afterAll(async () => {
