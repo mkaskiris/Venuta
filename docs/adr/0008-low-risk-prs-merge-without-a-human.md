@@ -4,7 +4,7 @@ Status: accepted 2026-12-02
 
 Agent-built PRs merge on their own when CI passes and the factory's merge gate judges them low risk; a person approves the rest. Before this, the developer merged every PR, which made them the bottleneck on work no one needed to read.
 
-The factory is **Machinist**, run in Docker outside this repo. A Linear ticket or a T3 thread starts a job; the job builds the ticket in a fresh clone, opens a PR as the `machinist-venuta` GitHub App, and its merge gate judges the diff against [`.machinist/merge-policy.md`](../../.machinist/merge-policy.md), read from `main` so a PR can't loosen its own gate. Machinist's tripwire forces human review on workflow files, migrations and newly skipped tests whatever the gate says.
+The factory is **Machinist**, run in Docker outside this repo. A Linear ticket or a T3 thread starts a job; the job builds the ticket in a fresh clone, opens a PR as the factory's own GitHub App, and its merge gate judges the diff against [`.machinist/merge-policy.md`](../../.machinist/merge-policy.md), read from `main` so a PR can't loosen its own gate. Machinist's tripwire forces human review on workflow files, migrations and newly skipped tests whatever the gate says.
 
 Two layers decide, so neither has to be perfect:
 

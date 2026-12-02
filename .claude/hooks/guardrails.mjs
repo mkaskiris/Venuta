@@ -152,6 +152,8 @@ const ticketIds = (text) =>
   )
 
 export function checkPrTitle(title, head) {
+  // Factory branches are named after the job, and the factory closes the job's own ticket on merge.
+  if (head?.startsWith('machinist/')) return null
   const inTitle = ticketIds(title)
   const inBranch = ticketIds(head)
   const id = [...inTitle, ...inBranch].find((t) => !(inTitle.has(t) && inBranch.has(t)))

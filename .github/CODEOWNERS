@@ -16,6 +16,12 @@
 /packages/core/src/payments/          @mkaskiris
 /packages/adapters/src/payments/      @mkaskiris
 
+# Tests in the folders above need no owner: the merge gate refuses skipped,
+# deleted or weakened tests. The last matching pattern wins, so these must follow.
+/apps/web/src/auth/**/*.test.ts
+/packages/core/src/payments/**/*.test.ts
+/packages/adapters/src/payments/**/*.test.ts
+
 # Dependencies
 package.json                          @mkaskiris
 
