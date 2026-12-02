@@ -67,6 +67,7 @@ export function useAnswerInvitation() {
     // Org shows in the Org switcher and on public Event pages.
     onSettled: (_data, _error, { invitationId }) =>
       Promise.all([
+        // The lists only: all of `orpc.invitation.key()` would refetch the invitation's page too.
         queryClient.invalidateQueries({ queryKey: orpc.invitation.listMine.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.invitation.listOfOrg.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() }),
