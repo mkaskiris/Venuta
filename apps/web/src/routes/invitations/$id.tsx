@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -16,30 +16,34 @@ import { m } from '#/paraglide/messages'
  * a Person signed in with the invited address, and only while it is pending.
  */
 export const Route = createFileRoute('/invitations/$id')({
-  ssr: 'data-only',
+  ssr: true,
+  loader: async ({ context, params: { id } }) => {
+    await context.queryClient.fetchQuery(invitationQuery(id))
+  },
   component: InvitationPage,
 })
 
 function InvitationPage() {
   const { id } = Route.useParams()
-  // In the browser only (no loader): authClient calls /api/auth from the page.
-  const invitation = useQuery(invitationQuery(id))
+  const { data: invitation } = useSuspenseQuery({
+    ...invitationQuery(id),
+    // The loader just fetched it.
+    refetchOnMount: false,
+  })
 
-  if (!invitation.data) return null
-  const { data, error } = invitation.data
-  if (data) {
+  if (invitation.state === 'open') {
     return (
       <AcceptInvitation
         id={id}
-        org={data.organizationName}
-        slug={data.organizationSlug}
-        inviter={data.inviterEmail}
-        role={data.role}
+        org={invitation.orgName}
+        slug={invitation.orgSlug}
+        inviter={invitation.inviterEmail}
+        role={invitation.role}
       />
     )
   }
-  if (error.status === 401) return <SignedOut />
-  if (error.status === 403) {
+  if (invitation.state === 'signedOut') return <SignedOut />
+  if (invitation.state === 'someoneElse') {
     return (
       <Refusal
         title={m.invitation_wrong_email_title()}

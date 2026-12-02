@@ -189,3 +189,63 @@ describe("invitation.listMine: the signed-in Person's open invitations", () => {
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
   })
 })
+
+describe('invitation.get: one invitation, for the page its email links to', () => {
+  it('shows an open invitation to its recipient, with the Org and who sent it', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+    const invitee = await signedInPerson('Invitee')
+    const sent = await invite(owner, orgId, (await emailOf(invitee)).toUpperCase(), 'admin')
+
+    const read = await call(invitation.get, { id: sent.id }, { context: invitee })
+
+    expect(read).toEqual({
+      state: 'open',
+      orgName: 'Acme',
+      orgSlug: slug,
+      inviterEmail: await emailOf(owner),
+      role: 'admin',
+    })
+  })
+
+  it('tells a signed-out visitor to sign in', async () => {
+    const { owner, orgId } = await ownedOrg()
+    const sent = await invite(owner, orgId, newSignUp().email)
+
+    const read = await call(
+      invitation.get,
+      { id: sent.id },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(read).toEqual({ state: 'signedOut' })
+  })
+
+  it('refuses a Person signed in with another address', async () => {
+    const { owner, orgId } = await ownedOrg()
+    const sent = await invite(owner, orgId, newSignUp().email)
+    const stranger = await signedInPerson('Stranger')
+
+    const read = await call(invitation.get, { id: sent.id }, { context: stranger })
+
+    expect(read).toEqual({ state: 'someoneElse' })
+  })
+
+  it.each(closedStates)('calls a %s invitation no longer valid', async (_, fields) => {
+    const { owner, orgId } = await ownedOrg()
+    const invitee = await signedInPerson('Invitee')
+    const sent = await invite(owner, orgId, await emailOf(invitee))
+    await setInvitation(owner, sent.id, fields)
+
+    const read = await call(invitation.get, { id: sent.id }, { context: invitee })
+
+    expect(read).toEqual({ state: 'invalid' })
+  })
+
+  it('calls an unknown invitation no longer valid', async () => {
+    const invitee = await signedInPerson('Invitee')
+
+    const read = await call(invitation.get, { id: 'no-such-invitation' }, { context: invitee })
+
+    expect(read).toEqual({ state: 'invalid' })
+  })
+})
