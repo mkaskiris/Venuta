@@ -39,7 +39,10 @@ export const Route = createFileRoute('/orgs/$orgSlug_/members')({
   loader: async ({ context, location, params: { orgSlug } }) => {
     const org = await loadMembership(context.queryClient, orgSlug, location)
     if (!canInvite(org.role)) throw redirect({ to: '/orgs/$orgSlug', params: { orgSlug } })
-    await context.queryClient.ensureQueryData(orpc.me.queryOptions())
+    await Promise.all([
+      context.queryClient.ensureQueryData(orpc.me.queryOptions()),
+      context.queryClient.prefetchInfiniteQuery(orgInvitationsQuery(orgSlug)),
+    ])
   },
   component: OrgMembers,
 })

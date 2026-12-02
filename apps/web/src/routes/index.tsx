@@ -15,13 +15,25 @@ import { OrgSwitcher } from '#/modules/organization/org-switcher'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/')({ ssr: true, component: Home })
+const meQuery = orpc.me.queryOptions({ retry: false })
+
+export const Route = createFileRoute('/')({
+  ssr: true,
+  loader: async ({ context: { queryClient } }) => {
+    // A signed-out visitor fails `me`, and has no invitations to fetch.
+    await queryClient.prefetchQuery(meQuery)
+    if (queryClient.getQueryData(meQuery.queryKey)) {
+      await queryClient.prefetchInfiniteQuery(myInvitationsQuery())
+    }
+  },
+  component: Home,
+})
 
 /** The signed-in Person, with their Profile's name and photo. */
 type Me = Awaited<ReturnType<typeof client.me>>
 
 function Home() {
-  const me = useQuery(orpc.me.queryOptions({ retry: false }))
+  const me = useQuery(meQuery)
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
