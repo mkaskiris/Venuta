@@ -1,35 +1,28 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
-import { createDb, type Db, schema } from '@venuta/db'
+import { type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
-import { inject } from 'vitest'
 import { type Auth, createAuth } from '#/auth/auth.server'
 import type { ORPCContext } from '#/orpc/procedures'
+import { secondTestDb, testDb } from './db'
 
 export const testBaseUrl = 'http://localhost:3000'
 export const testSecret = 'test-secret-at-least-32-chars-long!!'
 
-// One pool per test file: a pool per Person would exhaust Postgres's connections.
-let testDb: Db | undefined
-
 /** A real Better Auth instance on the test database, with mail and Stripe in memory. */
 export function createTestAuth() {
-  testDb ??= createDb(inject('databaseUrl'))
-  const db = testDb
+  const db = testDb()
   const mailer = new InMemoryMailer()
   const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
   return { auth, db, mailer, payments: new InMemoryPayments() }
 }
-
-let secondDb: Db | undefined
 
 /**
  * The context on a second pool, so two calls in a race are sure to hold
  * separate connections.
  */
 export function onOwnConnection(context: ORPCContext): ORPCContext {
-  secondDb ??= createDb(inject('databaseUrl'))
-  const db = secondDb
+  const db = secondTestDb()
   return { ...context, getDb: () => db }
 }
 

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
-import { createDb } from '@venuta/db'
 import { sql } from 'drizzle-orm'
 import { describe, expect, inject, it } from 'vitest'
 import { newSignUp, testBaseUrl, testSecret } from '#/testing/auth'
+import { testDb } from '#/testing/db'
 import { createRequestScope } from './request-scope.server'
 
 describe('request scope', () => {
@@ -12,7 +12,7 @@ describe('request scope', () => {
     const appName = `scope-${randomUUID()}`
     const url = new URL(inject('databaseUrl'))
     url.searchParams.set('application_name', appName)
-    const observer = createDb(inject('databaseUrl'))
+    const observer = testDb()
     const openConnections = async () => {
       const result = await observer.execute<{ n: number }>(
         sql`select count(*)::int as n from pg_stat_activity where application_name = ${appName}`,
