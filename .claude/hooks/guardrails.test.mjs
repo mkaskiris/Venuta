@@ -109,6 +109,8 @@ describe('a PR title names only the ticket its branch carries', () => {
     assert.equal(t3('chore(agents): retro', 'chore/retro-ven-56-closed'), 'deny'))
   test('a title without a ticket id is allowed', () =>
     assert.equal(t3('chore(agents): retro', 'chore/retro'), 'allow'))
+  test("a factory job's branch may name its ticket in the title", () =>
+    assert.equal(t3('test: one pool per file (VEN-43)', 'machinist/t_2d0073689e032347'), 'allow'))
   test('GitHub MCP checks its head branch', () => {
     assert.equal(github('fix: x (VEN-9)', 'chore/other'), 'deny')
     assert.equal(github('fix: x (VEN-9)', 'feat/ven-9-x'), 'allow')
