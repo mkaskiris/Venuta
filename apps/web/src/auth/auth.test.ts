@@ -1,8 +1,8 @@
 import type { EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
-import { createDb, schema } from '@venuta/db'
+import { schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
-import { beforeAll, describe, expect, inject, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { type Auth, createAuth } from '#/auth/auth.server'
 import {
   authPost,
@@ -16,6 +16,7 @@ import {
   testBaseUrl,
   testSecret,
 } from '#/testing/auth'
+import { testDb } from '#/testing/db'
 
 describe('sign-up with email and password', () => {
   it('creates a Person and their Profile', async () => {
@@ -471,8 +472,7 @@ describe('password reset', () => {
       }
     }
     const mailer = new FailsOnceMailer()
-    const db = createDb(inject('databaseUrl'))
-    const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
     const input = newSignUp()
     await signUpVerifiedAndSignIn(auth, mailer, input)
     mailer.clear()
