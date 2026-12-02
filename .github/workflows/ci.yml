@@ -17,7 +17,30 @@ env:
   MAILPIT_URL: http://localhost:8025
 
 jobs:
+  # Skipped jobs count as passed for required checks; workflow-level path filters
+  # would leave them pending forever, so docs-only changes are filtered per job.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Any doubt (no base, a failed diff) counts as code.
+          if files=$(git diff --name-only "$BASE" HEAD) && [ -n "$files" ] \
+            && ! printf '%s\n' "$files" | grep -qvE '\.md$|^docs/'; then
+            echo code=false >> "$GITHUB_OUTPUT"
+          else
+            echo code=true >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -41,10 +64,16 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm verify
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm verify
+      - if: needs.changes.outputs.code == 'false'
+        run: node .claude/skills/venuta-mode/scripts/doc-links.mjs && node .claude/skills/venuta-mode/scripts/adr-status.mjs
 
   e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:

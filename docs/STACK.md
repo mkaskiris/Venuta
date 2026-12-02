@@ -106,7 +106,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 - **Planned, PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright against it.
 - **Planned, push to `main`:** migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
 - **`v*` tag:** rehearse migrations on `migrate-check-*` → migrate prod → deploy prod → wait for `/api/health` to report the tag → smoke tests → GitHub Release.
-- New pushes cancel stale runs on the same branch.
+- Docs-only changes (Markdown, `docs/`) run only the doc checks; new pushes cancel stale runs on the same branch.
 
 ### Releases (planned)
 
