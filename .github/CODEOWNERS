@@ -1,0 +1,28 @@
+# A PR touching these paths needs the owner's approval before it merges; every
+# other PR may merge once CI passes and the factory's merge gate approves it.
+# See docs/adr/0008-low-risk-prs-merge-without-a-human.md.
+
+# Schema and migrations
+/packages/db/drizzle/                 @mkaskiris
+/packages/db/src/schema/              @mkaskiris
+/packages/db/src/**/tables.ts         @mkaskiris
+/packages/db/src/**/auth.schema.ts    @mkaskiris
+
+# Auth
+/apps/web/src/auth/                   @mkaskiris
+/apps/web/src/routes/api/auth/        @mkaskiris
+
+# Payments
+/packages/core/src/payments/          @mkaskiris
+/packages/adapters/src/payments/      @mkaskiris
+
+# Dependencies
+package.json                          @mkaskiris
+
+# The rules agents work and merge by
+/.github/                             @mkaskiris
+/.claude/                             @mkaskiris
+/.machinist/                          @mkaskiris
+/CLAUDE.md                            @mkaskiris
+/.dependency-cruiser.cjs              @mkaskiris
+/biome.json                           @mkaskiris
