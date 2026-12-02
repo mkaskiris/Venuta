@@ -1,10 +1,16 @@
+import type { Page } from '@playwright/test'
 import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
-import { setOwnClientIp } from './session'
+import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 const invitationSubject = "You're invited"
+
+/** The page's server-rendered HTML, as the browser's session would get it before hydrating. */
+async function serverHtml(page: Page, url: string) {
+  return (await page.request.get(url)).text()
+}
 
 test('an owner invites someone, who signs up and accepts from the emailed link', async ({
   page,
@@ -32,13 +38,16 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   const inviteeShot = screenshots(invitee)
   await setOwnClientIp(invitee)
   const link = await linkInEmailTo(email, invitationSubject)
+  expect(await serverHtml(invitee, link)).toContain(
+    'Sign in or sign up with the email address this invitation was sent to.',
+  )
   await invitee.goto(link)
   await expect(invitee.getByRole('heading', { name: "You're invited" })).toBeVisible()
   await expect(invitee.getByRole('link', { name: 'Sign up' })).toBeVisible()
   await inviteeShot('signed-out')
 
   await signInPage(invitee, 'Ivy Invitee', email)
-  await invitee.goto(link)
+  await gotoHydrated(invitee, link)
   await expect(invitee.getByRole('heading', { name: 'Join Acme' })).toBeVisible()
   await inviteeShot('invitation')
 
@@ -60,7 +69,8 @@ test('an invited Person accepts from the home page', async ({ page, request }) =
   await signInPage(page, 'Ivy Invitee', email)
   const shot = screenshots(page)
 
-  await page.goto('/')
+  expect(await serverHtml(page, '/')).toContain('Acme invited you as staff.')
+  await gotoHydrated(page, '/')
   await expect(page.getByText('Acme invited you as staff.')).toBeVisible()
   await shot('home-invitation')
 
@@ -81,8 +91,16 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
   const invitation = await invite(owner, org, email, 'staff')
   const shot = screenshots(page)
 
+  const calls: string[] = []
+  const recordCall = (request: { url: () => string }) => {
+    calls.push(new URL(request.url()).pathname)
+  }
+  page.on('request', recordCall)
   await page.goto(`/orgs/${org.slug}/members`)
   await expect(page.getByText(`${email} as staff`)).toBeVisible()
+  page.off('request', recordCall)
+  // The loader prefetched them on the server.
+  expect(calls).not.toContain('/api/rpc/invitation/listOfOrg')
   await shot('invitation-pending')
 
   await page.getByRole('button', { name: `Revoke the invitation for ${email}` }).click()
@@ -91,6 +109,9 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
 
   const invitee = await browser.newPage()
   await signInPage(invitee, 'Ivy Invitee', email)
+  expect(await serverHtml(invitee, `/invitations/${invitation.id}`)).toContain(
+    'Invitation no longer valid',
+  )
   await invitee.goto(`/invitations/${invitation.id}`)
   await expect(invitee.getByRole('heading', { name: 'Invitation no longer valid' })).toBeVisible()
   await expect(invitee.getByRole('link', { name: 'See your invitations' })).toBeVisible()
@@ -104,6 +125,9 @@ test('a Person signed in with another address is refused', async ({ page, reques
   await signInPage(page, 'Nora Stranger')
   const shot = screenshots(page)
 
+  expect(await serverHtml(page, `/invitations/${invitation.id}`)).toContain(
+    'This invitation is for someone else',
+  )
   await page.goto(`/invitations/${invitation.id}`)
   await expect(
     page.getByRole('heading', { name: 'This invitation is for someone else' }),

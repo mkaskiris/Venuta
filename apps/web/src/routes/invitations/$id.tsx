@@ -16,7 +16,7 @@ import { m } from '#/paraglide/messages'
  * a Person signed in with the invited address, and only while it is pending.
  */
 export const Route = createFileRoute('/invitations/$id')({
-  ssr: 'data-only',
+  ssr: true,
   loader: async ({ context, params: { id } }) => {
     await context.queryClient.fetchQuery(invitationQuery(id))
   },
