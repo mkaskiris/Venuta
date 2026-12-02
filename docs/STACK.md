@@ -37,7 +37,8 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Unit and integration | **Vitest** (`@cloudflare/vitest-pool-workers` for Worker code) |
 | Test database | Real Postgres: Docker locally, a service container in CI. Each test runs in a rolled-back transaction, or each Vitest worker gets its own database |
 | End to end | **Playwright** |
-| Human review | Migrations, auth and permissions, payments |
+| Human review | Paths in `.github/CODEOWNERS`, plus what the merge gate flags ([ADR 0008](adr/0008-low-risk-prs-merge-without-a-human.md)) |
+| Agent factory | **Machinist**, in Docker outside the repo; merge policy in `.machinist/merge-policy.md` |
 
 ### Observability and analytics
 
@@ -99,13 +100,13 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 | Staging | Automatically on merge to `main` | `staging` |
 | Production | On a `v*` release tag | `production` |
 
-### CI (planned, GitHub Actions)
+### CI (GitHub Actions)
 
-- **Every push to a PR:** typecheck, Biome, dependency-cruiser, unit and integration tests, affected packages only.
-- **PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright (Chromium). Agents run `pnpm verify` locally and add the label when done.
-- **Push to `main`:** fast checks → migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
+- **Every push to a PR and to `main`** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. Required to merge.
+- **Planned, PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright against it.
+- **Planned, push to `main`:** migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
 - **`v*` tag:** rehearse migrations on `migrate-check-*` → migrate prod → deploy prod → wait for `/api/health` to report the tag → smoke tests → GitHub Release.
-- Docs-only changes skip build and test; new pushes cancel stale runs on the same branch.
+- New pushes cancel stale runs on the same branch.
 
 ### Releases (planned)
 

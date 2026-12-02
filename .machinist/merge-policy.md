@@ -1,0 +1,27 @@
+# Venuta merge policy
+
+The factory's merge gate reads this file from `main`. CI (`pnpm verify` and Playwright) has
+already passed before a pull request can merge, and CODEOWNERS makes a person approve the
+paths listed there whatever this gate decides. Judge **blast radius and reversibility**: can a
+single `git revert` undo this cleanly, with no data, money or access left wrong?
+
+Venuta is pre-release: no users, no production data. Optimise for shipping small, reversible
+batches quickly.
+
+Auto-merge (`decision: "approve"`, `risk: "low"`):
+- Features, UI, copy, bug fixes, refactors and performance work with tests that prove them
+- Repository queries that keep every tenant-owned read and write scoped by `org_id`, by the
+  signed-in Person, or to Published data, as before
+- Tests, docs, translations and developer scripts
+- Anything a single `git revert` undoes
+
+Require human review (`decision: "human_review"`, `risk: "medium"` or `"high"`):
+- **Schema:** migrations, table or column definitions, or anything in `packages/db/drizzle/`
+- **Tenancy:** a query that adds, removes or loosens an `org_id` or signed-in-Person condition,
+  or a new query on a tenant-owned table without one
+- **Auth and roles:** sign-in, sessions, invitations, Member roles, or who may do what
+- **Money:** Stripe, the Payments port, Orders, prices, VAT or refunds
+- **Email to people:** a new email, or a change to who receives one
+- **Rules agents work by:** CI, `.claude/`, `CLAUDE.md`, `.machinist/`, dependency-cruiser or
+  Biome rules, or a new or major-version dependency
+- **Integrity:** skipped, deleted or weakened tests, or changes well outside the request

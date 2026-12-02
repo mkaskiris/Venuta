@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgres://venuta:venuta@localhost:5432/venuta
+  MAILPIT_URL: http://localhost:8025
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: venuta
+          POSTGRES_PASSWORD: venuta
+          POSTGRES_DB: venuta
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U venuta -d venuta"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ['8025:8025']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: venuta
+          POSTGRES_PASSWORD: venuta
+          POSTGRES_DB: venuta
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U venuta -d venuta"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ['8025:8025']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @venuta/web exec playwright install --with-deps chromium
+      - run: pnpm db:migrate
+      # The e2e web server reads apps/web/.env.local; no Stripe key, so payments show as not configured.
+      - run: |
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "MAILPIT_URL=$MAILPIT_URL"
+            echo "BETTER_AUTH_URL=http://localhost:3000"
+            echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+          } > apps/web/.env.local
+      - run: pnpm --filter @venuta/web e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: apps/web/test-results/
+          retention-days: 7
