@@ -23,10 +23,13 @@ The solution, from the user's perspective.
 Numbered, "As a <actor>, I want <feature>, so that <benefit>". Cover every behaviour the solution needs; skip restatements.
 
 ## Decisions
-Modules touched, interfaces, schema changes, API contracts, notable interactions. No file paths or code; a prototype snippet only when it states a decision (type shape, state machine) more precisely than prose.
+Modules touched, interfaces, API contracts, notable interactions. No file paths or code; a prototype snippet only when it states a decision (type shape, state machine) more precisely than prose.
+
+## Schema
+Every new or changed table: its columns with type, nullability and default, keys and foreign keys, `org_id`, and unique constraints. Settled here, so builders never decide a column. "None" when no table changes.
 
 ## Risk
-Tenancy (`org_id`), migrations (expand then contract), auth, payments, time zones: which apply and how. Any of them adds the Correctness review ([gates.md](../venuta-mode/gates.md)).
+Tenancy (`org_id`), migrations, auth, payments, time zones: which apply and how. Any of them adds the Correctness review ([gates.md](../venuta-mode/gates.md)).
 
 ## Testing
 Seams under test with their pyramid level, and prior art to copy.

@@ -43,7 +43,8 @@ Say one line, `<playbook> · <size> · <why>`, then proceed unless the user amen
 | Restructure without changing behaviour | [playbooks/refactor.md](playbooks/refactor.md) |
 | "How/why does X work", unfamiliar territory | [playbooks/investigation.md](playbooks/investigation.md) |
 | Finish a branch, open a PR | [playbooks/shipping.md](playbooks/shipping.md) |
-| An idea with no spec | `venuta-grill` → `venuta-spec` → `venuta-tickets`, then ask to start the first ticket |
+| Hand a ticket to the factory | The readiness check in [tracker.md](tracker.md), settling what fails it with the user; then delegate the ticket to `Venuta Factory` in Linear |
+| An idea with no spec | `venuta-grill` → `venuta-spec` → `venuta-tickets`, then offer to hand the ready tickets to the factory |
 | Too big and foggy for one session | Suggest `venuta-wayfinder` |
 
 Size is defined in [gates.md](gates.md). Copy the playbook's steps into your todo list and work them in order; a step you skip stays in the list as `skip: <reason>`.
