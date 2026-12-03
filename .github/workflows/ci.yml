@@ -63,7 +63,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
+          # A docs-only run skips install, so on a cache miss the cache save finds no store and fails.
+          cache: ${{ needs.changes.outputs.code == 'true' && 'pnpm' || '' }}
       - id: install
         if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
