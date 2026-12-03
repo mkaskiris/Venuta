@@ -9,11 +9,14 @@ argument-hint: "[session to review, default the current one]"
 
 Improve the **environment** future runs work in, not the code. A retro both adds rules and cuts stale ones. Every change waits for the user's approval; nothing here edits a skill or agent on its own.
 
+Run it once per Linear Project, when its last ticket merges, or sooner when the same failure shows up in two factory jobs; not after every ticket. The process docs have a line budget (`pnpm check:budget`): an addition that would pass it comes with a cut of the same size.
+
 1. **Load the style guide**: call the Skill tool with `writing-for-agents`.
 2. **Gather evidence**:
    - Stats, shown to the user first in the proposal: `node .claude/skills/venuta-retro/scripts/thread-stats.mjs [session id]` (time and tokens per agent) and `node .claude/skills/venuta-retro/scripts/pr-stats.mjs origin/main <PR branch>` (lines added by kind: prod, test, comments, docs). For a session with several PRs, run pr-stats per branch.
    - The session: the current one, or a past one (`venuta-scout` searches `~/.claude/projects/` session logs and summarises the user's corrections, retries, failed gates and expensive tool calls).
    - Recurring review findings: `node .claude/skills/venuta-retro/scripts/review-stats.mjs`.
+   - Factory jobs since the last retro: `gh pr list --author app/venuta-agent --state all`. Read each PR's review verdict, merge-gate comment and Assumptions; an assumption the user overturned is a readiness miss ([tracker.md](../venuta-mode/tracker.md)), and a gate verdict the user overruled is a merge-policy candidate (`.machinist/merge-policy.md`).
 3. **Find candidates**, each with evidence (a quote, a count, a failed command):
    - A mechanical mistake an automated check could catch.
    - A judgement call the review missed, or a review rule that keeps firing.
