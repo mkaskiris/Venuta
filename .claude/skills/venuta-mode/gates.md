@@ -22,19 +22,16 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S** | `pnpm verify` |
 | **M** | `pnpm verify`, then review: Spec |
-| **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's decisions as settled), then a Correctness re-check of the simplify diff alone; Playwright on the touched user journey |
+| **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's decisions as settled), then a Correctness re-check of the simplify diff alone |
 | **Risk** | Adds the Correctness reviewer, whatever the size |
 
 Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8%, the builder trims comments to CLAUDE.md "Taste" first.
-
-A `/simplify` fix that changes fetching, caching or navigation is a behaviour change: prove it with the e2e spec for that journey before you keep it.
 
 ## Proof
 
 - **Prove it works** on the real artifact: show the command you ran and its output. "Should work" and "it compiles" are not proof. A builder's reported `pnpm verify` output is proof for its `HEAD`; rerun it only after you change code yourself. The pre-push hook runs it again.
 - **One unit at a time**: verify each unit before starting the next.
 - **Independent verdict**: your own review, green tests and CI are not the review. If no reviewer can run, the gate stays closed; say so.
-- **Root causes**: fix the cause, not the symptom.
 
 ## Retry cap
 

@@ -51,7 +51,7 @@ Size is defined in [gates.md](gates.md). Copy the playbook's steps into your tod
 
 ## 2. Delegate
 
-The other `venuta-*` skills are user-invoked, so run one by reading `.claude/skills/<name>/SKILL.md` and following it.
+A `venuta-*` skill marked `disable-model-invocation` is user-invoked, so run one by reading `.claude/skills/<name>/SKILL.md` and following it.
 
 | Work | Who |
 |---|---|

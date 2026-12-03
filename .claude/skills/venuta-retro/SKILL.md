@@ -13,9 +13,9 @@ Run it once per Linear Project, when its last ticket merges, or sooner when the 
 
 A mistake seen once gets no rule, unless a check catches it for free. A rule needs the mistake recurring: the same review rule on two PRs, or the same correction in two sessions.
 
-1. **Load the style guide**: call the Skill tool with `writing-for-agents`.
+1. **Load the style guide**: call the Skill tool with `mattpocock-skills:writing-for-agents`.
 2. **Gather evidence**:
-   - Stats, shown to the user first in the proposal: `node .claude/skills/venuta-retro/scripts/thread-stats.mjs [session id]` (time and tokens per agent), `node .claude/skills/venuta-retro/scripts/pr-stats.mjs origin/main <PR branch>` (lines added by kind: prod, test, comments, docs; per branch when the session has several PRs) and the process docs' size, `cat .claude/skills/venuta-*/**/*.md .claude/agents/*.md | wc -l`, against the last retro's.
+   - Stats, shown to the user first in the proposal: `node .claude/skills/venuta-retro/scripts/thread-stats.mjs [session id]` (time and tokens per agent), `node .claude/skills/venuta-retro/scripts/pr-stats.mjs origin/main <PR branch>` (lines added by kind: prod, test, comments, docs; per branch when the session has several PRs) and the process docs' size, `git ls-files '.claude/skills/venuta-*/*.md' '.claude/agents/*.md' | xargs cat | wc -l`, against the last retro's.
    - The session: the current one, or a past one (`venuta-scout` searches `~/.claude/projects/` session logs and summarises the user's corrections, retries, failed gates and expensive tool calls).
    - Recurring review findings: `venuta-scout` reads the review on each PR since the last retro (the T3 review comment; a factory PR's Review section and inline review comments) and groups findings that break the same rule, however each reviewer worded it.
    - Factory jobs since the last retro: `gh pr list --author app/venuta-agent --state all`. Read each PR's review verdict, merge-gate comment and Assumptions; an assumption the user overturned is a readiness miss ([tracker.md](../venuta-mode/tracker.md)), and a gate verdict the user overruled is a merge-policy candidate (`.machinist/merge-policy.md`).
@@ -35,7 +35,7 @@ A mistake seen once gets no rule, unless a check catches it for free. A rule nee
    |---|---|
    | Mechanical | A check that runs as code: Biome or dependency-cruiser rule, test, script, hook. Default here |
    | Area | That area's skill, `.claude/skills/venuta-<area>/SKILL.md` (e.g. `venuta-web-data`, `venuta-e2e`). Create one lazily. Its `description` names the paths or library that trigger it, and its body holds only Venuta-specific lessons, with a pointer to the library's own guidance |
-   | General judgement call for review | `CODING_STANDARDS.md` (create lazily, and turn the Standards reviewer back on in `venuta-review`; builders don't carry it) |
+   | General judgement call for review | The review axis it belongs to: `.claude/skills/venuta-review/correctness.md` or `spec.md` |
    | Domain term | `docs/CONTEXT.md` via `venuta-domain` |
    | Routing, size, model, gate | `.claude/skills/venuta-mode/` (`SKILL.md`, `gates.md`, a playbook) |
    | Agent behaviour | `.claude/agents/venuta-*.md`; model and effort only via `venuta-setup-models` |

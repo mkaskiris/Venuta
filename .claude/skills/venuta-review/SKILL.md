@@ -15,7 +15,7 @@ Default `main`. Check it resolves (`git rev-parse`) and the diff is non-empty be
 
 ## 2. Find the spec
 
-In order: a ticket id in the commit messages or branch name (fetch via [tracker.md](../venuta-mode/tracker.md)), a path the user passed, a matching file under `.scratch/`. None found: ask once with ➡️ "no spec, skip the Spec axis".
+In order: a ticket id in the commit messages or branch name (fetch via [tracker.md](../venuta-mode/tracker.md)), or a path the user passed. None found: ask once with ➡️ "no spec, skip the Spec axis".
 
 ## 3. Dispatch in parallel
 
@@ -25,8 +25,6 @@ One `venuta-reviewer` per axis, all in a single message. Each brief carries only
 |---|---|---|---|
 | Spec | [spec.md](spec.md) | Opus, medium | M, L, if a spec exists |
 | Correctness | [correctness.md](correctness.md) | Opus, `effort: high` | L, or any risk in [gates.md](../venuta-mode/gates.md) |
-
-The Standards axis ([standards.md](standards.md), `model: sonnet`) is off: Biome, TypeScript and depcruise catch what it found, and it never found anything above P3. Turn it back on, for M and L, when `venuta-retro` finds a standards rule recurring or `CODING_STANDARDS.md` exists.
 
 ## 4. Merge
 
