@@ -17,7 +17,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events`)
   await expect(page.getByText('No Events yet.')).toBeVisible()
   await shot('no-events')
 
@@ -74,7 +74,7 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events`)
   await expect(page.getByRole('link', { name: 'New Event' })).toHaveCount(0)
   await shot('events-list')
 
@@ -87,10 +87,10 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
   await shot('read-only')
 
-  await page.goto(`/orgs/${org.slug}/events/an-old-title-${shortCodeOf(slug)}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/an-old-title-${shortCodeOf(slug)}`)
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
 
-  await page.goto(`/orgs/${org.slug}/events/new`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events$`))
 })
 

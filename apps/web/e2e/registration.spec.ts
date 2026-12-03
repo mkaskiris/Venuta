@@ -2,7 +2,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { newEmail, publishedEvent, register, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
-import { setOwnClientIp, signIn } from './session'
+import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -24,15 +24,12 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   const attendee = await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
 
-  await page.goto(`/events/${slug}`)
+  await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText(joinLink)).toHaveCount(0)
   await shot('not-registered')
 
-  // Retried: on a cold dev server a click before hydration does nothing.
-  await expect(async () => {
-    await page.getByRole('button', { name: 'Register' }).click({ timeout: 1000 })
-    await expect(page.getByText("You're registered")).toBeVisible({ timeout: 2000 })
-  }).toPass()
+  await page.getByRole('button', { name: 'Register' }).click()
+  await expect(page.getByText("You're registered")).toBeVisible()
   await expect(page.getByText(joinLink)).toBeVisible()
   await shot('registered')
 
@@ -42,7 +39,7 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
     expect.objectContaining({ FileName: `${slug}.ics`, ContentType: 'text/calendar' }),
   ])
 
-  await page.goto('/')
+  await gotoHydrated(page, '/')
   await expect(page.getByRole('link', { name: 'Tech Summit' })).toBeVisible()
   await shot('your-events')
   await page.getByRole('link', { name: 'Tech Summit' }).click()
@@ -67,7 +64,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
   await setOwnClientIp(page)
   const shot = screenshots(page)
 
-  await page.goto(`/events/${slug}`)
+  await gotoHydrated(page, `/events/${slug}`)
   await shot('signed-out')
   await page.getByRole('link', { name: 'Sign in to register' }).click()
   await signIn(page, email, 'correct horse battery staple')
@@ -84,7 +81,7 @@ test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   await register(first, slug)
   const shot = screenshots(page)
 
-  await page.goto(`/events/${slug}`)
+  await gotoHydrated(page, `/events/${slug}`)
 
   await expect(page.getByText('Sold out')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign in to register' })).toHaveCount(0)
@@ -100,7 +97,7 @@ test('a signed-in Person sees a full Event as sold out, with nothing to register
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
 
-  await page.goto(`/events/${slug}`)
+  await gotoHydrated(page, `/events/${slug}`)
 
   await expect(page.getByText('Sold out')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)

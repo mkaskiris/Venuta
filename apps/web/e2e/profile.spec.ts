@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
-import { setOwnClientIp, signIn } from './session'
+import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page }) => {
@@ -10,18 +10,18 @@ test('a signed-in Person edits their Profile', async ({ page }) => {
   const shot = screenshots(page)
   await setOwnClientIp(page)
 
-  await page.goto('/profile')
+  await gotoHydrated(page, '/profile')
   await expect(page).toHaveURL(/\/sign-in/)
   await shot('signed-out-redirect')
 
-  await page.goto('/sign-up')
+  await gotoHydrated(page, '/sign-up')
   await page.getByLabel('Name').fill('Grace Hopper')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign up' }).click()
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
-  await page.goto(await linkInEmailTo(email))
-  await page.goto('/profile')
+  await gotoHydrated(page, await linkInEmailTo(email))
+  await gotoHydrated(page, '/profile')
   await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fprofile$/)
   await signIn(page, email, password)
   await expect(page).toHaveURL(/\/profile$/)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
-import { setOwnClientIp, signIn } from './session'
+import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a visitor signs up, verifies their email, signs in, creates an Org and signs out', async ({
@@ -12,7 +12,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   const shot = screenshots(page)
   await setOwnClientIp(page)
 
-  await page.goto('/sign-up')
+  await gotoHydrated(page, '/sign-up')
   await page.getByLabel('Name').fill('Ada Lovelace')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
@@ -22,13 +22,13 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
 
   // Signing in before verifying offers to resend the email. Resend signs in again
   // with the same password, which sends a fresh link; that link works.
-  await page.goto('/sign-in')
+  await gotoHydrated(page, '/sign-in')
   await signIn(page, email, password)
   await expect(page.getByText('Verify your email first')).toBeVisible()
   await page.getByRole('button', { name: 'Resend email' }).click()
   await expect(page.getByText('Email sent. Check your inbox.')).toBeVisible()
 
-  await page.goto(await linkInEmailTo(email))
+  await gotoHydrated(page, await linkInEmailTo(email))
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
   await shot('email-verified')
 
@@ -53,10 +53,10 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   )
   await shot('org-created')
 
-  await page.goto('/')
+  await gotoHydrated(page, '/')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
 
-  await page.goto(`/orgs/${slug}`)
+  await gotoHydrated(page, `/orgs/${slug}`)
   await expect(page).toHaveURL(/\/sign-in/)
 })

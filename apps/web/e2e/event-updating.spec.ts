@@ -10,6 +10,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
 test('an owner moves an Event, is told its attendee will be emailed, and the attendee gets the change', async ({
@@ -25,7 +26,7 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   const note = page.getByText('Attendees will receive an email update (1 registered).')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByText('1 registered')).toBeVisible()
   await shot('published-event')
 
@@ -64,7 +65,7 @@ test('an owner sees an ended Event read-only, with no Save', async ({ page }) =>
   await endEvent(slug)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByText("This Event has ended, so it can't be changed.")).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
@@ -80,7 +81,7 @@ test('an owner saving an Event cancelled since the form opened is told so and se
   await publishEvent(owner, org, slug)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await shot('editing')
 
