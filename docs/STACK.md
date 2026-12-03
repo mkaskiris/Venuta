@@ -40,7 +40,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Test database | Real Postgres: Docker locally, a service container in CI. Each test runs in a rolled-back transaction, or each Vitest worker gets its own database |
 | End to end | **Playwright** |
 | Human review | Paths in `.github/CODEOWNERS`, plus what the merge gate flags ([ADR 0008](adr/0008-low-risk-prs-merge-without-a-human.md)) |
-| Agent factory | **Machinist**, in Docker outside the repo; merge policy in `.machinist/merge-policy.md` |
+| Agent factory | **Machinist**, in Docker outside the repo; merge policy in `.machinist/merge-policy.md`; a weekly audit of merged code files Linear tickets per `.machinist/audit.md` |
 
 ### Observability and analytics
 
