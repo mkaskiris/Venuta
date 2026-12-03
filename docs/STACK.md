@@ -102,7 +102,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 
 ### CI (GitHub Actions)
 
-- **Every push to a PR and to `main`** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. Required to merge.
+- **Every push to a PR** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. Required to merge, on a branch up to date with `main`, so `main` gets only tested commits.
 - **Planned, PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright against it.
 - **Planned, push to `main`:** migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
 - **`v*` tag:** rehearse migrations on `migrate-check-*` → migrate prod → deploy prod → wait for `/api/health` to report the tag → smoke tests → GitHub Release.
