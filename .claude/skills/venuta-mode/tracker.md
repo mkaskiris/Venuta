@@ -8,6 +8,11 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
 - **Statuses:** Linear's GitHub integration moves the ticket when its PR opens and merges, and attaches the PR link; agents leave statuses alone. A ticket that ships no PR, such as a spike, is marked Done once its findings comment is posted.
 - **Blocking:** Linear's native "blocked by" relation.
 - **Every ticket** uses the body below, whether `venuta-tickets` made it or it was filed mid-thread (a follow-up, a review finding, a retro item). Fill Decisions with what the conversation settled, and Open questions with what it didn't; the thread that picks the ticket up starts from both.
+- **Readiness**, before a ticket gets `ready-for-agent` or is delegated to the factory (the `Venuta Factory` app, which reads only the title and description, and asks nothing while it builds):
+  - Open questions is "None": answer each fork with the user and move it into Decisions.
+  - Every column the ticket needs exists or is in a merged schema ticket; it never decides one.
+  - Every blocker is Done, since the factory ignores "blocked by".
+  - Each acceptance criterion names its seam and can be checked from the description alone.
 - **Fallback** when Linear is unreachable: one Markdown file per issue under `.scratch/<feature-slug>/`, numbered `01-<slug>.md` in dependency order, with a `Blocked by:` line.
 
 ## Ticket body

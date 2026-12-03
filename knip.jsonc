@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": [".claude/**/*.mjs"],
+      // duplicates.mjs loads jscpd through `createRequire`, which knip doesn't follow.
+      "ignoreDependencies": ["jscpd"]
+    },
+    "apps/web": {
+      // `cloudflare:workers` is the Workers runtime, not a package.
+      "ignoreDependencies": ["cloudflare"]
+    }
+  },
+  "ignoreIssues": {
+    // shadcn components export their full API; unused parts stay for the next use.
+    "apps/web/src/components/ui/**": ["exports"],
+    // Called through a lazy `import()` whose module object knip can't follow.
+    "apps/web/src/modules/event/registration-email.server.tsx": ["exports"]
+  }
+}
