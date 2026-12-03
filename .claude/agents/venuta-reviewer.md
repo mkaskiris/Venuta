@@ -1,6 +1,6 @@
 ---
 name: venuta-reviewer
-description: Independent Venuta code reviewer for one review axis (Standards, Spec or Correctness), dispatched by the venuta-review procedure. Reads and runs checks; never edits.
+description: Independent Venuta code reviewer for one review axis (Spec or Correctness), dispatched by the venuta-review procedure. Reads and runs checks; never edits.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: medium

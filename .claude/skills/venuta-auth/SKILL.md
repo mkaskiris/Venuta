@@ -9,7 +9,7 @@ Gotchas Better Auth's docs don't show, read from its source in `node_modules/bet
 
 ## Plugin list endpoints aren't lists you can show
 
-`list-invitations`, `list-user-invitations` and friends return every row in every status, unordered, and stop silently at the adapter's default limit of 100 (`defaultFindManyLimit`). Read lists through our own paged oRPC query instead: see `venuta-web-data`, "Lists are paged and filtered on the server".
+`list-invitations`, `list-user-invitations` and friends return every row in every status, unordered, and stop silently at the adapter's default limit of 100 (`defaultFindManyLimit`, in `@better-auth/core`). Read lists through our own paged oRPC query instead: see `venuta-web-data`, "Lists are paged and filtered on the server".
 
 ## Email callbacks swallow errors
 

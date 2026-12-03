@@ -13,7 +13,6 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
   - Every column the ticket needs exists or is in a merged schema ticket; it never decides one.
   - Every blocker is Done, since the factory ignores "blocked by".
   - Each acceptance criterion names its seam and can be checked from the description alone.
-- **Fallback** when Linear is unreachable: one Markdown file per issue under `.scratch/<feature-slug>/`, numbered `01-<slug>.md` in dependency order, with a `Blocked by:` line.
 
 ## Ticket body
 

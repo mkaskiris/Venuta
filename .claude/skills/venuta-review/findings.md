@@ -4,7 +4,7 @@ Every reviewer returns exactly one fenced `json` block, and nothing else:
 
 ```json
 {
-  "axis": "standards",
+  "axis": "correctness",
   "findings": [
     {
       "severity": "P1",

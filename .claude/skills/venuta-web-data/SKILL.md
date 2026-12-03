@@ -37,12 +37,6 @@ Each mutation shows its own inline destructive `Alert`: a business error's messa
 
 **Why:** only the form knows where its error belongs, and a catalog the compiler checks means a business failure can't reach the person as a generic 500.
 
-## A list route that has children is `x.index.tsx`
-
-A route file `x.tsx` becomes the parent of `x/new.tsx` and `x/$id.tsx`; with no `<Outlet/>` in it, their pages never render and nothing errors. Name the list page `x/index.tsx`. Prior art: `apps/web/src/routes/orgs/$orgSlug_/events/index.tsx`.
-
-**Why:** the router reports nothing; VEN-37 hit this while building the Events pages.
-
 ## Every page chooses `ssr`
 
 Each page route sets `ssr` explicitly. Ask "is there any point in server rendering it?": `true` for public, shareable pages (first paint, link previews, SEO), `'data-only'` for signed-in and form pages, which is the default answer. `pnpm check:ssr` fails on a page without it.
