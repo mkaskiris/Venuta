@@ -1,46 +1,41 @@
 #!/usr/bin/env node
-// Counts which review rules keep recurring, from the log merge-findings.mjs appends.
-// Usage: node .claude/skills/venuta-retro/scripts/review-stats.mjs [minCount=2]
-import { existsSync, readFileSync } from 'node:fs'
+// Counts which review rules keep recurring: the `[rule: …]` tags in recent PR bodies and comments,
+// which T3 reviews (merge-findings.mjs) and factory reviews (.machinist/review.md) both write.
+// Usage: node .claude/skills/venuta-retro/scripts/review-stats.mjs [minPRs=2] [lastPRs=50]
+import { execFileSync } from 'node:child_process'
 
-const LOG = '.claude/tmp/review-log.jsonl'
-const minCount = Number(process.argv[2] ?? 2)
+const minPrs = Number(process.argv[2] ?? 2)
+const limit = process.argv[3] ?? '50'
 
-if (!existsSync(LOG)) {
-  console.log('No review log yet.')
-  process.exit(0)
-}
-
-const entries = readFileSync(LOG, 'utf8')
-  .split('\n')
-  .filter(Boolean)
-  .map((line) => JSON.parse(line))
+const prs = JSON.parse(
+  execFileSync(
+    'gh',
+    ['pr', 'list', '--state', 'all', '--limit', limit, '--json', 'number,body,comments'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  ),
+)
 
 const byRule = new Map()
-for (const e of entries) {
-  const key = e.rule.trim().toLowerCase()
-  const stat = byRule.get(key) ?? {
-    rule: e.rule.trim(),
-    count: 0,
-    branches: new Set(),
-    worst: 'P3',
+for (const pr of prs) {
+  const text = [pr.body, ...pr.comments.map((c) => c.body)].join('\n')
+  for (const [, rule] of text.matchAll(/\[rule: ([^\]\n]+)\]/g)) {
+    const key = rule.trim().toLowerCase()
+    const stat = byRule.get(key) ?? { rule: rule.trim(), prs: new Set() }
+    stat.prs.add(pr.number)
+    byRule.set(key, stat)
   }
-  stat.count += 1
-  stat.branches.add(e.branch)
-  if (e.severity < stat.worst) stat.worst = e.severity
-  byRule.set(key, stat)
 }
 
 const recurring = [...byRule.values()]
-  .filter((s) => s.count >= minCount)
-  .sort((a, b) => b.count - a.count || a.worst.localeCompare(b.worst))
+  .filter((s) => s.prs.size >= minPrs)
+  .sort((a, b) => b.prs.size - a.prs.size)
 
-console.log(`${entries.length} findings logged, ${byRule.size} distinct rules.`)
+console.log(`${prs.length} PRs read, ${byRule.size} distinct rules tagged.`)
 if (recurring.length === 0) {
-  console.log(`No rule flagged ${minCount}+ times.`)
+  console.log(`No rule tagged on ${minPrs}+ PRs.`)
   process.exit(0)
 }
-console.log(`\nRules flagged ${minCount}+ times:`)
+console.log(`\nRules tagged on ${minPrs}+ PRs:`)
 for (const s of recurring) {
-  console.log(`- ${s.count}× (worst ${s.worst}, ${s.branches.size} branches): ${s.rule}`)
+  console.log(`- ${s.prs.size} PRs (#${[...s.prs].join(', #')}): ${s.rule}`)
 }

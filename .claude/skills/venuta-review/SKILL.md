@@ -11,7 +11,7 @@ Independent reviewers, blind to each other, each judging one **axis**. You dispa
 
 ## 1. Pin the fixed point
 
-Default `main`. Check it resolves (`git rev-parse`) and the diff is non-empty before dispatching anything. Reviewers diff against `git merge-base <fixed point> HEAD`; for an uncommitted change they include the working tree and untracked files. Note the size from `node .claude/skills/venuta-mode/scripts/size.mjs <fixed point>`.
+Default `main`. Check it resolves (`git rev-parse`) and the diff is non-empty before dispatching anything. Reviewers diff against `git merge-base <fixed point> HEAD`; for an uncommitted change they include the working tree and untracked files. Note the size from `node .claude/skills/venuta-mode/scripts/size.mjs <fixed point>`, and the copy-pasted blocks the diff touches from `node .claude/skills/venuta-review/scripts/duplicates.mjs <fixed point>`.
 
 ## 2. Find the spec
 
@@ -19,7 +19,7 @@ In order: a ticket id in the commit messages or branch name (fetch via [tracker.
 
 ## 3. Dispatch in parallel
 
-One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location. Reviewers cannot reach Linear, so paste the spec's acceptance criteria, plus any decisions the user made since, into the Spec brief.
+One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location. Reviewers cannot reach Linear, so paste the spec's acceptance criteria, plus any decisions the user made since, into the Spec brief. Paste the duplicated blocks into the Correctness brief (the Spec brief when Correctness doesn't run): a copied rule, query or check is a finding with `rule: smell: duplicated logic`, since the copies drift apart; look-alike markup isn't.
 
 | Axis | Brief | Model | When |
 |---|---|---|---|
@@ -40,4 +40,4 @@ The script deduplicates, applies the confidence and quote rules, sorts, and comp
 
 ## 5. Report
 
-The script's output, your drops, and the verdict. Fixes within the ticket's scope go to a builder without asking, within the retry cap in [gates.md](../venuta-mode/gates.md). A fix that changes scope or behaviour the ticket didn't ask for goes to the user first.
+The script's output, your drops, and the verdict. Post the output on the PR as a comment once it exists (`gh pr comment --body-file`): `venuta-retro` counts its `[rule: …]` tags across PRs to find recurring mistakes. Fixes within the ticket's scope go to a builder without asking, within the retry cap in [gates.md](../venuta-mode/gates.md). A fix that changes scope or behaviour the ticket didn't ask for goes to the user first.
