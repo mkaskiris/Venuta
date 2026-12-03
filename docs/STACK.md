@@ -12,7 +12,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Module boundaries | **dependency-cruiser** | Rules and their reasons in `.dependency-cruiser.cjs`; the layering and modules are described in [ADR 0001](adr/0001-layering.md) |
 | Pre-commit | **Husky + lint-staged** | |
 | Env validation | **t3env** | Fails the build on missing or wrong env vars |
-| Duplicate code | **jscpd** | Not a gate: reviews and the audit list copy-pasted blocks (`venuta-review/scripts/duplicates.mjs`) and judge them |
+| Duplicate code | **jscpd** | Not a gate: reviews list the copy-pasted blocks a diff touches (`venuta-review/scripts/duplicates.mjs`) and judge them |
 | Web framework | **TanStack Start**, **Query**, **Router**, **Form**, **Table** | Pinned versions. Use `docs/tanstack-skills.md`, not memory. Prefer TanStack CLI add-ons over hand-wiring; not used: `neon` (provisions a throwaway neon.new database and the serverless driver), `clerk`, `prisma`, `convex`, `tRPC`, `eslint` |
 | UI | **Tailwind CSS + shadcn/ui** | Owned components, so orgs can be white-labelled |
 | API | **oRPC** mounted under `/api` | Typed calls plus OpenAPI from the same router; that router is also the future public API. Server functions for web-only UI calls |
