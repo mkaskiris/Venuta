@@ -1,14 +1,14 @@
 import { createOrg, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { navigateInApp, preloadInApp } from './router'
-import { signIn } from './session'
+import { gotoHydrated, signIn } from './session'
 import { screenshots } from './shots'
 
 test('fresh data is not refetched on a preload or a refocus', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const shot = screenshots(page)
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(
     page.getByRole('navigation', { name: 'Your organizations' }).getByRole('link'),
   ).toHaveText('Acme')
@@ -43,7 +43,7 @@ test("a Person who signs in after another in the same tab sees none of the other
   await createOrg(bea, { name: 'Bea Org' })
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${oliveOrg.slug}`)
+  await gotoHydrated(page, `/orgs/${oliveOrg.slug}`)
   await expect(page.getByRole('heading', { name: 'Olive Org' })).toBeVisible()
   await shot('first-person-org-page')
 

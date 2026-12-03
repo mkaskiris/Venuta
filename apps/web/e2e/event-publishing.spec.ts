@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import { createEvent, createOrg, endEvent, publishedEvent, signInPage } from './arrange'
 import { expect, test } from './fixtures'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -22,7 +23,7 @@ test('an owner publishes an Event, the public sees it without the join link, and
   const shot = screenshots(page)
   const visitorShot = screenshots(visitor)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await shot('draft')
 
@@ -68,7 +69,7 @@ test('a signed-out visitor sees that a Published Event has ended', async ({ page
   await endEvent(slug)
   const shot = screenshots(page)
 
-  await page.goto(`/events/${slug}`)
+  await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByRole('heading', { name: 'Last Year Summit' })).toBeVisible()
   await expect(page.getByText('Ended', { exact: true })).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
@@ -83,7 +84,7 @@ test('an owner publishes an Event, then edits its title and saves without a relo
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await page.getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await shot('published')
@@ -106,7 +107,7 @@ test('an owner cannot publish while a save is pending, nor save while publishing
   const save = page.getByRole('button', { name: 'Save' })
   const publish = page.getByRole('button', { name: 'Publish' })
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const releaseSave = await holdRequest(page, '**/api/rpc/event/update')
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await save.click()

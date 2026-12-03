@@ -28,7 +28,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByText('1 registered')).toBeVisible()
   await shot('published-event')
 
@@ -67,7 +67,7 @@ test("a staff Member sees that a Cancelled Event can't be edited", async ({ page
   await cancelEvent(owner, org, slug)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('cancelled-read-only')

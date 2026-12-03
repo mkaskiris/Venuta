@@ -72,7 +72,7 @@ test('staff see the Ticket Types but cannot change them', async ({ page, request
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toContainText(
     '0 of 50 taken',
   )

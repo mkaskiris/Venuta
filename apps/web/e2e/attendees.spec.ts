@@ -10,6 +10,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
 /** Scrolls the attendee list to the top of the page, below the Event's form, for the screenshot. */
@@ -29,7 +30,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   await expect(row).toContainText(attendee.email)
   await expect(row).toContainText('Registered')
@@ -72,7 +73,7 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
 
   await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Registered')
   await expect(page.getByText('1 registered')).toBeVisible()

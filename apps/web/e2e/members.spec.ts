@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { addMember, createOrg, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
 function memberRow(page: Page, email: string) {
@@ -14,7 +15,7 @@ test("an owner changes a Member's role and removes them", async ({ page, request
   await addMember(owner, org, staff, 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/members`)
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
   const role = page.getByLabel('Role of Stacy Staff')
   await expect(role).toHaveValue('staff')
   await expect(memberRow(page, owner.email).getByText('owner', { exact: true })).toBeVisible()
@@ -41,7 +42,7 @@ test("an admin manages staff but can't change the owner", async ({ page, request
   await addMember(owner, org, await signInPage(await browser.newPage(), 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/members`)
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
   await expect(memberRow(page, owner.email).getByText('owner', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Role of Olive Owner')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Remove Olive Owner' })).toHaveCount(0)
@@ -61,7 +62,7 @@ test('the last owner is refused leaving', async ({ page }) => {
   const org = await createOrg(owner, { name: 'Acme' })
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await page.getByRole('button', { name: 'Leave organization' }).click()
   await expect(
     page.getByText('An organization needs at least one owner. Make someone else an owner first.'),
@@ -75,7 +76,7 @@ test('a staff Member leaves the Org', async ({ page, request }) => {
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
   await shot('org-page')
 
@@ -88,7 +89,7 @@ test('a staff Member leaves the Org', async ({ page, request }) => {
   ).toHaveCount(0)
   await shot('left')
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByRole('heading', { name: 'Organization not found' })).toBeVisible()
   await shot('org-refused')
 })

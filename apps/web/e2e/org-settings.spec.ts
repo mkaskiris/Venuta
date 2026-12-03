@@ -1,6 +1,6 @@
 import { addMember, createOrg, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
-import { setOwnClientIp } from './session'
+import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 test('an owner edits the Org name and logo in its settings', async ({ page }) => {
@@ -8,7 +8,7 @@ test('an owner edits the Org name and logo in its settings', async ({ page }) =>
   const org = await createOrg(owner, { name: 'Acme', logo: 'https://example.com/acme.png' })
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible()
   await shot('org-page-settings-link')
 
@@ -37,7 +37,7 @@ test('an owner sees how to connect Stripe in its settings', async ({ page }) => 
   const org = await createOrg(owner, { name: 'Acme' })
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/settings`)
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
   await expect(page.getByText('Not connected.')).toBeVisible()
   // Prefilled from the browser's region (Playwright's default locale is en-US).
   await expect(page.getByLabel('Country your organization is based in')).toHaveValue('US')
@@ -54,7 +54,7 @@ test('an admin edits the Org name in its settings', async ({ page, request }) =>
   await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByText('You are admin of this organization.')).toBeVisible()
   await shot('org-page-settings-link')
 
@@ -75,7 +75,7 @@ test("staff see the Org's Stripe status in its settings, but can't edit the Org"
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
   await page.getByRole('link', { name: 'Organization settings' }).click()
 
@@ -96,7 +96,7 @@ test("a non-member gets Organization not found for an Org's settings", async ({
   await signInPage(page, 'Nora Stranger')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/settings`)
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
   await expect(page.getByRole('heading', { name: 'Organization not found' })).toBeVisible()
   await shot('not-found')
 })
@@ -110,7 +110,7 @@ test("a signed-out visitor is sent to sign in from an Org's settings", async ({
   await setOwnClientIp(page)
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}/settings`)
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
   await expect(page).toHaveURL(/\/sign-in/)
   await shot('sign-in')
 })

@@ -21,7 +21,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   const shot = screenshots(page)
   const email = newEmail()
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await page.getByRole('link', { name: 'Members' }).click()
   await expect(page.getByRole('heading', { name: 'Invite a member' })).toBeVisible()
   await shot('members-page')
@@ -96,7 +96,7 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
     calls.push(new URL(request.url()).pathname)
   }
   page.on('request', recordCall)
-  await page.goto(`/orgs/${org.slug}/members`)
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
   await expect(page.getByText(`${email} as staff`)).toBeVisible()
   page.off('request', recordCall)
   // The loader prefetched them on the server.
@@ -128,7 +128,7 @@ test('a Person signed in with another address is refused', async ({ page, reques
   expect(await serverHtml(page, `/invitations/${invitation.id}`)).toContain(
     'This invitation is for someone else',
   )
-  await page.goto(`/invitations/${invitation.id}`)
+  await gotoHydrated(page, `/invitations/${invitation.id}`)
   await expect(
     page.getByRole('heading', { name: 'This invitation is for someone else' }),
   ).toBeVisible()
@@ -141,12 +141,12 @@ test('staff have no Members page, and are sent back to the Org page', async ({ p
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await page.goto(`/orgs/${org.slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0)
   await shot('org-page-no-members-link')
 
-  await page.goto(`/orgs/${org.slug}/members`)
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await shot('members-redirects-to-org-page')
 })
