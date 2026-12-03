@@ -68,8 +68,9 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
       # The checks of `pnpm verify`, one step each so a run names what failed. Each runs
-      # after an earlier one fails, except knip, which needs Build. A docs-only change skips install and all but the two
-      # that need no packages, which call node because pnpm 11 installs before a script.
+      # after an earlier one fails, except knip, which needs Build. A docs-only change
+      # skips install and all but the two that need no packages, which call node
+      # because pnpm 11 installs before a script.
       - name: Biome
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check
