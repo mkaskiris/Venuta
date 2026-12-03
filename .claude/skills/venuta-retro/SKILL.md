@@ -17,7 +17,7 @@ A mistake seen once gets no rule, unless a check catches it for free. A rule nee
 2. **Gather evidence**:
    - Stats, shown to the user first in the proposal: `node .claude/skills/venuta-retro/scripts/thread-stats.mjs [session id]` (time and tokens per agent), `node .claude/skills/venuta-retro/scripts/pr-stats.mjs origin/main <PR branch>` (lines added by kind: prod, test, comments, docs; per branch when the session has several PRs) and the process docs' size, `cat .claude/skills/venuta-*/**/*.md .claude/agents/*.md | wc -l`, against the last retro's.
    - The session: the current one, or a past one (`venuta-scout` searches `~/.claude/projects/` session logs and summarises the user's corrections, retries, failed gates and expensive tool calls).
-   - Recurring review findings: `node .claude/skills/venuta-retro/scripts/review-stats.mjs`.
+   - Recurring review findings: `venuta-scout` reads the review on each PR since the last retro (the T3 review comment; a factory PR's Review section and inline review comments) and groups findings that break the same rule, however each reviewer worded it.
    - Factory jobs since the last retro: `gh pr list --author app/venuta-agent --state all`. Read each PR's review verdict, merge-gate comment and Assumptions; an assumption the user overturned is a readiness miss ([tracker.md](../venuta-mode/tracker.md)), and a gate verdict the user overruled is a merge-policy candidate (`.machinist/merge-policy.md`).
 3. **Find candidates**, each with evidence (a quote, a count, a failed command):
    - A mechanical mistake an automated check could catch.

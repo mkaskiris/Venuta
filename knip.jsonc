@@ -3,7 +3,9 @@
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
-      "entry": [".claude/**/*.mjs"]
+      "entry": [".claude/**/*.mjs"],
+      // duplicates.mjs loads jscpd through `createRequire`, which knip doesn't follow.
+      "ignoreDependencies": ["jscpd"]
     },
     "apps/web": {
       // `cloudflare:workers` is the Workers runtime, not a package.
