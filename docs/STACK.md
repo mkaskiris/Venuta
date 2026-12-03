@@ -10,6 +10,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Repo | **pnpm** workspaces + **Turborepo** | |
 | Lint + format | **Biome** | |
 | Module boundaries | **dependency-cruiser** | Rules and their reasons in `.dependency-cruiser.cjs`; the layering and modules are described in [ADR 0001](adr/0001-layering.md) |
+| Dead code | **knip** | Unused files, exports and dependencies fail `pnpm verify`; exemptions and their reasons in `knip.jsonc` |
 | Pre-commit | **Husky + lint-staged** | |
 | Env validation | **t3env** | Fails the build on missing or wrong env vars |
 | Duplicate code | **jscpd** | Not a gate: reviews list the copy-pasted blocks a diff touches (`venuta-review/scripts/duplicates.mjs`) and judge them |
@@ -103,7 +104,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 
 ### CI (GitHub Actions)
 
-- **Every push to a PR and to `main`** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. Required to merge.
+- **Every push to a PR** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. Required to merge, on a branch up to date with `main`, so `main` gets only tested commits.
 - **Planned, PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright against it.
 - **Planned, push to `main`:** migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
 - **`v*` tag:** rehearse migrations on `migrate-check-*` → migrate prod → deploy prod → wait for `/api/health` to report the tag → smoke tests → GitHub Release.
