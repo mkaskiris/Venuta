@@ -64,12 +64,47 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - if: needs.changes.outputs.code == 'true'
+      - id: install
+        if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
-      - if: needs.changes.outputs.code == 'true'
-        run: pnpm verify
-      - if: needs.changes.outputs.code == 'false'
-        run: node .claude/skills/venuta-mode/scripts/doc-links.mjs && node .claude/skills/venuta-mode/scripts/adr-status.mjs
+      # The checks of `pnpm verify`, one step each so a run names what failed. Each runs
+      # after an earlier one fails, except knip, which needs Build. A docs-only change
+      # skips install and all but the two that need no packages, which call node
+      # because pnpm 11 installs before a script.
+      - name: Biome
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check
+      - name: depcruise
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm depcruise
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+      - id: build
+        name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
+      - name: knip
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm knip
+      - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test
+      - name: Hooks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:hooks
+      - name: Doc links
+        if: ${{ !cancelled() }}
+        run: node .claude/skills/venuta-mode/scripts/doc-links.mjs
+      - name: Shots
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:shots
+      - name: SSR
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:ssr
+      - name: ADR status
+        if: ${{ !cancelled() }}
+        run: node .claude/skills/venuta-mode/scripts/adr-status.mjs
 
   e2e:
     needs: changes
