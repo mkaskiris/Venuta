@@ -13,7 +13,7 @@ Improve the **environment** future runs work in, not the code. A retro both adds
 2. **Gather evidence**:
    - Stats, shown to the user first in the proposal: `node .claude/skills/venuta-retro/scripts/thread-stats.mjs [session id]` (time and tokens per agent) and `node .claude/skills/venuta-retro/scripts/pr-stats.mjs origin/main <PR branch>` (lines added by kind: prod, test, comments, docs). For a session with several PRs, run pr-stats per branch.
    - The session: the current one, or a past one (`venuta-scout` searches `~/.claude/projects/` session logs and summarises the user's corrections, retries, failed gates and expensive tool calls).
-   - Recurring review findings: `node .claude/skills/venuta-retro/scripts/review-stats.mjs`.
+   - Recurring review findings: `venuta-scout` reads the review on each PR since the last retro (the T3 review comment; a factory PR's Review section and inline review comments) and groups findings that break the same rule, however each reviewer worded it.
 3. **Find candidates**, each with evidence (a quote, a count, a failed command):
    - A mechanical mistake an automated check could catch.
    - A judgement call the review missed, or a review rule that keeps firing.

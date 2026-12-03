@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 // Merges reviewer findings (format: ../findings.md) into one ranked report and a verdict.
 // Usage: node .claude/skills/venuta-review/scripts/merge-findings.mjs <axis.json>...
-// Each finding prints a `[rule: …]` tag; venuta-retro's review-stats.mjs counts the tags it finds
-// in PR bodies and comments, so the report goes on the PR.
 import { readFileSync } from 'node:fs'
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3']
@@ -62,8 +60,7 @@ const preExisting = kept.filter((f) => f.preExisting).sort(rank)
 
 const row = (f, i) =>
   `${i + 1}. **${f.severity}** (${f.confidence}, ${f.axes.join('+')}) \`${f.file}:${f.line}\`: ` +
-  // Only a finding this diff caused is tagged, so an old defect isn't counted once per PR.
-  `${f.issues.join(' / ')}\n   ${f.preExisting ? `rule: ${f.rule}` : `[rule: ${f.rule}]`}\n   cause: ${f.cause ?? '(none given)'}\n   fix: ${f.fix}`
+  `${f.issues.join(' / ')}\n   rule: ${f.rule}\n   cause: ${f.cause ?? '(none given)'}\n   fix: ${f.fix}`
 
 const has = (s) => fresh.some((f) => f.severity === s)
 const verdict = has('P0') || has('P1') ? 'Not ready' : has('P2') ? 'Ready with fixes' : 'Ready'
