@@ -1,9 +1,9 @@
 name: CI
 
+# PRs only: the ruleset requires a PR to be up to date with main before it merges,
+# so what lands on main is what CI tested, and nothing deploys from main yet.
 on:
   pull_request:
-  push:
-    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -29,7 +29,7 @@ jobs:
           fetch-depth: 0
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           # Any doubt (no base, a failed diff) counts as code.
           if files=$(git diff --name-only "$BASE" HEAD) && [ -n "$files" ] \

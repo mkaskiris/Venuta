@@ -6,7 +6,7 @@ Read the diff (`git diff <fixed point>...HEAD`) and enough surrounding code to f
 
 - **Logic**: off-by-one, wrong conditions, unhandled null or empty, error paths that swallow or leak.
 - **Tenancy and access**: a query or procedure reachable across orgs, a missing permission check.
-- **Data**: migrations that break the running version (expand then contract), non-idempotent writes, lost updates, missing transactions, an UPDATE joined to a parent that can match more than one target row, two references that must agree (a Registration's Event and its Ticket Type's Event) without one composite FK.
+- **Data**: an edited merged migration (add a new one instead), non-idempotent writes, lost updates, missing transactions, an UPDATE joined to a parent that can match more than one target row, two references that must agree (a Registration's Event and its Ticket Type's Event) without one composite FK.
 - **Time**: naive dates, wrong time zone, DST edges.
 - **Concurrency**: races between requests, double submits, retries that duplicate effects.
 - **Security**: injection, unvalidated input at the boundary, secrets in code or logs.
