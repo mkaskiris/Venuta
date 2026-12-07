@@ -15,6 +15,9 @@ permissions:
 env:
   DATABASE_URL: postgres://venuta:venuta@localhost:5432/venuta
   MAILPIT_URL: http://localhost:8025
+  # Stripe test mode; the payment tests skip without them (pull requests from forks).
+  STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+  STRIPE_TEST_CONNECTED_ACCOUNT: ${{ secrets.STRIPE_TEST_CONNECTED_ACCOUNT }}
 
 jobs:
   # Skipped jobs count as passed for required checks; workflow-level path filters
@@ -136,7 +139,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @venuta/web exec playwright install --with-deps chromium
       - run: pnpm db:migrate
-      # The e2e web server reads apps/web/.env.local; no Stripe key, so payments show as not configured.
+      # The e2e web server reads apps/web/.env.local; the Stripe keys come from the job's env.
       - run: |
           {
             echo "DATABASE_URL=$DATABASE_URL"
