@@ -46,13 +46,6 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Browsers and their system libraries come preinstalled; keep the tag at
-    # @playwright/test's version (the factory's Dockerfile uses the same image).
-    container: mcr.microsoft.com/playwright:v1.65.1-noble
-    # Inside a container job, services are reached by name, not localhost.
-    env:
-      DATABASE_URL: postgres://venuta:venuta@postgres:5432/venuta
-      MAILPIT_URL: http://mailpit:8025
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -60,11 +53,13 @@ jobs:
           POSTGRES_USER: venuta
           POSTGRES_PASSWORD: venuta
           POSTGRES_DB: venuta
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U venuta -d venuta"
           --health-interval 2s --health-timeout 3s --health-retries 20
       mailpit:
         image: axllent/mailpit:latest
+        ports: ['8025:8025']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -148,13 +143,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
-      # The e2e web server reads apps/web/.env.local; the Stripe keys come from the job's env.
+      # The e2e web server runs in workerd and reads only apps/web/.env.local, not the job's env.
       - run: |
           {
             echo "DATABASE_URL=$DATABASE_URL"
             echo "MAILPIT_URL=$MAILPIT_URL"
             echo "BETTER_AUTH_URL=http://localhost:3000"
             echo "BETTER_AUTH_SECRET=$(node -p "require('node:crypto').randomBytes(32).toString('base64')")"
+            echo "STRIPE_SECRET_KEY=$STRIPE_SECRET_KEY"
+            echo "STRIPE_TEST_CONNECTED_ACCOUNT=$STRIPE_TEST_CONNECTED_ACCOUNT"
           } > apps/web/.env.local
       - run: pnpm --filter @venuta/web e2e
       - if: failure()

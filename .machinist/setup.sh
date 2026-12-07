@@ -22,5 +22,10 @@ E2E_PORT=$port
 BETTER_AUTH_URL=http://localhost:$port
 BETTER_AUTH_SECRET=$(openssl rand -base64 32)
 ENV
+# The e2e web server reads only this file; the payment tests skip without the keys.
+if [ -n "${STRIPE_SECRET_KEY:-}" ]; then
+  printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_TEST_CONNECTED_ACCOUNT=%s\n' \
+    "$STRIPE_SECRET_KEY" "${STRIPE_TEST_CONNECTED_ACCOUNT:-}" >> apps/web/.env.local
+fi
 
 DATABASE_URL="$database_url" pnpm db:migrate
