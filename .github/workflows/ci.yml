@@ -122,6 +122,9 @@ jobs:
     env:
       DATABASE_URL: postgres://venuta:venuta@postgres:5432/venuta
       MAILPIT_URL: http://mailpit:8025
+      BETTER_AUTH_URL: http://localhost:3000
+      # A throwaway app's signing key, not a secret.
+      BETTER_AUTH_SECRET: ci-e2e-only-signing-key-0123456789abcdef
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -143,16 +146,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
-      # The e2e web server runs in workerd and reads only apps/web/.env.local, not the job's env.
-      - run: |
-          {
-            echo "DATABASE_URL=$DATABASE_URL"
-            echo "MAILPIT_URL=$MAILPIT_URL"
-            echo "BETTER_AUTH_URL=http://localhost:3000"
-            echo "BETTER_AUTH_SECRET=$(node -p "require('node:crypto').randomBytes(32).toString('base64')")"
-            echo "STRIPE_SECRET_KEY=$STRIPE_SECRET_KEY"
-            echo "STRIPE_TEST_CONNECTED_ACCOUNT=$STRIPE_TEST_CONNECTED_ACCOUNT"
-          } > apps/web/.env.local
       - run: pnpm --filter @venuta/web e2e
       - if: failure()
         uses: actions/upload-artifact@v4
