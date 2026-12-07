@@ -15,7 +15,8 @@
     },
     "test": {
       "outputs": ["coverage/**"],
-      "passThroughEnv": ["TEST_DATABASE_URL"]
+      "passThroughEnv": ["TEST_DATABASE_URL"],
+      "env": ["STRIPE_SECRET_KEY", "STRIPE_TEST_CONNECTED_ACCOUNT"]
     }
   }
 }
