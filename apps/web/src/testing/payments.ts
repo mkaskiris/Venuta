@@ -29,6 +29,19 @@ export function checkoutCompleted(
   })
 }
 
+/** A `checkout.session.expired` delivery for the Checkout `checkoutId` on `accountId`. */
+export function checkoutExpired(accountId: string, checkoutId: string) {
+  return JSON.stringify({
+    id: `evt_expired_${checkoutId}`,
+    object: 'event',
+    type: 'checkout.session.expired',
+    account: accountId,
+    data: {
+      object: { id: checkoutId, object: 'checkout.session', payment_intent: null, invoice: null },
+    },
+  })
+}
+
 /**
  * Delivers `payload` to the Stripe webhook endpoint, signed as Stripe documents
  * it (HMAC-SHA256 of `${timestamp}.${payload}`) with `secret`.

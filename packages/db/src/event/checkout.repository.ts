@@ -32,41 +32,51 @@ export async function storeCheckout(
 }
 
 /**
- * Cancels a held Order that is still pending, with its Registration and
- * payment, and frees the Registration's place.
+ * Ends the pending payment `paymentId` of the locked Event as `ended` (cancelled
+ * when the checkout couldn't start, expired when the buyer never paid), cancels
+ * its Order and Registration if still pending, and frees the Registration's
+ * place. Changes nothing when the payment isn't pending, as on a repeat delivery
+ * or after it succeeded.
  */
-export async function release(tx: EventTx, of: LockedEvent, held: HeldOrder): Promise<void> {
+export async function release(
+  tx: EventTx,
+  of: LockedEvent,
+  paymentId: string,
+  ended: 'cancelled' | 'expired',
+): Promise<void> {
+  const [released] = await tx
+    .update(payment)
+    .set({ status: ended })
+    .where(
+      and(
+        eq(payment.organizationId, of.organizationId),
+        eq(payment.id, paymentId),
+        eq(payment.status, 'pending'),
+      ),
+    )
+    .returning({ orderId: payment.orderId })
+  if (!released) return
+  await tx
+    .update(order)
+    .set({ status: 'cancelled' })
+    .where(and(underEvent(of, order), eq(order.id, released.orderId), eq(order.status, 'pending')))
   const [freed] = await tx
     .update(registration)
     .set({ status: 'cancelled', cancelledAt: sql`now()` })
     .where(
       and(
         underEvent(of, registration),
-        eq(registration.id, held.registrationId),
+        eq(registration.orderId, released.orderId),
         eq(registration.status, 'pending'),
       ),
     )
-    .returning({ id: registration.id })
+    .returning({ ticketTypeId: registration.ticketTypeId })
   if (freed) {
     await tx
       .update(ticketType)
       .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
-      .where(and(underEvent(of, ticketType), eq(ticketType.id, held.ticketTypeId)))
+      .where(and(underEvent(of, ticketType), eq(ticketType.id, freed.ticketTypeId)))
   }
-  await tx
-    .update(order)
-    .set({ status: 'cancelled' })
-    .where(and(underEvent(of, order), eq(order.id, held.orderId), eq(order.status, 'pending')))
-  await tx
-    .update(payment)
-    .set({ status: 'cancelled' })
-    .where(
-      and(
-        eq(payment.organizationId, of.organizationId),
-        eq(payment.id, held.paymentId),
-        eq(payment.status, 'pending'),
-      ),
-    )
 }
 
 /**

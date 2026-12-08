@@ -19,6 +19,7 @@ export * from './organization/index.ts'
 export {
   type Checkout,
   type CheckoutCompleted,
+  type CheckoutExpired,
   type CheckoutRequest,
   notConfiguredPayments,
   type PaymentAccount,
