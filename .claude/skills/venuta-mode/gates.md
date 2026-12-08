@@ -25,7 +25,7 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's decisions as settled), then a Correctness re-check of the simplify diff alone |
 | **Risk** | Adds the Correctness reviewer, whatever the size |
 
-Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8%, the builder trims comments to CLAUDE.md "Taste" first.
+Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), the builder trims comments to CLAUDE.md "Taste" first.
 
 ## Proof
 
