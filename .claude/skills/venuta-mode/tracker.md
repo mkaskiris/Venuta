@@ -13,7 +13,12 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
   - Every column the ticket needs exists or is in a merged schema ticket; it never decides one.
   - Every blocker is Done, since the factory ignores "blocked by".
   - Each acceptance criterion names its seam and can be checked from the description alone.
+<<<<<<< Updated upstream
   - It needs no change under `.github/workflows/`: GitHub refuses the factory's push. That part goes to an interactive session.
+=======
+  - It is one thin vertical slice that fits one factory job: one path a person can use end to end, about five acceptance criteria at most. A bigger story becomes a parent issue with one sub-issue per slice.
+  - Decisions settled in comments are copied into the description: the factory never reads comments.
+>>>>>>> Stashed changes
 
 ## Ticket body
 
