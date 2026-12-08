@@ -153,8 +153,9 @@ if (!after?.tests.length || after.tests.some((t) => !t.passed)) {
 let before
 if (baseRef) {
   // The base app runs from its own worktree; the spec and its helpers come from this
-  // checkout, so on the base the test stops where the feature is missing.
-  const wt = join(work, 'base')
+  // checkout, so on the base the test stops where the feature is missing. Inside this checkout,
+  // so mise trusts the base's mise.toml and loads this checkout's .env.local there too.
+  const wt = join(root, '.claude/tmp', `pr-evidence-base-${process.pid}`)
   if (baseRef.startsWith('origin/')) git(['fetch', 'origin', baseRef.slice('origin/'.length)])
   git(['worktree', 'add', '--detach', wt, baseRef])
   try {
@@ -162,7 +163,6 @@ if (baseRef) {
       cwd: wt,
       stdio: ['ignore', process.stderr, 'inherit'],
     })
-    copyFileSync(join(appDir, '.env.local'), join(wt, 'apps/web/.env.local'))
     // Not reused: a server already on port 3000 is not the base app.
     before = record('before', join(wt, 'apps/web'), false)
   } finally {
