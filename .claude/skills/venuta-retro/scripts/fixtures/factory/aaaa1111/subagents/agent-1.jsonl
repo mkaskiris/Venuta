@@ -1,0 +1,2 @@
+{"type":"user","isSidechain":true,"message":{"role":"user","content":"Map the area"},"timestamp":"2026-12-08T10:01:10.000Z"}
+{"type":"assistant","isSidechain":true,"message":{"id":"s1","model":"claude-sonnet-5-5","content":[{"type":"text"}],"usage":{"input_tokens":100,"output_tokens":2000,"cache_read_input_tokens":0,"cache_creation_input_tokens":10000}},"timestamp":"2026-12-08T10:01:30.000Z"}
