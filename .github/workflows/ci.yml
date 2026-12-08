@@ -26,7 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.diff.outputs.code }}
-      app: ${{ steps.diff.outputs.app }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,11 +35,13 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           # Any doubt (no base, a failed diff) counts as code. Agent tooling in .claude/
-          # needs verify (hook tests, doc checks) but can't change the app, so no e2e.
-          only() { [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE "$1"; }
-          files=$(git diff --name-only "$BASE" HEAD) || files=
-          if only '\.md$|^docs/'; then echo code=false; else echo code=true; fi >> "$GITHUB_OUTPUT"
-          if only '\.md$|^docs/|^\.claude/'; then echo app=false; else echo app=true; fi >> "$GITHUB_OUTPUT"
+          # can't change the app, and the pre-push hook runs verify on it.
+          if files=$(git diff --name-only "$BASE" HEAD) && [ -n "$files" ] \
+            && ! printf '%s\n' "$files" | grep -qvE '\.md$|^docs/|^\.claude/'; then
+            echo code=false >> "$GITHUB_OUTPUT"
+          else
+            echo code=true >> "$GITHUB_OUTPUT"
+          fi
 
   verify:
     needs: changes
@@ -112,7 +113,7 @@ jobs:
 
   e2e:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Browsers and their system libraries come preinstalled; keep the tag at
