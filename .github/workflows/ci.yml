@@ -34,9 +34,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Any doubt (no base, a failed diff) counts as code.
+          # Any doubt (no base, a failed diff) counts as code. Agent tooling in .claude/
+          # can't change the app, and the pre-push hook runs verify on it.
           if files=$(git diff --name-only "$BASE" HEAD) && [ -n "$files" ] \
-            && ! printf '%s\n' "$files" | grep -qvE '\.md$|^docs/'; then
+            && ! printf '%s\n' "$files" | grep -qvE '\.md$|^docs/|^\.claude/'; then
             echo code=false >> "$GITHUB_OUTPUT"
           else
             echo code=true >> "$GITHUB_OUTPUT"

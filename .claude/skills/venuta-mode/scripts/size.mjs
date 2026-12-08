@@ -81,6 +81,8 @@ for (const [file] of counted) {
   }
 }
 const share = added ? Math.round((comments / added) * 100) : 0
+// Below this, one necessary comment already tops 8%.
+const enough = added >= 30
 console.log(
-  `comments: ${comments} of ${added} added prod lines (${share}%)${share > 8 ? ' - over 8%, trim' : ''}`,
+  `comments: ${comments} of ${added} added prod lines (${share}%)${enough && share > 8 ? ' - over 8%, trim' : ''}`,
 )
