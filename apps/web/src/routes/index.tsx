@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { authClient } from '#/auth/auth-client'
 import { LoadMore } from '#/components/load-more'
@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { myEventsQuery } from '#/modules/event/event.queries'
 import { formatInZone } from '#/modules/event/wall-clock'
+import { useResetSession } from '#/modules/identity/auth-card'
 import {
   myInvitationsQuery,
   roleLabel,
@@ -45,7 +46,7 @@ function Home() {
 
 function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
   if (me.isPending) return null
-  // A failed refetch (e.g. after sign-out) keeps the old data, so check isSuccess.
+  // A failed refetch keeps the old data, so check isSuccess.
   if (me.isSuccess) return <SignedIn person={me.data} />
   return (
     <div className="flex gap-2">
@@ -60,11 +61,11 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
 }
 
 function SignedIn({ person }: { person: Me }) {
-  const queryClient = useQueryClient()
+  const resetSession = useResetSession()
 
   async function signOut() {
     await authClient.signOut()
-    await queryClient.invalidateQueries()
+    await resetSession()
   }
 
   return (
