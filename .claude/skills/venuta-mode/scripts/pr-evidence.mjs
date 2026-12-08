@@ -117,7 +117,8 @@ export default defineConfig({
       // Playwright's report goes to stderr: stdout carries only the Markdown for the PR body.
       stdio: ['inherit', process.stderr, 'inherit'],
       shell: isWin,
-      env: { ...process.env, SHOTS: shots },
+      // A base from before VEN-69 doesn't set this itself.
+      env: { ...process.env, SHOTS: shots, CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true' },
     })
     if (t.status !== 0) console.error(`${label}: the spec failed`)
   } finally {
