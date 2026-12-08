@@ -5,7 +5,7 @@
 // Usage: node .claude/skills/venuta-mode/scripts/pr-evidence.mjs <spec> <slug>
 //          [--grep <regex>] [--base <ref>] [--no-before] [--dry-run]
 // <spec>: Playwright spec path from the repo root. --grep: only the tests the PR changes.
-// --base (default origin/main): the "before" app, run from a temporary worktree on port 3000.
+// --base (default origin/main): the "before" app, run from a temporary worktree on the app port.
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -59,6 +59,8 @@ if (!existsSync(specPath)) {
   process.exit(2)
 }
 const appDir = resolve(root, 'apps/web')
+// E2E_PORT moves the app off 3000, so factory jobs can run side by side.
+const appUrl = `http://localhost:${Number(process.env.E2E_PORT ?? 3000)}`
 const work = mkdtempSync(join(tmpdir(), 'pr-evidence-'))
 
 const slugOf = (title) =>
@@ -91,7 +93,7 @@ export default defineConfig({
   timeout: 120_000,
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: 'http://localhost:3000',
+    baseURL: ${JSON.stringify(appUrl)},
     viewport,
     video: { mode: 'on', size: viewport },
     // Paces clicks and typing so the recording can be followed.
@@ -100,7 +102,7 @@ export default defineConfig({
   webServer: {
     command: 'pnpm dev',
     cwd: ${JSON.stringify(serverDir)},
-    url: 'http://localhost:3000',
+    url: ${JSON.stringify(appUrl)},
     reuseExistingServer: ${reuseExistingServer},
     timeout: 180_000,
   },
@@ -164,7 +166,7 @@ if (baseRef) {
       cwd: wt,
       stdio: ['ignore', process.stderr, 'inherit'],
     })
-    // Not reused: a server already on port 3000 is not the base app.
+    // Not reused: a server already on the port is not the base app.
     before = record('before', join(wt, 'apps/web'), false)
   } finally {
     // Not `git worktree remove`: on Windows it gives up on a deep node_modules.
