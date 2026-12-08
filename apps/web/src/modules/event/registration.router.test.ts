@@ -104,6 +104,7 @@ describe('event.register', () => {
       member: false,
       registered: true,
       joinLink: null,
+      supportEmail: 'help@acme.example',
     })
   })
 
@@ -353,6 +354,8 @@ describe('event.register', () => {
       expect(sent?.text).toContain(joinLink)
       expect(sent?.html).toContain(joinLink)
       expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+      expect(sent?.text).toContain('help@acme.example')
+      expect(sent?.html).toContain('mailto:help@acme.example')
       expect(sent?.attachments).toEqual([
         {
           filename: `${org.eventSlug}.ics`,
@@ -761,7 +764,7 @@ describe('event.cancelAttendeeRegistration', () => {
 })
 
 describe('event.getPublished for an attendee', () => {
-  it('gives the join link to a registered attendee, and takes it back when they cancel', async () => {
+  it("gives the join link and the Org's support email to a registered attendee, and takes them back when they cancel", async () => {
     const org = await orgWithPublishedEvent({ location: { kind: 'online', url: joinLink } })
     const attendee = await signedInPerson('Attendee')
     const other = await signedInPerson('Other')
@@ -771,16 +774,21 @@ describe('event.getPublished for an attendee', () => {
       member: false,
       registered: true,
       joinLink,
+      supportEmail: 'help@acme.example',
     })
     expect((await viewOf(other, org.code)).viewer).toEqual({
       member: false,
       registered: false,
       joinLink: null,
+      supportEmail: null,
     })
 
     await cancelRegistration(attendee, org.code)
 
-    expect((await viewOf(attendee, org.code)).viewer?.joinLink).toBeNull()
+    expect((await viewOf(attendee, org.code)).viewer).toMatchObject({
+      joinLink: null,
+      supportEmail: null,
+    })
   })
 
   it('shows a full Event as sold out until a place is freed', async () => {

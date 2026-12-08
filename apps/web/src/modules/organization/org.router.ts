@@ -8,6 +8,8 @@ export const org = {
     name: context.org.name,
     slug: context.org.slug,
     logo: context.org.logo,
+    supportEmail: context.org.supportEmail,
+    termsUrl: context.org.termsUrl,
     role: context.role,
   })),
 

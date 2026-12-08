@@ -128,20 +128,30 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   function status() {
     if (viewer?.registered) {
       return (
-        <div className="flex items-center gap-4">
-          <p className="font-medium">{m.registration_registered()}</p>
-          {started ? null : (
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => {
-                register.reset()
-                cancel.mutate({ code: event.shortCode })
-              }}
-            >
-              {cancel.isPending ? m.registration_cancelling() : m.registration_cancel()}
-            </Button>
-          )}
+        <div className="space-y-2">
+          <div className="flex items-center gap-4">
+            <p className="font-medium">{m.registration_registered()}</p>
+            {started ? null : (
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  register.reset()
+                  cancel.mutate({ code: event.shortCode })
+                }}
+              >
+                {cancel.isPending ? m.registration_cancelling() : m.registration_cancel()}
+              </Button>
+            )}
+          </div>
+          {viewer.supportEmail ? (
+            <p className="text-sm text-muted-foreground">
+              {m.registration_support()}{' '}
+              <a href={`mailto:${viewer.supportEmail}`} className="underline">
+                {viewer.supportEmail}
+              </a>
+            </p>
+          ) : null}
         </div>
       )
     }

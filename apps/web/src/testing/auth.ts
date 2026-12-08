@@ -184,8 +184,14 @@ export function newSlug(prefix = 'org') {
 }
 
 /** Creates an Org as the context's Person, through Better Auth's endpoint. */
-export function createOrg(context: ORPCContext, body: { name: string; slug: string }) {
-  return context.getAuth().api.createOrganization({ body, headers: context.headers })
+export function createOrg(
+  context: ORPCContext,
+  body: { name: string; slug: string; supportEmail?: string; termsUrl?: string },
+) {
+  return context.getAuth().api.createOrganization({
+    body: { supportEmail: 'help@acme.example', ...body },
+    headers: context.headers,
+  })
 }
 
 /**

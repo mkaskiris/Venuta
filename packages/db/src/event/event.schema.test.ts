@@ -12,7 +12,7 @@ beforeAll(async () => {
   database = await createTestDatabase()
   pool = new pg.Pool({ connectionString: database.url })
   await pool.query(`
-    insert into organization (id, name, slug) values ('org', 'Org', 'org');
+    insert into organization (id, name, slug, support_email) values ('org', 'Org', 'org', 'help@org.example');
     insert into person (id, name, email)
       values ('ada', 'Ada', 'ada@example.com'), ('bob', 'Bob', 'bob@example.com');
     insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)

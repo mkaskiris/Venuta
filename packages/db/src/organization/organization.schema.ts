@@ -18,6 +18,10 @@ export const organization = pgTable(
     logo: text('logo'),
     /** JSON, as Better Auth stores it. */
     metadata: text('metadata'),
+    /** Where attendees write for help, for free and paid Events alike. */
+    supportEmail: text('support_email').notNull(),
+    /** The Org's terms, hosted on its own site; an https URL. */
+    termsUrl: text('terms_url'),
     // Ours, not Better Auth's: its adapter reads and writes only the fields it knows.
     paymentProvider: text('payment_provider', { enum: ['stripe'] }),
     /** The Org's Stripe account. Kept after a disconnect, as the account to reconnect. */

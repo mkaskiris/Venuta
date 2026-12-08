@@ -18,7 +18,8 @@ afterAll(async () => {
 describe('tenant foreign keys', () => {
   it('refuses a Ticket Type whose Org differs from its Event’s Org', async () => {
     await pool.query(`
-      insert into organization (id, name, slug) values ('org-a', 'A', 'a'), ('org-b', 'B', 'b');
+      insert into organization (id, name, slug, support_email)
+        values ('org-a', 'A', 'a', 'help@a.example'), ('org-b', 'B', 'b', 'help@b.example');
       insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
         values ('event-a', 'org-a', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
           'Europe/Athens', 'https://example.com/join', 'abcd2345', 'EUR');
@@ -33,7 +34,7 @@ describe('tenant foreign keys', () => {
 
   it('refuses a Registration whose Ticket Type or Order belongs to another Event', async () => {
     await pool.query(`
-      insert into organization (id, name, slug) values ('org-c', 'C', 'c');
+      insert into organization (id, name, slug, support_email) values ('org-c', 'C', 'c', 'help@c.example');
       insert into person (id, name, email) values ('person-c', 'Ada', 'ada@example.com');
       insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
         values

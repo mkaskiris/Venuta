@@ -74,10 +74,13 @@ export interface ApiOrg {
   slug: string
 }
 
+/** The support email of every Org `createOrg` makes. */
+export const supportEmail = 'help@acme.example'
+
 /** Creates an Org owned by `owner`, with a slug no other test uses. */
 export function createOrg(owner: ApiPerson, data: { name: string; logo?: string }) {
   const slug = `org-${randomUUID().slice(0, 8)}`
-  return owner.post<ApiOrg>('/organization/create', { ...data, slug })
+  return owner.post<ApiOrg>('/organization/create', { supportEmail, ...data, slug })
 }
 
 /** `inviter` invites `email` to the Org with `role`, which emails the invitation link. */
