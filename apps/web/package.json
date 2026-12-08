@@ -6,7 +6,7 @@
     "#/*": "./src/*"
   },
   "scripts": {
-    "dev": "dotenv -e .env.local -- vite dev --port 3000",
+    "dev": "vite dev --port 3000",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide && tsc --noEmit",
@@ -63,7 +63,6 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
-    "dotenv-cli": "^11.0.0",
     "drizzle-orm": "^0.45.1",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",

@@ -6,6 +6,10 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+// The Cloudflare plugin hands the Worker only .env/.dev.vars files (and bakes them into the
+// build for preview) unless told to include process.env, where the app's variables live.
+process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV = 'true'
+
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
   plugins: [
