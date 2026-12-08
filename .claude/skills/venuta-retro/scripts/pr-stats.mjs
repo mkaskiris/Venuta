@@ -62,6 +62,13 @@ for (const kind of order.filter((k) => rows.has(k))) {
 }
 const prod = rows.get('prod')
 const test = rows.get('test')
+// Gates call a change L above 400 lines; tests and translations don't count toward a split.
+const sliceLines = (prod?.added ?? 0) + (rows.get('migration')?.added ?? 0)
+if (sliceLines > 400) {
+  console.log(
+    `\n${sliceLines} production and migration lines added: could this have been two slices?`,
+  )
+}
 if (prod?.added && test?.added) {
   console.log(`\nTest lines per production line added: ${(test.added / prod.added).toFixed(1)}.`)
 }
