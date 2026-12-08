@@ -8,6 +8,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 |---|---|---|
 | Language | **TypeScript** (strict) everywhere | |
 | Repo | **pnpm** workspaces + **Turborepo** | |
+| Developer environment | **mise** | Installs Node and pnpm; the repo's `mise.toml` loads the gitignored root `.env.local` into every `pnpm` call. Code reads only environment variables |
 | Lint + format | **Biome** | |
 | Module boundaries | **dependency-cruiser** | Rules and their reasons in `.dependency-cruiser.cjs`; the layering and modules are described in [ADR 0001](adr/0001-layering.md) |
 | Dead code | **knip** | Unused files, exports and dependencies fail `pnpm verify`; exemptions and their reasons in `knip.jsonc` |

@@ -36,7 +36,7 @@ const resolve = (from, ref) =>
     .map((p) => p.replace(/\\/g, '/'))
     .find((p) => existsSync(p))
 
-// A gitignored path (`apps/web/.env.local`) is a real pointer that a fresh checkout lacks.
+// A gitignored path (`.env.local`) is a real pointer that a fresh checkout lacks.
 const ignored = (p) => {
   try {
     execFileSync('git', ['check-ignore', '-q', p])

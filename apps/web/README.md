@@ -6,8 +6,22 @@ To run this application:
 
 ```bash
 pnpm install
+cp .env.example .env.local   # at the repo root; fill in the blanks
+pnpm db:up && pnpm db:migrate
 pnpm dev
 ```
+
+Code reads only environment variables. The repo's `mise.toml` loads the root
+`.env.local` into every command run through a mise shim, such as `pnpm`. mise
+refuses an untrusted `mise.toml`, and then every `pnpm` call fails, so trust your
+checkout and worktree folders once in `~/.config/mise/config.toml`:
+
+```toml
+[settings]
+trusted_config_paths = ["~/Projects/venuta", "~/.t3/worktrees/Venuta"]
+```
+
+Without mise, load the file yourself: `set -a; . ./.env.local; set +a`.
 
 # Building For Production
 

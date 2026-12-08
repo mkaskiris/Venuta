@@ -26,8 +26,8 @@ export const env = createEnv({
 
   /**
    * Server vars come from `process.env`: on Workers, `nodejs_compat` (compat
-   * date >= 2025-04-01) populates it from vars and secrets, and `wrangler dev` /
-   * the Cloudflare Vite plugin from `.env.local`. `import.meta.env` only holds
+   * date >= 2025-04-01) populates it from vars and secrets, and locally the
+   * Cloudflare Vite plugin from the shell's environment. `import.meta.env` only holds
    * the `VITE_` vars Vite inlines. Copied, because `emptyStringAsUndefined`
    * deletes keys from the object it is given.
    */

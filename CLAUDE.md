@@ -8,7 +8,7 @@ This app is in active development locally. There are no users and its not even d
 - **Domain vocabulary:** `docs/CONTEXT.md`. Use its terms in code, tests and PR titles.
 - **TanStack code (Start, Router, Query, Form, Table):** before editing, find the matching entry in `docs/tanstack-skills.md` and run its `intent load` command from `apps/web`. Follow that guidance over memory; TanStack APIs changed recently. Regenerate the map after TanStack upgrades with `pnpm --filter @venuta/web skills:map`.
 - **Agent workflow:** start any task with `/venuta-mode`; it routes to the `venuta-*` skills in `.claude/skills/` and the subagents in `.claude/agents/`.
-- **Factory jobs** (`MACHINIST_DIR` is set; nobody can answer): skip `/venuta-mode`; the ticket's Decisions are settled. Build test-first with `venuta-tdd` and the domain skills, and finish with `pnpm verify` green. There is no Docker: `.machinist/setup.sh` already installed, migrated and wrote `apps/web/.env.local`, and tests use `TEST_DATABASE_URL`.
+- **Factory jobs** (`MACHINIST_DIR` is set; nobody can answer): skip `/venuta-mode`; the ticket's Decisions are settled. Build test-first with `venuta-tdd` and the domain skills, and finish with `pnpm verify` green. There is no Docker: `.machinist/setup.sh` already installed, migrated and wrote the root `.env.local`, and tests use `TEST_DATABASE_URL`.
 
 ## A note from the author
 
@@ -35,7 +35,7 @@ The rest of this document is meant to help you navigate the codebase and make ch
 - **Migrations, until the first release:** drop, rename and reshape freely; nothing holds data worth keeping. Never edit a merged migration (Drizzle won't re-run it, so databases drift); add a new one. `pnpm db:reset` rebuilds your local database. Expand-then-contract starts with the first deploy.
 - **Email** goes through `Mailer` only. **Times** are stored in UTC with an IANA time zone.
 - **Tests** use real Postgres (`pnpm db:up`, then `pnpm db:migrate`), never Neon; each integration run migrates its own throwaway database (`@venuta/db/testing`). Mailpit's inbox is at http://localhost:8025.
-- **E2E:** `pnpm --filter @venuta/web e2e` runs Playwright (needs `apps/web/.env.local`; first time: `pnpm --filter @venuta/web exec playwright install chromium`).
+- **E2E:** `pnpm --filter @venuta/web e2e` runs Playwright (needs the root `.env.local`; first time: `pnpm --filter @venuta/web exec playwright install chromium`).
 - `pnpm verify` is green before every push; `.husky/pre-push` runs it.
 
 ## Hit every surface
