@@ -18,7 +18,8 @@
       ]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck"],
+      "outputs": ["src/paraglide/**"]
     },
     "test": {
       "outputs": ["coverage/**"],
