@@ -2,6 +2,7 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
+import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import { hasStarted, toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
@@ -10,9 +11,9 @@ import { vatAmountCents } from './vat.ts'
 /**
  * Registers the Person for the Published Event with `shortCode` on its free
  * Ticket Type `ticketTypeId`, through a new free Order in the Event's
- * currency, or registers them again after they cancelled. Returns the Event,
- * for the confirmation email, or undefined when there is no such Event or
- * Ticket Type.
+ * currency, or registers them again after they cancelled. Returns the Event
+ * and its Org's support email, for the confirmation email, or undefined when
+ * there is no such Event or Ticket Type.
  */
 export async function registerForEvent(
   db: Db,
@@ -28,7 +29,7 @@ export async function registerForEvent(
 > {
   const now = new Date()
   const key = { publicShortCode: shortCode }
-  return events.withLockedEvent(db, key, async (tx, event) => {
+  const registered = await events.withLockedEvent(db, key, async (tx, event) => {
     const state = await registrations.findRegisterState(tx, event, ticketTypeId, personId)
     if (state.registered) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
@@ -50,9 +51,21 @@ export async function registerForEvent(
     )
     return ok(toEvent<events.EventRow>(event))
   })
+  if (!registered?.ok) return registered
+  const event = registered.value
+  return ok({ ...event, supportEmail: await supportEmailOf(db, event.organizationId) })
 }
 
-export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>>
+export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
+  supportEmail: string
+}
+
+async function supportEmailOf(db: Db, orgId: string) {
+  const org = await findOrg(db, orgId)
+  // The foreign key cascades, so an Event's Org always exists.
+  if (!org) throw new Error(`Org ${orgId} is missing`)
+  return org.supportEmail
+}
 
 /**
  * Cancels the Person's Registration for the Event with `shortCode` until it
@@ -120,11 +133,11 @@ export type CancelledRegistration = {
 
 /**
  * Whether the Person's Registration for the Event with `shortCode` is active,
- * and if so the join link of an online Event.
+ * and if so the join link of an online Event and the Org's support email.
  */
 export async function findRegistration(db: Db, shortCode: string, personId: string) {
   const found = await registrations.findActiveRegistration(db, shortCode, personId)
-  return found && { joinLink: found.onlineUrl }
+  return found && { joinLink: found.onlineUrl, supportEmail: await supportEmailOf(db, found.orgId) }
 }
 
 /** The Events the Person is registered for that haven't ended, soonest first. */

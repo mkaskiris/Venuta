@@ -29,15 +29,64 @@ describe('creating an Org', () => {
     const context = await signedInPerson('Ada Lovelace')
     const slug = newSlug('acme')
 
-    const created = await createOrg(context, { name: 'Acme Events', slug })
+    const created = await createOrg(context, {
+      name: 'Acme Events',
+      slug,
+      supportEmail: 'help@acme.example',
+    })
 
     expect(await call(org.get, { orgSlug: slug }, { context })).toEqual({
       id: created?.id,
       name: 'Acme Events',
       slug,
       logo: null,
+      supportEmail: 'help@acme.example',
+      termsUrl: null,
       role: 'owner',
     })
+  })
+
+  it('stores the support email and terms URL trimmed', async () => {
+    const context = await signedInPerson('Grace')
+    const slug = newSlug()
+
+    await createOrg(context, {
+      name: 'Acme',
+      slug,
+      supportEmail: '  help@acme.example  ',
+      termsUrl: '  https://acme.example/terms  ',
+    })
+
+    expect(await orgWithSlug(context, slug)).toMatchObject({
+      supportEmail: 'help@acme.example',
+      termsUrl: 'https://acme.example/terms',
+    })
+  })
+
+  // Better Auth's own body schema already rejects a missing support email, without our code.
+  it.each([
+    ['a missing support email', { supportEmail: undefined }, undefined],
+    [
+      'an invalid support email',
+      { supportEmail: 'help.acme.example' },
+      'INVALID_ORG_SUPPORT_EMAIL',
+    ],
+    ['an http terms URL', { termsUrl: 'http://acme.example/terms' }, 'INVALID_ORG_TERMS_URL'],
+  ])('rejects %s and creates nothing', async (_, contact, code) => {
+    const context = await signedInPerson('Grace')
+    const slug = newSlug()
+
+    const response = await authPost(
+      context.getAuth(),
+      '/organization/create',
+      { name: 'Acme', slug, supportEmail: 'help@acme.example', ...contact },
+      undefined,
+      context.headers,
+    )
+
+    expect(response.status).toBe(400)
+    if (code) expect(await response.json()).toMatchObject({ code })
+    expect(await orgWithSlug(context, slug)).toBeUndefined()
   })
 
   it('rejects a slug another Org has', async () => {
@@ -98,7 +147,7 @@ describe('creating an Org', () => {
 
     await expect(
       context.getAuth().api.createOrganization({
-        body: { name: 'Acme', slug, metadata: { plan: 'pro' } },
+        body: { name: 'Acme', slug, supportEmail: 'help@acme.example', metadata: { plan: 'pro' } },
         headers: context.headers,
       }),
     ).rejects.toMatchObject({
@@ -117,7 +166,7 @@ describe('creating an Org', () => {
 
     await expect(
       context.getAuth().api.createOrganization({
-        body: { name: 'Acme', slug, logo },
+        body: { name: 'Acme', slug, supportEmail: 'help@acme.example', logo },
         headers: context.headers,
       }),
     ).rejects.toMatchObject({ status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_LOGO' } })
@@ -129,7 +178,12 @@ describe('creating an Org', () => {
     const slug = newSlug()
 
     await context.getAuth().api.createOrganization({
-      body: { name: 'Acme', slug, logo: '  https://example.com/acme.png  ' },
+      body: {
+        name: 'Acme',
+        slug,
+        supportEmail: 'help@acme.example',
+        logo: '  https://example.com/acme.png  ',
+      },
       headers: context.headers,
     })
 
@@ -143,7 +197,7 @@ describe('creating an Org', () => {
 
     await expect(
       auth.api.createOrganization({
-        body: { name: 'Acme', slug: newSlug() },
+        body: { name: 'Acme', slug: newSlug(), supportEmail: 'help@acme.example' },
         headers: new Headers(),
       }),
     ).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
@@ -290,7 +344,114 @@ describe('editing an Org', () => {
   })
 })
 
+describe("editing an Org's support contact", () => {
+  it('lets the owner change the support email and terms URL, over HTTP', async () => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    const response = await authPost(
+      owner.getAuth(),
+      '/organization/update',
+      {
+        organizationId: orgId,
+        data: { supportEmail: ' tickets@acme.example ', termsUrl: 'https://acme.example/terms' },
+      },
+      undefined,
+      owner.headers,
+    )
+
+    expect(response.status).toBe(200)
+    expect(await orgWithSlug(owner, slug)).toMatchObject({
+      supportEmail: 'tickets@acme.example',
+      termsUrl: 'https://acme.example/terms',
+    })
+  })
+
+  it.each([
+    ['null', null],
+    ['blank', '  '],
+  ])('clears the terms URL when it is %s', async (_, termsUrl) => {
+    const { owner, orgId, slug } = await ownedOrg()
+    await updateOrg(owner, orgId, { termsUrl: 'https://acme.example/terms' })
+
+    await updateOrg(owner, orgId, { termsUrl })
+
+    expect(await orgWithSlug(owner, slug)).toMatchObject({ termsUrl: null })
+  })
+
+  it.each([
+    ['support email', { supportEmail: 'admin@acme.example' }],
+    ['terms URL', { termsUrl: 'https://acme.example/terms' }],
+  ])('refuses an admin changing the %s, and changes nothing', async (_, data) => {
+    const { orgId, slug } = await ownedOrg()
+    const admin = await signedInMember(orgId, 'admin')
+
+    await expect(updateOrg(admin, orgId, { name: 'Renamed', ...data })).rejects.toMatchObject({
+      status: 'FORBIDDEN',
+      body: { code: 'ORG_CONTACT_OWNER_ONLY' },
+    })
+    expect(await orgWithSlug(admin, slug)).toMatchObject({
+      name: 'Acme',
+      supportEmail: 'help@acme.example',
+      termsUrl: null,
+    })
+  })
+
+  it('refuses staff and changes nothing', async () => {
+    const { orgId, slug } = await ownedOrg()
+    const staff = await signedInMember(orgId, 'staff')
+
+    await expect(
+      updateOrg(staff, orgId, { supportEmail: 'staff@acme.example' }),
+    ).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    expect(await orgWithSlug(staff, slug)).toMatchObject({ supportEmail: 'help@acme.example' })
+  })
+
+  it("refuses another Org's owner and changes nothing", async () => {
+    const { orgId, slug } = await ownedOrg()
+    const other = await ownedOrg()
+
+    await expect(
+      updateOrg(other.owner, orgId, { supportEmail: 'thief@example.com' }),
+    ).rejects.toMatchObject({ status: 'BAD_REQUEST' })
+    expect(await orgWithSlug(other.owner, slug)).toMatchObject({
+      supportEmail: 'help@acme.example',
+    })
+  })
+
+  it.each([
+    ['an empty support email', { supportEmail: '  ' }, 'INVALID_ORG_SUPPORT_EMAIL'],
+    ['an invalid support email', { supportEmail: 'help@' }, 'INVALID_ORG_SUPPORT_EMAIL'],
+    ['an http terms URL', { termsUrl: 'http://acme.example/terms' }, 'INVALID_ORG_TERMS_URL'],
+  ])('rejects %s and changes nothing', async (_, data, code) => {
+    const { owner, orgId, slug } = await ownedOrg()
+
+    await expect(updateOrg(owner, orgId, data)).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code },
+    })
+    expect(await orgWithSlug(owner, slug)).toMatchObject({
+      supportEmail: 'help@acme.example',
+      termsUrl: null,
+    })
+  })
+})
+
 describe('org.get', () => {
+  it.each([
+    'admin',
+    'staff',
+  ] as const)("shows %s the Org's support email and terms URL", async (role) => {
+    const { owner, orgId, slug } = await ownedOrg()
+    await updateOrg(owner, orgId, { termsUrl: 'https://acme.example/terms' })
+    const member = await signedInMember(orgId, role)
+
+    expect(await call(org.get, { orgSlug: slug }, { context: member })).toMatchObject({
+      supportEmail: 'help@acme.example',
+      termsUrl: 'https://acme.example/terms',
+      role,
+    })
+  })
+
   it('refuses anonymous calls', async () => {
     await expect(
       call(org.get, { orgSlug: 'acme' }, { context: testContext(createTestAuth()) }),

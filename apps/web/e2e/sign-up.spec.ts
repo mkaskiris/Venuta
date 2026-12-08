@@ -42,6 +42,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   await page.getByRole('link', { name: 'Create an organization' }).click()
   await page.getByLabel('Name').fill('Acme Events')
   await page.getByLabel('URL').fill(slug)
+  await expect(page.getByLabel('Support email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Create organization' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()

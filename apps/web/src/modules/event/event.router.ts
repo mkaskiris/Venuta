@@ -78,7 +78,8 @@ export const event = {
 
   /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for
-   * a signed-in Person; only a Member of its Org or a registered attendee gets the join link.
+   * a signed-in Person; only a Member of its Org or a registered attendee gets the join link,
+   * and only a registered attendee the Org's support email.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
@@ -97,6 +98,7 @@ export const event = {
         member: Boolean(membership),
         registered: Boolean(registration),
         joinLink: memberJoinLink ?? registration?.joinLink ?? null,
+        supportEmail: registration?.supportEmail ?? null,
       },
     }
   }),

@@ -42,6 +42,11 @@ export function canEditOrg(role: string) {
   return hasPermission(role, { organization: ['update'] })
 }
 
+/** Whether a Member with `role` may change the Org's support email and terms URL. Every Member sees them. */
+export function canEditOrgContact(role: string) {
+  return role === 'owner'
+}
+
 /** Whether a Member with `role` may invite Members and see and revoke pending invitations. */
 export function canInvite(role: string) {
   return hasPermission(role, { invitation: ['create', 'cancel'] })

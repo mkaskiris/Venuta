@@ -1,10 +1,12 @@
-import { organizationClient } from 'better-auth/client/plugins'
+import { inferOrgAdditionalFields, organizationClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
 import { ac, memberRoles } from '#/auth/roles'
-import type { HookErrorCode } from './auth.server'
+import type { Auth, HookErrorCode } from './auth.server'
 
 export const authClient = createAuthClient({
-  plugins: [organizationClient({ ac, roles: memberRoles })],
+  plugins: [
+    organizationClient({ ac, roles: memberRoles, schema: inferOrgAdditionalFields<Auth>() }),
+  ],
 })
 
 /** Every code a Better Auth call can fail with: the plugins' and our hooks'. */

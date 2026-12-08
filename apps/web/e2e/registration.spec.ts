@@ -1,5 +1,12 @@
 import type { APIRequestContext } from '@playwright/test'
-import { newEmail, publishedEvent, register, signedInPerson, signInPage } from './arrange'
+import {
+  newEmail,
+  publishedEvent,
+  register,
+  signedInPerson,
+  signInPage,
+  supportEmail,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
@@ -31,10 +38,15 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await page.getByRole('button', { name: 'Register' }).click()
   await expect(page.getByText("You're registered")).toBeVisible()
   await expect(page.getByText(joinLink)).toBeVisible()
+  await expect(page.getByRole('link', { name: supportEmail })).toHaveAttribute(
+    'href',
+    `mailto:${supportEmail}`,
+  )
   await shot('registered')
 
   const email = await emailTo(attendee.email, "You're registered for Tech Summit")
   expect(email.Text).toContain(joinLink)
+  expect(email.Text).toContain(supportEmail)
   expect(email.Attachments).toEqual([
     expect.objectContaining({ FileName: `${slug}.ics`, ContentType: 'text/calendar' }),
   ])

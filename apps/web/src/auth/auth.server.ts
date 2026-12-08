@@ -10,6 +10,8 @@ import {
   orgName,
   orgNameLimits,
   orgSlug,
+  orgSupportEmail,
+  orgTermsUrl,
 } from '@venuta/core'
 import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
@@ -17,7 +19,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError } from 'better-auth/api'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
-import { invitableRoles, memberRoles } from '#/auth/roles'
+import { canEditOrgContact, invitableRoles, memberRoles } from '#/auth/roles'
 import { sameSitePath, verifyEmailPath } from '#/lib/redirect'
 import {
   existingAccountEmail,
@@ -209,7 +211,15 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       organization({
         roles: memberRoles,
         creatorRole: 'owner',
-        schema: { member: { fields: { userId: 'personId' } } },
+        schema: {
+          member: { fields: { userId: 'personId' } },
+          organization: {
+            additionalFields: {
+              supportEmail: { type: 'string', required: true },
+              termsUrl: { type: 'string', required: false },
+            },
+          },
+        },
         // Invitations use the plugin's flow as shipped: owners and admins invite
         // and revoke (`invitation: ["create", "cancel"]`), an invitation expires
         // after 48 hours, and only a Person signed in with the invited address
@@ -240,7 +250,10 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             const name = validName(organization.name)
             rejectMetadata(organization.metadata)
             // The plugin stores `{ ...body, ...data }`, so a logo is checked here too.
-            const data: { name: string; logo?: string | null } = { name }
+            const data: Partial<OrgData> & { name: string } = {
+              name,
+              ...validContact(organization),
+            }
             if (organization.logo != null) data.logo = validLogo(organization.logo)
             return { data }
           },
@@ -255,14 +268,21 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             }
           },
           // Owners and admins only: the plugin checks `organization: ["update"]`.
-          beforeUpdateOrganization: async ({ organization }) => {
+          beforeUpdateOrganization: async ({ organization, member }) => {
             // `/orgs/<slug>` links must keep working, so a slug never changes, even
             // to itself. A slug another Org has fails earlier, in the plugin.
             if ('slug' in organization) {
               throw hookError('ORG_SLUG_IMMUTABLE', "An Org's slug can't be changed.")
             }
             rejectMetadata(organization.metadata)
-            const data: { name?: string; logo?: string | null } = {}
+            const contact = validContact(organization)
+            if (Object.keys(contact).length > 0 && !canEditOrgContact(member.role)) {
+              throw APIError.from('FORBIDDEN', {
+                code: 'ORG_CONTACT_OWNER_ONLY',
+                message: "Only the owner can change the Org's support email and terms URL.",
+              })
+            }
+            const data: Partial<OrgData> = contact
             if (organization.name !== undefined) data.name = validName(organization.name)
             if (organization.logo !== undefined) data.logo = validLogo(organization.logo)
             return { data }
@@ -294,6 +314,9 @@ export type HookErrorCode =
   | 'INVALID_ORG_LOGO'
   | 'ORG_METADATA_NOT_SUPPORTED'
   | 'ORG_SLUG_IMMUTABLE'
+  | 'INVALID_ORG_SUPPORT_EMAIL'
+  | 'INVALID_ORG_TERMS_URL'
+  | 'ORG_CONTACT_OWNER_ONLY'
   | 'INVITATION_ROLE_NOT_ALLOWED'
 
 function hookError(code: HookErrorCode, message: string) {
@@ -323,6 +346,39 @@ function validLogo(logo: string | null) {
     )
   }
   return parsed.data
+}
+
+type OrgData = {
+  name: string
+  logo: string | null
+  supportEmail: string
+  termsUrl: string | null
+}
+
+/**
+ * The support email and terms URL among `fields`, trimmed, keeping only those
+ * given; a blank or null terms URL clears it. Invalid ones are a BAD_REQUEST.
+ */
+function validContact(fields: Record<string, unknown>) {
+  const contact: Partial<Pick<OrgData, 'supportEmail' | 'termsUrl'>> = {}
+  if (fields.supportEmail !== undefined) {
+    const parsed = orgSupportEmail.safeParse(fields.supportEmail)
+    if (!parsed.success) {
+      throw hookError('INVALID_ORG_SUPPORT_EMAIL', 'The support email must be an email address.')
+    }
+    contact.supportEmail = parsed.data
+  }
+  const { termsUrl } = fields
+  if (termsUrl === null || (typeof termsUrl === 'string' && termsUrl.trim() === '')) {
+    contact.termsUrl = null
+  } else if (termsUrl !== undefined) {
+    const parsed = orgTermsUrl.safeParse(termsUrl)
+    if (!parsed.success) {
+      throw hookError('INVALID_ORG_TERMS_URL', 'The terms URL must be an https URL.')
+    }
+    contact.termsUrl = parsed.data
+  }
+  return contact
 }
 
 /** Nothing reads an Org's metadata yet, so nothing may write it. */
