@@ -95,9 +95,9 @@ jobs:
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test
-      - name: Hooks
+      - name: Tooling tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm test:hooks
+        run: pnpm test:tooling
       - name: Doc links
         if: ${{ !cancelled() }}
         run: node .claude/skills/venuta-mode/scripts/doc-links.mjs

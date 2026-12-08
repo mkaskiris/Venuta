@@ -66,4 +66,4 @@ The easiest defect to ship is a change that works on the path you tested and is 
 
 Production deploys only from a `v*` tag created by a human with `pnpm release`; merges to `main` will deploy to staging. Neither pipeline is built yet. Leave pushes to `main` and force-pushes to the human. Until environments exist, agents may build CI workflows, deploy and check versions; the stricter release-stage rules are tracked in Linear VEN-5. Hold only non-prod credentials (Neon `venuta-nonprod`, Stripe test mode).
 
-`.claude/hooks/guardrails.mjs` (wired in `.claude/settings.json`, tested by `pnpm test:hooks`) enforces this, since GitHub Free has no branch protection. When it blocks a command, stop and hand it to the human; never work around it.
+`.claude/hooks/guardrails.mjs` (wired in `.claude/settings.json`, tested by `pnpm test:tooling`) enforces this, since GitHub Free has no branch protection. When it blocks a command, stop and hand it to the human; never work around it.

@@ -1,4 +1,4 @@
-// Run: pnpm test:scripts (part of pnpm verify).
+// Run: pnpm test:tooling (part of pnpm verify).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
@@ -29,7 +29,7 @@ test('--all reports each factory step, its subagents and the total, with API-pri
   // Opus 5.5: 10 in × $4 + 1.5k out × $20 + 220k cache read × $0.20 + 20k 1-hour write × $8, per M.
   // The reply split over two entries counts once.
   assert.deepEqual(r.implement, [
-    'aaaa1111',
+    'implement',
     'opus-5-5',
     '3.0 min',
     '10',
@@ -50,16 +50,7 @@ test('--all reports each factory step, its subagents and the total, with API-pri
     '$0.05',
   ])
   // Haiku 5.5: 100k in × $0.10 + 100k out × $0.50.
-  assert.deepEqual(r.review, [
-    'bbbb2222',
-    'haiku-5-5',
-    '0.5 min',
-    '100k',
-    '100k',
-    '0',
-    '0',
-    '$0.06',
-  ])
+  assert.deepEqual(r.review, ['review', 'haiku-5-5', '0.5 min', '100k', '100k', '0', '0', '$0.06'])
   assert.deepEqual(r['**Total**'], [
     '2 sessions',
     '',
@@ -73,7 +64,7 @@ test('--all reports each factory step, its subagents and the total, with API-pri
 })
 
 test('a session reports its orchestrator and subagents with their total', () => {
-  const r = rows(run('--dir', fixture('factory'), 'aaaa1111'))
+  const r = rows(run('--dir', fixture('factory'), 'implement'))
   assert.equal(r.orchestrator[7], '$0.23')
   assert.equal(r['venuta-scout'][7], '$0.05')
   assert.deepEqual(r['**Total**'].slice(0, 3), ['subagent runs: 1', '', '3.0 min'])
@@ -81,7 +72,7 @@ test('a session reports its orchestrator and subagents with their total', () => 
 })
 
 test('a thread that shipped several PRs is reported as a whole', () => {
-  const out = run('--dir', fixture('interactive'), 'cccc3333')
+  const out = run('--dir', fixture('interactive'), 'session')
   // Both replies count, not only those since the last PR link.
   assert.deepEqual(rows(out)['**Total**'], [
     'subagent runs: 0',

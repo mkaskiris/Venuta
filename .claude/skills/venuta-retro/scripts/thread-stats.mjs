@@ -200,7 +200,7 @@ if (all) {
   let active = 0
   let total = empty()
   for (const s of sessions) {
-    row(s.step ?? 'session', s.id.slice(0, 8), s.model, length(s.spans), s.usage)
+    row(s.step ?? 'session', s.id.split('-')[0], s.model, length(s.spans), s.usage)
     for (const a of s.agents) agentRow(`↳ ${a.meta.agentType ?? '?'}`, a)
     active += length(union([...s.spans, ...s.agents.flatMap((a) => a.spans)]))
     total = add(total, sessionTotal(s))

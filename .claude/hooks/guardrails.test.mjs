@@ -1,4 +1,4 @@
-// Self-test for the guardrail hook. Run: pnpm test:hooks (part of pnpm verify).
+// Self-test for the guardrail hook. Run: pnpm test:tooling (part of pnpm verify).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
