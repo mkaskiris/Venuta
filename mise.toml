@@ -1,0 +1,3 @@
+# Loads the gitignored .env.local into every pnpm call (a mise shim); trust it once, see apps/web/README.md.
+[env]
+_.file = ".env.local"

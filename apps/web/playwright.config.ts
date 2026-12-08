@@ -1,12 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// E2E needs Postgres + Mailpit (`pnpm db:up`, `pnpm db:migrate`) and the app's variables, from
-// the environment or apps/web/.env.local (copy .env.example). Run with `pnpm --filter @venuta/web e2e`.
+// E2E needs Postgres + Mailpit (`pnpm db:up`, `pnpm db:migrate`) and the app's variables in the
+// environment (see .env.example). Run with `pnpm --filter @venuta/web e2e`.
 
 // E2E_PORT moves the app off 3000, so factory jobs can run side by side.
-try {
-  process.loadEnvFile('.env.local')
-} catch {}
 const port = Number(process.env.E2E_PORT ?? 3000)
 const appUrl = `http://localhost:${port}`
 
@@ -25,10 +22,7 @@ export default defineConfig({
   // under parallel workers outlasts expect timeouts on client-fetched data.
   webServer: {
     // strictPort: on a busy port, fail rather than serve on another one Playwright never polls.
-    command: `pnpm build && dotenv -e .env.local -- vite preview --port ${port} --strictPort`,
-    // The Cloudflare plugin bakes the app's variables in at build time from .env files only,
-    // unless told to include process.env; this lets CI and factory jobs use plain variables.
-    env: { CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true' },
+    command: `pnpm build && vite preview --port ${port} --strictPort`,
     url: appUrl,
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,

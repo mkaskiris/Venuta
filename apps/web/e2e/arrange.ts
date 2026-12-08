@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import { openRequestDb, schema } from '@venuta/db'
@@ -193,16 +192,8 @@ export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string)
   await manager.rpc('event/cancel', { orgSlug: org.slug, code: shortCodeOf(slug), version })
 }
 
-/** Loads apps/web/.env.local, as the dev server does, unless the environment is set already. */
-function loadAppEnv() {
-  if (!process.env.DATABASE_URL) {
-    process.loadEnvFile(fileURLToPath(new URL('../.env.local', import.meta.url)))
-  }
-}
-
 /** Runs `write` on the app's database, for state no procedure arranges. */
 async function inAppDb(write: (db: ReturnType<typeof openRequestDb>['db']) => Promise<unknown>) {
-  loadAppEnv()
   const { db, close } = openRequestDb(process.env.DATABASE_URL ?? '')
   try {
     await write(db)
@@ -231,7 +222,6 @@ export async function endEvent(slug: string) {
 
 /** The developer's pre-onboarded Stripe test account, or undefined when this machine has none. */
 export function testStripeAccount() {
-  loadAppEnv()
   return process.env.STRIPE_SECRET_KEY ? process.env.STRIPE_TEST_CONNECTED_ACCOUNT : undefined
 }
 
