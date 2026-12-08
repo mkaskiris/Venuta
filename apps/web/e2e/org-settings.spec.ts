@@ -37,6 +37,7 @@ test('an owner edits the Org name, logo and support contact in its settings', as
   await page.getByRole('link', { name: 'Organization settings' }).click()
   await expect(page.getByLabel('Support email')).toHaveValue('tickets@acme.example')
   await expect(page.getByLabel('Terms URL')).toHaveValue('https://acme.example/terms')
+  await shot('settings-saved-contact')
 })
 
 test('an owner sees how to connect Stripe in its settings', async ({ page }) => {
@@ -68,6 +69,7 @@ test('an admin edits the Org name in its settings', async ({ page, request }) =>
   await page.getByRole('link', { name: 'Organization settings' }).click()
   await expect(page.getByText(supportEmail)).toBeVisible()
   await expect(page.getByLabel('Support email')).toHaveCount(0)
+  await shot('settings-contact-read-only')
   await page.getByLabel('Name').fill('Renamed by admin')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
