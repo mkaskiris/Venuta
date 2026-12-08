@@ -13,6 +13,8 @@ process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV = 'true'
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
+  // E2E_PORT moves the dev server off 3000, so factory jobs can run side by side.
+  server: { port: Number(process.env.E2E_PORT ?? 3000), strictPort: true },
   plugins: [
     devtools(),
     paraglideVitePlugin({
