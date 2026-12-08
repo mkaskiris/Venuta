@@ -1,6 +1,6 @@
 import { fail, ok } from '@venuta/db'
 import type { PaymentCountry } from '../payments/payment-country.ts'
-import type { PaymentAccount, Payments } from '../payments/payments.ts'
+import type { Checkout, CheckoutRequest, PaymentAccount, Payments } from '../payments/payments.ts'
 
 // Module-wide, so two fakes never hand out the same account id, as Stripe wouldn't.
 let created = 0
@@ -9,7 +9,10 @@ let created = 0
 export class InMemoryPayments implements Payments {
   readonly accounts = new Map<string, PaymentAccount & { orgId: string; country: PaymentCountry }>()
   readonly links: { accountId: string; returnUrl: string; refreshUrl: string }[] = []
+  /** The checkouts created, oldest first. */
+  readonly checkouts: (CheckoutRequest & Checkout)[] = []
   #whileCreating: (() => Promise<unknown>) | undefined
+  #checkoutFails = false
 
   async createAccount(org: { id: string; name: string }, country: PaymentCountry) {
     const meanwhile = this.#whileCreating
@@ -37,6 +40,20 @@ export class InMemoryPayments implements Payments {
     if (!account) return fail('PAYMENT_ACCOUNT_UNREACHABLE')
     const { orgId: _, country: __, ...status } = account
     return ok(status)
+  }
+
+  async createCheckout(checkout: CheckoutRequest) {
+    if (this.#checkoutFails) throw new Error('Stripe refused the Checkout Session')
+    if (!this.accounts.has(checkout.accountId)) return fail('PAYMENT_ACCOUNT_UNREACHABLE')
+    const checkoutId = `cs_test_${++created}`
+    const url = `https://checkout.stripe.test/c/pay/${checkoutId}`
+    this.checkouts.push({ ...checkout, checkoutId, url })
+    return ok({ checkoutId, url })
+  }
+
+  /** Makes every later `createCheckout` throw, as Stripe refusing the session would. */
+  failCheckouts(): void {
+    this.#checkoutFails = true
   }
 
   /** Sets what Stripe reports for the account, e.g. once its owner finished onboarding. */

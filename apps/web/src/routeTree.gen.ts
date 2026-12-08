@@ -23,6 +23,7 @@ import { Route as InvitationsIdRouteImport } from './routes/invitations/$id'
 import { Route as OrgsOrgSlugRouteImport } from './routes/orgs/$orgSlug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
+import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as OrgsOrgSlugMembersRouteImport } from './routes/orgs/$orgSlug_/members'
 import { Route as OrgsOrgSlugSettingsRouteImport } from './routes/orgs/$orgSlug_/settings'
 import { Route as OrgsOrgSlugEventsIndexRouteImport } from './routes/orgs/$orgSlug_/events/index'
@@ -99,6 +100,11 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
+  id: '/api/stripe/webhook',
+  path: '/api/stripe/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrgsOrgSlugMembersRoute = OrgsOrgSlugMembersRouteImport.update({
   id: '/orgs/$orgSlug_/members',
   path: '/orgs/$orgSlug/members',
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
   '/orgs/$orgSlug/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
   '/orgs/$orgSlug/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/orgs/$orgSlug_/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug_/settings': typeof OrgsOrgSlugSettingsRoute
   '/orgs/$orgSlug_/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
@@ -206,6 +215,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/stripe/webhook'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
     | '/orgs/$orgSlug/events/$slug'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/stripe/webhook'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
     | '/orgs/$orgSlug/events/$slug'
@@ -248,6 +259,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/stripe/webhook'
     | '/orgs/$orgSlug_/members'
     | '/orgs/$orgSlug_/settings'
     | '/orgs/$orgSlug_/events/$slug'
@@ -270,6 +282,7 @@ export interface RootRouteChildren {
   OrgsOrgSlugRoute: typeof OrgsOrgSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   OrgsOrgSlugMembersRoute: typeof OrgsOrgSlugMembersRoute
   OrgsOrgSlugSettingsRoute: typeof OrgsOrgSlugSettingsRoute
   OrgsOrgSlugEventsSlugRoute: typeof OrgsOrgSlugEventsSlugRoute
@@ -377,6 +390,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/stripe/webhook': {
+      id: '/api/stripe/webhook'
+      path: '/api/stripe/webhook'
+      fullPath: '/api/stripe/webhook'
+      preLoaderRoute: typeof ApiStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orgs/$orgSlug_/members': {
       id: '/orgs/$orgSlug_/members'
       path: '/orgs/$orgSlug/members'
@@ -430,6 +450,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrgsOrgSlugRoute: OrgsOrgSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
+  ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   OrgsOrgSlugMembersRoute: OrgsOrgSlugMembersRoute,
   OrgsOrgSlugSettingsRoute: OrgsOrgSlugSettingsRoute,
   OrgsOrgSlugEventsSlugRoute: OrgsOrgSlugEventsSlugRoute,

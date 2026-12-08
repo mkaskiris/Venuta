@@ -77,6 +77,14 @@ export function toEvent<TEvent extends StoredEvent>({
   return { ...event, location, slug: eventSlug(event.title, event.shortCode) }
 }
 
+/** The support email of the Org `orgId`, which runs an Event. */
+export async function supportEmailOf(db: Db, orgId: string) {
+  const org = await findOrg(db, orgId)
+  // The foreign key cascades, so an Event's Org always exists.
+  if (!org) throw new Error(`Org ${orgId} is missing`)
+  return org.supportEmail
+}
+
 /** A stored Event as the manage page shows it, its currency narrowed to the list. */
 function toManagedEvent(stored: events.EventDetails) {
   return { ...toEvent(stored), currency: currency.parse(stored.currency) }
@@ -201,8 +209,8 @@ export async function changeEventStatus(
 
 /**
  * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
- * still at `version` and hasn't started, with every active Registration for
- * it. Cancelled is final. Returns the Event and the attendees whose
+ * still at `version` and hasn't started, with every pending and active
+ * Registration for it. Cancelled is final. Returns the Event and the attendees whose
  * Registrations it cancelled, as email recipients, or undefined when the Org
  * has no such Event. Callers check the Member may.
  */

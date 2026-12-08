@@ -84,7 +84,7 @@ export const ticketType = pgTable(
     /** The most Registrations it takes; null for no limit. */
     capacity: integer('capacity'),
     /**
-     * Its active Registrations, kept by the same transaction that changes one,
+     * Its pending and active Registrations, kept by the same transaction that changes one,
      * so a write under the Event's lock checks capacity without counting them.
      */
     registeredCount: integer('registered_count').notNull().default(0),
@@ -142,6 +142,8 @@ export const order = pgTable(
     }).onDelete('cascade'),
     // Target of registration's foreign key, which keeps a Registration in its Order's Org and Event.
     unique('order_org_id_event_id_id_unique').on(table.organizationId, table.eventId, table.id),
+    // Target of payment's foreign key, which keeps a payment in its Order's Org.
+    unique('order_org_id_id_unique').on(table.organizationId, table.id),
     index('order_person_id_idx').on(table.personId),
     check('order_total_cents', sql`${table.totalCents} >= 0`),
     check('order_status', sql`${table.status} in ('pending', 'completed', 'cancelled')`),
@@ -213,5 +215,44 @@ export const registration = pgTable(
       'registration_cancelled_at',
       sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`,
     ),
+  ],
+)
+
+/**
+ * The payment provider's charge for one paid Order, on the Org's own account
+ * `provider_account_id`. The provider's ids arrive as the buyer goes through
+ * Checkout: the session's when it is created, the payment's once they pay.
+ */
+export const payment = pgTable(
+  'payment',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    orderId: text('order_id').notNull(),
+    provider: text('provider', { enum: ['stripe'] }).notNull(),
+    providerAccountId: text('provider_account_id').notNull(),
+    providerCheckoutId: text('provider_checkout_id'),
+    providerPaymentId: text('provider_payment_id'),
+    providerInvoiceId: text('provider_invoice_id'),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** An ISO 4217 code, its Order's. */
+    currency: varchar('currency', { length: 3 }).notNull(),
+    status: text('status', { enum: ['pending', 'succeeded', 'cancelled'] }).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.orderId],
+      foreignColumns: [order.organizationId, order.id],
+    }).onDelete('cascade'),
+    unique('payment_order_id_unique').on(table.orderId),
+    unique('payment_provider_checkout_id_unique').on(table.provider, table.providerCheckoutId),
+    unique('payment_provider_payment_id_unique').on(table.provider, table.providerPaymentId),
+    unique('payment_provider_invoice_id_unique').on(table.provider, table.providerInvoiceId),
+    check('payment_provider', sql`${table.provider} in ('stripe')`),
+    check('payment_amount_cents', sql`${table.amountCents} > 0`),
+    check('payment_status', sql`${table.status} in ('pending', 'succeeded', 'cancelled')`),
   ],
 )

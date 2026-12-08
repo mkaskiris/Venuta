@@ -267,3 +267,17 @@ export async function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string,
     event: { ...defaultEvent, title },
   })
 }
+
+/** `manager` adds a paid Ticket Type to the Org's Draft Event at URL segment `slug`. */
+export async function addTicketType(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  ticketType: { name: string; priceCents: number; vatRateBp: number },
+) {
+  await manager.rpc('event/addTicketType', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    ticketType: { ...ticketType, capacity: null },
+  })
+}

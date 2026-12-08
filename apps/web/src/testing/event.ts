@@ -1,10 +1,12 @@
 import { call } from '@orpc/server'
+import type { InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
 import { event } from '#/modules/event/event.router'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import { ownedOrg } from './auth'
+import { connectStripe } from './organization'
 
 /** An Org with one Draft Event, created by its owner. */
 export async function orgWithEvent(input: EventFormInput) {
@@ -147,4 +149,43 @@ export function ticketTypesOf(context: ORPCContext, eventId: string) {
     .from(schema.ticketType)
     .where(eq(schema.ticketType.eventId, eventId))
     .orderBy(schema.ticketType.createdAt, schema.ticketType.id)
+}
+
+/** The VIP Ticket Type `orgWithPaidTicketType` adds: 121.00 with 21% VAT. */
+export const vip = { name: 'VIP', priceCents: 12100, vatRateBp: 2100 }
+
+/**
+ * `orgWithPublishedEvent` with Stripe connected and a paid VIP Ticket Type
+ * that takes `capacity`, no limit by default.
+ */
+export async function orgWithPaidTicketType({
+  capacity = null,
+  ...input
+}: PublishedEventInput = {}) {
+  const org = await orgWithPublishedEvent(input)
+  const accountId = await connectStripe(org)
+  const paid = await call(
+    event.addTicketType,
+    { orgSlug: org.slug, code: org.code, ticketType: { ...vip, capacity } },
+    { context: org.owner },
+  )
+  return { ...org, accountId, paidTicketTypeId: paid.id }
+}
+
+/**
+ * Chooses the Org's paid Ticket Type as the buyer, on the Org's Stripe, as
+ * every request shares Stripe. Returns the Checkout it answered with.
+ */
+export async function buy(
+  buyer: ORPCContext,
+  org: { code: string; paidTicketTypeId: string; payments: InMemoryPayments },
+) {
+  const { checkoutUrl } = await register(
+    { ...buyer, payments: org.payments },
+    org.code,
+    org.paidTicketTypeId,
+  )
+  const checkout = org.payments.checkouts.at(-1)
+  if (!checkoutUrl || checkout?.url !== checkoutUrl) throw new Error('No Checkout')
+  return checkout
 }

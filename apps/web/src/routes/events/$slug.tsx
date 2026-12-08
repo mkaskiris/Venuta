@@ -112,14 +112,22 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
  * The Event's Ticket Types with their prices, and registering on a free one,
- * cancelling, or why neither is possible. A paid one shows its price only,
- * until it can be bought. A signed-out visitor signs in first and comes back here.
+ * buying a paid one, cancelling, or why none is possible. A signed-out
+ * visitor signs in first and comes back here.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
   // Refused or not, the page may be out of date, so it refetches either way.
   const onSettled = () => invalidateRegistration(queryClient, event.shortCode)
-  const register = useMutation(orpc.event.register.mutationOptions({ onSettled }))
+  const register = useMutation(
+    orpc.event.register.mutationOptions({
+      onSettled,
+      // A paid Ticket Type is paid on Stripe's page, which brings the buyer back here.
+      onSuccess: ({ checkoutUrl }) => {
+        if (checkoutUrl) window.location.assign(checkoutUrl)
+      },
+    }),
+  )
   const cancel = useMutation(orpc.event.cancelRegistration.mutationOptions({ onSettled }))
   const started = hasPassed(event.startsAt)
   const pending = register.isPending || cancel.isPending
@@ -188,7 +196,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               event.soldOut ? null : (
                 <p className="text-sm font-medium">{m.registration_sold_out()}</p>
               )
-            ) : open && ticketType.priceCents === 0 ? (
+            ) : open ? (
               <Button
                 disabled={pending}
                 onClick={() => {
@@ -196,9 +204,10 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                   register.mutate({ code: event.shortCode, ticketTypeId: ticketType.id })
                 }}
               >
-                {register.isPending && register.variables?.ticketTypeId === ticketType.id
-                  ? m.registration_registering()
-                  : m.registration_register()}
+                {registerLabel(
+                  ticketType.priceCents > 0,
+                  register.isPending && register.variables?.ticketTypeId === ticketType.id,
+                )}
               </Button>
             ) : null}
           </li>
@@ -211,6 +220,11 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
       ) : null}
     </section>
   )
+}
+
+function registerLabel(paid: boolean, busy: boolean) {
+  if (paid) return busy ? m.registration_buying() : m.registration_buy()
+  return busy ? m.registration_registering() : m.registration_register()
 }
 
 /**

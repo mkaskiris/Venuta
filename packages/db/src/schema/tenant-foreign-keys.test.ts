@@ -68,6 +68,42 @@ describe('tenant foreign keys', () => {
     await expect(registerOn('reg-3', 'tt-c1', 'order-c1')).resolves.toBeDefined()
   })
 
+  it("refuses a payment in another Org than its Order's, a second one for an Order, and a provider id used twice", async () => {
+    await pool.query(`
+      insert into organization (id, name, slug, support_email)
+        values ('org-d', 'D', 'd', 'help@d.example'), ('org-e', 'E', 'e', 'help@e.example');
+      insert into person (id, name, email) values ('person-d', 'Ada', 'ada@d.example');
+      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+        values ('event-d', 'org-d', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+          'Europe/Athens', 'https://example.com/join', 'defg2345', 'EUR');
+      insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+        values
+          ('order-d1', 'org-d', 'event-d', 'person-d', 12100, 'EUR', 'pending'),
+          ('order-d2', 'org-d', 'event-d', 'person-d', 12100, 'EUR', 'pending');
+    `)
+    const pay = (id: string, orgId: string, orderId: string, checkoutId: string | null) =>
+      pool.query(
+        `insert into payment
+          (id, org_id, order_id, provider, provider_account_id, provider_checkout_id, amount_cents, currency, status)
+          values ($1, $2, $3, 'stripe', 'acct_d', $4, 12100, 'EUR', 'pending')`,
+        [id, orgId, orderId, checkoutId],
+      )
+
+    await expect(pay('pay-1', 'org-e', 'order-d1', null)).rejects.toMatchObject({
+      code: '23503',
+    })
+    await expect(pay('pay-2', 'org-d', 'order-d1', 'cs_1')).resolves.toBeDefined()
+    await expect(pay('pay-3', 'org-d', 'order-d1', null)).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'payment_order_id_unique',
+    })
+    await expect(pay('pay-4', 'org-d', 'order-d2', 'cs_1')).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'payment_provider_checkout_id_unique',
+    })
+    await expect(pay('pay-5', 'org-d', 'order-d2', null)).resolves.toBeDefined()
+  })
+
   it('include org_id on both sides whenever both tables are tenant-owned', async () => {
     // Without org_id in the key, a row can point at another Org's row.
     const { rows } = await pool.query<{ name: string }>(`

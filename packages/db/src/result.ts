@@ -44,8 +44,6 @@ export type BusinessErrorCode =
   | 'LAST_TICKET_TYPE'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
-  /** The Ticket Type is paid, and paid ones can't be registered for yet (VEN-59). */
-  | 'TICKET_TYPE_NOT_FREE'
 
 /**
  * What a repository or service returns when it can fail in an expected way:

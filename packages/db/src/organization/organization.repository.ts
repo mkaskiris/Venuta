@@ -63,7 +63,11 @@ export function listForPerson(db: Db, personId: string): Promise<OrgFields[]> {
 /** The Org's Stripe account: the one connected, or the previous one while disconnected. */
 export type OrgPaymentAccount = { accountId: string | null; connected: boolean }
 
-export async function findPaymentAccount(db: Db, orgId: string): Promise<OrgPaymentAccount> {
+/** Takes a transaction too, such as an Event's lock's. */
+export async function findPaymentAccount(
+  db: Pick<Db, 'select'>,
+  orgId: string,
+): Promise<OrgPaymentAccount> {
   const [row] = await db
     .select({
       accountId: organization.paymentAccountId,

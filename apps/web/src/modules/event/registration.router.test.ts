@@ -21,6 +21,7 @@ import {
 import {
   cancelEvent,
   moveEvent,
+  orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedEventInput,
   type PublishedOrg,
@@ -31,7 +32,6 @@ import {
   ticketTypesOf,
   versionOf,
 } from '#/testing/event'
-import { connectStripe } from '#/testing/organization'
 import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -251,23 +251,9 @@ describe('event.register', () => {
     expect(orders).toMatchObject([{ totalCents: 0, currency: 'GBP', status: 'completed' }])
   })
 
-  it('refuses a paid Ticket Type with TICKET_TYPE_NOT_FREE until it can be bought, writing nothing', async () => {
-    const org = await orgWithPublishedEvent()
-    await connectStripe(org)
-    const paid = await call(
-      event.addTicketType,
-      {
-        orgSlug: org.slug,
-        code: org.code,
-        ticketType: { name: 'VIP', priceCents: 12100, vatRateBp: 2100, capacity: null },
-      },
-      { context: org.owner },
-    )
+  it('shows anyone a paid Ticket Type with its price', async () => {
+    const org = await orgWithPaidTicketType()
 
-    await expect(
-      register(await signedInPerson('Attendee'), org.code, paid.id),
-    ).rejects.toMatchObject({ code: 'TICKET_TYPE_NOT_FREE', status: 409, defined: true })
-    expect(await registrationsOf(org.owner, org.id)).toEqual([])
     expect(
       await call(event.getPublished, { code: org.code }, { context: signedOut() }),
     ).toMatchObject({
@@ -275,7 +261,7 @@ describe('event.register', () => {
         currency: 'EUR',
         ticketTypes: [
           { name: 'General admission', priceCents: 0, soldOut: false },
-          { id: paid.id, name: 'VIP', priceCents: 12100, soldOut: false },
+          { id: org.paidTicketTypeId, name: 'VIP', priceCents: 12100, soldOut: false },
         ],
       },
     })

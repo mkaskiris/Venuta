@@ -118,6 +118,12 @@ export async function connectNewPaymentAccount(
   return onboardingLink(payments, stored.accountId, urls)
 }
 
+/** The Org's connected Stripe account, read in `db` or a transaction, or null. */
+export async function connectedPaymentAccountId(db: Pick<Db, 'select'>, orgId: string) {
+  const { accountId, connected } = await orgs.findPaymentAccount(db, orgId)
+  return connected ? accountId : null
+}
+
 /**
  * Disconnects the Org's Stripe account. Stripe isn't told: the account stays as it is.
  * Callers go through event's `disconnectPayments`, which checks for paid Ticket Types on sale first.
