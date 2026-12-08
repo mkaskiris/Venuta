@@ -133,9 +133,9 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // Throttled through the verification table, so repeated sign-ups can't
       // flood a mailbox; the response stays the same either way.
       onExistingUserSignUp: async ({ user }): Promise<void> => {
-        await sendWithinLimit('existing-account-email', user.id, onePer15Minutes, () =>
+        await sendWithinLimit('existing-account-email', user.id, onePer15Minutes, async () =>
           mailer.send(
-            existingAccountEmail({
+            await existingAccountEmail({
               to: user.email,
               signInUrl: `${baseUrl}/sign-in`,
               forgotPasswordUrl: `${baseUrl}/forgot-password`,
@@ -152,8 +152,8 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // Accepted residual (VEN-16): awaiting the Mailer makes a known address
       // answer slower than an unknown one.
       sendResetPassword: async ({ user, url }) => {
-        await sendWithinLimit('reset-password-email', user.id, onePer15Minutes, () =>
-          mailer.send(passwordResetEmail({ to: user.email, url })),
+        await sendWithinLimit('reset-password-email', user.id, onePer15Minutes, async () =>
+          mailer.send(await passwordResetEmail({ to: user.email, url })),
         )
       },
       // Resetting is how a mailbox owner takes back an address someone else
@@ -183,7 +183,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           'callbackURL',
           verifyEmailLanding(link.searchParams.get('callbackURL')),
         )
-        await mailer.send(verificationEmail({ to: user.email, url: link.toString() }))
+        await mailer.send(await verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
     disabledPaths: [
@@ -235,8 +235,14 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         // runInBackgroundOrAwait catches it), and the invite still succeeds.
         // The invitation exists and the invitee sees it on the home page.
         sendInvitationEmail: async ({ id, email, role }) => {
-          await sendWithinLimit('invitation-email', email.toLowerCase(), invitationEmailLimit, () =>
-            mailer.send(invitationEmail({ to: email, role, url: `${baseUrl}/invitations/${id}` })),
+          await sendWithinLimit(
+            'invitation-email',
+            email.toLowerCase(),
+            invitationEmailLimit,
+            async () =>
+              mailer.send(
+                await invitationEmail({ to: email, role, url: `${baseUrl}/invitations/${id}` }),
+              ),
           )
         },
         organizationHooks: {
