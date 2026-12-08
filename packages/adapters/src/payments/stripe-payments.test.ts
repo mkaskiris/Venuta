@@ -133,6 +133,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       expires_at: Math.floor(expiresAt.getTime() / 1000),
       allowed_payment_method_types: ['card'],
       wallet_options: { link: { display: 'never' } },
+      adaptive_pricing: { enabled: false },
       customer_email: 'ada@example.com',
       client_reference_id: 'order-adapter-test',
       success_url: 'http://localhost:3000/events/tech-summit-abcd2345',

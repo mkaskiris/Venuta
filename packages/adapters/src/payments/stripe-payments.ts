@@ -73,7 +73,8 @@ export class StripePayments implements Payments {
 
   /**
    * A hosted Checkout Session charged directly on the Org's account, with no
-   * platform fee: cards only (Apple Pay and Google Pay are cards), no Link.
+   * platform fee, in the Event's currency: cards only (Apple Pay and Google
+   * Pay are cards), no Link.
    */
   async createCheckout(checkout: CheckoutRequest): ReturnType<Payments['createCheckout']> {
     const onAccount = { stripeAccount: checkout.accountId }
@@ -96,6 +97,8 @@ export class StripePayments implements Payments {
           ],
           allowed_payment_method_types: ['card'],
           wallet_options: { link: { display: 'never' } },
+          // Charged in the Event's currency, so Stripe's VAT matches the Registration's.
+          adaptive_pricing: { enabled: false },
           expires_at: Math.floor(checkout.expiresAt.getTime() / 1000),
           customer_email: checkout.buyerEmail,
           client_reference_id: checkout.orderId,
