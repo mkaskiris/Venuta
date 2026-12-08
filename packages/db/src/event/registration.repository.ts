@@ -167,9 +167,9 @@ export async function findActiveRegistration(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<{ onlineUrl: string | null } | undefined> {
+): Promise<{ onlineUrl: string | null; orgId: string } | undefined> {
   const [found] = await db
-    .select({ onlineUrl: event.onlineUrl })
+    .select({ onlineUrl: event.onlineUrl, orgId: event.organizationId })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .where(

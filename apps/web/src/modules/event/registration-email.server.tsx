@@ -136,6 +136,10 @@ function RegistrationEmail({
       <Text>{url}</Text>
       <Text>{m.registration_email_calendar()}</Text>
       <Text>{m.registration_email_cancel()}</Text>
+      <Text>
+        {m.registration_email_support()}{' '}
+        <Link href={`mailto:${event.supportEmail}`}>{event.supportEmail}</Link>
+      </Text>
     </EventEmailFrame>
   )
 }

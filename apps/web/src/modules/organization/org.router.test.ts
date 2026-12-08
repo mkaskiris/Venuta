@@ -63,29 +63,29 @@ describe('creating an Org', () => {
     })
   })
 
-  // Better Auth's own body schema already rejects a missing support email, as a plain 400.
+  // Better Auth's own body schema already rejects a missing support email, without our code.
   it.each([
-    ['missing', { supportEmail: undefined }, { status: 400 }],
+    ['a missing support email', { supportEmail: undefined }, undefined],
     [
       'an invalid support email',
       { supportEmail: 'help.acme.example' },
-      { status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_SUPPORT_EMAIL' } },
+      'INVALID_ORG_SUPPORT_EMAIL',
     ],
-    [
-      'an http terms URL',
-      { termsUrl: 'http://acme.example/terms' },
-      { status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_TERMS_URL' } },
-    ],
-  ])('rejects %s and creates nothing', async (_, contact, error) => {
+    ['an http terms URL', { termsUrl: 'http://acme.example/terms' }, 'INVALID_ORG_TERMS_URL'],
+  ])('rejects %s and creates nothing', async (_, contact, code) => {
     const context = await signedInPerson('Grace')
     const slug = newSlug()
 
-    await expect(
-      context.getAuth().api.createOrganization({
-        body: { name: 'Acme', slug, supportEmail: 'help@acme.example', ...contact },
-        headers: context.headers,
-      }),
-    ).rejects.toMatchObject(error)
+    const response = await authPost(
+      context.getAuth(),
+      '/organization/create',
+      { name: 'Acme', slug, supportEmail: 'help@acme.example', ...contact },
+      undefined,
+      context.headers,
+    )
+
+    expect(response.status).toBe(400)
+    if (code) expect(await response.json()).toMatchObject({ code })
     expect(await orgWithSlug(context, slug)).toBeUndefined()
   })
 
@@ -366,11 +366,14 @@ describe("editing an Org's support contact", () => {
     })
   })
 
-  it('clears the terms URL when it is null', async () => {
+  it.each([
+    ['null', null],
+    ['blank', '  '],
+  ])('clears the terms URL when it is %s', async (_, termsUrl) => {
     const { owner, orgId, slug } = await ownedOrg()
     await updateOrg(owner, orgId, { termsUrl: 'https://acme.example/terms' })
 
-    await updateOrg(owner, orgId, { termsUrl: null })
+    await updateOrg(owner, orgId, { termsUrl })
 
     expect(await orgWithSlug(owner, slug)).toMatchObject({ termsUrl: null })
   })

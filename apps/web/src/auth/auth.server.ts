@@ -19,7 +19,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError } from 'better-auth/api'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
-import { invitableRoles, memberRoles } from '#/auth/roles'
+import { canEditOrgContact, invitableRoles, memberRoles } from '#/auth/roles'
 import { sameSitePath, verifyEmailPath } from '#/lib/redirect'
 import {
   existingAccountEmail,
@@ -276,7 +276,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             }
             rejectMetadata(organization.metadata)
             const contact = validContact(organization)
-            if (Object.keys(contact).length > 0 && member.role !== 'owner') {
+            if (Object.keys(contact).length > 0 && !canEditOrgContact(member.role)) {
               throw APIError.from('FORBIDDEN', {
                 code: 'ORG_CONTACT_OWNER_ONLY',
                 message: "Only the owner can change the Org's support email and terms URL.",
@@ -357,9 +357,9 @@ type OrgData = {
 
 /**
  * The support email and terms URL among `fields`, trimmed, keeping only those
- * given; null clears the terms URL. Invalid ones are a BAD_REQUEST.
+ * given; a blank or null terms URL clears it. Invalid ones are a BAD_REQUEST.
  */
-function validContact(fields: { supportEmail?: unknown; termsUrl?: unknown }) {
+function validContact(fields: Record<string, unknown>) {
   const contact: Partial<Pick<OrgData, 'supportEmail' | 'termsUrl'>> = {}
   if (fields.supportEmail !== undefined) {
     const parsed = orgSupportEmail.safeParse(fields.supportEmail)
@@ -368,9 +368,11 @@ function validContact(fields: { supportEmail?: unknown; termsUrl?: unknown }) {
     }
     contact.supportEmail = parsed.data
   }
-  if (fields.termsUrl === null) contact.termsUrl = null
-  else if (fields.termsUrl !== undefined) {
-    const parsed = orgTermsUrl.safeParse(fields.termsUrl)
+  const { termsUrl } = fields
+  if (termsUrl === null || (typeof termsUrl === 'string' && termsUrl.trim() === '')) {
+    contact.termsUrl = null
+  } else if (termsUrl !== undefined) {
+    const parsed = orgTermsUrl.safeParse(termsUrl)
     if (!parsed.success) {
       throw hookError('INVALID_ORG_TERMS_URL', 'The terms URL must be an https URL.')
     }

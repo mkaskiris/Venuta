@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
@@ -7,6 +7,7 @@ import { Label } from '#/components/ui/label'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
+import { SupportEmailField } from '#/modules/organization/org-contact'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -32,6 +33,8 @@ function createError(error: AuthClientError) {
       return m.org_slug_invalid()
     case 'ORGANIZATION_ALREADY_EXISTS':
       return m.org_slug_taken()
+    case 'INVALID_ORG_SUPPORT_EMAIL':
+      return m.org_support_email_invalid()
     default:
       return m.auth_something_wrong()
   }
@@ -40,9 +43,14 @@ function createError(error: AuthClientError) {
 function NewOrg() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { data: me } = useSuspenseQuery(orpc.me.queryOptions())
   const form = useAuthForm(async (data) => {
     const slug = String(data.get('slug'))
-    const { error } = await authClient.organization.create({ name: String(data.get('name')), slug })
+    const { error } = await authClient.organization.create({
+      name: String(data.get('name')),
+      slug,
+      supportEmail: String(data.get('supportEmail')),
+    })
     if (error) return createError(error)
     await queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() })
     await navigate({ to: '/orgs/$orgSlug', params: { orgSlug: slug } })
@@ -79,6 +87,7 @@ function NewOrg() {
             {m.org_slug_hint()}
           </p>
         </div>
+        <SupportEmailField defaultValue={me.email} />
       </AuthForm>
     </AuthCard>
   )
