@@ -98,15 +98,30 @@ export function isEmailNotVerified(error: AuthClientError | null) {
 }
 
 /**
+ * Drops everything cached for whoever was signed in, and refetches what's on
+ * screen. Invalidating isn't enough: a fetch cancelled with `revert` (an
+ * observer unmounting mid-fetch, as StrictMode does in dev) restores the old
+ * data, and the router renders its cached matches while it reloads them.
+ */
+export function useResetSession() {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  return async () => {
+    router.clearCache()
+    await queryClient.resetQueries()
+  }
+}
+
+/**
  * After a successful sign-in: refetch as the signed-in Person and go back to
  * `redirect` (a same-site path), or home.
  */
 export function useFinishSignIn(redirect?: string | undefined) {
   const navigate = useNavigate()
   const router = useRouter()
-  const queryClient = useQueryClient()
+  const resetSession = useResetSession()
   return async () => {
-    await queryClient.invalidateQueries()
+    await resetSession()
     // A full path, which may carry a query string, so not a typed `to`.
     if (redirect) router.history.push(redirect)
     else await navigate({ to: '/' })
