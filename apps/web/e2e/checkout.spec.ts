@@ -45,6 +45,8 @@ test('a Person buys a paid ticket on Stripe Checkout with a test card and is reg
   await form.getByLabel('Expiration (MM/YY)').fill('12 / 34')
   await form.getByLabel('Security code').fill('123')
   await form.getByLabel('Name on card').fill('Ada Attendee')
+  // Stripe defaults the country from the IP; a US runner then gets a required ZIP code.
+  await form.getByLabel('Country').selectOption({ label: 'Netherlands' })
   await shot('stripe-checkout')
   await form.getByTestId('payment-form-submit-button').click()
 
