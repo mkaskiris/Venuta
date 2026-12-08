@@ -5,7 +5,8 @@
 // Usage: node .claude/skills/venuta-mode/scripts/pr-evidence.mjs <spec> <slug>
 //          [--grep <regex>] [--base <ref>] [--no-before] [--dry-run]
 // <spec>: Playwright spec path from the repo root. --grep: only the tests the PR changes.
-// --base (default origin/main): the "before" app, run from a temporary worktree on the app port.
+// --base (default origin/main): the "before" app, run from a temporary worktree on the app port,
+// against its own database `<DATABASE_URL's database>_before`, migrated from the base and dropped after.
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -17,6 +18,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -73,7 +75,7 @@ const slugOf = (title) =>
  * Runs the spec from this checkout against the app served from `serverDir`.
  * Returns the stills directory and each test in spec order, or undefined when the run broke.
  */
-function record(label, serverDir, reuseExistingServer) {
+function record(label, serverDir, reuseExistingServer, databaseUrl) {
   const dir = join(work, label)
   const shots = join(dir, 'shots')
   mkdirSync(shots, { recursive: true })
@@ -83,7 +85,11 @@ function record(label, serverDir, reuseExistingServer) {
   writeFileSync(
     cfgPath,
     `import { defineConfig, devices } from '@playwright/test'
-const viewport = { width: 1280, height: 800 }
+${
+  // The spec's own database writes (e2e/arrange.ts) go where the app reads, and the web server
+  // inherits it; pnpm's mise shim would replace one passed in env with this checkout's.
+  databaseUrl ? `process.env.DATABASE_URL = ${JSON.stringify(databaseUrl)}\n` : ''
+}const viewport = { width: 1280, height: 800 }
 export default defineConfig({
   testDir: ${JSON.stringify(dirname(specPath))},
   testMatch: ${JSON.stringify(basename(specPath))},
@@ -160,18 +166,53 @@ if (baseRef) {
   // so mise trusts the base's mise.toml and loads this checkout's .env.local there too.
   const wt = join(root, '.claude/tmp', `pr-evidence-base-${process.pid}`)
   if (baseRef.startsWith('origin/')) git(['fetch', 'origin', baseRef.slice('origin/'.length)])
+  // The branch's database has the branch's schema, which the base app's writes may not satisfy
+  // (a new NOT NULL column), so the base gets a database of its own on the same server.
+  const branchDb = new URL(
+    run('pnpm', ['exec', 'node', '-p', 'process.env.DATABASE_URL'], { cwd: root }).trim(),
+  )
+  const beforeDb = new URL(branchDb)
+  beforeDb.pathname = `${branchDb.pathname}_before`
+  const beforeName = decodeURIComponent(beforeDb.pathname.slice(1))
+  const pg = createRequire(join(root, 'packages/db/package.json'))('pg')
+  const admin = async (sql) => {
+    const client = new pg.Client({ connectionString: branchDb.href })
+    await client.connect()
+    try {
+      await client.query(sql)
+    } finally {
+      await client.end()
+    }
+  }
+  const dropBefore = () => admin(`DROP DATABASE IF EXISTS "${beforeName}" WITH (FORCE)`)
   git(['worktree', 'add', '--detach', wt, baseRef])
   try {
     run('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
       cwd: wt,
       stdio: ['ignore', process.stderr, 'inherit'],
     })
+    // For the base's server: a deeper .env.local wins over this checkout's in mise's shim, but
+    // under `mise exec` the shim keeps the inherited one, which the generated config sets.
+    writeFileSync(join(wt, '.env.local'), `DATABASE_URL=${beforeDb.href}\n`)
+    await dropBefore()
+    await admin(`CREATE DATABASE "${beforeName}"`)
+    // In-process with the base's own migrator, not `pnpm db:migrate`, which mise may aim elsewhere.
+    const baseDb = createRequire(join(wt, 'packages/db/package.json'))
+    const { drizzle } = baseDb('drizzle-orm/node-postgres')
+    const { migrate } = baseDb('drizzle-orm/node-postgres/migrator')
+    const pool = new pg.Pool({ connectionString: beforeDb.href, max: 1 })
+    try {
+      await migrate(drizzle(pool), { migrationsFolder: join(wt, 'packages/db/drizzle') })
+    } finally {
+      await pool.end()
+    }
     // Not reused: a server already on the port is not the base app.
-    before = record('before', join(wt, 'apps/web'), false)
+    before = record('before', join(wt, 'apps/web'), false, beforeDb.href)
   } finally {
     // Not `git worktree remove`: on Windows it gives up on a deep node_modules.
     rmSync(wt, { recursive: true, force: true, maxRetries: 5 })
     git(['worktree', 'prune'])
+    await dropBefore()
   }
   if (!before) {
     console.error('the base run did not start; nothing published')
