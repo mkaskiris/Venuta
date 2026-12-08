@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { attendeeStatusLabel, canCancelAttendee } from '#/modules/event/attendee-status'
 import {
   eventQuery,
   eventRegistrationsQuery,
@@ -26,10 +27,6 @@ import { m } from '#/paraglide/messages'
 const features = tableFeatures({})
 const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
-
-function statusLabel({ status }: Attendee) {
-  return status === 'active' ? m.attendees_status_active() : m.attendees_status_cancelled()
-}
 
 /**
  * The Event's Registrations, newest first, with the active count against
@@ -56,7 +53,7 @@ export function AttendeeList({
         column.display({
           id: 'status',
           header: () => m.attendees_status(),
-          cell: ({ row }) => statusLabel(row.original),
+          cell: ({ row }) => attendeeStatusLabel(row.original.status),
         }),
         column.accessor('registeredAt', {
           header: () => m.attendees_registered_at(),
@@ -68,7 +65,7 @@ export function AttendeeList({
                 id: 'actions',
                 header: () => <span className="sr-only">{m.attendees_actions()}</span>,
                 cell: ({ row }) =>
-                  row.original.status === 'active' ? (
+                  canCancelAttendee(row.original.status) ? (
                     <CancelAttendee orgSlug={orgSlug} code={shortCode} attendee={row.original} />
                   ) : null,
               }),

@@ -12,6 +12,8 @@ export const env = createEnv({
     /** Local Mailpit inbox. Unset where no Mailer exists yet (sending then throws). */
     MAILPIT_URL: z.url().optional(),
     STRIPE_SECRET_KEY: z.string().min(1).optional(),
+    /** Signs deliveries to the Connect webhook endpoint; unset, the endpoint answers 404. */
+    STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
   },
 
   /**

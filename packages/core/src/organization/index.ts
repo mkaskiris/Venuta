@@ -7,6 +7,7 @@ export { orgContactLimits, orgSupportEmail, orgTermsUrl } from './org-contact.ts
 export { orgName, orgNameLimits } from './org-name.ts'
 export { orgSlug, orgSlugLimits, orgSlugPattern } from './org-slug.ts'
 export {
+  connectedPaymentAccountId,
   connectNewPaymentAccount,
   connectPaymentAccount,
   disconnectPaymentAccount,

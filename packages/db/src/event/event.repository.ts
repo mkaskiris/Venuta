@@ -259,8 +259,8 @@ export async function updateStatus(
 }
 
 /**
- * Cancels the Event at `version` with its active Registrations, zeroing its registered
- * counts. Returns the Persons whose Registrations it cancelled.
+ * Cancels the Event at `version` with its pending and active Registrations, zeroing
+ * its registered counts. Returns the Persons whose active Registrations it cancelled.
  */
 export async function cancel(
   tx: EventTx,
@@ -274,11 +274,15 @@ export async function cancel(
     .where(and(theEvent(of), eq(event.version, version)))
     .returning(eventDetailFields)
   if (!cancelled) return undefined
-  const attendees = await tx
-    .update(registration)
-    .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
-    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
-    .returning({ personId: registration.personId })
+  const cancelAll = (status: 'pending' | 'active'): Promise<{ personId: string }[]> =>
+    tx
+      .update(registration)
+      .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
+      .where(and(underEvent(of, registration), eq(registration.status, status)))
+      .returning({ personId: registration.personId })
+  // Pending ones too, as their places are counted; a later payment for one leaves it cancelled.
+  await cancelAll('pending')
+  const attendees = await cancelAll('active')
   await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
   return {
     event: { ...cancelled, registeredCount: 0 },

@@ -1,8 +1,14 @@
 import { and, asc, desc, eq, gt, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
-import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
-import { event, order, registration, ticketType } from './event.schema.ts'
+import {
+  type EventTx,
+  hasRoom,
+  type LockedEvent,
+  type RowOf,
+  underEvent,
+} from './event.repository.ts'
+import { event, order, payment, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
 const joinItsEvent: SQL | undefined = and(
@@ -54,10 +60,7 @@ export async function findById(
 /** What registering for an Event decides on. */
 type RegisterState = {
   registered: boolean
-  ticketType: Pick<
-    typeof ticketType.$inferSelect,
-    'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
-  > | null
+  ticketType: Pick<typeof ticketType.$inferSelect, 'name' | 'priceCents' | 'vatRateBp'> | null
 }
 
 /**
@@ -79,10 +82,9 @@ export async function findRegisterState(
         inArray(registration.status, ['pending', 'active']),
       )})`,
       ticketType: {
+        name: ticketType.name,
         priceCents: ticketType.priceCents,
         vatRateBp: ticketType.vatRateBp,
-        capacity: ticketType.capacity,
-        registeredCount: ticketType.registeredCount,
       },
     })
     .from(event)
@@ -99,6 +101,12 @@ export async function findRegisterState(
   return state
 }
 
+/**
+ * Takes a place on the Ticket Type, if it has room, through a new Order: a
+ * free one completed and its Registration active; a paid one pending, with a
+ * pending `payment` on the Org's Stripe account, its Registration holding the
+ * place until it is paid. False, writing nothing, when the Ticket Type is full.
+ */
 export async function register(
   tx: EventTx,
   of: LockedEvent,
@@ -106,12 +114,15 @@ export async function register(
   personId: string,
   ids: { registrationId: string; orderId: string },
   vatAmountCents: number,
-): Promise<void> {
+  paid?: { paymentId: string; accountId: string },
+): Promise<boolean> {
   const { organizationId, id: eventId } = of
-  await tx
+  const counted = await tx
     .update(ticketType)
     .set({ registeredCount: sql`${ticketType.registeredCount} + 1` })
-    .where(and(underEvent(of, ticketType), eq(ticketType.id, ticket.id)))
+    .where(and(underEvent(of, ticketType), eq(ticketType.id, ticket.id), hasRoom))
+    .returning({ id: ticketType.id })
+  if (!counted.length) return false
   // Its one Registration's price is its total.
   await tx.insert(order).values({
     id: ids.orderId,
@@ -120,7 +131,7 @@ export async function register(
     personId,
     totalCents: ticket.priceCents,
     currency: of.currency,
-    status: 'completed',
+    status: paid ? 'pending' : 'completed',
   })
   await tx.insert(registration).values({
     id: ids.registrationId,
@@ -129,10 +140,24 @@ export async function register(
     ticketTypeId: ticket.id,
     orderId: ids.orderId,
     personId,
+    status: paid ? 'pending' : 'active',
     priceCents: ticket.priceCents,
     vatRateBp: ticket.vatRateBp,
     vatAmountCents,
   })
+  if (paid) {
+    await tx.insert(payment).values({
+      id: paid.paymentId,
+      organizationId,
+      orderId: ids.orderId,
+      provider: 'stripe',
+      providerAccountId: paid.accountId,
+      amountCents: ticket.priceCents,
+      currency: of.currency,
+      status: 'pending',
+    })
+  }
+  return true
 }
 
 export async function cancel(

@@ -102,6 +102,56 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     })
   })
 
+  it('creates a card-only Checkout on the account at the price, VAT included at its rate, expiring when told', async () => {
+    const accountId = onboarded ?? ''
+    const expiresAt = new Date(Date.now() + 30 * 60_000)
+
+    const result = await payments.createCheckout({
+      accountId,
+      orderId: 'order-adapter-test',
+      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      currency: 'EUR',
+      expiresAt,
+      buyerEmail: 'ada@example.com',
+      returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+    })
+    if (!result.ok) throw new Error(result.reason)
+    const { checkoutId, url } = result.value
+    const session = await stripe.checkout.sessions.retrieve(
+      checkoutId,
+      { expand: ['line_items.data.taxes'] },
+      { stripeAccount: accountId },
+    )
+    await stripe.checkout.sessions.expire(checkoutId, {}, { stripeAccount: accountId })
+
+    expect(url).toBe(session.url)
+    expect(session).toMatchObject({
+      mode: 'payment',
+      currency: 'eur',
+      amount_total: 12100,
+      total_details: { amount_tax: 2100 },
+      expires_at: Math.floor(expiresAt.getTime() / 1000),
+      allowed_payment_method_types: ['card'],
+      wallet_options: { link: { display: 'never' } },
+      customer_email: 'ada@example.com',
+      client_reference_id: 'order-adapter-test',
+      success_url: 'http://localhost:3000/events/tech-summit-abcd2345',
+    })
+    expect(session.line_items?.data).toEqual([
+      expect.objectContaining({
+        quantity: 1,
+        amount_total: 12100,
+        amount_tax: 2100,
+        taxes: [
+          expect.objectContaining({
+            amount: 2100,
+            rate: expect.objectContaining({ percentage: 21, inclusive: true, display_name: 'VAT' }),
+          }),
+        ],
+      }),
+    ])
+  })
+
   it("answers PAYMENT_ACCOUNT_UNREACHABLE for an account that is not this platform's", async () => {
     expect(await payments.readAccount('acct_1NoSuchAccount00')).toEqual({
       ok: false,

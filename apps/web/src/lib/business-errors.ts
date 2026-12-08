@@ -36,7 +36,6 @@ export const businessErrors = {
   CAPACITY_BELOW_REGISTERED: { status: 409, message: m.ticket_types_capacity_below_registered() },
   LAST_TICKET_TYPE: { status: 409, message: m.ticket_types_last() },
   CURRENCY_LOCKED: { status: 409, message: m.events_currency_locked() },
-  TICKET_TYPE_NOT_FREE: { status: 409, message: m.registration_not_free() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 
 /** Builds `errorsFor` over `catalog`. The app uses `errorsFor`; tests pass their own catalog. */

@@ -1,4 +1,5 @@
 import type {
+  CheckoutRequest,
   PaymentAccount,
   PaymentAccountState,
   PaymentCountry,
@@ -68,6 +69,68 @@ export class StripePayments implements Payments {
       if (isUnreachable(error)) return unreachable
       throw error
     }
+  }
+
+  /**
+   * A hosted Checkout Session charged directly on the Org's account, with no
+   * platform fee: cards only (Apple Pay and Google Pay are cards), no Link.
+   */
+  async createCheckout(checkout: CheckoutRequest): ReturnType<Payments['createCheckout']> {
+    const onAccount = { stripeAccount: checkout.accountId }
+    const { item } = checkout
+    try {
+      const taxRate = await this.#vatRate(item.vatRateBp, onAccount)
+      const session = await this.#stripe.checkout.sessions.create(
+        {
+          mode: 'payment',
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: checkout.currency.toLowerCase(),
+                unit_amount: item.priceCents,
+                product_data: { name: item.name },
+              },
+              tax_rates: [taxRate],
+            },
+          ],
+          allowed_payment_method_types: ['card'],
+          wallet_options: { link: { display: 'never' } },
+          expires_at: Math.floor(checkout.expiresAt.getTime() / 1000),
+          customer_email: checkout.buyerEmail,
+          client_reference_id: checkout.orderId,
+          metadata: { order_id: checkout.orderId },
+          success_url: checkout.returnUrl,
+          cancel_url: checkout.returnUrl,
+        },
+        onAccount,
+      )
+      if (!session.url) throw new Error(`Checkout Session ${session.id} has no URL`)
+      return { ok: true, value: { checkoutId: session.id, url: session.url } }
+    } catch (error) {
+      if (isUnreachable(error)) return unreachable
+      throw error
+    }
+  }
+
+  /**
+   * The account's inclusive manual Tax Rate "VAT" at `vatRateBp`, created on
+   * first use (docs/adr/0006-orgs-sell-their-own-tickets.md).
+   */
+  async #vatRate(vatRateBp: number, onAccount: Stripe.RequestOptions): Promise<string> {
+    const percentage = vatRateBp / 100
+    const rates = this.#stripe.taxRates.list(
+      { active: true, inclusive: true, limit: 100 },
+      onAccount,
+    )
+    for await (const rate of rates) {
+      if (rate.display_name === 'VAT' && rate.percentage === percentage) return rate.id
+    }
+    const created = await this.#stripe.taxRates.create(
+      { display_name: 'VAT', percentage, inclusive: true },
+      onAccount,
+    )
+    return created.id
   }
 }
 

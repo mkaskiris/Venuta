@@ -230,6 +230,8 @@
   "event_email_time_range": "{starts} to {ends} ({zone})",
   "registration_register": "Register",
   "registration_registering": "Registering…",
+  "registration_buy": "Buy ticket",
+  "registration_buying": "Opening checkout…",
   "registration_sign_in_to_register": "Sign in to register",
   "registration_registered": "You're registered",
   "registration_cancel": "Cancel registration",
@@ -265,6 +267,7 @@
   "attendees_actions": "Actions",
   "attendees_status_active": "Registered",
   "attendees_status_cancelled": "Cancelled",
+  "attendees_status_pending": "Awaiting payment",
   "attendees_cancel": "Cancel",
   "attendees_cancel_label": "Cancel {name}'s registration",
   "attendees_cancel_title": "Cancel {name}'s registration?",
@@ -334,6 +337,5 @@
   "ticket_types_conflict": "This ticket type changed since you opened it. Reload to see the latest version.",
   "ticket_types_has_registrations": "This ticket type has registrations, so it can't be deleted.",
   "ticket_types_capacity_below_registered": "Capacity can't be lower than the number already registered.",
-  "ticket_types_last": "An Event needs at least one ticket type.",
-  "registration_not_free": "Paid tickets can't be bought yet."
+  "ticket_types_last": "An Event needs at least one ticket type."
 }

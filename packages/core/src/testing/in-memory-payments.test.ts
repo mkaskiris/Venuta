@@ -42,5 +42,16 @@ describe('InMemoryPayments', () => {
       ok: false,
       reason: 'PAYMENT_ACCOUNT_UNREACHABLE',
     })
+    expect(
+      await payments.createCheckout({
+        accountId: 'acct_unknown',
+        orderId: 'order-1',
+        item: { name: 'VIP', priceCents: 12100, vatRateBp: 2100 },
+        currency: 'EUR',
+        expiresAt: new Date(),
+        buyerEmail: 'ada@example.com',
+        returnUrl: urls.returnUrl,
+      }),
+    ).toEqual({ ok: false, reason: 'PAYMENT_ACCOUNT_UNREACHABLE' })
   })
 })

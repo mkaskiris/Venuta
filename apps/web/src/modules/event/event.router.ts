@@ -16,7 +16,6 @@ import {
   listRegistrationsOfEvent,
   listTicketTypes,
   pageInput,
-  type Recipient,
   registerForEvent,
   statusTargets,
   ticketTypeInput,
@@ -27,37 +26,13 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
-import type * as registrationEmails from '#/modules/event/registration-email.server'
+import { sendAfterCommit } from '#/modules/event/send-after-commit'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 
 const code = z.string()
 /** The `version` of the Event or Ticket Type the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
-
-/**
- * Runs `deliver` after the write committed, so a failure is logged as `what`
- * rather than undoing the write. Failed recipients are logged by id, never address.
- */
-async function sendAfterCommit(
-  what: string,
-  deliver: (emails: typeof registrationEmails) => Promise<{ failed: Recipient[] } | undefined>,
-): Promise<void> {
-  try {
-    // Loaded here so a Worker cold start for any other procedure skips React Email
-    // (the chunk is ~318 KB, ~15 ms to evaluate in Node).
-    const emails = await import('#/modules/event/registration-email.server')
-    const failed = (await deliver(emails))?.failed ?? []
-    if (failed.length) {
-      console.error(
-        `${what} failed for ${failed.length} recipients`,
-        failed.map((recipient) => recipient.id),
-      )
-    }
-  } catch (error) {
-    console.error(`${what} failed`, error)
-  }
-}
 
 /**
  * An Org's Events: every Member reads them, owners and admins create and change
@@ -105,31 +80,35 @@ export const event = {
 
   /**
    * Registers the signed-in Person for the Published Event with short code
-   * `code` on its free Ticket Type `ticketTypeId`, and emails them.
+   * `code` on its Ticket Type `ticketTypeId`. A free one registers them and
+   * emails them; a paid one holds their place and answers the Stripe Checkout
+   * to pay on, and the webhook completes it.
    */
   register: authed
     .input(z.object({ code, ticketTypeId }))
-    .errors(
-      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TICKET_TYPE_NOT_FREE'),
-    )
+    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
     .handler(async ({ context, input, errors }) => {
       const result = await registerForEvent(
         context.getDb(),
+        context.payments,
         input.code,
         input.ticketTypeId,
-        context.person.id,
+        context.person,
+        context.baseUrl,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       const registered = orThrow(result, errors)
+      if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
       await sendAfterCommit(`Registration email for Event ${input.code}`, async (emails) => {
         await context.mailer.send(
           await emails.registrationEmail({
             to: context.person.email,
-            event: registered,
+            event: registered.event,
             baseUrl: context.baseUrl,
           }),
         )
       })
+      return { checkoutUrl: null }
     }),
 
   /** Cancels the signed-in Person's Registration for the Event with short code `code`. */

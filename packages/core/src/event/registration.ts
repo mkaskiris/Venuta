@@ -2,69 +2,84 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
-import { findOrg } from '../organization/index.ts'
+import { connectedPaymentAccountId } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
-import { hasStarted, toEvent } from './event.ts'
+import type { Payments } from '../payments/payments.ts'
+import { startCheckout } from './checkout.ts'
+import { hasStarted, supportEmailOf, toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
 /**
- * Registers the Person for the Published Event with `shortCode` on its free
- * Ticket Type `ticketTypeId`, through a new free Order in the Event's
- * currency, or registers them again after they cancelled. Returns the Event
- * and its Org's support email, for the confirmation email, or undefined when
- * there is no such Event or Ticket Type.
+ * Registers the Person `buyer` for the Published Event with `shortCode` on its
+ * Ticket Type `ticketTypeId`, or registers them again after they cancelled. A
+ * free one registers them at once, through a completed free Order, and returns
+ * the Event and its Org's support email for the confirmation email. A paid one
+ * holds their place through a pending Order and returns the Stripe Checkout
+ * they pay it on. Undefined when there is no such Event or Ticket Type.
  */
 export async function registerForEvent(
   db: Db,
+  payments: Payments,
   shortCode: string,
   ticketTypeId: string,
-  personId: string,
+  buyer: { id: string; email: string },
+  baseUrl: string,
 ): Promise<
   | Result<
-      RegisteredEvent,
-      'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED' | 'TICKET_TYPE_NOT_FREE'
+      { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
+      'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED'
     >
   | undefined
 > {
   const now = new Date()
   const key = { publicShortCode: shortCode }
-  const registered = await events.withLockedEvent(db, key, async (tx, event) => {
-    const state = await registrations.findRegisterState(tx, event, ticketTypeId, personId)
+  const taken = await events.withLockedEvent(db, key, async (tx, event) => {
+    const state = await registrations.findRegisterState(tx, event, ticketTypeId, buyer.id)
     if (state.registered) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
     const { ticketType } = state
     if (!ticketType) return undefined
-    // Paid Ticket Types are bought through Stripe Checkout (VEN-59).
-    if (ticketType.priceCents !== 0) return fail('TICKET_TYPE_NOT_FREE')
-    if (ticketType.capacity !== null && ticketType.registeredCount >= ticketType.capacity) {
-      return fail('SOLD_OUT')
-    }
     const { priceCents, vatRateBp } = ticketType
-    await registrations.register(
+    const ids = { registrationId: crypto.randomUUID(), orderId: crypto.randomUUID() }
+    let payment: { paymentId: string; accountId: string } | undefined
+    if (priceCents > 0) {
+      const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
+      // Pricing a Ticket Type and publishing need a connected account, and it can't be disconnected meanwhile.
+      if (!paymentAccountId) throw new Error(`Org ${event.organizationId} has no Stripe account`)
+      payment = { paymentId: crypto.randomUUID(), accountId: paymentAccountId }
+    }
+    const counted = await registrations.register(
       tx,
       event,
       { id: ticketTypeId, priceCents, vatRateBp },
-      personId,
-      { registrationId: crypto.randomUUID(), orderId: crypto.randomUUID() },
+      buyer.id,
+      ids,
       vatAmountCents(priceCents, vatRateBp),
+      payment,
     )
-    return ok(toEvent<events.EventRow>(event))
+    if (!counted) return fail('SOLD_OUT')
+    const held = payment && {
+      ...ids,
+      ...payment,
+      ticketTypeId,
+      item: { name: `${event.title}: ${ticketType.name}`, priceCents, vatRateBp },
+    }
+    return ok({ event: toEvent<events.EventRow>(event), held })
   })
-  if (!registered?.ok) return registered
-  const event = registered.value
-  return ok({ ...event, supportEmail: await supportEmailOf(db, event.organizationId) })
+  if (!taken?.ok) return taken
+  const { event, held } = taken.value
+  if (held) {
+    return ok({ checkoutUrl: await startCheckout(db, payments, event, held, buyer.email, baseUrl) })
+  }
+  return ok({
+    checkoutUrl: null,
+    event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
+  })
 }
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
   supportEmail: string
-}
-
-async function supportEmailOf(db: Db, orgId: string) {
-  const org = await findOrg(db, orgId)
-  // The foreign key cascades, so an Event's Org always exists.
-  if (!org) throw new Error(`Org ${orgId} is missing`)
-  return org.supportEmail
 }
 
 /**
@@ -106,7 +121,15 @@ export async function cancelAttendeeRegistration(
   const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const found = await registrations.findById(tx, event, registrationId)
     if (!found) return undefined
-    if (found.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+    switch (found.status) {
+      case 'active':
+        break
+      case 'pending':
+      case 'cancelled':
+        return fail('REGISTRATION_NOT_ACTIVE')
+      default:
+        found.status satisfies never
+    }
     if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
     await registrations.cancel(tx, event, found, organizerId)
     const { title, startsAt, endsAt, timeZone } = event

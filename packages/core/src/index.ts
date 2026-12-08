@@ -17,6 +17,9 @@ export type {
 export { sendToEachLimited } from './mail/send-to-each.ts'
 export * from './organization/index.ts'
 export {
+  type Checkout,
+  type CheckoutCompleted,
+  type CheckoutRequest,
   notConfiguredPayments,
   type PaymentAccount,
   type PaymentAccountState,
