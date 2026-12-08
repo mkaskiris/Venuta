@@ -3,6 +3,7 @@
 export { listOpenInvitationsOfOrg, listOpenInvitationsTo } from './invitation.ts'
 export { listMembersOfOrg } from './member.ts'
 export { findOrg, findOrgMembership, listOrgsOfPerson, type Org } from './org.ts'
+export { orgContactLimits, orgSupportEmail, orgTermsUrl } from './org-contact.ts'
 export { orgName, orgNameLimits } from './org-name.ts'
 export { orgSlug, orgSlugLimits, orgSlugPattern } from './org-slug.ts'
 export {
