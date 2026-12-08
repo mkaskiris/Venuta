@@ -1,0 +1,3 @@
+{"type":"attachment","attachment":{"type":"prompt_snapshot","systemPrompt":["You are an engineer.\nYour step is to review the change on this branch."]},"timestamp":"2026-12-08T11:00:00.000Z"}
+{"type":"user","isSidechain":false,"message":{"role":"user","content":"Review it"},"timestamp":"2026-12-08T11:00:00.000Z"}
+{"type":"assistant","isSidechain":false,"message":{"id":"r1","model":"claude-haiku-5-5","content":[{"type":"text"}],"usage":{"input_tokens":100000,"output_tokens":100000,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}},"timestamp":"2026-12-08T11:00:30.000Z"}
