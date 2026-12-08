@@ -13,6 +13,7 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
   - Every column the ticket needs exists or is in a merged schema ticket; it never decides one.
   - Every blocker is Done, since the factory ignores "blocked by".
   - Each acceptance criterion names its seam and can be checked from the description alone.
+  - It needs no change under `.github/workflows/`: GitHub refuses the factory's push. That part goes to an interactive session.
 
 ## Ticket body
 
