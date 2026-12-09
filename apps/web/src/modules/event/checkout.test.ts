@@ -5,7 +5,14 @@ import { eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, personByEmail, sentTo, signedInPerson } from '#/testing/auth'
-import { buy, cancelEvent, orgWithPaidTicketType, register, ticketTypesOf } from '#/testing/event'
+import {
+  buy,
+  cancelEvent,
+  orgWithPaidTicketType,
+  type PublishedEventInput,
+  register,
+  ticketTypesOf,
+} from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
@@ -91,6 +98,13 @@ describe('choosing a paid Ticket Type', () => {
       registeredCount: 1,
     })
     expect(buyer.mailer.sent).toEqual([])
+    expect((await viewOf(buyer, org.code)).viewer).toEqual({
+      member: false,
+      registered: false,
+      paymentPending: true,
+      joinLink: null,
+      supportEmail: null,
+    })
   })
 
   it('refuses a sold-out Ticket Type with SOLD_OUT before Stripe is called, counting a pending place as taken', async () => {
@@ -185,7 +199,10 @@ describe('the Stripe webhook', () => {
     expect(more).toEqual([])
     expect(sent?.subject).toBe("You're registered for Tech Summit")
     expect(sent?.text).toContain('help@acme.example')
-    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ registered: true })
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      registered: true,
+      paymentPending: false,
+    })
   })
 
   it.each([
@@ -219,5 +236,115 @@ describe('the Stripe webhook', () => {
       registeredCount: 0,
     })
     expect(mailer.sent).toEqual([])
+  })
+})
+
+describe('starting a paid Checkout again', () => {
+  /** A buyer who left their Checkout unpaid and comes back to the Event to start again. */
+  async function leftUnpaid(input: PublishedEventInput = {}) {
+    const org = await orgWithPaidTicketType(input)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const checkout = await buy(buyer, org)
+    const startAgain = () => call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+    return { org, buyer, checkout, startAgain }
+  }
+
+  it('expires the old Checkout, cancels its Order and frees its place, then holds a new one on a new Checkout', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid({ capacity: 1 })
+
+    const { checkoutUrl } = await startAgain()
+
+    const [old, again, ...more] = org.payments.checkouts
+    expect(more).toEqual([])
+    expect(old).toMatchObject({ checkoutId: checkout.checkoutId, status: 'expired' })
+    expect(again).toMatchObject({
+      url: checkoutUrl,
+      status: 'open',
+      accountId: org.accountId,
+      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+    })
+    expect(again?.orderId).not.toBe(checkout.orderId)
+    const sales = await salesOf(org)
+    const byOrder = (rows: { orderId: string; status: string }[]) =>
+      Object.fromEntries(rows.map((row) => [row.orderId, row.status]))
+    const statusById = Object.fromEntries(sales.orders.map((row) => [row.id, row.status]))
+    expect(statusById).toEqual({
+      [checkout.orderId]: 'cancelled',
+      [again?.orderId ?? '']: 'pending',
+    })
+    expect(byOrder(sales.registrations)).toEqual(statusById)
+    expect(byOrder(sales.payments)).toEqual(statusById)
+    expect(sales.payments.find((row) => row.status === 'pending')?.providerCheckoutId).toBe(
+      again?.checkoutId,
+    )
+    expect(sales.registeredCount).toBe(1)
+  })
+
+  it('answers ALREADY_REGISTERED and creates nothing when the old Checkout was paid first', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid()
+    org.payments.pay(org.accountId, checkout.checkoutId)
+    const before = await salesOf(org)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'ALREADY_REGISTERED', defined: true })
+
+    expect(org.payments.checkouts).toHaveLength(1)
+    expect(await salesOf(org)).toEqual(before)
+  })
+
+  it('expires a Checkout Stripe creates after its Order was started again, so only the new one can be paid', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    let again: { checkoutUrl: string | null } | undefined
+    org.payments.whileCreating(async () => {
+      again = await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+    })
+
+    await expect(
+      call(
+        event.register,
+        { code: org.code, ticketTypeId: org.paidTicketTypeId },
+        { context: buyer },
+      ),
+    ).rejects.toThrow()
+
+    const [restarted, late, ...more] = org.payments.checkouts
+    expect(more).toEqual([])
+    expect(restarted).toMatchObject({ url: again?.checkoutUrl, status: 'open' })
+    expect(late?.status).toBe('expired')
+    const sales = await salesOf(org)
+    expect(sales.payments.filter((row) => row.status === 'pending')).toEqual([
+      expect.objectContaining({ providerCheckoutId: restarted?.checkoutId }),
+    ])
+    expect(sales.registeredCount).toBe(1)
+  })
+
+  it('answers NOT_FOUND for a Person with no Checkout in progress', async () => {
+    const org = await orgWithPaidTicketType()
+    const visitor = { ...(await signedInPerson('Visitor')), payments: org.payments }
+
+    await expect(
+      call(event.startCheckoutAgain, { code: org.code }, { context: visitor }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(org.payments.checkouts).toEqual([])
+  })
+
+  it('leaves another buyer’s Checkout alone', async () => {
+    const { org, checkout } = await leftUnpaid()
+    const other = await signedInPerson('Other')
+    await buy(other, org)
+
+    await call(
+      event.startCheckoutAgain,
+      { code: org.code },
+      { context: { ...other, payments: org.payments } },
+    )
+
+    expect(org.payments.checkouts[0]).toMatchObject({
+      checkoutId: checkout.checkoutId,
+      status: 'open',
+    })
+    expect((await salesOf(org)).orders.find((row) => row.id === checkout.orderId)?.status).toBe(
+      'pending',
+    )
   })
 })

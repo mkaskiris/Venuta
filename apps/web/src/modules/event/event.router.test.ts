@@ -766,11 +766,25 @@ describe('event.getPublished', () => {
     expect(page.event.location).toEqual(summit.location)
   })
 
-  const stranger = { member: false, registered: false, joinLink: null, supportEmail: null }
+  const stranger = {
+    member: false,
+    registered: false,
+    paymentPending: false,
+    joinLink: null,
+    supportEmail: null,
+  }
 
   it.each([
-    ['the owner', 'owner', { member: true, registered: false, joinLink, supportEmail: null }],
-    ['a staff Member', 'staff', { member: true, registered: false, joinLink, supportEmail: null }],
+    [
+      'the owner',
+      'owner',
+      { member: true, registered: false, paymentPending: false, joinLink, supportEmail: null },
+    ],
+    [
+      'a staff Member',
+      'staff',
+      { member: true, registered: false, paymentPending: false, joinLink, supportEmail: null },
+    ],
     ['a signed-in non-Member', 'non-Member', stranger],
     ["another Org's owner", 'other owner', stranger],
     ['a signed-out visitor', 'signed out', null],

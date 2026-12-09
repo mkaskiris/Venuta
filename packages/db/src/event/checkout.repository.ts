@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type EventTx, type LockedEvent, underEvent } from './event.repository.ts'
+import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
 
 /** A paid Order waiting for its payment: the rows a checkout moves together. */
@@ -11,14 +11,67 @@ export type HeldOrder = {
   ticketTypeId: string
 }
 
-/** Stores the provider's checkout on the Org's pending payment `paymentId`. */
+/**
+ * The Person's pending Order for the public Event with `shortCode`, with its
+ * Stripe account and checkout; the checkout is null until Stripe created it.
+ */
+export async function findHeldOf(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<(HeldOrder & { accountId: string; checkoutId: string | null }) | undefined> {
+  const [found] = await db
+    .select({
+      orderId: order.id,
+      registrationId: registration.id,
+      paymentId: payment.id,
+      ticketTypeId: registration.ticketTypeId,
+      accountId: payment.providerAccountId,
+      checkoutId: payment.providerCheckoutId,
+    })
+    .from(registration)
+    .innerJoin(
+      event,
+      and(
+        eq(event.organizationId, registration.organizationId),
+        eq(event.id, registration.eventId),
+      ),
+    )
+    .innerJoin(
+      order,
+      and(
+        eq(order.organizationId, registration.organizationId),
+        eq(order.id, registration.orderId),
+      ),
+    )
+    .innerJoin(
+      payment,
+      and(eq(payment.organizationId, order.organizationId), eq(payment.orderId, order.id)),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        isPublic,
+        eq(registration.personId, personId),
+        eq(registration.status, 'pending'),
+        eq(order.status, 'pending'),
+        eq(payment.status, 'pending'),
+      ),
+    )
+  return found
+}
+
+/**
+ * Stores the provider's checkout on the Org's pending payment `paymentId`.
+ * False when the payment is no longer pending, as after starting it again.
+ */
 export async function storeCheckout(
   db: Db,
   orgId: string,
   paymentId: string,
   checkoutId: string,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const stored = await db
     .update(payment)
     .set({ providerCheckoutId: checkoutId })
     .where(
@@ -29,6 +82,8 @@ export async function storeCheckout(
         isNull(payment.providerCheckoutId),
       ),
     )
+    .returning({ id: payment.id })
+  return stored.length > 0
 }
 
 /**

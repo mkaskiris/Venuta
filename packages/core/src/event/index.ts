@@ -25,6 +25,7 @@ export {
   listRegistrationsOfEvent,
   type RegisteredEvent,
   registerForEvent,
+  startCheckoutAgain,
 } from './registration.ts'
 export {
   addTicketType,

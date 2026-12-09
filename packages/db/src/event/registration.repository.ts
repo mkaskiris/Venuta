@@ -187,21 +187,30 @@ const listedFields = {
 /** An Event as "Your Events" lists it, and as the email for a cancelled Registration names it. */
 export type ListedEventRow = RowOf<typeof listedFields>
 
-/** The Event with `shortCode`'s join link, if the Person's Registration for it is active. */
-export async function findActiveRegistration(
+/**
+ * The status of the Person's pending or active Registration for the Event with
+ * `shortCode`, with the Event's join link and Org.
+ */
+export async function findCurrentRegistration(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<{ onlineUrl: string | null; orgId: string } | undefined> {
+): Promise<
+  { status: RegistrationRow['status']; onlineUrl: string | null; orgId: string } | undefined
+> {
   const [found] = await db
-    .select({ onlineUrl: event.onlineUrl, orgId: event.organizationId })
+    .select({
+      status: registration.status,
+      onlineUrl: event.onlineUrl,
+      orgId: event.organizationId,
+    })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .where(
       and(
         eq(event.shortCode, shortCode),
         eq(registration.personId, personId),
-        eq(registration.status, 'active'),
+        inArray(registration.status, ['pending', 'active']),
       ),
     )
   return found

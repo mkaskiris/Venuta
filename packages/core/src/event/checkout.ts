@@ -48,8 +48,13 @@ export async function startCheckout(
     await release()
     throw new Error(`Stripe Checkout for Order ${held.orderId} failed: ${created.reason}`)
   }
-  await checkouts.storeCheckout(db, event.organizationId, held.paymentId, created.value.checkoutId)
-  return created.value.url
+  const { checkoutId, url } = created.value
+  if (!(await checkouts.storeCheckout(db, event.organizationId, held.paymentId, checkoutId))) {
+    // Its Order was started again meanwhile, so nothing would record this checkout's payment.
+    await payments.expireCheckout(held.accountId, checkoutId)
+    throw new Error(`Order ${held.orderId} was released before its Checkout was stored`)
+  }
+  return url
 }
 
 /**

@@ -54,4 +54,32 @@ describe('InMemoryPayments', () => {
       }),
     ).toEqual({ ok: false, reason: 'PAYMENT_ACCOUNT_UNREACHABLE' })
   })
+
+  it('expires an open checkout, keeps an expired one expired, and reports a paid one as paid', async () => {
+    const payments = new InMemoryPayments()
+    const created = await payments.createAccount({ id: 'org-1', name: 'Acme' }, 'NL')
+    if (!created.ok) throw new Error('not created')
+    const { accountId } = created.value
+    const checkout = async () => {
+      const result = await payments.createCheckout({
+        accountId,
+        orderId: 'order-1',
+        item: { name: 'VIP', priceCents: 12100, vatRateBp: 2100 },
+        currency: 'EUR',
+        expiresAt: new Date(),
+        buyerEmail: 'ada@example.com',
+        returnUrl: urls.returnUrl,
+      })
+      if (!result.ok) throw new Error(result.reason)
+      return result.value.checkoutId
+    }
+    const open = await checkout()
+    const paid = await checkout()
+    payments.pay(accountId, paid)
+
+    expect(await payments.expireCheckout(accountId, open)).toEqual({ paid: false })
+    expect(await payments.expireCheckout(accountId, open)).toEqual({ paid: false })
+    expect(await payments.expireCheckout(accountId, paid)).toEqual({ paid: true })
+    expect(() => payments.pay(accountId, open)).toThrow()
+  })
 })

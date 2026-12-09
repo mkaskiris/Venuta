@@ -103,6 +103,7 @@ describe('event.register', () => {
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
       registered: true,
+      paymentPending: false,
       joinLink: null,
       supportEmail: 'help@acme.example',
     })
@@ -759,12 +760,14 @@ describe('event.getPublished for an attendee', () => {
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
       registered: true,
+      paymentPending: false,
       joinLink,
       supportEmail: 'help@acme.example',
     })
     expect((await viewOf(other, org.code)).viewer).toEqual({
       member: false,
       registered: false,
+      paymentPending: false,
       joinLink: null,
       supportEmail: null,
     })
