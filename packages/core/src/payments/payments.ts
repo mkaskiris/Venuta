@@ -55,6 +55,8 @@ export interface CheckoutRequest {
   expiresAt: Date
   buyerEmail: string
   returnUrl: string
+  /** Markdown shown above the pay button saying paying accepts the Org's terms; null when it has none. */
+  termsAgreement: string | null
 }
 
 /** A checkout the buyer pays on the provider's page at `url`. */

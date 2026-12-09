@@ -25,7 +25,10 @@ export type OrgFields = {
 }
 
 /** The Org with `orgId`, or undefined. */
-export async function findById(db: Db, orgId: string): Promise<OrgFields | undefined> {
+export async function findById(
+  db: Pick<Db, 'select'>,
+  orgId: string,
+): Promise<OrgFields | undefined> {
   const [row] = await db.select(fields).from(organization).where(eq(organization.id, orgId))
   return row
 }

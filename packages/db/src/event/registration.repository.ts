@@ -105,7 +105,8 @@ export async function findRegisterState(
  * Takes a place on the Ticket Type, if it has room, through a new Order: a
  * free one completed and its Registration active; a paid one pending, with a
  * pending `payment` on the Org's Stripe account, its Registration holding the
- * place until it is paid. False, writing nothing, when the Ticket Type is full.
+ * place until it is paid, and the terms URL the buyer accepted on the Order.
+ * False, writing nothing, when the Ticket Type is full.
  */
 export async function register(
   tx: EventTx,
@@ -114,7 +115,7 @@ export async function register(
   personId: string,
   ids: { registrationId: string; orderId: string },
   vatAmountCents: number,
-  paid?: { paymentId: string; accountId: string },
+  paid?: { paymentId: string; accountId: string; acceptedTermsUrl: string | null },
 ): Promise<boolean> {
   const { organizationId, id: eventId } = of
   const counted = await tx
@@ -132,6 +133,7 @@ export async function register(
     totalCents: ticket.priceCents,
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
+    acceptedTermsUrl: paid?.acceptedTermsUrl ?? null,
   })
   await tx.insert(registration).values({
     id: ids.registrationId,

@@ -28,6 +28,7 @@ import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
 import { sendAfterCommit } from '#/modules/event/send-after-commit'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
+import { m } from '#/paraglide/messages'
 
 const code = z.string()
 /** The `version` of the Event or Ticket Type the change was made from; an outdated one is refused. */
@@ -82,19 +83,23 @@ export const event = {
    * Registers the signed-in Person for the Published Event with short code
    * `code` on its Ticket Type `ticketTypeId`. A free one registers them and
    * emails them; a paid one holds their place and answers the Stripe Checkout
-   * to pay on, and the webhook completes it.
+   * to pay on, and the webhook completes it. `acceptedTermsUrl` is the Org's
+   * terms URL the buyer accepted, which a paid one needs when the Org has one.
    */
   register: authed
-    .input(z.object({ code, ticketTypeId }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
+    .input(z.object({ code, ticketTypeId, acceptedTermsUrl: z.string().nullable().default(null) }))
+    .errors(
+      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TERMS_NOT_ACCEPTED'),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await registerForEvent(
         context.getDb(),
         context.payments,
         input.code,
         input.ticketTypeId,
-        context.person,
+        { ...context.person, acceptedTermsUrl: input.acceptedTermsUrl },
         context.baseUrl,
+        (url) => m.checkout_terms_agreement({ url }),
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       const registered = orThrow(result, errors)

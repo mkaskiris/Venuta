@@ -99,6 +99,13 @@
       "when": 1796760270786,
       "tag": "0013_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796808031224,
+      "tag": "0014_order_accepted_terms_url",
+      "breakpoints": true
     }
   ]
 }

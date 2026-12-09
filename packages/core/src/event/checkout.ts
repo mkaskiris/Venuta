@@ -8,8 +8,8 @@ import { supportEmailOf, toEvent } from './event.ts'
 /** How long the buyer has to pay before Stripe expires the Checkout and their place can go. */
 const checkoutMinutes = 30
 
-/** A pending Order's rows, with the line Stripe charges for it. */
-type Held = checkouts.HeldOrder & { accountId: string; item: CheckoutRequest['item'] }
+/** A pending Order's rows, with the line Stripe charges for it and the terms the buyer accepted. */
+type Held = checkouts.HeldOrder & Pick<CheckoutRequest, 'accountId' | 'item' | 'termsAgreement'>
 
 /**
  * Creates the Stripe Checkout for a held Order and returns its URL. Outside the
@@ -39,6 +39,7 @@ export async function startCheckout(
       expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
       buyerEmail,
       returnUrl: `${baseUrl}/events/${event.slug}`,
+      termsAgreement: held.termsAgreement,
     })
     .catch(async (error: unknown) => {
       await release()

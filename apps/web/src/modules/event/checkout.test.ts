@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, personByEmail, sentTo, signedInPerson } from '#/testing/auth'
 import { buy, cancelEvent, orgWithPaidTicketType, register, ticketTypesOf } from '#/testing/event'
+import { setTermsUrl } from '#/testing/organization'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
@@ -29,6 +30,8 @@ async function salesOf(org: PaidOrg) {
   return { orders, registrations, payments, registeredCount: paid?.registeredCount }
 }
 
+const terms = 'https://acme.example/terms'
+
 function viewOf(context: ORPCContext, code: string) {
   return call(event.getPublished, { code }, { context })
 }
@@ -49,6 +52,7 @@ describe('choosing a paid Ticket Type', () => {
       currency: 'EUR',
       buyerEmail: email,
       returnUrl: `http://localhost:3000/events/${org.eventSlug}`,
+      termsAgreement: null,
     })
     const expiresIn = checkout.expiresAt.getTime() - before
     expect(expiresIn).toBeGreaterThanOrEqual(30 * 60_000)
@@ -62,6 +66,7 @@ describe('choosing a paid Ticket Type', () => {
           totalCents: 12100,
           currency: 'EUR',
           status: 'pending',
+          acceptedTermsUrl: null,
         }),
       ],
       registrations: [
@@ -91,6 +96,48 @@ describe('choosing a paid Ticket Type', () => {
       registeredCount: 1,
     })
     expect(buyer.mailer.sent).toEqual([])
+  })
+
+  it('records the Org’s terms URL the buyer accepted on the Order, and shows the agreement above Stripe’s pay button', async () => {
+    const org = await orgWithPaidTicketType()
+    await setTermsUrl(org, terms)
+    const buyer = await signedInPerson('Buyer')
+    expect((await viewOf(buyer, org.code)).event.org.termsUrl).toBe(terms)
+
+    const checkout = await buy(buyer, org, terms)
+
+    expect(checkout.termsAgreement).toBe(
+      'By paying you agree to the [terms](https://acme.example/terms).',
+    )
+    expect((await salesOf(org)).orders).toMatchObject([{ acceptedTermsUrl: terms }])
+  })
+
+  it.each([
+    ['without accepting them', null],
+    ['having accepted terms the Org has since changed', 'https://acme.example/old-terms'],
+  ])('refuses a buyer of an Org with terms %s with TERMS_NOT_ACCEPTED before Stripe is called', async (_, accepted) => {
+    const org = await orgWithPaidTicketType()
+    await setTermsUrl(org, terms)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId, accepted)).rejects.toMatchObject({
+      code: 'TERMS_NOT_ACCEPTED',
+      defined: true,
+    })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await salesOf(org)).toMatchObject({ orders: [], registeredCount: 0 })
+  })
+
+  it('registers on a free Ticket Type of an Org with terms without accepting them', async () => {
+    const org = await orgWithPaidTicketType()
+    await setTermsUrl(org, terms)
+    const attendee = await signedInPerson('Attendee')
+
+    await register(attendee, org.code, org.ticketTypeId)
+
+    expect((await salesOf(org)).orders).toMatchObject([
+      { status: 'completed', acceptedTermsUrl: null },
+    ])
   })
 
   it('refuses a sold-out Ticket Type with SOLD_OUT before Stripe is called, counting a pending place as taken', async () => {
