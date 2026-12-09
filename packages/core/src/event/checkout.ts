@@ -2,7 +2,12 @@ import type { Db } from '@venuta/db'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
-import type { CheckoutCompleted, CheckoutRequest, Payments } from '../payments/payments.ts'
+import type {
+  CheckoutCompleted,
+  CheckoutExpired,
+  CheckoutRequest,
+  Payments,
+} from '../payments/payments.ts'
 import { supportEmailOf, toEvent } from './event.ts'
 
 /** How long the buyer has to pay before Stripe expires the Checkout and their place can go. */
@@ -28,7 +33,7 @@ export async function startCheckout(
     events.withLockedEvent(
       db,
       { orgId: event.organizationId, shortCode: event.shortCode },
-      (tx, locked) => checkouts.release(tx, locked, held),
+      (tx, locked) => checkouts.release(tx, locked, held.paymentId, 'cancelled'),
     )
   const created = await payments
     .createCheckout({
@@ -78,4 +83,20 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
     email: buyer.email,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   }
+}
+
+/**
+ * Records a Checkout that expired unpaid: its payment expired, its Order and
+ * Registration cancelled and the place back on sale. Changes nothing once the
+ * payment is no longer pending, so a repeat delivery, or one after the
+ * Checkout completed, is harmless.
+ */
+export async function expireCheckout(db: Db, expired: CheckoutExpired): Promise<void> {
+  const found = await checkouts.findByCheckout(db, expired.accountId, expired.checkoutId)
+  if (!found) return
+  await events.withLockedEvent(
+    db,
+    { orgId: found.orgId, shortCode: found.shortCode },
+    (tx, event) => checkouts.release(tx, event, found.paymentId, 'expired'),
+  )
 }

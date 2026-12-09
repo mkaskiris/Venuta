@@ -27,7 +27,8 @@ describe('readStripeWebhook', () => {
 
     expect(await readStripeWebhook(payload, sign(payload), secret)).toEqual({
       verified: true,
-      completed: {
+      checkout: {
+        type: 'completed',
         accountId: 'acct_1',
         checkoutId: 'cs_test_1',
         paymentId: 'pi_1',
@@ -43,17 +44,33 @@ describe('readStripeWebhook', () => {
     })
 
     expect(await readStripeWebhook(payload, sign(payload), secret)).toMatchObject({
-      completed: { invoiceId: 'in_1' },
+      checkout: { invoiceId: 'in_1' },
+    })
+  })
+
+  it('reads an expired Checkout on a connected account', async () => {
+    const payload = delivery('checkout.session.expired', 'acct_1', {
+      ...session,
+      payment_intent: null,
+    })
+
+    expect(await readStripeWebhook(payload, sign(payload), secret)).toEqual({
+      verified: true,
+      checkout: { type: 'expired', accountId: 'acct_1', checkoutId: 'cs_test_1' },
     })
   })
 
   it.each([
-    ['another type of event', delivery('checkout.session.expired', 'acct_1', session)],
+    ['another type of event', delivery('checkout.session.async_payment_failed', 'acct_1', session)],
     ["the platform's own account", delivery('checkout.session.completed', undefined, session)],
+    [
+      "an expiry on the platform's own account",
+      delivery('checkout.session.expired', undefined, session),
+    ],
   ])('verifies, then ignores, %s', async (_, payload) => {
     expect(await readStripeWebhook(payload, sign(payload), secret)).toEqual({
       verified: true,
-      completed: null,
+      checkout: null,
     })
   })
 
