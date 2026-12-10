@@ -8,10 +8,15 @@ import { emailOf, personByEmail, sentTo, signedInPerson } from '#/testing/auth'
 import {
   buy,
   cancelEvent,
+  moveEvent,
   orgWithPaidTicketType,
   type PublishedEventInput,
+  past,
+  publish,
   register,
+  summit,
   ticketTypesOf,
+  vip,
 } from '#/testing/event'
 import { setTermsUrl } from '#/testing/organization'
 import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
@@ -431,9 +436,22 @@ describe('the Stripe webhook', () => {
     expect(mailer.sent).toEqual([])
   })
 
-  it('records the payment but leaves the Registration cancelled, sending nothing, when the Event was cancelled first', async () => {
+  it.each([
+    ['', () => {}],
+    [
+      ' and its Stripe account was out of reach',
+      (org: PaidOrg) => org.payments.accounts.delete(org.accountId),
+    ],
+  ])('records the payment but leaves the Registration cancelled, sending nothing, when the buyer paid just before the Event was cancelled%s', async (_, breakStripe) => {
     const { org, checkout, mailer } = await bought()
+    org.payments.pay(org.accountId, checkout.checkoutId)
+    breakStripe(org)
     await cancelEvent(org.owner, org, org.current.version)
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }],
+      registeredCount: 0,
+    })
 
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), mailer)
 
@@ -690,5 +708,181 @@ describe('starting a paid Checkout again', () => {
     expect((await salesOf(org)).orders.find((row) => row.id === checkout.orderId)?.status).toBe(
       'pending',
     )
+  })
+})
+
+describe('an Event with pending payments', () => {
+  const statusOf = async (org: PaidOrg) => (await viewOf(org.owner, org.code)).event.status
+
+  it('expires every open Checkout for it when cancelled, then cancels its pending and active Registrations and pending Orders, leaving the Org’s other Event alone', async () => {
+    const org = await orgWithPaidTicketType()
+    const payer = await signedInPerson('Payer')
+    const paid = await buy(payer, org)
+    org.payments.pay(org.accountId, paid.checkoutId)
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, paid.checkoutId),
+      new InMemoryMailer(),
+    )
+    const first = await signedInPerson('First')
+    const open = [await buy(first, org), await buy(await signedInPerson('Second'), org)]
+    const otherEvent = await publish(
+      org.owner,
+      org.slug,
+      await call(event.create, { orgSlug: org.slug, event: summit }, { context: org.owner }),
+    )
+    const otherTicketType = await call(
+      event.addTicketType,
+      {
+        orgSlug: org.slug,
+        code: otherEvent.shortCode,
+        ticketType: { ...vip, capacity: null },
+      },
+      { context: org.owner },
+    )
+    const elsewhere = await buy(first, {
+      ...org,
+      code: otherEvent.shortCode,
+      paidTicketTypeId: otherTicketType.id,
+    })
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    const statusesWhenExpiring: string[] = []
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementation(async (...args) => {
+      statusesWhenExpiring.push(await statusOf(org))
+      return expire(...args)
+    })
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    expect(statusesWhenExpiring).toEqual(['published', 'published'])
+    expect(
+      Object.fromEntries(org.payments.checkouts.map((row) => [row.orderId, row.status])),
+    ).toEqual({
+      [paid.orderId]: 'paid',
+      ...Object.fromEntries(open.map((row) => [row.orderId, 'expired'])),
+      [elsewhere.orderId]: 'open',
+    })
+    const sales = await salesOf(org)
+    expect(Object.fromEntries(sales.orders.map((row) => [row.id, row.status]))).toEqual({
+      [paid.orderId]: 'completed',
+      ...Object.fromEntries(open.map((row) => [row.orderId, 'cancelled'])),
+    })
+    expect(sales.registrations.map((row) => row.status)).toEqual([
+      'cancelled',
+      'cancelled',
+      'cancelled',
+    ])
+    expect(Object.fromEntries(sales.payments.map((row) => [row.orderId, row.status]))).toEqual({
+      [paid.orderId]: 'succeeded',
+      ...Object.fromEntries(open.map((row) => [row.orderId, 'expired'])),
+      [elsewhere.orderId]: 'pending',
+    })
+    expect(sales.registeredCount).toBe(0)
+    expect(org.mailer.sent.flatMap((sent) => sent.to)).toEqual([{ email: await emailOf(payer) }])
+  })
+
+  it.each([
+    ['is outdated', 'EVENT_CONFLICT', async () => {}],
+    [
+      'comes after the Event started',
+      'EVENT_STARTED',
+      (org: PaidOrg) =>
+        moveEvent(org.owner, org.id, { startsAt: past.startsAt, endsAt: new Date('2099-05-20') }),
+    ],
+  ] as const)('keeps its Checkouts open when a cancel %s', async (_, code, arrange) => {
+    const org = await orgWithPaidTicketType()
+    await buy(await signedInPerson('Buyer'), org)
+    await arrange(org)
+    const loaded = await call(
+      event.get,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    const version = code === 'EVENT_CONFLICT' ? loaded.version + 1 : loaded.version
+
+    await expect(cancelEvent(org.owner, org, version)).rejects.toMatchObject({ code })
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'open' }])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'pending' }],
+      registeredCount: 1,
+    })
+  })
+
+  it('stays Published with its pending rows when Stripe fails to expire a Checkout', async () => {
+    const org = await orgWithPaidTicketType()
+    await buy(await signedInPerson('Buyer'), org)
+    vi.spyOn(org.payments, 'expireCheckout').mockRejectedValueOnce(new Error('Stripe is down'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toThrow('Stripe is down')
+
+    log.mockRestore()
+    expect(await statusOf(org)).toBe('published')
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'pending' }],
+      registrations: [{ status: 'pending' }],
+      payments: [{ status: 'pending' }],
+      registeredCount: 1,
+    })
+  })
+
+  it('also expires the Checkout of a buyer who arrives while the cancel is expiring the others', async () => {
+    const org = await orgWithPaidTicketType()
+    await buy(await signedInPerson('Buyer'), org)
+    const late = await signedInPerson('Late')
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...args) => {
+      await buy(late, org)
+      return expire(...args)
+    })
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }, { status: 'expired' }])
+    const sales = await salesOf(org)
+    expect(sales.orders.map((row) => row.status)).toEqual(['cancelled', 'cancelled'])
+    expect(sales.payments.map((row) => row.status)).toEqual(['expired', 'expired'])
+    expect(sales.registeredCount).toBe(0)
+  })
+
+  it('expires a Checkout Stripe creates after the Event was cancelled', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    org.payments.whileCreating(() => cancelEvent(org.owner, org, org.current.version))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toThrow()
+
+    log.mockRestore()
+    expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }],
+      payments: [{ status: 'cancelled', providerCheckoutId: null }],
+      registeredCount: 0,
+    })
+  })
+
+  it('can’t go back to Draft until the pending Registration is gone', async () => {
+    const org = await orgWithPaidTicketType()
+    const checkout = await buy(await signedInPerson('Buyer'), org)
+    const toDraft = () =>
+      call(
+        event.changeStatus,
+        { orgSlug: org.slug, code: org.code, version: org.current.version, status: 'draft' },
+        { context: org.owner },
+      )
+
+    await expect(toDraft()).rejects.toMatchObject({
+      code: 'EVENT_HAS_REGISTRATIONS',
+      defined: true,
+    })
+    expect(await statusOf(org)).toBe('published')
+
+    await deliverStripeWebhook(
+      checkoutExpired(org.accountId, checkout.checkoutId),
+      new InMemoryMailer(),
+    )
+    await expect(toDraft()).resolves.toMatchObject({ status: 'draft' })
   })
 })

@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
@@ -67,7 +67,7 @@ export async function findHeldOf(
 
 /**
  * Stores the provider's checkout on the Org's pending payment `paymentId`.
- * False when the payment is no longer pending, as after starting it again.
+ * False when the payment is no longer pending, as after starting it again or cancelling its Event.
  */
 export async function storeCheckout(
   db: Db,
@@ -88,6 +88,48 @@ export async function storeCheckout(
     )
     .returning({ id: payment.id })
   return stored.length > 0
+}
+
+/** A pending payment; its checkout is null until the provider created it. */
+export type PendingPayment = { paymentId: string; accountId: string; checkoutId: string | null }
+
+/**
+ * The locked Event's pending payments, locked too: `storeCheckout` doesn't take
+ * the Event's lock, so it could otherwise store a checkout on one after this read.
+ */
+export function lockPendingPayments(tx: EventTx, of: LockedEvent): Promise<PendingPayment[]> {
+  return tx
+    .select({
+      paymentId: payment.id,
+      accountId: payment.providerAccountId,
+      checkoutId: payment.providerCheckoutId,
+    })
+    .from(payment)
+    .innerJoin(
+      order,
+      and(eq(order.organizationId, payment.organizationId), eq(order.id, payment.orderId)),
+    )
+    .where(and(underEvent(of, order), eq(payment.status, 'pending')))
+    .for('update', { of: payment })
+}
+
+/** Ends the locked Event's payments `paymentIds` that are pending as `ended`. */
+export async function endPayments(
+  tx: EventTx,
+  of: LockedEvent,
+  paymentIds: string[],
+  ended: 'cancelled' | 'expired',
+): Promise<void> {
+  await tx
+    .update(payment)
+    .set({ status: ended })
+    .where(
+      and(
+        eq(payment.organizationId, of.organizationId),
+        inArray(payment.id, paymentIds),
+        eq(payment.status, 'pending'),
+      ),
+    )
 }
 
 /**
@@ -172,7 +214,8 @@ export async function findByCheckout(
 /**
  * Records the pending payment `paymentId` of the locked Event as succeeded
  * with the provider's payment and invoice, completes its Order and makes its
- * Registration active. Undefined when the payment isn't pending, as on a
+ * Registration active. Cancelling the Event cancels an Order whose payment is still
+ * pending, so a cancelled one completes too. Undefined when the payment isn't pending, as on a
  * repeat delivery; `activated` is null when its Registration was cancelled meanwhile.
  */
 export async function complete(
@@ -200,7 +243,7 @@ export async function complete(
   await tx
     .update(order)
     .set({ status: 'completed' })
-    .where(and(underEvent(of, order), eq(order.id, succeeded.orderId), eq(order.status, 'pending')))
+    .where(and(underEvent(of, order), eq(order.id, succeeded.orderId)))
   const [activated] = await tx
     .update(registration)
     .set({ status: 'active' })
