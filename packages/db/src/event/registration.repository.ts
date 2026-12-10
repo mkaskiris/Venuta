@@ -190,26 +190,39 @@ const listedFields = {
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /**
- * The status and price of the Person's pending or active Registration for the Event with
- * `shortCode`, with the Event's join link and Org.
+ * The Person's pending or active Registration for the Event with `shortCode`, with
+ * its payment's invoice, if any, and the Event's join link and Org.
  */
 export async function findCurrentRegistration(
   db: Db,
   shortCode: string,
   personId: string,
 ): Promise<
-  | (Pick<RegistrationRow, 'status' | 'priceCents'> & { onlineUrl: string | null; orgId: string })
+  | (Pick<RegistrationRow, 'id' | 'status' | 'priceCents'> & {
+      invoiceId: string | null
+      onlineUrl: string | null
+      orgId: string
+    })
   | undefined
 > {
   const [found] = await db
     .select({
+      id: registration.id,
       status: registration.status,
+      invoiceId: payment.providerInvoiceId,
       onlineUrl: event.onlineUrl,
       orgId: event.organizationId,
       priceCents: registration.priceCents,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .leftJoin(
+      payment,
+      and(
+        eq(payment.organizationId, registration.organizationId),
+        eq(payment.orderId, registration.orderId),
+      ),
+    )
     .where(
       and(
         eq(event.shortCode, shortCode),

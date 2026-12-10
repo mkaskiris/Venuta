@@ -8,6 +8,7 @@ import {
   createEvent,
   deleteTicketType,
   findEvent,
+  findInvoiceUrl,
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
@@ -37,6 +38,8 @@ const code = z.string()
 /** The `version` of the Event or Ticket Type the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
+/** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
+const needsInvoice = z.boolean().default(false)
 
 const registeringErrors = errorsFor(
   'REGISTRATION_CLOSED',
@@ -67,7 +70,7 @@ export const event = {
    * The Published Event with short code `code`, for anyone. `viewer` is set for
    * a signed-in Person, with whether their Registration is active or waiting for
    * its payment; only a Member of its Org or a registered attendee gets the join
-   * link, and only a registered attendee the Org's support email.
+   * link, and only a registered attendee the Org's support email and the id to open their invoice with.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
@@ -87,6 +90,7 @@ export const event = {
         registered: registration?.status === 'active',
         paymentPending: registration?.status === 'pending',
         paid: registration?.paid ?? false,
+        invoicedRegistrationId: registration?.invoicedRegistrationId ?? null,
         joinLink: memberJoinLink ?? registration?.joinLink ?? null,
         supportEmail: registration?.supportEmail ?? null,
       },
@@ -100,7 +104,14 @@ export const event = {
    * to pay on, and the webhook completes it.
    */
   register: authed
-    .input(z.object({ code, ticketTypeId, acceptedTermsUrl: z.string().nullable().default(null) }))
+    .input(
+      z.object({
+        code,
+        ticketTypeId,
+        acceptedTermsUrl: z.string().nullable().default(null),
+        needsInvoice,
+      }),
+    )
     .errors(registeringErrors)
     .handler(async ({ context, input, errors }) => {
       const result = await registerForEvent(
@@ -108,7 +119,11 @@ export const event = {
         context.payments,
         input.code,
         input.ticketTypeId,
-        { ...context.person, acceptedTermsUrl: input.acceptedTermsUrl },
+        {
+          ...context.person,
+          acceptedTermsUrl: input.acceptedTermsUrl,
+          needsInvoice: input.needsInvoice,
+        },
         context.baseUrl,
         (url) => m.checkout_terms_agreement({ url }),
       )
@@ -123,19 +138,34 @@ export const event = {
    * TERMS_NOT_ACCEPTED when the Org's terms URL has changed since.
    */
   startCheckoutAgain: authed
-    .input(z.object({ code }))
+    .input(z.object({ code, needsInvoice }))
     .errors(registeringErrors)
     .handler(async ({ context, input, errors }) => {
       const result = await startCheckoutAgain(
         context.getDb(),
         context.payments,
         input.code,
-        context.person,
+        { ...context.person, needsInvoice: input.needsInvoice },
         context.baseUrl,
         (url) => m.checkout_terms_agreement({ url }),
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return answerRegistration(context, input.code, orThrow(result, errors))
+    }),
+
+  /** Stripe's hosted page for the invoice of the signed-in Person's Registration. */
+  invoiceUrl: authed
+    .input(z.object({ registrationId: z.string() }))
+    .errors(errorsFor('PAYMENTS_NOT_CONFIGURED', 'PAYMENT_ACCOUNT_UNREACHABLE'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await findInvoiceUrl(
+        context.getDb(),
+        context.payments,
+        input.registrationId,
+        context.person.id,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
     }),
 
   /** Cancels the signed-in Person's free Registration for the Event with short code `code`. */
@@ -346,6 +376,7 @@ async function answerRegistration(
         to: context.person.email,
         event: registered.event,
         paid: false,
+        invoicedRegistrationId: null,
         baseUrl: context.baseUrl,
       }),
     )

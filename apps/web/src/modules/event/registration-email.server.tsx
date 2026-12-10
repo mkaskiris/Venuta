@@ -89,21 +89,35 @@ function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) 
   )
 }
 
-/** Confirms a Registration, with the Event as an .ics file for the attendee's calendar. */
+/**
+ * Confirms a Registration, with the Event as an .ics file for the attendee's
+ * calendar, and a link to the invoice when Stripe issued one for it.
+ */
 export async function registrationEmail({
   to,
   event,
   paid,
+  invoicedRegistrationId,
   baseUrl,
 }: {
   to: string
   event: RegisteredEvent
   paid: boolean
+  invoicedRegistrationId: string | null
   baseUrl: string
 }): Promise<EmailMessage> {
   const url = eventUrl(event.slug, baseUrl)
   const email = (
-    <RegistrationEmail event={event} paid={paid} place={placeOf(event.location)} url={url} />
+    <RegistrationEmail
+      event={event}
+      paid={paid}
+      place={placeOf(event.location)}
+      url={url}
+      invoiceUrl={
+        invoicedRegistrationId &&
+        new URL(`/registrations/${invoicedRegistrationId}/invoice`, baseUrl).toString()
+      }
+    />
   )
   return {
     from: sender,
@@ -120,11 +134,13 @@ function RegistrationEmail({
   paid,
   place,
   url,
+  invoiceUrl,
 }: {
   event: RegisteredEvent
   paid: boolean
   place: string
   url: string
+  invoiceUrl: string | null
 }) {
   const { location } = event
   const intro = m.registration_email_intro({ title: event.title })
@@ -141,6 +157,11 @@ function RegistrationEmail({
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
       <Text>{m.registration_email_calendar()}</Text>
+      {invoiceUrl ? (
+        <Text>
+          {m.registration_email_invoice()} <Link href={invoiceUrl}>{invoiceUrl}</Link>
+        </Text>
+      ) : null}
       <Text>{paid ? m.registration_paid_cancel() : m.registration_email_cancel()}</Text>
       <Text>
         {m.registration_email_support()}{' '}

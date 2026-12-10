@@ -105,6 +105,7 @@ describe('event.register', () => {
       registered: true,
       paymentPending: false,
       paid: false,
+      invoicedRegistrationId: null,
       joinLink: null,
       supportEmail: 'help@acme.example',
     })
@@ -765,6 +766,7 @@ describe('event.getPublished for an attendee', () => {
       registered: true,
       paymentPending: false,
       paid: false,
+      invoicedRegistrationId: null,
       joinLink,
       supportEmail: 'help@acme.example',
     })
@@ -773,6 +775,7 @@ describe('event.getPublished for an attendee', () => {
       registered: false,
       paymentPending: false,
       paid: false,
+      invoicedRegistrationId: null,
       joinLink: null,
       supportEmail: null,
     })

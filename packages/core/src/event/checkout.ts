@@ -7,6 +7,7 @@ import type {
   CheckoutExpired,
   CheckoutRequest,
   Payments,
+  PaymentsFailure,
 } from '../payments/payments.ts'
 import { supportEmailOf, toEvent } from './event.ts'
 
@@ -27,7 +28,7 @@ export async function startCheckout(
   payments: Payments,
   event: { organizationId: string; shortCode: string; slug: string; currency: string },
   held: Held,
-  buyerEmail: string,
+  buyer: { email: string; needsInvoice: boolean },
   baseUrl: string,
 ): Promise<Result<string, 'ORGANIZER_CANNOT_TAKE_PAYMENTS'>> {
   const release = () =>
@@ -42,9 +43,10 @@ export async function startCheckout(
     item: held.item,
     currency: event.currency,
     expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
-    buyerEmail,
+    buyerEmail: buyer.email,
     returnUrl: `${baseUrl}/events/${event.slug}`,
     termsAgreement: held.termsAgreement,
+    needsInvoice: buyer.needsInvoice,
   }).catch(async (error: unknown) => {
     await release()
     throw error
@@ -74,7 +76,8 @@ async function createIfAccountCanPay(payments: Payments, request: CheckoutReques
  * Records a paid Checkout: its payment succeeded, its Order completed and its
  * Registration active. The stored payment says which Org it belongs to, so a
  * Checkout on any other account changes nothing. Returns whom to send the
- * confirmation email to, or undefined when there is nobody: an unknown
+ * confirmation email to, with their Registration's id when Stripe issued an
+ * invoice for it, or undefined when there is nobody: an unknown
  * Checkout, a repeat delivery, or a Registration cancelled meanwhile.
  */
 export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
@@ -86,7 +89,7 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
       providerPaymentId: completed.paymentId,
       providerInvoiceId: completed.invoiceId,
     })
-    return recorded?.activated && { personId: recorded.activated.personId, event }
+    return recorded?.activated && { ...recorded.activated, event }
   })
   if (!done) return undefined
   const buyer = (await findPersonsAsShown(db, [done.personId])).get(done.personId)
@@ -94,8 +97,24 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
   const event = toEvent<events.EventRow>(done.event)
   return {
     email: buyer.email,
+    invoicedRegistrationId: completed.invoiceId ? done.registrationId : null,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   }
+}
+
+/**
+ * Stripe's hosted page for the invoice of the Person's Registration
+ * `registrationId`, read from Stripe on every call. A cancelled Registration
+ * keeps its invoice. Undefined when they have no such Registration with one.
+ */
+export async function findInvoiceUrl(
+  db: Db,
+  payments: Payments,
+  registrationId: string,
+  personId: string,
+): Promise<Result<{ url: string }, PaymentsFailure> | undefined> {
+  const found = await checkouts.findInvoiceOf(db, registrationId, personId)
+  return found && payments.readInvoiceUrl(found.accountId, found.invoiceId)
 }
 
 /**

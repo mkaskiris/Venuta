@@ -105,6 +105,13 @@ export class StripePayments implements Payments {
           ...(checkout.termsAgreement && {
             custom_text: { submit: { message: checkout.termsAgreement } },
           }),
+          ...(checkout.needsInvoice && {
+            invoice_creation: { enabled: true },
+            name_collection: { business: { enabled: true, optional: false } },
+            billing_address_collection: 'required',
+            // Optional: some companies and associations aren't VAT-registered.
+            tax_id_collection: { enabled: true, required: 'never' },
+          }),
           client_reference_id: checkout.orderId,
           metadata: { order_id: checkout.orderId },
           success_url: checkout.returnUrl,
@@ -135,6 +142,25 @@ export class StripePayments implements Payments {
       const session = await this.#stripe.checkout.sessions.retrieve(checkoutId, {}, onAccount)
       if (session.status === 'complete') return { ok: true, value: { paid: true } }
       if (session.status === 'expired') return { ok: true, value: { paid: false } }
+      throw error
+    }
+  }
+
+  async readInvoiceUrl(
+    accountId: string,
+    invoiceId: string,
+  ): ReturnType<Payments['readInvoiceUrl']> {
+    try {
+      const invoice = await this.#stripe.invoices.retrieve(
+        invoiceId,
+        {},
+        { stripeAccount: accountId },
+      )
+      // The hosted page shows the invoice as paid; the PDF, made before the payment, says "due".
+      if (!invoice.hosted_invoice_url) throw new Error(`Invoice ${invoiceId} has no hosted page`)
+      return { ok: true, value: { url: invoice.hosted_invoice_url } }
+    } catch (error) {
+      if (isUnreachable(error)) return unreachable
       throw error
     }
   }

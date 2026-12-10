@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
@@ -121,6 +121,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   const queryClient = useQueryClient()
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
+  const [needsInvoice, setNeedsInvoice] = useState(false)
   const { termsUrl } = event.org
   const acceptedTerms = termsUrl !== null && acceptedTermsUrl === termsUrl
   const sellsPaid = event.ticketTypes.some((ticketType) => ticketType.priceCents > 0)
@@ -161,6 +162,18 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               </Button>
             )}
           </div>
+          {viewer.invoicedRegistrationId ? (
+            // Each visit asks Stripe for the link, so hovering must not preload it.
+            <Link
+              to="/registrations/$registrationId/invoice"
+              params={{ registrationId: viewer.invoicedRegistrationId }}
+              preload={false}
+              target="_blank"
+              className="block text-sm underline"
+            >
+              {m.registration_invoice_view()}
+            </Link>
+          ) : null}
           {viewer.paid && !started ? (
             <p className="text-sm text-muted-foreground">{m.registration_paid_cancel()}</p>
           ) : null}
@@ -177,22 +190,25 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     }
     if (viewer?.paymentPending) {
       return (
-        <div className="flex items-center gap-4">
-          <p className="font-medium">{m.registration_payment_pending()}</p>
-          {started ? null : (
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => {
-                register.reset()
-                startAgain.mutate({ code: event.shortCode })
-              }}
-            >
-              {startAgain.isPending
-                ? m.registration_starting_again()
-                : m.registration_start_again()}
-            </Button>
-          )}
+        <div className="space-y-2">
+          <div className="flex items-center gap-4">
+            <p className="font-medium">{m.registration_payment_pending()}</p>
+            {started ? null : (
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  register.reset()
+                  startAgain.mutate({ code: event.shortCode, needsInvoice })
+                }}
+              >
+                {startAgain.isPending
+                  ? m.registration_starting_again()
+                  : m.registration_start_again()}
+              </Button>
+            )}
+          </div>
+          {started ? null : <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />}
         </div>
       )
     }
@@ -242,6 +258,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                     code: event.shortCode,
                     ticketTypeId: ticketType.id,
                     acceptedTermsUrl: ticketType.priceCents > 0 && acceptedTerms ? termsUrl : null,
+                    needsInvoice: ticketType.priceCents > 0 && needsInvoice,
                   })
                 }}
               >
@@ -269,6 +286,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
           </span>
         </Label>
       ) : null}
+      {canBuy ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}
       {(viewer?.registered ? viewer.paid : sellsPaid) ? (
         <p className="text-sm text-muted-foreground">{m.registration_refund_policy()}</p>
       ) : null}
@@ -278,6 +296,33 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         </Alert>
       ) : null}
     </section>
+  )
+}
+
+/** Asks, before Checkout, whether the buyer needs an invoice: one can't be requested after paying. */
+function InvoiceOption({
+  checked,
+  onChange,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const hintId = useId()
+  return (
+    <div className="space-y-1">
+      <Label>
+        <input
+          type="checkbox"
+          checked={checked}
+          aria-describedby={hintId}
+          onChange={(change) => onChange(change.target.checked)}
+        />
+        {m.registration_invoice_needed()}
+      </Label>
+      <p id={hintId} className="text-sm text-muted-foreground">
+        {m.registration_invoice_hint()}
+      </p>
+    </div>
   )
 }
 

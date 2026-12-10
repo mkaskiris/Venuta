@@ -32,6 +32,7 @@ export async function handleStripeWebhook(
             to: registered.email,
             event: registered.event,
             paid: true,
+            invoicedRegistrationId: registered.invoicedRegistrationId,
             baseUrl: services.baseUrl,
           }),
         )

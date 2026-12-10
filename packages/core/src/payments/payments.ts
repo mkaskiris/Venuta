@@ -51,6 +51,11 @@ export interface Payments {
     accountId: string,
     checkoutId: string,
   ): Promise<Result<{ paid: boolean }, PaymentsFailure>>
+  /** The provider's hosted page for the invoice `invoiceId` on the Org's account `accountId`. The link can expire, so never store it. */
+  readInvoiceUrl(
+    accountId: string,
+    invoiceId: string,
+  ): Promise<Result<{ url: string }, PaymentsFailure>>
 }
 
 export interface CheckoutRequest {
@@ -66,6 +71,8 @@ export interface CheckoutRequest {
   returnUrl: string
   /** Markdown shown above the pay button saying paying accepts the Org's terms; null when it has none. */
   termsAgreement: string | null
+  /** Issues an invoice once paid: requires the buyer's company name and billing address, and asks for their VAT ID. */
+  needsInvoice: boolean
 }
 
 /** A checkout the buyer pays on the provider's page at `url`. */
@@ -98,4 +105,5 @@ export const notConfiguredPayments: Payments = {
   expireCheckout: async () => {
     throw new Error('Payments are not configured')
   },
+  readInvoiceUrl: async () => fail('PAYMENTS_NOT_CONFIGURED'),
 }

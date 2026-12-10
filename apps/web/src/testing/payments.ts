@@ -1,8 +1,12 @@
 import { createHmac } from 'node:crypto'
-import type { InMemoryMailer } from '@venuta/core/testing'
+import { InMemoryMailer, type InMemoryPayments } from '@venuta/core/testing'
+import { schema } from '@venuta/db'
+import { eq } from 'drizzle-orm'
 import { handleStripeWebhook } from '#/modules/event/checkout-webhook.server'
+import type { ORPCContext } from '#/orpc/procedures'
 import { testBaseUrl } from './auth'
 import { testDb } from './db'
+import { buy } from './event'
 
 /** The webhook endpoint's secret in tests. */
 const webhookSecret = 'whsec_test_secret'
@@ -64,4 +68,21 @@ export function deliverStripeWebhook(
     baseUrl: testBaseUrl,
     webhookSecret,
   })
+}
+
+/** Buys the Org's paid Ticket Type with an invoice, pays it and delivers Stripe's webhook. */
+export async function buyInvoiced(
+  buyer: ORPCContext,
+  org: { accountId: string; code: string; paidTicketTypeId: string; payments: InMemoryPayments },
+  mailer = new InMemoryMailer(),
+) {
+  const { checkoutId, orderId } = await buy(buyer, org, { needsInvoice: true })
+  const invoiceId = org.payments.pay(org.accountId, checkoutId)
+  await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId, { invoiceId }), mailer)
+  const [registration] = await testDb()
+    .select({ id: schema.registration.id })
+    .from(schema.registration)
+    .where(eq(schema.registration.orderId, orderId))
+  if (!invoiceId || !registration) throw new Error('No invoiced Registration')
+  return { invoiceId, registrationId: registration.id }
 }
