@@ -17,6 +17,9 @@ export interface ApiPerson {
   rpc: <T = unknown>(path: string, input: unknown) => Promise<T>
 }
 
+/** The password of every Person `signedInPerson` signs up. */
+export const password = 'correct horse battery staple'
+
 /** An email address no other test uses. */
 export function newEmail() {
   return `${randomUUID()}@example.com`
@@ -34,7 +37,6 @@ export async function signedInPerson(
   email = newEmail(),
 ): Promise<ApiPerson> {
   const origin = test.info().project.use.baseURL ?? 'http://localhost:3000'
-  const password = 'correct horse battery staple'
   const headers = { origin, 'cf-connecting-ip': ip }
 
   async function send(path: string, data: unknown): Promise<unknown> {
