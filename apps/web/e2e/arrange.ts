@@ -17,6 +17,9 @@ export interface ApiPerson {
   rpc: <T = unknown>(path: string, input: unknown) => Promise<T>
 }
 
+/** The password of every Person `signedInPerson` signs up. */
+export const password = 'correct horse battery staple'
+
 /** An email address no other test uses. */
 export function newEmail() {
   return `${randomUUID()}@example.com`
@@ -34,7 +37,6 @@ export async function signedInPerson(
   email = newEmail(),
 ): Promise<ApiPerson> {
   const origin = test.info().project.use.baseURL ?? 'http://localhost:3000'
-  const password = 'correct horse battery staple'
   const headers = { origin, 'cf-connecting-ip': ip }
 
   async function send(path: string, data: unknown): Promise<unknown> {
@@ -316,6 +318,32 @@ export async function registerAsSold(
         ),
       ),
   )
+}
+
+/** Records the payment `paymentId` on the Stripe account `accountId` for `person`'s one Order, as sold. */
+export async function recordPayment(
+  person: ApiPerson,
+  paid: { accountId: string; paymentId: string; amountCents: number },
+) {
+  await inAppDb(async (db) => {
+    const [order] = await db
+      .select({ id: schema.order.id, organizationId: schema.order.organizationId })
+      .from(schema.order)
+      .innerJoin(schema.person, eq(schema.person.id, schema.order.personId))
+      .where(eq(schema.person.email, person.email))
+    if (!order) throw new Error(`No Order of ${person.email}`)
+    await db.insert(schema.payment).values({
+      id: randomUUID(),
+      organizationId: order.organizationId,
+      orderId: order.id,
+      provider: 'stripe',
+      providerAccountId: paid.accountId,
+      providerPaymentId: paid.paymentId,
+      amountCents: paid.amountCents,
+      currency: defaultEvent.currency,
+      status: 'succeeded',
+    })
+  })
 }
 
 /** `manager` adds a paid Ticket Type to the Org's Draft Event at URL segment `slug`. */

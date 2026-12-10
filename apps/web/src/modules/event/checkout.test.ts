@@ -4,7 +4,15 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { emailOf, personByEmail, sentTo, signedInPerson } from '#/testing/auth'
+import {
+  contextOf,
+  emailOf,
+  ownedOrg,
+  personByEmail,
+  refusals,
+  sentTo,
+  signedInPerson,
+} from '#/testing/auth'
 import {
   buy,
   cancelEvent,
@@ -277,7 +285,9 @@ describe('choosing a paid Ticket Type', () => {
       { context: org.owner },
     )
 
-    expect(items).toMatchObject([{ name: 'Buyer', status: 'pending', priceCents: 12100 }])
+    expect(items).toMatchObject([
+      { name: 'Buyer', status: 'pending', priceCents: 12100, paymentUrl: null },
+    ])
   })
 })
 
@@ -305,6 +315,92 @@ describe('a paid Registration', () => {
       { context: org.owner },
     )
     expect(items).toMatchObject([{ name: 'Buyer', status: 'active', priceCents: 12100 }])
+  })
+
+  /** An Org's only paid place, bought and paid, with its Registration. */
+  async function paidRegistration() {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    const buyer = await signedInPerson('Buyer')
+    const { checkoutId } = await buy(buyer, org)
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+    const [registration] = (await salesOf(org)).registrations
+    if (!registration) throw new Error('Not registered')
+    return { org, buyer, checkoutId, registrationId: registration.id }
+  }
+
+  function cancelAttendee(
+    context: ORPCContext,
+    org: { slug: string; code: string },
+    registrationId: string,
+  ) {
+    return call(
+      event.cancelAttendeeRegistration,
+      { orgSlug: org.slug, code: org.code, registrationId },
+      { context },
+    )
+  }
+
+  it.each(refusals('FORBIDDEN'))('cancelled by %s: refused with %s', async (caller, refusal) => {
+    const { org, registrationId } = await paidRegistration()
+    const context = await contextOf(caller, org)
+
+    const cancelled = cancelAttendee(context, org, registrationId)
+
+    if (refusal) await expect(cancelled).rejects.toMatchObject({ code: refusal })
+    else await expect(cancelled).resolves.toBeUndefined()
+    expect(await salesOf(org)).toMatchObject({
+      registrations: [{ status: refusal ? 'active' : 'cancelled' }],
+      orders: [{ status: 'completed' }],
+      payments: [{ status: 'succeeded' }],
+      registeredCount: refusal ? 1 : 0,
+    })
+  })
+
+  it('cancelled by an organizer frees the seat for another buyer, and the email says the organizer handles refunds', async () => {
+    const { org, buyer, registrationId } = await paidRegistration()
+
+    await cancelAttendee(org.owner, org, registrationId)
+
+    const [sent, ...more] = sentTo(org.mailer, await emailOf(buyer))
+    expect(more).toEqual([])
+    expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
+    for (const body of [sent?.text, sent?.html]) {
+      expect(body).toContain('The organizer handles refunds')
+    }
+    await buy(await signedInPerson('Next buyer'), org)
+    expect((await salesOf(org)).registeredCount).toBe(1)
+  })
+
+  it("can't be cancelled by another Org's owner", async () => {
+    const { org, registrationId } = await paidRegistration()
+    const other = await ownedOrg()
+
+    await expect(
+      cancelAttendee(other.owner, { slug: other.slug, code: org.code }, registrationId),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await salesOf(org)).toMatchObject({
+      registrations: [{ status: 'active' }],
+      registeredCount: 1,
+    })
+    expect(other.mailer.sent).toEqual([])
+  })
+
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['staff', false],
+  ] as const)('lists its payment in Stripe to %s: %s', async (caller, shown) => {
+    const { org, checkoutId } = await paidRegistration()
+
+    const { items } = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: await contextOf(caller, org) },
+    )
+
+    expect(items.map((item) => item.paymentUrl)).toEqual([
+      shown ? `https://dashboard.stripe.test/${org.accountId}/payments/pi_${checkoutId}` : null,
+    ])
   })
 })
 
