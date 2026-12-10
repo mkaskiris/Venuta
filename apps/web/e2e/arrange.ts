@@ -318,6 +318,32 @@ export async function registerAsSold(
   )
 }
 
+/** Records the payment `paymentId` on the Stripe account `accountId` for `person`'s one Order, as sold. */
+export async function recordPayment(
+  person: ApiPerson,
+  paid: { accountId: string; paymentId: string; amountCents: number },
+) {
+  await inAppDb(async (db) => {
+    const [order] = await db
+      .select({ id: schema.order.id, organizationId: schema.order.organizationId })
+      .from(schema.order)
+      .innerJoin(schema.person, eq(schema.person.id, schema.order.personId))
+      .where(eq(schema.person.email, person.email))
+    if (!order) throw new Error(`No Order of ${person.email}`)
+    await db.insert(schema.payment).values({
+      id: randomUUID(),
+      organizationId: order.organizationId,
+      orderId: order.id,
+      provider: 'stripe',
+      providerAccountId: paid.accountId,
+      providerPaymentId: paid.paymentId,
+      amountCents: paid.amountCents,
+      currency: defaultEvent.currency,
+      status: 'succeeded',
+    })
+  })
+}
+
 /** `manager` adds a paid Ticket Type to the Org's Draft Event at URL segment `slug`. */
 export async function addTicketType(
   manager: ApiPerson,

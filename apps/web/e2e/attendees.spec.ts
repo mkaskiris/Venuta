@@ -1,13 +1,16 @@
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import {
   addMember,
   createEvent,
   createOrg,
   publishEvent,
+  recordPayment,
   register,
   registerAsSold,
   signedInPerson,
   signInPage,
+  testStripeAccount,
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
@@ -43,6 +46,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText("Cancel Ada Attendee's registration?")
+  await expect(dialog).not.toContainText('Stripe')
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   await shot('confirm-cancel')
   await dialog.getByRole('button', { name: 'Cancel registration' }).click()
@@ -61,6 +65,48 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
   await shot('registered-again')
+})
+
+test('an admin cancels a paid Registration, told to refund it in Stripe, and the attendee is told the organizer handles refunds', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const admin = await signInPage(page, 'Alan Admin')
+  // The owner and then the attendee share `request`'s cookies, so the owner finishes first.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 50 })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, admin, 'admin')
+  const attendee = await signedInPerson(request, 'Ada Attendee')
+  await registerAsSold(attendee, slug, { status: 'active', priceCents: 12100 })
+  const paymentId = `pi_${randomUUID()}`
+  await recordPayment(attendee, { accountId: accountId ?? '', paymentId, amountCents: 12100 })
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByText('1 of 50 registered')).toBeVisible()
+  await showAttendees(page)
+  await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Refunds are made in Stripe.')
+  await expect(dialog.getByRole('link', { name: 'Open the payment in Stripe' })).toHaveAttribute(
+    'href',
+    `https://dashboard.stripe.com/${accountId}/test/payments/${paymentId}`,
+  )
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('confirm-cancel-paid')
+  await dialog.getByRole('button', { name: 'Cancel registration' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Cancelled')
+  await expect(page.getByText('0 of 50 registered')).toBeVisible()
+  await shot('cancelled-paid')
+
+  const email = await emailTo(attendee.email, 'Your registration for Tech Summit was cancelled')
+  expect(email.Text).toContain('The organizer handles refunds')
 })
 
 test('staff see the attendee list but cannot cancel a Registration', async ({ page, request }) => {

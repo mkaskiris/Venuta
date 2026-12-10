@@ -162,16 +162,25 @@ export async function register(
   return true
 }
 
+/** Cancels the Registration and frees its place; throws when it is already cancelled, so a place is freed once. */
 export async function cancel(
   tx: EventTx,
   of: LockedEvent,
   which: Pick<RegistrationRow, 'id' | 'ticketTypeId'>,
   cancelledBy: string,
 ): Promise<void> {
-  await tx
+  const cancelled = await tx
     .update(registration)
     .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
-    .where(and(underEvent(of, registration), eq(registration.id, which.id)))
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.id, which.id),
+        ne(registration.status, 'cancelled'),
+      ),
+    )
+    .returning({ id: registration.id })
+  if (!cancelled.length) throw new Error(`Registration ${which.id} is already cancelled`)
   await tx
     .update(ticketType)
     .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
@@ -248,7 +257,10 @@ const attendeeFields = {
   createdAt: registration.createdAt,
 } as const
 
-type AttendeeRow = RowOf<typeof attendeeFields>
+/** `payment` is null unless the provider took one for the Registration's Order. */
+type AttendeeRow = RowOf<typeof attendeeFields> & {
+  payment: { accountId: string; paymentId: string | null } | null
+}
 
 /**
  * Rows after the Registration `cursor` in newest-first order, among the rows
@@ -264,7 +276,10 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
   )
 }
 
-/** The Registrations, pending, active and cancelled, for the Org's Event with `shortCode`, newest first. */
+/**
+ * The Registrations, pending, active and cancelled, for the Org's Event with
+ * `shortCode`, newest first, each with its succeeded payment.
+ */
 export async function listOfEvent(
   db: Db,
   orgId: string,
@@ -273,9 +288,20 @@ export async function listOfEvent(
 ): Promise<Page<AttendeeRow>> {
   const scope = eq(registration.organizationId, orgId)
   const rows = await db
-    .select(attendeeFields)
+    .select({
+      ...attendeeFields,
+      payment: { accountId: payment.providerAccountId, paymentId: payment.providerPaymentId },
+    })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .leftJoin(
+      payment,
+      and(
+        eq(payment.organizationId, registration.organizationId),
+        eq(payment.orderId, registration.orderId),
+        eq(payment.status, 'succeeded'),
+      ),
+    )
     .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
     .orderBy(desc(registration.createdAt), desc(registration.id))
     .limit(limit + 1)

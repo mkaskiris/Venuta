@@ -22,6 +22,7 @@ export function ConfirmCancel({
   trigger,
   title,
   description,
+  children,
   keepLabel,
   confirmLabel,
   pendingLabel,
@@ -33,6 +34,8 @@ export function ConfirmCancel({
   title: string
   /** One paragraph each. */
   description: string[]
+  /** Shown under the description, such as a link. */
+  children?: ReactNode
   keepLabel: string
   confirmLabel: string
   pendingLabel: string
@@ -60,6 +63,7 @@ export function ConfirmCancel({
             <AlertDialogDescription key={paragraph}>{paragraph}</AlertDialogDescription>
           ))}
         </AlertDialogHeader>
+        {children}
         {alert ??
           (error ? (
             <Alert variant="destructive">

@@ -61,6 +61,10 @@ export class InMemoryPayments implements Payments {
     return ok({ paid: checkout.status === 'paid' })
   }
 
+  paymentUrl(accountId: string, paymentId: string) {
+    return `https://dashboard.stripe.test/${accountId}/payments/${paymentId}`
+  }
+
   /** Marks the open checkout paid, as the buyer paying it on Stripe's page would. */
   pay(accountId: string, checkoutId: string): void {
     const checkout = this.#checkout(accountId, checkoutId)
