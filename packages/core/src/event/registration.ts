@@ -16,7 +16,8 @@ import { vatAmountCents } from './vat.ts'
  * free one registers them at once, through a completed free Order, and returns
  * the Event and its Org's support email for the confirmation email. A paid one
  * holds their place through a pending Order and returns the Stripe Checkout
- * they pay it on. Undefined when there is no such Event or Ticket Type.
+ * they pay it on, or frees it again when the Org can't take payments.
+ * Undefined when there is no such Event or Ticket Type.
  */
 export async function registerForEvent(
   db: Db,
@@ -28,7 +29,7 @@ export async function registerForEvent(
 ): Promise<
   | Result<
       { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
-      'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED'
+      'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED' | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
   | undefined
 > {
@@ -45,8 +46,8 @@ export async function registerForEvent(
     let payment: { paymentId: string; accountId: string } | undefined
     if (priceCents > 0) {
       const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
-      // Pricing a Ticket Type and publishing need a connected account, and it can't be disconnected meanwhile.
-      if (!paymentAccountId) throw new Error(`Org ${event.organizationId} has no Stripe account`)
+      // A paid Ticket Type can stay on sale after a disconnect that raced its pricing (VEN-58).
+      if (!paymentAccountId) return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
       payment = { paymentId: crypto.randomUUID(), accountId: paymentAccountId }
     }
     const counted = await registrations.register(
@@ -70,7 +71,8 @@ export async function registerForEvent(
   if (!taken?.ok) return taken
   const { event, held } = taken.value
   if (held) {
-    return ok({ checkoutUrl: await startCheckout(db, payments, event, held, buyer.email, baseUrl) })
+    const checkout = await startCheckout(db, payments, event, held, buyer.email, baseUrl)
+    return checkout.ok ? ok({ checkoutUrl: checkout.value }) : checkout
   }
   return ok({
     checkoutUrl: null,

@@ -139,6 +139,63 @@ describe('choosing a paid Ticket Type', () => {
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
   })
 
+  it.each([
+    'restricted',
+    'onboarding_incomplete',
+  ] as const)('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS and frees the place when the Org’s Stripe account is %s', async (state) => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    org.payments.update(org.accountId, { state })
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      defined: true,
+      message: "This organizer can't take payments right now.",
+    })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }],
+      payments: [{ status: 'cancelled', providerCheckoutId: null }],
+      registeredCount: 0,
+    })
+    expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+  })
+
+  it('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS when Stripe no longer has the Org’s account', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    org.payments.accounts.delete(org.accountId)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+    })
+    expect(await salesOf(org)).toMatchObject({ registeredCount: 0 })
+  })
+
+  it('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS, holding no place, when a paid Ticket Type is on sale while the Org’s Stripe is disconnected', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    // The VEN-58 race: disconnect and pricing a Ticket Type above 0 at once can leave this state.
+    await org.owner
+      .getDb()
+      .update(schema.organization)
+      .set({ paymentConnectedAt: null })
+      .where(eq(schema.organization.id, org.orgId))
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      defined: true,
+    })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [],
+      registrations: [],
+      payments: [],
+      registeredCount: 0,
+    })
+  })
+
   it('shows a pending Registration in the attendee list as pending, not cancelled', async () => {
     const org = await orgWithPaidTicketType()
     await buy(await signedInPerson('Buyer'), org)

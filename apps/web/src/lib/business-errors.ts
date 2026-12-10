@@ -31,6 +31,10 @@ export const businessErrors = {
   PAYMENT_ACCOUNT_CONNECTED: { status: 409, message: m.payments_account_connected() },
   PAYMENTS_NOT_ENABLED: { status: 409, message: m.payments_not_enabled() },
   PAID_TICKETS_ON_SALE: { status: 409, message: m.payments_paid_tickets_on_sale() },
+  ORGANIZER_CANNOT_TAKE_PAYMENTS: {
+    status: 409,
+    message: m.payments_organizer_cannot_take_payments(),
+  },
   TICKET_TYPE_CONFLICT: { status: 409, message: m.ticket_types_conflict() },
   TICKET_TYPE_HAS_REGISTRATIONS: { status: 409, message: m.ticket_types_has_registrations() },
   CAPACITY_BELOW_REGISTERED: { status: 409, message: m.ticket_types_capacity_below_registered() },

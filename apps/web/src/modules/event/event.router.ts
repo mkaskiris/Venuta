@@ -86,7 +86,14 @@ export const event = {
    */
   register: authed
     .input(z.object({ code, ticketTypeId }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
+    .errors(
+      errorsFor(
+        'REGISTRATION_CLOSED',
+        'SOLD_OUT',
+        'ALREADY_REGISTERED',
+        'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      ),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await registerForEvent(
         context.getDb(),

@@ -306,6 +306,7 @@
   "payments_country_hint": "Stripe needs it to set up the account, and it can't be changed later.",
   "payments_not_enabled": "Paid tickets need a Stripe account that can take payments.",
   "payments_paid_tickets_on_sale": "A published Event sells paid tickets. Make them free, or move the Event to Draft, before disconnecting Stripe.",
+  "payments_organizer_cannot_take_payments": "This organizer can't take payments right now.",
   "events_currency_locked": "The currency can't change once the Event has orders.",
   "events_field_currency": "Currency",
   "events_currency_locked_hint": "Fixed once the Event has orders.",
