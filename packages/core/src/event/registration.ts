@@ -17,8 +17,7 @@ import { vatAmountCents } from './vat.ts'
  * free one registers them at once, through a completed free Order, and returns
  * the Event and its Org's support email for the confirmation email. A paid one
  * holds their place through a pending Order and returns the Stripe Checkout
- * they pay it on, or frees it again when the Org can't take payments.
- * Undefined when there is no such Event or Ticket Type.
+ * they pay it on. Undefined when there is no such Event or Ticket Type.
  */
 export function registerForEvent(
   db: Db,
@@ -54,8 +53,8 @@ export async function startCheckoutAgain(
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
-    // On an account out of reach it can't be expired, but Stripe won't report it paid either.
-    if (expired.ok && expired.value.paid) return fail('ALREADY_REGISTERED')
+    if (!expired.ok) return giveUpHeldPlace(db, shortCode, held.registrationId, buyer.id)
+    if (expired.value.paid) return fail('ALREADY_REGISTERED')
   }
   return register(
     db,
@@ -67,6 +66,19 @@ export async function startCheckoutAgain(
     termsAgreement,
     held,
   )
+}
+
+/**
+ * Frees the place of a Checkout on an account out of reach. Stripe can't say whether it was
+ * paid, so its Order and payment stay pending for a late webhook to record.
+ */
+function giveUpHeldPlace(db: Db, shortCode: string, registrationId: string, personId: string) {
+  return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
+    const found = await registrations.findById(tx, event, registrationId)
+    if (found?.status === 'active') return fail('ALREADY_REGISTERED')
+    if (found?.status === 'pending') await registrations.cancel(tx, event, found, personId)
+    return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
+  })
 }
 
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */

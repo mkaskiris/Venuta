@@ -639,8 +639,27 @@ describe('starting a paid Checkout again', () => {
 
     const sales = await salesOf(org)
     expect(sales.registeredCount).toBe(0)
-    expect(sales.orders.every((row) => row.status === 'cancelled')).toBe(true)
+    expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)
     expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(false)
+  })
+
+  it('still records the payment when the old Checkout was paid before its Stripe account was gone', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid()
+    org.payments.pay(org.accountId, checkout.checkoutId)
+    org.payments.accounts.delete(org.accountId)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS' })
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, checkout.checkoutId),
+      new InMemoryMailer(),
+    )
+
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'completed' }],
+      payments: [{ status: 'succeeded' }],
+      registrations: [{ status: 'cancelled' }],
+      registeredCount: 0,
+    })
   })
 
   it('answers NOT_FOUND for a Person with no Checkout in progress', async () => {

@@ -62,7 +62,6 @@ export async function startCheckout(
   return ok(url)
 }
 
-/** The Checkout, or undefined when Stripe says the account can't take payments or is gone. */
 async function createIfAccountCanPay(payments: Payments, request: CheckoutRequest) {
   // Stripe refuses a Checkout on such an account with an error that looks like any other.
   const account = await payments.readAccount(request.accountId)
