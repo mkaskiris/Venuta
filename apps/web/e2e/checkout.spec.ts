@@ -14,7 +14,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
-import { gotoHydrated } from './session'
+import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 import { deliverCheckoutCompleted } from './stripe'
 
@@ -31,6 +31,14 @@ async function checkoutLoaded(page: Page) {
   await expect(page.locator('.App')).toHaveCSS('opacity', '1')
   await expect(cardForm(page).locator('.p-ExpressCheckoutView')).toHaveCSS('opacity', '1')
   return page.url()
+}
+
+/** Expects an unpaid Checkout to have expired; Stripe shows the same page for a paid one. */
+async function expectCheckoutExpired(page: Page) {
+  await expect(page.getByRole('heading', { name: 'You’re all done here' })).toBeVisible()
+  await expect(page.getByText('this checkout session has timed out')).toBeVisible()
+  // Stripe's loading skeleton fades out behind the message, then leaves the page.
+  await expect(page.locator('.LOADING-container')).toHaveCount(0)
 }
 
 async function fillTestCard(page: Page) {
@@ -200,13 +208,9 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   await expectTermsAgreement(page, terms)
   await shot('new-checkout')
 
-  // Stripe shows the same page for a paid Checkout; nothing is paid yet, so this one expired.
   const oldTab = await page.context().newPage()
   await oldTab.goto(firstCheckoutUrl)
-  await expect(oldTab.getByRole('heading', { name: 'You’re all done here' })).toBeVisible()
-  await expect(oldTab.getByText('this checkout session has timed out')).toBeVisible()
-  // Stripe's loading skeleton fades out behind the message, then leaves the page.
-  await expect(oldTab.locator('.LOADING-container')).toHaveCount(0)
+  await expectCheckoutExpired(oldTab)
   await shot('first-checkout-expired', oldTab)
   await oldTab.close()
 
@@ -248,6 +252,48 @@ test('a Person who starts again after the Org changed its terms accepts the new 
   await checkoutLoaded(page)
   await expectTermsAgreement(page, newTerms)
   await shot('checkout-with-new-terms')
+})
+
+test('an owner cancels an Event while a buyer is in Checkout, who can no longer pay', async ({
+  page,
+  browser,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  await setOwnClientIp(page)
+  const { org, slug } = await paidEvent(page.request, accountId ?? '')
+  const buyerContext = await browser.newContext()
+  const buyerPage = await buyerContext.newPage()
+  await signInPage(buyerPage, 'Ada Attendee')
+  const shot = screenshots(page)
+  const row = page.getByRole('row', { name: /Ada Attendee/ })
+
+  await gotoHydrated(buyerPage, `/events/${slug}`)
+  await ticketSection(buyerPage).buy.click()
+  await checkoutLoaded(buyerPage)
+  await shot('buyer-in-checkout', buyerPage)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(row).toContainText('Awaiting payment')
+  await expect(page.getByText('1 registered')).toBeVisible()
+  await row.scrollIntoViewIfNeeded()
+  await shot('awaiting-payment')
+
+  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(row).toContainText('Cancelled')
+  await expect(page.getByText('0 registered')).toBeVisible()
+  await expect(ticketSection(page).vip).toContainText('0 taken')
+  await row.scrollIntoViewIfNeeded()
+  await shot('registration-cancelled')
+
+  await buyerPage.reload()
+  await expectCheckoutExpired(buyerPage)
+  await shot('checkout-expired', buyerPage)
+  await buyerContext.close()
 })
 
 const cannotTakePayments = "This organizer can't take payments right now."

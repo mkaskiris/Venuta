@@ -1,6 +1,15 @@
 import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
-import { createEvent, createOrg, endEvent, publishedEvent, signInPage } from './arrange'
+import {
+  createEvent,
+  createOrg,
+  endEvent,
+  publishEvent,
+  publishedEvent,
+  registerAsSold,
+  signedInPerson,
+  signInPage,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -62,6 +71,38 @@ test('an owner publishes an Event, the public sees it without the join link, and
   await expect(visitor.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await visitorShot('draft-not-found')
   await visitorContext.close()
+})
+
+test('an owner cannot move an Event back to Draft while a buyer’s payment is pending', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const buyer = await signedInPerson(request, 'Pia Pending')
+  await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
+  const shot = screenshots(page)
+  const row = page.getByRole('row', { name: /Pia Pending/ })
+  const published = page.locator('main > header').getByText('Published', { exact: true })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(row).toContainText('Awaiting payment')
+  await row.scrollIntoViewIfNeeded()
+  await shot('payment-pending')
+
+  await page.getByRole('button', { name: 'Move to Draft' }).click()
+  const refusal = page.getByText(
+    "People are registered for this Event, so it can't go back to Draft.",
+  )
+  await expect(refusal).toBeVisible()
+  await expect(published).toBeVisible()
+  await refusal.scrollIntoViewIfNeeded()
+  await shot('back-to-draft-refused')
+
+  await page.reload()
+  await expect(published).toBeVisible()
 })
 
 test('a signed-out visitor sees that a Published Event has ended', async ({ page, request }) => {
