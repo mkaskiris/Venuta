@@ -42,6 +42,15 @@ export interface Payments {
    * `accountId`, that expires at `expiresAt`. Sends the buyer back to `returnUrl`.
    */
   createCheckout(checkout: CheckoutRequest): Promise<Result<Checkout, PaymentsFailure>>
+  /**
+   * Expires the open checkout `checkoutId` on the Org's account `accountId`, so
+   * it can no longer be paid. `paid` when the buyer paid it first; one already
+   * expired stays expired.
+   */
+  expireCheckout(
+    accountId: string,
+    checkoutId: string,
+  ): Promise<Result<{ paid: boolean }, PaymentsFailure>>
 }
 
 export interface CheckoutRequest {
@@ -55,6 +64,8 @@ export interface CheckoutRequest {
   expiresAt: Date
   buyerEmail: string
   returnUrl: string
+  /** Markdown shown above the pay button saying paying accepts the Org's terms; null when it has none. */
+  termsAgreement: string | null
 }
 
 /** A checkout the buyer pays on the provider's page at `url`. */
@@ -83,4 +94,8 @@ export const notConfiguredPayments: Payments = {
   createOnboardingLink: async () => fail('PAYMENTS_NOT_CONFIGURED'),
   readAccount: async () => fail('PAYMENTS_NOT_CONFIGURED'),
   createCheckout: async () => fail('PAYMENTS_NOT_CONFIGURED'),
+  // No checkout can have been created without a provider.
+  expireCheckout: async () => {
+    throw new Error('Payments are not configured')
+  },
 }

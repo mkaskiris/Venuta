@@ -14,7 +14,7 @@ import { supportEmailOf, toEvent } from './event.ts'
 const checkoutMinutes = 30
 
 /** A pending Order's rows, with the line Stripe charges for it. */
-type Held = checkouts.HeldOrder & { accountId: string; item: CheckoutRequest['item'] }
+type Held = checkouts.HeldOrder & Pick<CheckoutRequest, 'accountId' | 'item' | 'termsAgreement'>
 
 /**
  * Creates the Stripe Checkout for a held Order and returns its URL. Outside the
@@ -44,6 +44,7 @@ export async function startCheckout(
     expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
     buyerEmail,
     returnUrl: `${baseUrl}/events/${event.slug}`,
+    termsAgreement: held.termsAgreement,
   }).catch(async (error: unknown) => {
     await release()
     throw error
@@ -52,8 +53,13 @@ export async function startCheckout(
     await release()
     return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
   }
-  await checkouts.storeCheckout(db, event.organizationId, held.paymentId, created.checkoutId)
-  return ok(created.url)
+  const { checkoutId, url } = created
+  if (!(await checkouts.storeCheckout(db, event.organizationId, held.paymentId, checkoutId))) {
+    // Its Order was started again meanwhile, so nothing would record this checkout's payment.
+    await payments.expireCheckout(held.accountId, checkoutId)
+    throw new Error(`Order ${held.orderId} was released before its Checkout was stored`)
+  }
+  return ok(url)
 }
 
 /** The Checkout, or undefined when Stripe says the account can't take payments or is gone. */

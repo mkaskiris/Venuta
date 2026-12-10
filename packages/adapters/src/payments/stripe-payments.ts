@@ -101,6 +101,10 @@ export class StripePayments implements Payments {
           adaptive_pricing: { enabled: false },
           expires_at: Math.floor(checkout.expiresAt.getTime() / 1000),
           customer_email: checkout.buyerEmail,
+          // Not `consent_collection`: it links the terms in the account's Stripe settings, not the Org's.
+          ...(checkout.termsAgreement && {
+            custom_text: { submit: { message: checkout.termsAgreement } },
+          }),
           client_reference_id: checkout.orderId,
           metadata: { order_id: checkout.orderId },
           success_url: checkout.returnUrl,
@@ -112,6 +116,25 @@ export class StripePayments implements Payments {
       return { ok: true, value: { checkoutId: session.id, url: session.url } }
     } catch (error) {
       if (isUnreachable(error)) return unreachable
+      throw error
+    }
+  }
+
+  // Stripe expires only an open session and refuses any other with a 400, so a refusal reads its status.
+  async expireCheckout(
+    accountId: string,
+    checkoutId: string,
+  ): ReturnType<Payments['expireCheckout']> {
+    const onAccount = { stripeAccount: accountId }
+    try {
+      await this.#stripe.checkout.sessions.expire(checkoutId, {}, onAccount)
+      return { ok: true, value: { paid: false } }
+    } catch (error) {
+      if (isUnreachable(error)) return unreachable
+      if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error
+      const session = await this.#stripe.checkout.sessions.retrieve(checkoutId, {}, onAccount)
+      if (session.status === 'complete') return { ok: true, value: { paid: true } }
+      if (session.status === 'expired') return { ok: true, value: { paid: false } }
       throw error
     }
   }

@@ -5,6 +5,7 @@ import {
   createOrg,
   publishEvent,
   register,
+  registerAsSold,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -34,6 +35,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   await expect(row).toContainText(attendee.email)
   await expect(row).toContainText('Registered')
+  await expect(row).toContainText('Free')
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
   await shot('attendee-list')
@@ -80,4 +82,43 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
   await showAttendees(page)
   await expect(page.getByRole('button', { name: /^Cancel/ })).toHaveCount(0)
   await shot('staff-attendee-list')
+})
+
+test('a Member sees pending, active and cancelled Registrations, each with the price it was sold at', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const sales = [
+    {
+      name: 'Pia Pending',
+      status: 'pending',
+      priceCents: 12100,
+      shown: ['Awaiting payment', '€121.00'],
+    },
+    { name: 'Ada Active', status: 'active', priceCents: 4950, shown: ['Registered', '€49.50'] },
+    {
+      name: 'Cas Cancelled',
+      status: 'cancelled',
+      priceCents: 1005,
+      shown: ['Cancelled', '€10.05'],
+    },
+  ] as const
+  for (const { name, status, priceCents } of sales) {
+    await registerAsSold(await signedInPerson(request, name), slug, { status, priceCents })
+  }
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+
+  for (const { name, shown } of sales) {
+    const row = page.getByRole('row', { name: new RegExp(name) })
+    for (const text of shown)
+      await expect(row.getByRole('cell', { name: text, exact: true })).toBeVisible()
+  }
+  await showAttendees(page)
+  await shot('attendee-prices')
 })

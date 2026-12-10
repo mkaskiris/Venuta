@@ -102,7 +102,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     })
   })
 
-  it('creates a card-only Checkout on the account at the price, VAT included at its rate, expiring when told', async () => {
+  it('creates a card-only Checkout on the account at the price, VAT included at its rate, expiring when told, with the terms agreement above the pay button', async () => {
     const accountId = onboarded ?? ''
     const expiresAt = new Date(Date.now() + 30 * 60_000)
 
@@ -114,6 +114,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       expiresAt,
       buyerEmail: 'ada@example.com',
       returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+      termsAgreement: 'By paying you agree to the [terms](https://acme.example/terms).',
     })
     if (!result.ok) throw new Error(result.reason)
     const { checkoutId, url } = result.value
@@ -137,6 +138,10 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       customer_email: 'ada@example.com',
       client_reference_id: 'order-adapter-test',
       success_url: 'http://localhost:3000/events/tech-summit-abcd2345',
+      custom_text: {
+        submit: { message: 'By paying you agree to the [terms](https://acme.example/terms).' },
+      },
+      consent_collection: null,
     })
     expect(session.line_items?.data).toEqual([
       expect.objectContaining({
@@ -153,7 +158,39 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     ])
   })
 
+  it('expires an open Checkout so it can no longer be paid, and answers the same for one already expired', async () => {
+    const accountId = onboarded ?? ''
+    const result = await payments.createCheckout({
+      accountId,
+      orderId: 'order-adapter-expire',
+      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      currency: 'EUR',
+      expiresAt: new Date(Date.now() + 30 * 60_000),
+      buyerEmail: 'ada@example.com',
+      returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+      termsAgreement: null,
+    })
+    if (!result.ok) throw new Error(result.reason)
+    const { checkoutId } = result.value
+
+    const first = await payments.expireCheckout(accountId, checkoutId)
+    const again = await payments.expireCheckout(accountId, checkoutId)
+
+    const unpaid = { ok: true, value: { paid: false } }
+    expect([first, again]).toEqual([unpaid, unpaid])
+    const session = await stripe.checkout.sessions.retrieve(
+      checkoutId,
+      {},
+      { stripeAccount: accountId },
+    )
+    expect(session.status).toBe('expired')
+  })
+
   it("answers PAYMENT_ACCOUNT_UNREACHABLE for an account that is not this platform's", async () => {
+    expect(await payments.expireCheckout('acct_1NoSuchAccount00', 'cs_test_none')).toEqual({
+      ok: false,
+      reason: 'PAYMENT_ACCOUNT_UNREACHABLE',
+    })
     expect(await payments.readAccount('acct_1NoSuchAccount00')).toEqual({
       ok: false,
       reason: 'PAYMENT_ACCOUNT_UNREACHABLE',

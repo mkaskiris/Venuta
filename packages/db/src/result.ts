@@ -20,8 +20,12 @@ export type BusinessErrorCode =
   | 'SOLD_OUT'
   /** The Person's Registration for the Event is already active. */
   | 'ALREADY_REGISTERED'
+  /** The buyer didn't accept the Org's current terms URL before paying. */
+  | 'TERMS_NOT_ACCEPTED'
   /** The Registration was cancelled already. */
   | 'REGISTRATION_NOT_ACTIVE'
+  /** The Registration is paid, so only the organizers cancel it. */
+  | 'REGISTRATION_PAID'
   /** No payment provider is set up in this environment (no Stripe key). */
   | 'PAYMENTS_NOT_CONFIGURED'
   /** Stripe has no such account for Venuta, e.g. it was closed. */

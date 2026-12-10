@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import { openRequestDb, schema } from '@venuta/db'
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { linkInEmailTo } from './mailpit'
 import { newClientIp, setOwnClientIp } from './session'
 
@@ -78,7 +78,10 @@ export interface ApiOrg {
 export const supportEmail = 'help@acme.example'
 
 /** Creates an Org owned by `owner`, with a slug no other test uses. */
-export function createOrg(owner: ApiPerson, data: { name: string; logo?: string }) {
+export function createOrg(
+  owner: ApiPerson,
+  data: { name: string; logo?: string; termsUrl?: string },
+) {
   const slug = `org-${randomUUID().slice(0, 8)}`
   return owner.post<ApiOrg>('/organization/create', { supportEmail, ...data, slug })
 }
@@ -245,6 +248,16 @@ export async function connectStripe(org: ApiOrg, accountId: string) {
   )
 }
 
+/** Leaves the Org's paid Ticket Types on sale with no Stripe account, as a race can (VEN-58). */
+export async function disconnectStripe(org: ApiOrg) {
+  await inAppDb((db) =>
+    db
+      .update(schema.organization)
+      .set({ paymentConnectedAt: null })
+      .where(eq(schema.organization.slug, org.slug)),
+  )
+}
+
 /** A Published Event run by a new Org that Olive Owner owns; returns its URL segment. */
 export async function publishedEvent(
   request: APIRequestContext,
@@ -266,6 +279,43 @@ export async function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string,
     version,
     event: { ...defaultEvent, title },
   })
+}
+
+/**
+ * Registers `person` for the Event at URL segment `slug` as sold at `priceCents`
+ * and now `status`, set straight in the app's database: buying needs Stripe.
+ */
+export async function registerAsSold(
+  person: ApiPerson,
+  slug: string,
+  sold: { status: 'pending' | 'active' | 'cancelled'; priceCents: number },
+) {
+  const code = shortCodeOf(slug)
+  if (!code) throw new Error(`No short code in ${slug}`)
+  await register(person, slug)
+  await inAppDb((db) =>
+    db
+      .update(schema.registration)
+      .set({ ...sold, cancelledAt: sold.status === 'cancelled' ? new Date() : null })
+      .where(
+        and(
+          inArray(
+            schema.registration.eventId,
+            db
+              .select({ id: schema.event.id })
+              .from(schema.event)
+              .where(eq(schema.event.shortCode, code)),
+          ),
+          inArray(
+            schema.registration.personId,
+            db
+              .select({ id: schema.person.id })
+              .from(schema.person)
+              .where(eq(schema.person.email, person.email)),
+          ),
+        ),
+      ),
+  )
 }
 
 /** `manager` adds a paid Ticket Type to the Org's Draft Event at URL segment `slug`. */

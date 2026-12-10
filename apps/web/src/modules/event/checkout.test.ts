@@ -5,7 +5,15 @@ import { eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, personByEmail, sentTo, signedInPerson } from '#/testing/auth'
-import { buy, cancelEvent, orgWithPaidTicketType, register, ticketTypesOf } from '#/testing/event'
+import {
+  buy,
+  cancelEvent,
+  orgWithPaidTicketType,
+  type PublishedEventInput,
+  register,
+  ticketTypesOf,
+} from '#/testing/event'
+import { setTermsUrl } from '#/testing/organization'
 import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
@@ -29,6 +37,17 @@ async function salesOf(org: PaidOrg) {
   return { orders, registrations, payments, registeredCount: paid?.registeredCount }
 }
 
+/** Leaves the paid Ticket Type on sale, as disconnecting while it is priced can (VEN-58). */
+async function disconnectStripe(org: PaidOrg) {
+  await org.owner
+    .getDb()
+    .update(schema.organization)
+    .set({ paymentConnectedAt: null })
+    .where(eq(schema.organization.id, org.orgId))
+}
+
+const terms = 'https://acme.example/terms'
+
 function viewOf(context: ORPCContext, code: string) {
   return call(event.getPublished, { code }, { context })
 }
@@ -49,6 +68,7 @@ describe('choosing a paid Ticket Type', () => {
       currency: 'EUR',
       buyerEmail: email,
       returnUrl: `http://localhost:3000/events/${org.eventSlug}`,
+      termsAgreement: null,
     })
     const expiresIn = checkout.expiresAt.getTime() - before
     expect(expiresIn).toBeGreaterThanOrEqual(30 * 60_000)
@@ -62,6 +82,7 @@ describe('choosing a paid Ticket Type', () => {
           totalCents: 12100,
           currency: 'EUR',
           status: 'pending',
+          acceptedTermsUrl: null,
         }),
       ],
       registrations: [
@@ -91,6 +112,56 @@ describe('choosing a paid Ticket Type', () => {
       registeredCount: 1,
     })
     expect(buyer.mailer.sent).toEqual([])
+    expect((await viewOf(buyer, org.code)).viewer).toEqual({
+      member: false,
+      registered: false,
+      paymentPending: true,
+      paid: false,
+      joinLink: null,
+      supportEmail: null,
+    })
+  })
+
+  it('records the Org’s terms URL the buyer accepted on the Order, and shows the agreement above Stripe’s pay button', async () => {
+    const org = await orgWithPaidTicketType()
+    await setTermsUrl(org, terms)
+    const buyer = await signedInPerson('Buyer')
+    expect((await viewOf(buyer, org.code)).event.org.termsUrl).toBe(terms)
+
+    const checkout = await buy(buyer, org, terms)
+
+    expect(checkout.termsAgreement).toBe(
+      'By paying you agree to the [terms](https://acme.example/terms).',
+    )
+    expect((await salesOf(org)).orders).toMatchObject([{ acceptedTermsUrl: terms }])
+  })
+
+  it.each([
+    ['without accepting them', null],
+    ['having accepted terms the Org has since changed', 'https://acme.example/old-terms'],
+  ])('refuses a buyer of an Org with terms %s with TERMS_NOT_ACCEPTED before Stripe is called', async (_, accepted) => {
+    const org = await orgWithPaidTicketType()
+    await setTermsUrl(org, terms)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId, accepted)).rejects.toMatchObject({
+      code: 'TERMS_NOT_ACCEPTED',
+      defined: true,
+    })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await salesOf(org)).toMatchObject({ orders: [], registeredCount: 0 })
+  })
+
+  it('registers on a free Ticket Type of an Org with terms without accepting them', async () => {
+    const org = await orgWithPaidTicketType()
+    await setTermsUrl(org, terms)
+    const attendee = await signedInPerson('Attendee')
+
+    await register(attendee, org.code, org.ticketTypeId)
+
+    expect((await salesOf(org)).orders).toMatchObject([
+      { status: 'completed', acceptedTermsUrl: null },
+    ])
   })
 
   it('refuses a sold-out Ticket Type with SOLD_OUT before Stripe is called, counting a pending place as taken', async () => {
@@ -175,12 +246,7 @@ describe('choosing a paid Ticket Type', () => {
 
   it('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS, holding no place, when a paid Ticket Type is on sale while the Org’s Stripe is disconnected', async () => {
     const org = await orgWithPaidTicketType({ capacity: 1 })
-    // The VEN-58 race: disconnect and pricing a Ticket Type above 0 at once can leave this state.
-    await org.owner
-      .getDb()
-      .update(schema.organization)
-      .set({ paymentConnectedAt: null })
-      .where(eq(schema.organization.id, org.orgId))
+    await disconnectStripe(org)
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
 
     await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
@@ -196,7 +262,7 @@ describe('choosing a paid Ticket Type', () => {
     })
   })
 
-  it('shows a pending Registration in the attendee list as pending, not cancelled', async () => {
+  it('shows a pending Registration in the attendee list as pending, not cancelled, with its price', async () => {
     const org = await orgWithPaidTicketType()
     await buy(await signedInPerson('Buyer'), org)
 
@@ -206,7 +272,34 @@ describe('choosing a paid Ticket Type', () => {
       { context: org.owner },
     )
 
-    expect(items).toMatchObject([{ name: 'Buyer', status: 'pending' }])
+    expect(items).toMatchObject([{ name: 'Buyer', status: 'pending', priceCents: 12100 }])
+  })
+})
+
+describe('a paid Registration', () => {
+  it('is listed for the organizer with its price, and the attendee sees it but cannot cancel it themselves', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Buyer')
+    const checkout = await buy(buyer, org)
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, checkout.checkoutId),
+      new InMemoryMailer(),
+    )
+
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ registered: true, paid: true })
+    await expect(
+      call(event.cancelRegistration, { code: org.code }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'REGISTRATION_PAID', defined: true })
+    expect(await salesOf(org)).toMatchObject({
+      registrations: [{ status: 'active' }],
+      registeredCount: 1,
+    })
+    const { items } = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    expect(items).toMatchObject([{ name: 'Buyer', status: 'active', priceCents: 12100 }])
   })
 })
 
@@ -242,7 +335,12 @@ describe('the Stripe webhook', () => {
     expect(more).toEqual([])
     expect(sent?.subject).toBe("You're registered for Tech Summit")
     expect(sent?.text).toContain('help@acme.example')
-    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ registered: true })
+    expect(sent?.text).toContain('To cancel a paid registration, write to the organizers.')
+    expect(sent?.text).not.toContain("Cancel your registration on the Event's page")
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      registered: true,
+      paymentPending: false,
+    })
   })
 
   it('gives the seat back when the Checkout expires: Order and Registration cancelled, payment expired', async () => {
@@ -346,5 +444,232 @@ describe('the Stripe webhook', () => {
       registeredCount: 0,
     })
     expect(mailer.sent).toEqual([])
+  })
+})
+
+describe('starting a paid Checkout again', () => {
+  /** A buyer who left their Checkout unpaid and comes back to the Event to start again. */
+  async function leftUnpaid(input: PublishedEventInput = {}, termsUrl: string | null = null) {
+    const org = await orgWithPaidTicketType(input)
+    if (termsUrl) await setTermsUrl(org, termsUrl)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const checkout = await buy(buyer, org, termsUrl)
+    const startAgain = () => call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+    return { org, buyer, checkout, startAgain }
+  }
+
+  it('expires the old Checkout, cancels its Order and frees its place, then holds a new one on a new Checkout', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid({ capacity: 1 })
+
+    const { checkoutUrl } = await startAgain()
+
+    const [old, again, ...more] = org.payments.checkouts
+    expect(more).toEqual([])
+    expect(old).toMatchObject({ checkoutId: checkout.checkoutId, status: 'expired' })
+    expect(again).toMatchObject({
+      url: checkoutUrl,
+      status: 'open',
+      accountId: org.accountId,
+      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+    })
+    expect(again?.orderId).not.toBe(checkout.orderId)
+    const sales = await salesOf(org)
+    const byOrder = (rows: { orderId: string; status: string }[]) =>
+      Object.fromEntries(rows.map((row) => [row.orderId, row.status]))
+    const statusById = Object.fromEntries(sales.orders.map((row) => [row.id, row.status]))
+    expect(statusById).toEqual({
+      [checkout.orderId]: 'cancelled',
+      [again?.orderId ?? '']: 'pending',
+    })
+    expect(byOrder(sales.registrations)).toEqual(statusById)
+    expect(byOrder(sales.payments)).toEqual({ ...statusById, [checkout.orderId]: 'expired' })
+    expect(sales.payments.find((row) => row.status === 'pending')?.providerCheckoutId).toBe(
+      again?.checkoutId,
+    )
+    expect(sales.registeredCount).toBe(1)
+  })
+
+  it.each([
+    'before the old Order is released',
+    'after the new Checkout started',
+  ] as const)('frees the old place once and keeps the new Order when Stripe reports the old Checkout expired %s', async (when) => {
+    const { org, checkout, startAgain } = await leftUnpaid({ capacity: 2 })
+    await buy(await signedInPerson('Other'), org)
+    const mailer = new InMemoryMailer()
+    const reportExpired = () =>
+      deliverStripeWebhook(checkoutExpired(org.accountId, checkout.checkoutId), mailer)
+    if (when === 'before the old Order is released') {
+      const expire = org.payments.expireCheckout.bind(org.payments)
+      vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...args) => {
+        const answer = await expire(...args)
+        await reportExpired()
+        return answer
+      })
+    }
+
+    const { checkoutUrl } = await startAgain()
+    await reportExpired()
+
+    const sales = await salesOf(org)
+    const again = org.payments.checkouts.find((created) => created.url === checkoutUrl)
+    const of = (orderId: string | undefined) => ({
+      order: sales.orders.find((row) => row.id === orderId)?.status,
+      registration: sales.registrations.find((row) => row.orderId === orderId)?.status,
+      payment: sales.payments.find((row) => row.orderId === orderId)?.status,
+    })
+    expect(of(checkout.orderId)).toEqual({
+      order: 'cancelled',
+      registration: 'cancelled',
+      payment: 'expired',
+    })
+    expect(of(again?.orderId)).toEqual({
+      order: 'pending',
+      registration: 'pending',
+      payment: 'pending',
+    })
+    expect(sales.registeredCount).toBe(2)
+  })
+
+  it('answers ALREADY_REGISTERED and creates nothing when the old Checkout was paid first', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid()
+    org.payments.pay(org.accountId, checkout.checkoutId)
+    const before = await salesOf(org)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'ALREADY_REGISTERED', defined: true })
+
+    expect(org.payments.checkouts).toHaveLength(1)
+    expect(await salesOf(org)).toEqual(before)
+  })
+
+  it('expires a Checkout Stripe creates after its Order was started again, so only the new one can be paid', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    let again: { checkoutUrl: string | null } | undefined
+    org.payments.whileCreating(async () => {
+      again = await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+    })
+
+    await expect(
+      call(
+        event.register,
+        { code: org.code, ticketTypeId: org.paidTicketTypeId },
+        { context: buyer },
+      ),
+    ).rejects.toThrow()
+
+    const [restarted, late, ...more] = org.payments.checkouts
+    expect(more).toEqual([])
+    expect(restarted).toMatchObject({ url: again?.checkoutUrl, status: 'open' })
+    expect(late?.status).toBe('expired')
+    const sales = await salesOf(org)
+    expect(sales.payments.filter((row) => row.status === 'pending')).toEqual([
+      expect.objectContaining({ providerCheckoutId: restarted?.checkoutId }),
+    ])
+    expect(sales.registeredCount).toBe(1)
+  })
+
+  it('carries the terms accepted on the old Order over to the new one and its Checkout', async () => {
+    const { org, startAgain } = await leftUnpaid({}, terms)
+
+    await startAgain()
+
+    const [old, again] = org.payments.checkouts
+    expect(again?.termsAgreement).toBe(
+      'By paying you agree to the [terms](https://acme.example/terms).',
+    )
+    const { orders } = await salesOf(org)
+    expect(orders.find((row) => row.id === old?.orderId)?.status).toBe('cancelled')
+    expect(orders.find((row) => row.id === again?.orderId)).toMatchObject({
+      status: 'pending',
+      acceptedTermsUrl: terms,
+    })
+  })
+
+  it('starts again with no terms when the Org removed them since', async () => {
+    const { org, startAgain } = await leftUnpaid({}, terms)
+    await setTermsUrl(org, null)
+
+    await startAgain()
+
+    const again = org.payments.checkouts.at(-1)
+    expect(again?.termsAgreement).toBeNull()
+    expect((await salesOf(org)).orders.find((row) => row.id === again?.orderId)).toMatchObject({
+      status: 'pending',
+      acceptedTermsUrl: null,
+    })
+  })
+
+  it.each([
+    ['changed', terms],
+    ['added', null],
+  ])('refuses with TERMS_NOT_ACCEPTED when the Org %s its terms since, freeing the place so the buyer can accept them and buy', async (_, accepted) => {
+    const { org, buyer, startAgain } = await leftUnpaid({ capacity: 1 }, accepted)
+    const newTerms = 'https://acme.example/new-terms'
+    await setTermsUrl(org, newTerms)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'TERMS_NOT_ACCEPTED', defined: true })
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'cancelled' }],
+      registeredCount: 0,
+    })
+    expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(false)
+    await buy(buyer, org, newTerms)
+    expect((await salesOf(org)).orders.find((row) => row.status === 'pending')).toMatchObject({
+      acceptedTermsUrl: newTerms,
+    })
+  })
+
+  it.each([
+    [
+      'can’t take payments',
+      (org: PaidOrg) => org.payments.update(org.accountId, { state: 'restricted' }),
+    ],
+    ['is gone', (org: PaidOrg) => org.payments.accounts.delete(org.accountId)],
+    ['is disconnected', disconnectStripe],
+  ])('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS and frees the place when the Org’s Stripe account %s', async (_, breakStripe) => {
+    const { org, buyer, startAgain } = await leftUnpaid({ capacity: 1 })
+    await breakStripe(org)
+
+    await expect(startAgain()).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      defined: true,
+    })
+
+    const sales = await salesOf(org)
+    expect(sales.registeredCount).toBe(0)
+    expect(sales.orders.every((row) => row.status === 'cancelled')).toBe(true)
+    expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(false)
+  })
+
+  it('answers NOT_FOUND for a Person with no Checkout in progress', async () => {
+    const org = await orgWithPaidTicketType()
+    const visitor = { ...(await signedInPerson('Visitor')), payments: org.payments }
+
+    await expect(
+      call(event.startCheckoutAgain, { code: org.code }, { context: visitor }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(org.payments.checkouts).toEqual([])
+  })
+
+  it('leaves another buyer’s Checkout alone', async () => {
+    const { org, checkout } = await leftUnpaid()
+    const other = await signedInPerson('Other')
+    await buy(other, org)
+
+    await call(
+      event.startCheckoutAgain,
+      { code: org.code },
+      { context: { ...other, payments: org.payments } },
+    )
+
+    expect(org.payments.checkouts[0]).toMatchObject({
+      checkoutId: checkout.checkoutId,
+      status: 'open',
+    })
+    expect((await salesOf(org)).orders.find((row) => row.id === checkout.orderId)?.status).toBe(
+      'pending',
+    )
   })
 })

@@ -260,7 +260,7 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
     currency: currency.parse(event.currency),
     location,
     slug: eventSlug(event.title, event.shortCode),
-    org: { name: org.name, slug: org.slug },
+    org: { name: org.name, slug: org.slug, termsUrl: org.termsUrl },
     ticketTypes,
   }
 }

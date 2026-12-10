@@ -93,14 +93,18 @@ function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) 
 export async function registrationEmail({
   to,
   event,
+  paid,
   baseUrl,
 }: {
   to: string
   event: RegisteredEvent
+  paid: boolean
   baseUrl: string
 }): Promise<EmailMessage> {
   const url = eventUrl(event.slug, baseUrl)
-  const email = <RegistrationEmail event={event} place={placeOf(event.location)} url={url} />
+  const email = (
+    <RegistrationEmail event={event} paid={paid} place={placeOf(event.location)} url={url} />
+  )
   return {
     from: sender,
     to: [{ email: to }],
@@ -113,10 +117,12 @@ export async function registrationEmail({
 
 function RegistrationEmail({
   event,
+  paid,
   place,
   url,
 }: {
   event: RegisteredEvent
+  paid: boolean
   place: string
   url: string
 }) {
@@ -135,7 +141,7 @@ function RegistrationEmail({
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
       <Text>{m.registration_email_calendar()}</Text>
-      <Text>{m.registration_email_cancel()}</Text>
+      <Text>{paid ? m.registration_paid_cancel() : m.registration_email_cancel()}</Text>
       <Text>
         {m.registration_email_support()}{' '}
         <Link href={`mailto:${event.supportEmail}`}>{event.supportEmail}</Link>

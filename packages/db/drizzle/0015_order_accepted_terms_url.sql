@@ -1,0 +1,1 @@
+ALTER TABLE "order" ADD COLUMN "accepted_terms_url" text;

@@ -4,7 +4,7 @@ import * as orgs from '@venuta/db/organization/organization.repository'
 export type { OrgFields as Org } from '@venuta/db/organization/organization.repository'
 
 /** The Org with `orgId`, or undefined. */
-export function findOrg(db: Db, orgId: string) {
+export function findOrg(db: Pick<Db, 'select'>, orgId: string) {
   return orgs.findById(db, orgId)
 }
 

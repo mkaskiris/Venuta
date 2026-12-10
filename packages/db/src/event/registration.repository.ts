@@ -21,6 +21,7 @@ const registrationFields = {
   personId: registration.personId,
   ticketTypeId: registration.ticketTypeId,
   status: registration.status,
+  priceCents: registration.priceCents,
 } as const
 
 type RegistrationRow = RowOf<typeof registrationFields>
@@ -114,7 +115,7 @@ export async function register(
   personId: string,
   ids: { registrationId: string; orderId: string },
   vatAmountCents: number,
-  paid?: { paymentId: string; accountId: string },
+  paid?: { paymentId: string; accountId: string; acceptedTermsUrl: string | null },
 ): Promise<boolean> {
   const { organizationId, id: eventId } = of
   const counted = await tx
@@ -132,6 +133,7 @@ export async function register(
     totalCents: ticket.priceCents,
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
+    acceptedTermsUrl: paid?.acceptedTermsUrl ?? null,
   })
   await tx.insert(registration).values({
     id: ids.registrationId,
@@ -187,21 +189,32 @@ const listedFields = {
 /** An Event as "Your Events" lists it, and as the email for a cancelled Registration names it. */
 export type ListedEventRow = RowOf<typeof listedFields>
 
-/** The Event with `shortCode`'s join link, if the Person's Registration for it is active. */
-export async function findActiveRegistration(
+/**
+ * The status and price of the Person's pending or active Registration for the Event with
+ * `shortCode`, with the Event's join link and Org.
+ */
+export async function findCurrentRegistration(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<{ onlineUrl: string | null; orgId: string } | undefined> {
+): Promise<
+  | (Pick<RegistrationRow, 'status' | 'priceCents'> & { onlineUrl: string | null; orgId: string })
+  | undefined
+> {
   const [found] = await db
-    .select({ onlineUrl: event.onlineUrl, orgId: event.organizationId })
+    .select({
+      status: registration.status,
+      onlineUrl: event.onlineUrl,
+      orgId: event.organizationId,
+      priceCents: registration.priceCents,
+    })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .where(
       and(
         eq(event.shortCode, shortCode),
         eq(registration.personId, personId),
-        eq(registration.status, 'active'),
+        inArray(registration.status, ['pending', 'active']),
       ),
     )
   return found
@@ -231,6 +244,7 @@ const attendeeFields = {
   id: registration.id,
   personId: registration.personId,
   status: registration.status,
+  priceCents: registration.priceCents,
   createdAt: registration.createdAt,
 } as const
 
@@ -250,7 +264,7 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
   )
 }
 
-/** The Registrations, active and cancelled, for the Org's Event with `shortCode`, newest first. */
+/** The Registrations, pending, active and cancelled, for the Org's Event with `shortCode`, newest first. */
 export async function listOfEvent(
   db: Db,
   orgId: string,

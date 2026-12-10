@@ -24,6 +24,7 @@ describe('orgTermsUrl', () => {
   it.each([
     ['https://acme.example/terms', 'https://acme.example/terms'],
     ['  https://acme.example/terms  ', 'https://acme.example/terms'],
+    ['https://acme.example/my terms (v2).pdf', 'https://acme.example/my%20terms%20%28v2%29.pdf'],
   ])('accepts %j as %j', (url, expected) => {
     expect(orgTermsUrl.parse(url)).toBe(expected)
   })
@@ -32,7 +33,8 @@ describe('orgTermsUrl', () => {
     ['an http URL', 'http://acme.example/terms'],
     ['a javascript: URL', 'javascript:alert(1)'],
     ['not a URL', 'acme.example/terms'],
-    ['more than 2048 characters', `https://acme.example/${'a'.repeat(2028)}`],
+    ['more than 1000 characters', `https://acme.example/${'a'.repeat(980)}`],
+    ['more than 1000 characters once encoded', `https://acme.example/${' a'.repeat(300)}`],
   ])('rejects %s', (_, url) => {
     expect(orgTermsUrl.safeParse(url).success).toBe(false)
   })

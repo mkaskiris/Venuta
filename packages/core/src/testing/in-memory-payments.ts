@@ -10,7 +10,7 @@ export class InMemoryPayments implements Payments {
   readonly accounts = new Map<string, PaymentAccount & { orgId: string; country: PaymentCountry }>()
   readonly links: { accountId: string; returnUrl: string; refreshUrl: string }[] = []
   /** The checkouts created, oldest first. */
-  readonly checkouts: (CheckoutRequest & Checkout)[] = []
+  readonly checkouts: (CheckoutRequest & Checkout & { status: 'open' | 'paid' | 'expired' })[] = []
   #whileCreating: (() => Promise<unknown>) | undefined
   #checkoutFails = false
 
@@ -45,10 +45,35 @@ export class InMemoryPayments implements Payments {
   async createCheckout(checkout: CheckoutRequest) {
     if (this.#checkoutFails) throw new Error('Stripe refused the Checkout Session')
     if (!this.accounts.has(checkout.accountId)) return fail('PAYMENT_ACCOUNT_UNREACHABLE')
+    const meanwhile = this.#whileCreating
+    this.#whileCreating = undefined
+    await meanwhile?.()
     const checkoutId = `cs_test_${++created}`
     const url = `https://checkout.stripe.test/c/pay/${checkoutId}`
-    this.checkouts.push({ ...checkout, checkoutId, url })
+    this.checkouts.push({ ...checkout, checkoutId, url, status: 'open' })
     return ok({ checkoutId, url })
+  }
+
+  async expireCheckout(accountId: string, checkoutId: string) {
+    if (!this.accounts.has(accountId)) return fail('PAYMENT_ACCOUNT_UNREACHABLE')
+    const checkout = this.#checkout(accountId, checkoutId)
+    if (checkout.status === 'open') checkout.status = 'expired'
+    return ok({ paid: checkout.status === 'paid' })
+  }
+
+  /** Marks the open checkout paid, as the buyer paying it on Stripe's page would. */
+  pay(accountId: string, checkoutId: string): void {
+    const checkout = this.#checkout(accountId, checkoutId)
+    if (checkout.status !== 'open') throw new Error(`Checkout ${checkoutId} is ${checkout.status}`)
+    checkout.status = 'paid'
+  }
+
+  #checkout(accountId: string, checkoutId: string) {
+    const found = this.checkouts.find(
+      (checkout) => checkout.accountId === accountId && checkout.checkoutId === checkoutId,
+    )
+    if (!found) throw new Error(`No Checkout ${checkoutId} on ${accountId}`)
+    return found
   }
 
   /** Makes every later `createCheckout` throw, as Stripe refusing the session would. */
@@ -63,7 +88,7 @@ export class InMemoryPayments implements Payments {
     Object.assign(account, status)
   }
 
-  /** Runs `meanwhile` inside the next `createAccount` call, before it answers, for races. */
+  /** Runs `meanwhile` inside the next `createAccount` or `createCheckout` call, before it answers, for races. */
   whileCreating(meanwhile: () => Promise<unknown>): void {
     this.#whileCreating = meanwhile
   }
