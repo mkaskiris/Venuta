@@ -103,6 +103,7 @@ describe('event.register', () => {
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
       registered: true,
+      paid: false,
       joinLink: null,
       supportEmail: 'help@acme.example',
     })
@@ -564,6 +565,7 @@ describe('event.listRegistrations', () => {
         email: bobEmail,
         registeredAt: expect.any(Date),
         status: 'active',
+        priceCents: 0,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])
@@ -759,12 +761,14 @@ describe('event.getPublished for an attendee', () => {
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
       registered: true,
+      paid: false,
       joinLink,
       supportEmail: 'help@acme.example',
     })
     expect((await viewOf(other, org.code)).viewer).toEqual({
       member: false,
       registered: false,
+      paid: false,
       joinLink: null,
       supportEmail: null,
     })

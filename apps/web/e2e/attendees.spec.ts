@@ -34,6 +34,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   await expect(row).toContainText(attendee.email)
   await expect(row).toContainText('Registered')
+  await expect(row).toContainText('Free')
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
   await shot('attendee-list')
