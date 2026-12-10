@@ -52,8 +52,9 @@ export async function startCheckoutAgain(
   if (!held) return undefined
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
-    const { paid } = await payments.expireCheckout(held.accountId, held.checkoutId)
-    if (paid) return fail('ALREADY_REGISTERED')
+    const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
+    if (!expired.ok) return giveUpHeldPlace(db, shortCode, held.registrationId, buyer.id)
+    if (expired.value.paid) return fail('ALREADY_REGISTERED')
   }
   return register(
     db,
@@ -67,10 +68,27 @@ export async function startCheckoutAgain(
   )
 }
 
+/**
+ * Frees the place of a Checkout on an account out of reach. Stripe can't say whether it was
+ * paid, so its Order and payment stay pending for a late webhook to record.
+ */
+function giveUpHeldPlace(db: Db, shortCode: string, registrationId: string, personId: string) {
+  return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
+    const found = await registrations.findById(tx, event, registrationId)
+    if (found?.status === 'active') return fail('ALREADY_REGISTERED')
+    if (found?.status === 'pending') await registrations.cancel(tx, event, found, personId)
+    return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
+  })
+}
+
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */
 type Registered = Result<
   { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
-  'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED' | 'TERMS_NOT_ACCEPTED'
+  | 'REGISTRATION_CLOSED'
+  | 'SOLD_OUT'
+  | 'ALREADY_REGISTERED'
+  | 'TERMS_NOT_ACCEPTED'
+  | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
 >
 
 /** `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. */
@@ -103,12 +121,12 @@ async function register(
       | { paymentId: string; accountId: string; acceptedTermsUrl: string | null }
       | undefined
     if (priceCents > 0) {
+      const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
+      // A paid Ticket Type can stay on sale after a disconnect that raced its pricing (VEN-58).
+      if (!paymentAccountId) return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
       const termsUrl = (await findOrg(tx, event.organizationId))?.termsUrl ?? null
       if (termsUrl !== null && buyer.acceptedTermsUrl !== termsUrl)
         return fail('TERMS_NOT_ACCEPTED')
-      const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
-      // Pricing a Ticket Type and publishing need a connected account, and it can't be disconnected meanwhile.
-      if (!paymentAccountId) throw new Error(`Org ${event.organizationId} has no Stripe account`)
       payment = {
         paymentId: crypto.randomUUID(),
         accountId: paymentAccountId,
@@ -138,7 +156,8 @@ async function register(
   if (!taken?.ok) return taken
   const { event, held } = taken.value
   if (held) {
-    return ok({ checkoutUrl: await startCheckout(db, payments, event, held, buyer.email, baseUrl) })
+    const checkout = await startCheckout(db, payments, event, held, buyer.email, baseUrl)
+    return checkout.ok ? ok({ checkoutUrl: checkout.value }) : checkout
   }
   return ok({
     checkoutUrl: null,

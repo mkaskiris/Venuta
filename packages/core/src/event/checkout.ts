@@ -1,4 +1,4 @@
-import type { Db } from '@venuta/db'
+import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
@@ -18,8 +18,9 @@ type Held = checkouts.HeldOrder & Pick<CheckoutRequest, 'accountId' | 'item' | '
 
 /**
  * Creates the Stripe Checkout for a held Order and returns its URL. Outside the
- * Event's lock, since it calls Stripe. If Stripe fails, the Order is cancelled,
- * its place freed, and the error thrown, so the buyer sees a generic one.
+ * Event's lock, since it calls Stripe. When the Org's account can't take
+ * payments, or Stripe fails, the Order is cancelled and its place freed; a
+ * Stripe error is thrown, so the buyer sees a generic one.
  */
 export async function startCheckout(
   db: Db,
@@ -28,39 +29,45 @@ export async function startCheckout(
   held: Held,
   buyerEmail: string,
   baseUrl: string,
-): Promise<string> {
+): Promise<Result<string, 'ORGANIZER_CANNOT_TAKE_PAYMENTS'>> {
   const release = () =>
     events.withLockedEvent(
       db,
       { orgId: event.organizationId, shortCode: event.shortCode },
       (tx, locked) => checkouts.release(tx, locked, held.paymentId, 'cancelled'),
     )
-  const created = await payments
-    .createCheckout({
-      accountId: held.accountId,
-      orderId: held.orderId,
-      item: held.item,
-      currency: event.currency,
-      expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
-      buyerEmail,
-      returnUrl: `${baseUrl}/events/${event.slug}`,
-      termsAgreement: held.termsAgreement,
-    })
-    .catch(async (error: unknown) => {
-      await release()
-      throw error
-    })
-  if (!created.ok) {
+  const created = await createIfAccountCanPay(payments, {
+    accountId: held.accountId,
+    orderId: held.orderId,
+    item: held.item,
+    currency: event.currency,
+    expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
+    buyerEmail,
+    returnUrl: `${baseUrl}/events/${event.slug}`,
+    termsAgreement: held.termsAgreement,
+  }).catch(async (error: unknown) => {
     await release()
-    throw new Error(`Stripe Checkout for Order ${held.orderId} failed: ${created.reason}`)
+    throw error
+  })
+  if (!created) {
+    await release()
+    return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
   }
-  const { checkoutId, url } = created.value
+  const { checkoutId, url } = created
   if (!(await checkouts.storeCheckout(db, event.organizationId, held.paymentId, checkoutId))) {
     // Its Order was started again meanwhile, so nothing would record this checkout's payment.
     await payments.expireCheckout(held.accountId, checkoutId)
     throw new Error(`Order ${held.orderId} was released before its Checkout was stored`)
   }
-  return url
+  return ok(url)
+}
+
+async function createIfAccountCanPay(payments: Payments, request: CheckoutRequest) {
+  // Stripe refuses a Checkout on such an account with an error that looks like any other.
+  const account = await payments.readAccount(request.accountId)
+  if (!account.ok || account.value.state !== 'can_take_payments') return undefined
+  const created = await payments.createCheckout(request)
+  return created.ok ? created.value : undefined
 }
 
 /**

@@ -38,6 +38,14 @@ const code = z.string()
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
 
+const registeringErrors = errorsFor(
+  'REGISTRATION_CLOSED',
+  'SOLD_OUT',
+  'ALREADY_REGISTERED',
+  'TERMS_NOT_ACCEPTED',
+  'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+)
+
 /**
  * An Org's Events: every Member reads them, owners and admins create and change
  * them. A Published Event is also public, and any signed-in Person registers for it.
@@ -93,9 +101,7 @@ export const event = {
    */
   register: authed
     .input(z.object({ code, ticketTypeId, acceptedTermsUrl: z.string().nullable().default(null) }))
-    .errors(
-      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TERMS_NOT_ACCEPTED'),
-    )
+    .errors(registeringErrors)
     .handler(async ({ context, input, errors }) => {
       const result = await registerForEvent(
         context.getDb(),
@@ -118,9 +124,7 @@ export const event = {
    */
   startCheckoutAgain: authed
     .input(z.object({ code }))
-    .errors(
-      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TERMS_NOT_ACCEPTED'),
-    )
+    .errors(registeringErrors)
     .handler(async ({ context, input, errors }) => {
       const result = await startCheckoutAgain(
         context.getDb(),

@@ -47,7 +47,10 @@ export interface Payments {
    * it can no longer be paid. `paid` when the buyer paid it first; one already
    * expired stays expired.
    */
-  expireCheckout(accountId: string, checkoutId: string): Promise<{ paid: boolean }>
+  expireCheckout(
+    accountId: string,
+    checkoutId: string,
+  ): Promise<Result<{ paid: boolean }, PaymentsFailure>>
 }
 
 export interface CheckoutRequest {

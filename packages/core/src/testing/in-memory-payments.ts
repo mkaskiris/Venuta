@@ -55,9 +55,10 @@ export class InMemoryPayments implements Payments {
   }
 
   async expireCheckout(accountId: string, checkoutId: string) {
+    if (!this.accounts.has(accountId)) return fail('PAYMENT_ACCOUNT_UNREACHABLE')
     const checkout = this.#checkout(accountId, checkoutId)
     if (checkout.status === 'open') checkout.status = 'expired'
-    return { paid: checkout.status === 'paid' }
+    return ok({ paid: checkout.status === 'paid' })
   }
 
   /** Marks the open checkout paid, as the buyer paying it on Stripe's page would. */

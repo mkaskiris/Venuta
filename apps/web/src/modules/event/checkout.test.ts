@@ -37,6 +37,15 @@ async function salesOf(org: PaidOrg) {
   return { orders, registrations, payments, registeredCount: paid?.registeredCount }
 }
 
+/** Leaves the paid Ticket Type on sale, as disconnecting while it is priced can (VEN-58). */
+async function disconnectStripe(org: PaidOrg) {
+  await org.owner
+    .getDb()
+    .update(schema.organization)
+    .set({ paymentConnectedAt: null })
+    .where(eq(schema.organization.id, org.orgId))
+}
+
 const terms = 'https://acme.example/terms'
 
 function viewOf(context: ORPCContext, code: string) {
@@ -199,6 +208,58 @@ describe('choosing a paid Ticket Type', () => {
       registeredCount: 0,
     })
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+  })
+
+  it.each([
+    'restricted',
+    'onboarding_incomplete',
+  ] as const)('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS and frees the place when the Org’s Stripe account is %s', async (state) => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    org.payments.update(org.accountId, { state })
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      defined: true,
+      message: "This organizer can't take payments right now.",
+    })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }],
+      payments: [{ status: 'cancelled', providerCheckoutId: null }],
+      registeredCount: 0,
+    })
+    expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+  })
+
+  it('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS when Stripe no longer has the Org’s account', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    org.payments.accounts.delete(org.accountId)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+    })
+    expect(await salesOf(org)).toMatchObject({ registeredCount: 0 })
+  })
+
+  it('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS, holding no place, when a paid Ticket Type is on sale while the Org’s Stripe is disconnected', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    await disconnectStripe(org)
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+
+    await expect(register(buyer, org.code, org.paidTicketTypeId)).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      defined: true,
+    })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [],
+      registrations: [],
+      payments: [],
+      registeredCount: 0,
+    })
   })
 
   it('shows a pending Registration in the attendee list as pending, not cancelled, with its price', async () => {
@@ -557,6 +618,47 @@ describe('starting a paid Checkout again', () => {
     await buy(buyer, org, newTerms)
     expect((await salesOf(org)).orders.find((row) => row.status === 'pending')).toMatchObject({
       acceptedTermsUrl: newTerms,
+    })
+  })
+
+  it.each([
+    [
+      'can’t take payments',
+      (org: PaidOrg) => org.payments.update(org.accountId, { state: 'restricted' }),
+    ],
+    ['is gone', (org: PaidOrg) => org.payments.accounts.delete(org.accountId)],
+    ['is disconnected', disconnectStripe],
+  ])('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS and frees the place when the Org’s Stripe account %s', async (_, breakStripe) => {
+    const { org, buyer, startAgain } = await leftUnpaid({ capacity: 1 })
+    await breakStripe(org)
+
+    await expect(startAgain()).rejects.toMatchObject({
+      code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+      defined: true,
+    })
+
+    const sales = await salesOf(org)
+    expect(sales.registeredCount).toBe(0)
+    expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)
+    expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(false)
+  })
+
+  it('still records the payment when the old Checkout was paid before its Stripe account was gone', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid()
+    org.payments.pay(org.accountId, checkout.checkoutId)
+    org.payments.accounts.delete(org.accountId)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'ORGANIZER_CANNOT_TAKE_PAYMENTS' })
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, checkout.checkoutId),
+      new InMemoryMailer(),
+    )
+
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'completed' }],
+      payments: [{ status: 'succeeded' }],
+      registrations: [{ status: 'cancelled' }],
+      registeredCount: 0,
     })
   })
 

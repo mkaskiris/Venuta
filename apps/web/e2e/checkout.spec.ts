@@ -1,9 +1,11 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import {
+  type ApiOrg,
   addTicketType,
   connectStripe,
   createEvent,
   createOrg,
+  disconnectStripe,
   publishEvent,
   signedInPerson,
   signInPage,
@@ -246,4 +248,60 @@ test('a Person who starts again after the Org changed its terms accepts the new 
   await checkoutLoaded(page)
   await expectTermsAgreement(page, newTerms)
   await shot('checkout-with-new-terms')
+})
+
+const cannotTakePayments = "This organizer can't take payments right now."
+// Stripe refuses this account as it would one its owner closed.
+const goneAccount = 'acct_1NoSuchAccount00'
+
+for (const [state, breakStripe] of [
+  ['is gone', (org: ApiOrg) => connectStripe(org, goneAccount)],
+  ['is disconnected', disconnectStripe],
+] as const) {
+  test(`a Person buying a ticket is told the organizer can’t take payments when its Stripe account ${state}`, async ({
+    page,
+    request,
+  }) => {
+    const accountId = testStripeAccount()
+    test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+    const { org, slug } = await paidEvent(request, accountId ?? '')
+    await breakStripe(org)
+    await signInPage(page, 'Ada Attendee')
+    const shot = screenshots(page)
+    const { buy } = ticketSection(page)
+
+    await gotoHydrated(page, `/events/${slug}`)
+    await buy.click()
+    await expect(page.getByText(cannotTakePayments)).toBeVisible()
+    // Nothing is held: the page offers the ticket again, not "Payment in progress".
+    await expect(buy).toBeEnabled()
+    await expect(page.getByText('Payment in progress')).toHaveCount(0)
+    await shot('cannot-take-payments')
+  })
+}
+
+test('a Person who starts again is told the organizer can no longer take payments, and holds no place', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { org, slug } = await paidEvent(request, accountId ?? '')
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+  const { buy } = ticketSection(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await buy.click()
+  await checkoutLoaded(page)
+  await connectStripe(org, goneAccount)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.getByText('Payment in progress')).toBeVisible()
+  await shot('payment-in-progress')
+
+  await page.getByRole('button', { name: 'Start again' }).click()
+  await expect(page.getByText(cannotTakePayments)).toBeVisible()
+  await expect(page.getByText('Payment in progress')).toHaveCount(0)
+  await expect(buy).toBeEnabled()
+  await shot('start-again-refused')
 })

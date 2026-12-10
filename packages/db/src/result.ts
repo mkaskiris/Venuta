@@ -38,6 +38,8 @@ export type BusinessErrorCode =
   | 'PAYMENTS_NOT_ENABLED'
   /** A Published Event that hasn't ended sells paid Ticket Types, so Stripe can't be disconnected. */
   | 'PAID_TICKETS_ON_SALE'
+  /** The Org's Stripe account is disconnected or can't take payments, so a paid Ticket Type can't be bought. */
+  | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
   /** The Ticket Type changed since the write's copy (docs/adr/0005). */
   | 'TICKET_TYPE_CONFLICT'
   /** The Ticket Type has Registrations, so it can't be deleted. */

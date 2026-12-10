@@ -248,6 +248,16 @@ export async function connectStripe(org: ApiOrg, accountId: string) {
   )
 }
 
+/** Leaves the Org's paid Ticket Types on sale with no Stripe account, as a race can (VEN-58). */
+export async function disconnectStripe(org: ApiOrg) {
+  await inAppDb((db) =>
+    db
+      .update(schema.organization)
+      .set({ paymentConnectedAt: null })
+      .where(eq(schema.organization.slug, org.slug)),
+  )
+}
+
 /** A Published Event run by a new Org that Olive Owner owns; returns its URL segment. */
 export async function publishedEvent(
   request: APIRequestContext,

@@ -121,16 +121,20 @@ export class StripePayments implements Payments {
   }
 
   // Stripe expires only an open session and refuses any other with a 400, so a refusal reads its status.
-  async expireCheckout(accountId: string, checkoutId: string): Promise<{ paid: boolean }> {
+  async expireCheckout(
+    accountId: string,
+    checkoutId: string,
+  ): ReturnType<Payments['expireCheckout']> {
     const onAccount = { stripeAccount: accountId }
     try {
       await this.#stripe.checkout.sessions.expire(checkoutId, {}, onAccount)
-      return { paid: false }
+      return { ok: true, value: { paid: false } }
     } catch (error) {
+      if (isUnreachable(error)) return unreachable
       if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error
       const session = await this.#stripe.checkout.sessions.retrieve(checkoutId, {}, onAccount)
-      if (session.status === 'complete') return { paid: true }
-      if (session.status === 'expired') return { paid: false }
+      if (session.status === 'complete') return { ok: true, value: { paid: true } }
+      if (session.status === 'expired') return { ok: true, value: { paid: false } }
       throw error
     }
   }

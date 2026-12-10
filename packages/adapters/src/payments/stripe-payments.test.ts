@@ -176,7 +176,8 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     const first = await payments.expireCheckout(accountId, checkoutId)
     const again = await payments.expireCheckout(accountId, checkoutId)
 
-    expect([first, again]).toEqual([{ paid: false }, { paid: false }])
+    const unpaid = { ok: true, value: { paid: false } }
+    expect([first, again]).toEqual([unpaid, unpaid])
     const session = await stripe.checkout.sessions.retrieve(
       checkoutId,
       {},
@@ -186,6 +187,10 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
   })
 
   it("answers PAYMENT_ACCOUNT_UNREACHABLE for an account that is not this platform's", async () => {
+    expect(await payments.expireCheckout('acct_1NoSuchAccount00', 'cs_test_none')).toEqual({
+      ok: false,
+      reason: 'PAYMENT_ACCOUNT_UNREACHABLE',
+    })
     expect(await payments.readAccount('acct_1NoSuchAccount00')).toEqual({
       ok: false,
       reason: 'PAYMENT_ACCOUNT_UNREACHABLE',

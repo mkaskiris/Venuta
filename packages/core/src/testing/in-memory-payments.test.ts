@@ -79,9 +79,18 @@ describe('InMemoryPayments', () => {
     const paid = await checkout()
     payments.pay(accountId, paid)
 
-    expect(await payments.expireCheckout(accountId, open)).toEqual({ paid: false })
-    expect(await payments.expireCheckout(accountId, open)).toEqual({ paid: false })
-    expect(await payments.expireCheckout(accountId, paid)).toEqual({ paid: true })
+    expect(await payments.expireCheckout(accountId, open)).toEqual({
+      ok: true,
+      value: { paid: false },
+    })
+    expect(await payments.expireCheckout(accountId, open)).toEqual({
+      ok: true,
+      value: { paid: false },
+    })
+    expect(await payments.expireCheckout(accountId, paid)).toEqual({
+      ok: true,
+      value: { paid: true },
+    })
     expect(() => payments.pay(accountId, open)).toThrow()
   })
 })
