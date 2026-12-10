@@ -133,7 +133,10 @@ export function AttendeeList({
   )
 }
 
-/** Cancels one attendee's Registration once the organizer confirms. */
+/**
+ * Cancels one attendee's Registration once the organizer confirms. For a paid
+ * one the confirm says to refund in Stripe and links to the payment there.
+ */
 function CancelAttendee({
   orgSlug,
   code,
@@ -170,7 +173,10 @@ function CancelAttendee({
         </Button>
       }
       title={m.attendees_cancel_title({ name: attendee.name })}
-      description={[m.attendees_cancel_description({ name: attendee.name })]}
+      description={[
+        m.attendees_cancel_description({ name: attendee.name }),
+        ...(attendee.priceCents > 0 ? [m.attendees_cancel_refund({ name: attendee.name })] : []),
+      ]}
       keepLabel={m.attendees_cancel_keep()}
       confirmLabel={m.attendees_cancel_confirm()}
       pendingLabel={m.attendees_cancelling()}
@@ -178,6 +184,17 @@ function CancelAttendee({
       onConfirm={(close) =>
         cancel.mutate({ orgSlug, code, registrationId: attendee.id }, { onSuccess: close })
       }
-    />
+    >
+      {attendee.paymentUrl ? (
+        <a
+          href={attendee.paymentUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm underline"
+        >
+          {m.attendees_cancel_open_payment()}
+        </a>
+      ) : null}
+    </ConfirmCancel>
   )
 }
