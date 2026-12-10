@@ -51,6 +51,11 @@ export interface Payments {
     accountId: string,
     checkoutId: string,
   ): Promise<Result<{ paid: boolean }, PaymentsFailure>>
+  /**
+   * The page in the provider's dashboard where the Org refunds the payment
+   * `paymentId` on its account `accountId`; null without a provider. Calls nothing.
+   */
+  paymentUrl(accountId: string, paymentId: string): string | null
 }
 
 export interface CheckoutRequest {
@@ -98,4 +103,5 @@ export const notConfiguredPayments: Payments = {
   expireCheckout: async () => {
     throw new Error('Payments are not configured')
   },
+  paymentUrl: () => null,
 }
