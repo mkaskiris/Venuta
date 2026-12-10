@@ -123,12 +123,13 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   await shot('new-checkout')
 
   // Stripe shows the same page for a paid Checkout; nothing is paid yet, so this one expired.
-  await page.goto(firstCheckoutUrl)
-  await expect(page.getByRole('heading', { name: 'You’re all done here' })).toBeVisible()
-  await expect(page.getByText('this checkout session has timed out')).toBeVisible()
-  await shot('first-checkout-expired')
+  const oldTab = await page.context().newPage()
+  await oldTab.goto(firstCheckoutUrl)
+  await expect(oldTab.getByRole('heading', { name: 'You’re all done here' })).toBeVisible()
+  await expect(oldTab.getByText('this checkout session has timed out')).toBeVisible()
+  await shot('first-checkout-expired', oldTab)
+  await oldTab.close()
 
-  await page.goto(newCheckoutUrl)
   await fillTestCard(page)
   await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '' })
   await shot('registered')
