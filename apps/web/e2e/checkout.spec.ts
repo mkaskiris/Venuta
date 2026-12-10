@@ -127,6 +127,8 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   await oldTab.goto(firstCheckoutUrl)
   await expect(oldTab.getByRole('heading', { name: 'You’re all done here' })).toBeVisible()
   await expect(oldTab.getByText('this checkout session has timed out')).toBeVisible()
+  // Stripe's loading skeleton fades out behind the message, then leaves the page.
+  await expect(oldTab.locator('.LOADING-container')).toHaveCount(0)
   await shot('first-checkout-expired', oldTab)
   await oldTab.close()
 
