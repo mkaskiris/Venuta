@@ -360,5 +360,6 @@ for (const { test, rows, motion } of sections) {
   blocks.push(`${lines.join('\n')}\n`)
 }
 console.log(blocks.join('\n'))
-if (dry) console.error(`dry run: files kept in ${out}`)
-else rmSync(work, { recursive: true, force: true })
+// The stills stay for whoever posts them to look at; the recordings are large.
+for (const label of ['before', 'after']) rmSync(join(work, label), { recursive: true, force: true })
+console.error(`open every image before posting: ${out}`)
