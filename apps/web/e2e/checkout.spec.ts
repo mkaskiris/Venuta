@@ -6,6 +6,7 @@ import {
   createEvent,
   createOrg,
   disconnectStripe,
+  password,
   publishEvent,
   signedInPerson,
   signInPage,
@@ -14,30 +15,39 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
-import { gotoHydrated } from './session'
+import { gotoHydrated, signIn } from './session'
 import { screenshots } from './shots'
 import { deliverCheckoutCompleted } from './stripe'
 
 // Stripe's card form is an Elements iframe on its hosted page.
 const cardForm = (page: Page) => page.frameLocator('iframe[title="Secure embedded form frame"]')
 
-/** Waits until Stripe Checkout can be read and paid, and returns its URL. */
-async function checkoutLoaded(page: Page) {
+/**
+ * Waits until Stripe Checkout can be read and paid, and returns its URL. Stripe
+ * leaves the Apple Pay button out of a Checkout that requires a company name.
+ */
+async function checkoutLoaded(page: Page, { needsInvoice = false } = {}) {
   await page.waitForURL(/^https:\/\/checkout\.stripe\.com\//)
   await expect(page.getByText('€121.00').first()).toBeVisible()
   await expect(cardForm(page).getByLabel('Card number')).toBeVisible()
   // Stripe fades in its page, then the Apple Pay button, which pushes the card form down.
   // Playwright counts a transparent element as visible.
   await expect(page.locator('.App')).toHaveCSS('opacity', '1')
-  await expect(cardForm(page).locator('.p-ExpressCheckoutView')).toHaveCSS('opacity', '1')
+  const applePay = cardForm(page).locator('.p-ExpressCheckoutView')
+  if (!needsInvoice) await expect(applePay).toHaveCSS('opacity', '1')
   return page.url()
 }
 
-async function fillTestCard(page: Page) {
+async function fillCardNumber(page: Page) {
   const form = cardForm(page)
   await form.getByLabel('Card number').fill('4242 4242 4242 4242')
   await form.getByLabel('Expiration (MM/YY)').fill('12 / 34')
   await form.getByLabel('Security code').fill('123')
+}
+
+async function fillTestCard(page: Page) {
+  const form = cardForm(page)
+  await fillCardNumber(page)
   await form.getByLabel('Name on card').fill('Ada Attendee')
   // Stripe defaults the country from the IP; a US runner then gets a required ZIP code.
   await form.getByLabel('Country').selectOption({ label: 'Netherlands' })
@@ -133,7 +143,7 @@ test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout 
   expect(email.Text).toContain(supportEmail)
 })
 
-test('a Person buys from an Org without terms with no checkbox to tick', async ({
+test('a Person buys from an Org without terms with no terms to accept', async ({
   page,
   request,
 }) => {
@@ -142,13 +152,13 @@ test('a Person buys from an Org without terms with no checkbox to tick', async (
   const { slug } = await paidEvent(request, accountId ?? '')
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
-  const { vip, buy, refundPolicy } = ticketSection(page)
+  const { vip, buy, acceptTerms, refundPolicy } = ticketSection(page)
 
   await gotoHydrated(page, `/events/${slug}`)
   await expect(vip).toContainText('€121.00')
   await shot('no-terms')
   await expect(refundPolicy).toBeVisible()
-  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(acceptTerms).toHaveCount(0)
   await expect(buy).toBeEnabled()
 })
 
@@ -248,6 +258,132 @@ test('a Person who starts again after the Org changed its terms accepts the new 
   await checkoutLoaded(page)
   await expectTermsAgreement(page, newTerms)
   await shot('checkout-with-new-terms')
+})
+
+/** Ticks "I need an invoice" on the Event page and goes to Checkout as the page's signed-in Person. */
+async function checkOutInvoiced(page: Page, slug: string, shot?: ReturnType<typeof screenshots>) {
+  const needsInvoice = page.getByRole('checkbox', { name: 'I need an invoice' })
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(needsInvoice).toHaveAccessibleDescription(
+    /company purchases.*VAT ID there to reclaim VAT/,
+  )
+  await needsInvoice.check()
+  await shot?.('invoice-ticked')
+  await ticketSection(page).buy.click()
+  await checkoutLoaded(page, { needsInvoice: true })
+}
+
+/** Buys a VIP ticket with an invoice for the company "Buyers BV", without a VAT ID. */
+async function buyInvoiced(
+  page: Page,
+  request: APIRequestContext,
+  { slug, accountId }: { slug: string; accountId: string },
+) {
+  await checkOutInvoiced(page, slug)
+  const form = cardForm(page)
+  await fillCardNumber(page)
+  await form.getByLabel('Business name').fill('Buyers BV')
+  await form.getByLabel('Full name').fill('Ada Attendee')
+  // The country first: it changes the address fields.
+  await form.getByLabel('Country or region').selectOption({ label: 'Netherlands' })
+  await form.getByLabel(/^Address( line 1)?$/).fill('Damrak 1')
+  await form.getByLabel('Postal code').fill('1012 LG')
+  await form.getByLabel('City').fill('Amsterdam')
+  await payAndExpectRegistered(page, request, { slug, accountId })
+}
+
+/** Expects Stripe's hosted page for the paid invoice. */
+async function expectPaidInvoice(page: Page) {
+  await page.waitForURL(/^https:\/\/invoice\.stripe\.com\//)
+  await expect(page.getByText('Invoice paid')).toBeVisible()
+  await expect(page.getByText('€121.00').first()).toBeVisible()
+}
+
+/** The invoice address in the confirmation email to `email`. */
+async function invoiceLinkInEmailTo(email: string) {
+  const { Text } = await emailTo(email, "You're registered for Tech Summit")
+  const link = Text.match(/https?:\/\/\S+\/registrations\/[^/\s]+\/invoice/)?.[0]
+  if (!link) throw new Error('No invoice link')
+  return link
+}
+
+test('a Person who ticks "I need an invoice" can’t pay on Checkout without a company name and billing address', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { slug } = await paidEvent(request, accountId ?? '')
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await checkOutInvoiced(page, slug, shot)
+  const form = cardForm(page)
+  await fillCardNumber(page)
+  await form.getByTestId('payment-form-submit-button').click()
+  const errors = form.getByRole('alert')
+  await expect(errors.filter({ hasText: 'Enter your business name.' })).toBeVisible()
+  await expect(errors.filter({ hasText: 'Enter your address.' })).toBeVisible()
+  await expect(form.getByLabel('I’m providing a tax ID')).not.toBeChecked()
+  await shot('checkout-requires-company-and-address')
+})
+
+test('a Person who bought with an invoice opens the paid invoice from the Event page', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { slug } = await paidEvent(request, accountId ?? '')
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await buyInvoiced(page, request, { slug, accountId: accountId ?? '' })
+  const invoiceLink = page.getByRole('link', { name: 'View invoice' })
+  await expect(invoiceLink).toBeVisible()
+  await shot('registered-with-invoice')
+
+  const opened = page.waitForEvent('popup')
+  await invoiceLink.click()
+  const invoice = await opened
+  await expectPaidInvoice(invoice)
+  await invoice.getByText('View invoice and payment details').click()
+  await expect(invoice.getByText('Buyers BV').first()).toBeVisible()
+  await expect(invoice.getByText('€100.00').first()).toBeVisible()
+  await expect(invoice.getByText(/VAT.*21%/).first()).toBeVisible()
+  await expect(invoice.getByText('€21.00').first()).toBeVisible()
+  await shot('hosted-invoice', invoice)
+})
+
+test('a signed-out buyer opening the invoice link in their email signs in first, and another Person can’t open it', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  // Two Stripe pages, a payment and two sign-ins outlast the default timeout.
+  test.slow()
+  const { slug } = await paidEvent(request, accountId ?? '')
+  const buyer = await signInPage(page, 'Ada Attendee')
+  await buyInvoiced(page, request, { slug, accountId: accountId ?? '' })
+  const link = await invoiceLinkInEmailTo(buyer.email)
+  const shot = screenshots(page)
+
+  const otherPage = await browser.newPage()
+  await signInPage(otherPage, 'Otto Other')
+  await otherPage.goto(link)
+  await expect(otherPage.getByText('Page not found')).toBeVisible()
+  await shot('another-person-not-found', otherPage)
+  await otherPage.close()
+
+  await page.context().clearCookies()
+  await gotoHydrated(page, link)
+  await expect(page).toHaveURL(/\/sign-in\?redirect=/)
+  await shot('signed-out-signs-in')
+  await signIn(page, buyer.email, password)
+  await expectPaidInvoice(page)
+  await shot('invoice-after-sign-in')
 })
 
 const cannotTakePayments = "This organizer can't take payments right now."
