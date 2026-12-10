@@ -150,6 +150,23 @@ test('a Person buys from an Org without terms with no checkbox to tick', async (
   await expect(buy).toBeEnabled()
 })
 
+test('a Person with a free Registration sees no refund policy, though the Event also sells paid tickets', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Register' }).click()
+  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(ticketSection(page).refundPolicy).toHaveCount(0)
+  await shot('free-registered')
+})
+
 test('a Person who left Checkout starts again, can no longer pay the old Checkout and is registered by the new one', async ({
   page,
   request,

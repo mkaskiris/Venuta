@@ -20,8 +20,11 @@ export async function connectStripe(
   return accountId
 }
 
-/** Sets the Org's terms URL as its owner, through Better Auth's endpoint. */
-export async function setTermsUrl(org: { owner: ORPCContext; orgId: string }, termsUrl: string) {
+/** Sets the Org's terms URL, or removes it, as its owner, through Better Auth's endpoint. */
+export async function setTermsUrl(
+  org: { owner: ORPCContext; orgId: string },
+  termsUrl: string | null,
+) {
   const response = await authPost(
     org.owner.getAuth(),
     '/organization/update',

@@ -524,6 +524,20 @@ describe('starting a paid Checkout again', () => {
     })
   })
 
+  it('starts again with no terms when the Org removed them since', async () => {
+    const { org, startAgain } = await leftUnpaid({}, terms)
+    await setTermsUrl(org, null)
+
+    await startAgain()
+
+    const again = org.payments.checkouts.at(-1)
+    expect(again?.termsAgreement).toBeNull()
+    expect((await salesOf(org)).orders.find((row) => row.id === again?.orderId)).toMatchObject({
+      status: 'pending',
+      acceptedTermsUrl: null,
+    })
+  })
+
   it.each([
     ['changed', terms],
     ['added', null],

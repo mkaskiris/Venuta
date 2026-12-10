@@ -211,7 +211,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   }
 
   const open = viewer && !viewer.registered && !viewer.paymentPending && !started
-  const asksTerms = Boolean(open && sellsPaid && termsUrl)
+  const canBuy =
+    open && event.ticketTypes.some(({ priceCents, soldOut }) => priceCents > 0 && !soldOut)
+  const asksTerms = Boolean(canBuy && termsUrl)
 
   return (
     <section className="space-y-2">
@@ -267,7 +269,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
           </span>
         </Label>
       ) : null}
-      {sellsPaid ? (
+      {(viewer?.registered ? viewer.paid : sellsPaid) ? (
         <p className="text-sm text-muted-foreground">{m.registration_refund_policy()}</p>
       ) : null}
       {error ? (

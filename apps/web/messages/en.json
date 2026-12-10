@@ -80,7 +80,7 @@
   "org_support_email_invalid": "Enter an email address.",
   "org_terms_url": "Terms URL (optional)",
   "org_terms_url_hint": "A link to your terms on your own site, starting with https://",
-  "org_terms_url_invalid": "Enter a link starting with https://, up to 2048 characters.",
+  "org_terms_url_invalid": "Enter a link starting with https://, up to 1000 characters.",
   "org_terms_url_none": "None",
   "org_contact_title": "Support contact",
   "org_contact_owner_only": "How attendees reach the organization, and where its terms are. Only the owner can change them.",
