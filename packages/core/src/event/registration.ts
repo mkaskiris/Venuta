@@ -127,18 +127,20 @@ export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
 }
 
 /**
- * Cancels the Person's Registration for the Event with `shortCode` until it
- * starts. Undefined when they have no active Registration for it.
+ * Cancels the Person's free Registration for the Event with `shortCode` until
+ * it starts; a paid one only the organizers cancel. Undefined when they have
+ * no active Registration for it.
  */
 export async function cancelRegistration(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<Result<null, 'REGISTRATION_CLOSED'> | undefined> {
+): Promise<Result<null, 'REGISTRATION_CLOSED' | 'REGISTRATION_PAID'> | undefined> {
   const now = new Date()
   return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
     const active = await registrations.findActive(tx, event, personId)
     if (!active) return undefined
+    if (active.priceCents > 0) return fail('REGISTRATION_PAID')
     if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
     await registrations.cancel(tx, event, active, personId)
     return ok(null)
@@ -200,8 +202,8 @@ export type CancelledRegistration = {
 
 /**
  * Whether the Person's Registration for the Event with `shortCode` is active or
- * waiting for its payment. Only an active one gets the join link of an online
- * Event and the Org's support email.
+ * waiting for its payment. Only an active one says whether it is paid and gets
+ * the join link of an online Event and the Org's support email.
  */
 export async function findRegistration(db: Db, shortCode: string, personId: string) {
   const found = await registrations.findCurrentRegistration(db, shortCode, personId)
@@ -210,10 +212,11 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     case 'cancelled':
       return undefined
     case 'pending':
-      return { status: found.status, joinLink: null, supportEmail: null }
+      return { status: found.status, paid: false, joinLink: null, supportEmail: null }
     case 'active':
       return {
         status: found.status,
+        paid: found.priceCents > 0,
         joinLink: found.onlineUrl,
         supportEmail: await supportEmailOf(db, found.orgId),
       }
@@ -229,9 +232,9 @@ export async function listRegisteredEvents(db: Db, personId: string) {
 }
 
 /**
- * The Registrations, active and cancelled, for the Org's Event with
+ * The Registrations, pending, active and cancelled, for the Org's Event with
  * `shortCode`, newest first, a page at a time, with each attendee's name and
- * email. Callers check that the reader may see them.
+ * email and the price they hold. Callers check that the reader may see them.
  */
 export async function listRegistrationsOfEvent(
   db: Db,
@@ -245,7 +248,7 @@ export async function listRegistrationsOfEvent(
     items.map((item) => item.personId),
   )
   return {
-    items: items.map(({ id, personId, status, createdAt }) => {
+    items: items.map(({ id, personId, status, priceCents, createdAt }) => {
       const shown = persons.get(personId)
       if (!shown) throw new Error(`Person ${personId} not found`)
       return {
@@ -253,6 +256,7 @@ export async function listRegistrationsOfEvent(
         ...shown,
         registeredAt: createdAt,
         status,
+        priceCents,
       }
     }),
     nextCursor,

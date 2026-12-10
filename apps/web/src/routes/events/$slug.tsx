@@ -112,8 +112,8 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
  * The Event's Ticket Types with their prices, and registering on a free one,
- * buying a paid one, starting an unpaid Checkout again, cancelling, or why
- * none is possible. A signed-out visitor signs in first and comes back here.
+ * buying a paid one, starting an unpaid Checkout again, cancelling a free one, or
+ * why none is possible. A signed-out visitor signs in first and comes back here.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
@@ -141,7 +141,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         <div className="space-y-2">
           <div className="flex items-center gap-4">
             <p className="font-medium">{m.registration_registered()}</p>
-            {started ? null : (
+            {started || viewer.paid ? null : (
               <Button
                 variant="outline"
                 disabled={pending}
@@ -154,6 +154,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               </Button>
             )}
           </div>
+          {viewer.paid && !started ? (
+            <p className="text-sm text-muted-foreground">{m.registration_paid_cancel()}</p>
+          ) : null}
           {viewer.supportEmail ? (
             <p className="text-sm text-muted-foreground">
               {m.registration_support()}{' '}

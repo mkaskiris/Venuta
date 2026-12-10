@@ -21,6 +21,7 @@ const registrationFields = {
   personId: registration.personId,
   ticketTypeId: registration.ticketTypeId,
   status: registration.status,
+  priceCents: registration.priceCents,
 } as const
 
 type RegistrationRow = RowOf<typeof registrationFields>
@@ -188,7 +189,7 @@ const listedFields = {
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /**
- * The status of the Person's pending or active Registration for the Event with
+ * The status and price of the Person's pending or active Registration for the Event with
  * `shortCode`, with the Event's join link and Org.
  */
 export async function findCurrentRegistration(
@@ -196,13 +197,15 @@ export async function findCurrentRegistration(
   shortCode: string,
   personId: string,
 ): Promise<
-  { status: RegistrationRow['status']; onlineUrl: string | null; orgId: string } | undefined
+  | (Pick<RegistrationRow, 'status' | 'priceCents'> & { onlineUrl: string | null; orgId: string })
+  | undefined
 > {
   const [found] = await db
     .select({
       status: registration.status,
       onlineUrl: event.onlineUrl,
       orgId: event.organizationId,
+      priceCents: registration.priceCents,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -240,6 +243,7 @@ const attendeeFields = {
   id: registration.id,
   personId: registration.personId,
   status: registration.status,
+  priceCents: registration.priceCents,
   createdAt: registration.createdAt,
 } as const
 
@@ -259,7 +263,7 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
   )
 }
 
-/** The Registrations, active and cancelled, for the Org's Event with `shortCode`, newest first. */
+/** The Registrations, pending, active and cancelled, for the Org's Event with `shortCode`, newest first. */
 export async function listOfEvent(
   db: Db,
   orgId: string,

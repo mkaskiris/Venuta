@@ -22,6 +22,8 @@ export type BusinessErrorCode =
   | 'ALREADY_REGISTERED'
   /** The Registration was cancelled already. */
   | 'REGISTRATION_NOT_ACTIVE'
+  /** The Registration is paid, so only the organizers cancel it. */
+  | 'REGISTRATION_PAID'
   /** No payment provider is set up in this environment (no Stripe key). */
   | 'PAYMENTS_NOT_CONFIGURED'
   /** Stripe has no such account for Venuta, e.g. it was closed. */

@@ -102,6 +102,7 @@ describe('choosing a paid Ticket Type', () => {
       member: false,
       registered: false,
       paymentPending: true,
+      paid: false,
       joinLink: null,
       supportEmail: null,
     })
@@ -153,7 +154,7 @@ describe('choosing a paid Ticket Type', () => {
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
   })
 
-  it('shows a pending Registration in the attendee list as pending, not cancelled', async () => {
+  it('shows a pending Registration in the attendee list as pending, not cancelled, with its price', async () => {
     const org = await orgWithPaidTicketType()
     await buy(await signedInPerson('Buyer'), org)
 
@@ -163,7 +164,34 @@ describe('choosing a paid Ticket Type', () => {
       { context: org.owner },
     )
 
-    expect(items).toMatchObject([{ name: 'Buyer', status: 'pending' }])
+    expect(items).toMatchObject([{ name: 'Buyer', status: 'pending', priceCents: 12100 }])
+  })
+})
+
+describe('a paid Registration', () => {
+  it('is listed for the organizer with its price, and the attendee sees it but cannot cancel it themselves', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Buyer')
+    const checkout = await buy(buyer, org)
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, checkout.checkoutId),
+      new InMemoryMailer(),
+    )
+
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ registered: true, paid: true })
+    await expect(
+      call(event.cancelRegistration, { code: org.code }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'REGISTRATION_PAID', defined: true })
+    expect(await salesOf(org)).toMatchObject({
+      registrations: [{ status: 'active' }],
+      registeredCount: 1,
+    })
+    const { items } = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    expect(items).toMatchObject([{ name: 'Buyer', status: 'active', priceCents: 12100 }])
   })
 })
 
@@ -199,6 +227,8 @@ describe('the Stripe webhook', () => {
     expect(more).toEqual([])
     expect(sent?.subject).toBe("You're registered for Tech Summit")
     expect(sent?.text).toContain('help@acme.example')
+    expect(sent?.text).toContain('To cancel a paid registration, write to the organizers.')
+    expect(sent?.text).not.toContain("Cancel your registration on the Event's page")
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       registered: true,
       paymentPending: false,

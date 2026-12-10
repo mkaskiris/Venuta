@@ -770,6 +770,7 @@ describe('event.getPublished', () => {
     member: false,
     registered: false,
     paymentPending: false,
+    paid: false,
     joinLink: null,
     supportEmail: null,
   }
@@ -778,12 +779,26 @@ describe('event.getPublished', () => {
     [
       'the owner',
       'owner',
-      { member: true, registered: false, paymentPending: false, joinLink, supportEmail: null },
+      {
+        member: true,
+        registered: false,
+        paymentPending: false,
+        paid: false,
+        joinLink,
+        supportEmail: null,
+      },
     ],
     [
       'a staff Member',
       'staff',
-      { member: true, registered: false, paymentPending: false, joinLink, supportEmail: null },
+      {
+        member: true,
+        registered: false,
+        paymentPending: false,
+        paid: false,
+        joinLink,
+        supportEmail: null,
+      },
     ],
     ['a signed-in non-Member', 'non-Member', stranger],
     ["another Org's owner", 'other owner', stranger],

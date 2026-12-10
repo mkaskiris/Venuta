@@ -104,6 +104,7 @@ describe('event.register', () => {
       member: false,
       registered: true,
       paymentPending: false,
+      paid: false,
       joinLink: null,
       supportEmail: 'help@acme.example',
     })
@@ -343,6 +344,7 @@ describe('event.register', () => {
       expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
       expect(sent?.text).toContain('help@acme.example')
       expect(sent?.html).toContain('mailto:help@acme.example')
+      expect(sent?.text).toContain("Cancel your registration on the Event's page")
       expect(sent?.attachments).toEqual([
         {
           filename: `${org.eventSlug}.ics`,
@@ -565,6 +567,7 @@ describe('event.listRegistrations', () => {
         email: bobEmail,
         registeredAt: expect.any(Date),
         status: 'active',
+        priceCents: 0,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])
@@ -761,6 +764,7 @@ describe('event.getPublished for an attendee', () => {
       member: false,
       registered: true,
       paymentPending: false,
+      paid: false,
       joinLink,
       supportEmail: 'help@acme.example',
     })
@@ -768,6 +772,7 @@ describe('event.getPublished for an attendee', () => {
       member: false,
       registered: false,
       paymentPending: false,
+      paid: false,
       joinLink: null,
       supportEmail: null,
     })

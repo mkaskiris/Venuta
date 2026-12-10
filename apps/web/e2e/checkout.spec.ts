@@ -80,6 +80,10 @@ test('a Person buys a paid ticket on Stripe Checkout with a test card and is reg
   await fillTestCard(page)
   await shot('stripe-checkout')
   await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '' })
+  await expect(
+    page.getByText('To cancel a paid registration, write to the organizers.'),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel registration' })).toHaveCount(0)
   await shot('registered')
 
   const email = await emailTo(buyer.email, "You're registered for Tech Summit")

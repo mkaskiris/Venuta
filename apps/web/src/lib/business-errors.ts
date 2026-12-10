@@ -25,6 +25,7 @@ export const businessErrors = {
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },
+  REGISTRATION_PAID: { status: 409, message: m.registration_paid_error() },
   PAYMENTS_NOT_CONFIGURED: { status: 409, message: m.payments_not_configured() },
   PAYMENT_ACCOUNT_UNREACHABLE: { status: 409, message: m.payments_account_unreachable() },
   PAYMENT_COUNTRY_REQUIRED: { status: 422, message: m.payments_country_required() },

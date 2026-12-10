@@ -31,6 +31,7 @@ export async function handleStripeWebhook(
           await emails.registrationEmail({
             to: registered.email,
             event: registered.event,
+            paid: true,
             baseUrl: services.baseUrl,
           }),
         )
