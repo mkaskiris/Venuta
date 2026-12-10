@@ -10,6 +10,8 @@ import { buyInvoiced } from '#/testing/payments'
 // Start keeps the request in storage only its own server entry can fill, and Vitest runs without it.
 const request = vi.hoisted(() => ({ headers: new Headers() }))
 vi.mock('@tanstack/react-start/server', () => ({ getRequestHeaders: () => request.headers }))
+// The router imports every route, and the webhook's reads the server's environment, which tests don't set.
+vi.mock('#/env', () => ({ env: {} }))
 
 /** The app's response to a visit to `path`, through its router. */
 function visit(path: string, context: ORPCContext) {
