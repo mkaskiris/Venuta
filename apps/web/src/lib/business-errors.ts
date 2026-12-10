@@ -26,6 +26,7 @@ export const businessErrors = {
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   TERMS_NOT_ACCEPTED: { status: 409, message: m.registration_terms_not_accepted_error() },
   REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },
+  REGISTRATION_PAID: { status: 409, message: m.registration_paid_error() },
   PAYMENTS_NOT_CONFIGURED: { status: 409, message: m.payments_not_configured() },
   PAYMENT_ACCOUNT_UNREACHABLE: { status: 409, message: m.payments_account_unreachable() },
   PAYMENT_COUNTRY_REQUIRED: { status: 422, message: m.payments_country_required() },

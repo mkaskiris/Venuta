@@ -1,18 +1,25 @@
-import type { CheckoutCompleted } from '@venuta/core'
+import type { CheckoutCompleted, CheckoutExpired } from '@venuta/core'
 import Stripe from 'stripe'
 
 /** A webhook delivery: refused when its signature doesn't check out, else what it says, if Venuta acts on it. */
 export type StripeWebhook =
   | { verified: false }
-  | { verified: true; completed: CheckoutCompleted | null }
+  | {
+      verified: true
+      checkout:
+        | ({ type: 'completed' } & CheckoutCompleted)
+        | ({ type: 'expired' } & CheckoutExpired)
+        | null
+    }
 
 // SubtleCrypto runs on Workers as well as Node.
 const crypto = Stripe.createSubtleCryptoProvider()
 
 /**
  * Reads a delivery to the Connect webhook endpoint, signed with `secret`.
- * Venuta acts only on `checkout.session.completed` from a connected account:
- * Checkout takes only instant methods, so it always means the buyer paid.
+ * Venuta acts only on `checkout.session.completed` and `.expired` from a
+ * connected account: Checkout takes only instant methods, so completed always
+ * means the buyer paid.
  */
 export async function readStripeWebhook(
   payload: string,
@@ -32,13 +39,20 @@ export async function readStripeWebhook(
     if (error instanceof Stripe.errors.StripeSignatureVerificationError) return { verified: false }
     throw error
   }
-  if (event.type !== 'checkout.session.completed' || !event.account) {
-    return { verified: true, completed: null }
+  if (!event.account) return { verified: true, checkout: null }
+  if (event.type === 'checkout.session.expired') {
+    const session = event.data.object
+    return {
+      verified: true,
+      checkout: { type: 'expired', accountId: event.account, checkoutId: session.id },
+    }
   }
+  if (event.type !== 'checkout.session.completed') return { verified: true, checkout: null }
   const session = event.data.object
   return {
     verified: true,
-    completed: {
+    checkout: {
+      type: 'completed',
       accountId: event.account,
       checkoutId: session.id,
       paymentId: idOf(session.payment_intent, session.id),

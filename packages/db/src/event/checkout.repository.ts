@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type EventTx, type LockedEvent, underEvent } from './event.repository.ts'
+import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
 
 /** A paid Order waiting for its payment: the rows a checkout moves together. */
@@ -11,14 +11,72 @@ export type HeldOrder = {
   ticketTypeId: string
 }
 
-/** Stores the provider's checkout on the Org's pending payment `paymentId`. */
+/**
+ * The Person's pending Order for the public Event with `shortCode`, with its
+ * Stripe account and checkout, and the terms URL accepted on it; the checkout is
+ * null until Stripe created it.
+ */
+export async function findHeldOf(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<
+  | (HeldOrder & { accountId: string; checkoutId: string | null; acceptedTermsUrl: string | null })
+  | undefined
+> {
+  const [found] = await db
+    .select({
+      orderId: order.id,
+      registrationId: registration.id,
+      paymentId: payment.id,
+      ticketTypeId: registration.ticketTypeId,
+      accountId: payment.providerAccountId,
+      checkoutId: payment.providerCheckoutId,
+      acceptedTermsUrl: order.acceptedTermsUrl,
+    })
+    .from(registration)
+    .innerJoin(
+      event,
+      and(
+        eq(event.organizationId, registration.organizationId),
+        eq(event.id, registration.eventId),
+      ),
+    )
+    .innerJoin(
+      order,
+      and(
+        eq(order.organizationId, registration.organizationId),
+        eq(order.id, registration.orderId),
+      ),
+    )
+    .innerJoin(
+      payment,
+      and(eq(payment.organizationId, order.organizationId), eq(payment.orderId, order.id)),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        isPublic,
+        eq(registration.personId, personId),
+        eq(registration.status, 'pending'),
+        eq(order.status, 'pending'),
+        eq(payment.status, 'pending'),
+      ),
+    )
+  return found
+}
+
+/**
+ * Stores the provider's checkout on the Org's pending payment `paymentId`.
+ * False when the payment is no longer pending, as after starting it again.
+ */
 export async function storeCheckout(
   db: Db,
   orgId: string,
   paymentId: string,
   checkoutId: string,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const stored = await db
     .update(payment)
     .set({ providerCheckoutId: checkoutId })
     .where(
@@ -29,44 +87,56 @@ export async function storeCheckout(
         isNull(payment.providerCheckoutId),
       ),
     )
+    .returning({ id: payment.id })
+  return stored.length > 0
 }
 
 /**
- * Cancels a held Order that is still pending, with its Registration and
- * payment, and frees the Registration's place.
+ * Ends the pending payment `paymentId` of the locked Event as `ended` (cancelled
+ * when it has no checkout, expired when the buyer never paid its checkout), cancels
+ * its Order and Registration if still pending, and frees the Registration's
+ * place. Changes nothing when the payment isn't pending, as on a repeat delivery
+ * or after it succeeded.
  */
-export async function release(tx: EventTx, of: LockedEvent, held: HeldOrder): Promise<void> {
+export async function release(
+  tx: EventTx,
+  of: LockedEvent,
+  paymentId: string,
+  ended: 'cancelled' | 'expired',
+): Promise<void> {
+  const [released] = await tx
+    .update(payment)
+    .set({ status: ended })
+    .where(
+      and(
+        eq(payment.organizationId, of.organizationId),
+        eq(payment.id, paymentId),
+        eq(payment.status, 'pending'),
+      ),
+    )
+    .returning({ orderId: payment.orderId })
+  if (!released) return
+  await tx
+    .update(order)
+    .set({ status: 'cancelled' })
+    .where(and(underEvent(of, order), eq(order.id, released.orderId), eq(order.status, 'pending')))
   const [freed] = await tx
     .update(registration)
     .set({ status: 'cancelled', cancelledAt: sql`now()` })
     .where(
       and(
         underEvent(of, registration),
-        eq(registration.id, held.registrationId),
+        eq(registration.orderId, released.orderId),
         eq(registration.status, 'pending'),
       ),
     )
-    .returning({ id: registration.id })
+    .returning({ ticketTypeId: registration.ticketTypeId })
   if (freed) {
     await tx
       .update(ticketType)
       .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
-      .where(and(underEvent(of, ticketType), eq(ticketType.id, held.ticketTypeId)))
+      .where(and(underEvent(of, ticketType), eq(ticketType.id, freed.ticketTypeId)))
   }
-  await tx
-    .update(order)
-    .set({ status: 'cancelled' })
-    .where(and(underEvent(of, order), eq(order.id, held.orderId), eq(order.status, 'pending')))
-  await tx
-    .update(payment)
-    .set({ status: 'cancelled' })
-    .where(
-      and(
-        eq(payment.organizationId, of.organizationId),
-        eq(payment.id, held.paymentId),
-        eq(payment.status, 'pending'),
-      ),
-    )
 }
 
 /**

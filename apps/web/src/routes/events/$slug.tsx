@@ -114,9 +114,10 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
  * The Event's Ticket Types with their prices, and registering on a free one,
- * buying a paid one, cancelling, or why none is possible. A signed-out
- * visitor signs in first and comes back here. Buying needs the Org's terms
- * accepted, when it has them, and the refund policy shows wherever a Ticket Type is paid.
+ * buying a paid one, starting an unpaid Checkout again, cancelling a free one, or
+ * why none is possible. A signed-out visitor signs in first and comes back here.
+ * Buying needs the Org's terms accepted, when it has them, and the refund policy
+ * shows wherever a Ticket Type is paid.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
@@ -127,19 +128,21 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   const sellsPaid = event.ticketTypes.some((ticketType) => ticketType.priceCents > 0)
   // Refused or not, the page may be out of date, so it refetches either way.
   const onSettled = () => invalidateRegistration(queryClient, event.shortCode)
+  // A paid Ticket Type is paid on Stripe's page, which brings the buyer back here.
+  const toCheckout = ({ checkoutUrl }: { checkoutUrl: string | null }) => {
+    if (checkoutUrl) window.location.assign(checkoutUrl)
+  }
   const register = useMutation(
-    orpc.event.register.mutationOptions({
-      onSettled,
-      // A paid Ticket Type is paid on Stripe's page, which brings the buyer back here.
-      onSuccess: ({ checkoutUrl }) => {
-        if (checkoutUrl) window.location.assign(checkoutUrl)
-      },
-    }),
+    orpc.event.register.mutationOptions({ onSettled, onSuccess: toCheckout }),
+  )
+  const startAgain = useMutation(
+    orpc.event.startCheckoutAgain.mutationOptions({ onSettled, onSuccess: toCheckout }),
   )
   const cancel = useMutation(orpc.event.cancelRegistration.mutationOptions({ onSettled }))
   const started = hasPassed(event.startsAt)
-  const pending = register.isPending || cancel.isPending
-  const error = errorMessage(register.error) ?? errorMessage(cancel.error)
+  const pending = register.isPending || startAgain.isPending || cancel.isPending
+  const error =
+    errorMessage(register.error) ?? errorMessage(startAgain.error) ?? errorMessage(cancel.error)
 
   function status() {
     if (viewer?.registered) {
@@ -147,7 +150,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         <div className="space-y-2">
           <div className="flex items-center gap-4">
             <p className="font-medium">{m.registration_registered()}</p>
-            {started ? null : (
+            {started || viewer.paid ? null : (
               <Button
                 variant="outline"
                 disabled={pending}
@@ -160,6 +163,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               </Button>
             )}
           </div>
+          {viewer.paid && !started ? (
+            <p className="text-sm text-muted-foreground">{m.registration_paid_cancel()}</p>
+          ) : null}
           {viewer.supportEmail ? (
             <p className="text-sm text-muted-foreground">
               {m.registration_support()}{' '}
@@ -168,6 +174,27 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               </a>
             </p>
           ) : null}
+        </div>
+      )
+    }
+    if (viewer?.paymentPending) {
+      return (
+        <div className="flex items-center gap-4">
+          <p className="font-medium">{m.registration_payment_pending()}</p>
+          {started ? null : (
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                register.reset()
+                startAgain.mutate({ code: event.shortCode })
+              }}
+            >
+              {startAgain.isPending
+                ? m.registration_starting_again()
+                : m.registration_start_again()}
+            </Button>
+          )}
         </div>
       )
     }
@@ -185,7 +212,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     return null
   }
 
-  const open = viewer && !viewer.registered && !started
+  const open = viewer && !viewer.registered && !viewer.paymentPending && !started
   const asksTerms = Boolean(open && sellsPaid && termsUrl)
 
   return (
@@ -210,6 +237,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                 disabled={pending || (ticketType.priceCents > 0 && asksTerms && !acceptedTerms)}
                 onClick={() => {
                   cancel.reset()
+                  startAgain.reset()
                   register.mutate({
                     code: event.shortCode,
                     ticketTypeId: ticketType.id,

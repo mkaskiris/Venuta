@@ -1,5 +1,5 @@
 {
-  "id": "967fca40-40a1-47c6-a0bd-8cfff6da4168",
+  "id": "c9239682-23d6-4d45-997f-7dd71ccd076b",
   "prevId": "89d29c26-dae5-4856-b390-d5e7d0b4dac1",
   "version": "7",
   "dialect": "postgresql",
@@ -228,12 +228,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "accepted_terms_url": {
-          "name": "accepted_terms_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -491,7 +485,7 @@
         },
         "payment_status": {
           "name": "payment_status",
-          "value": "\"payment\".\"status\" in ('pending', 'succeeded', 'cancelled')"
+          "value": "\"payment\".\"status\" in ('pending', 'succeeded', 'cancelled', 'expired')"
         }
       },
       "isRLSEnabled": false

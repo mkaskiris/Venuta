@@ -15,8 +15,11 @@ import {
   listRegisteredEvents,
   listRegistrationsOfEvent,
   listTicketTypes,
+  type Mailer,
   pageInput,
+  type RegisteredEvent,
   registerForEvent,
+  startCheckoutAgain,
   statusTargets,
   ticketTypeInput,
   updateEvent,
@@ -54,8 +57,9 @@ export const event = {
 
   /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for
-   * a signed-in Person; only a Member of its Org or a registered attendee gets the join link,
-   * and only a registered attendee the Org's support email.
+   * a signed-in Person, with whether their Registration is active or waiting for
+   * its payment; only a Member of its Org or a registered attendee gets the join
+   * link, and only a registered attendee the Org's support email.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
@@ -72,7 +76,9 @@ export const event = {
       event: published,
       viewer: {
         member: Boolean(membership),
-        registered: Boolean(registration),
+        registered: registration?.status === 'active',
+        paymentPending: registration?.status === 'pending',
+        paid: registration?.paid ?? false,
         joinLink: memberJoinLink ?? registration?.joinLink ?? null,
         supportEmail: registration?.supportEmail ?? null,
       },
@@ -102,24 +108,37 @@ export const event = {
         (url) => m.checkout_terms_agreement({ url }),
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      const registered = orThrow(result, errors)
-      if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
-      await sendAfterCommit(`Registration email for Event ${input.code}`, async (emails) => {
-        await context.mailer.send(
-          await emails.registrationEmail({
-            to: context.person.email,
-            event: registered.event,
-            baseUrl: context.baseUrl,
-          }),
-        )
-      })
-      return { checkoutUrl: null }
+      return answerRegistration(context, input.code, orThrow(result, errors))
     }),
 
-  /** Cancels the signed-in Person's Registration for the Event with short code `code`. */
+  /**
+   * Starts the signed-in Person's unpaid Checkout for the Event with short code
+   * `code` again: expires the old one and answers as `register` does. Refused
+   * with ALREADY_REGISTERED when they paid the old one first, and with
+   * TERMS_NOT_ACCEPTED when the Org's terms URL has changed since.
+   */
+  startCheckoutAgain: authed
+    .input(z.object({ code }))
+    .errors(
+      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TERMS_NOT_ACCEPTED'),
+    )
+    .handler(async ({ context, input, errors }) => {
+      const result = await startCheckoutAgain(
+        context.getDb(),
+        context.payments,
+        input.code,
+        context.person,
+        context.baseUrl,
+        (url) => m.checkout_terms_agreement({ url }),
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return answerRegistration(context, input.code, orThrow(result, errors))
+    }),
+
+  /** Cancels the signed-in Person's free Registration for the Event with short code `code`. */
   cancelRegistration: authed
     .input(z.object({ code }))
-    .errors(errorsFor('REGISTRATION_CLOSED'))
+    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_PAID'))
     .handler(async ({ context, input, errors }) => {
       const result = await cancelRegistration(context.getDb(), input.code, context.person.id)
       if (!result) throw new ORPCError('NOT_FOUND')
@@ -309,4 +328,24 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
     }),
+}
+
+/** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
+async function answerRegistration(
+  context: { person: { email: string }; mailer: Mailer; baseUrl: string },
+  code: string,
+  registered: { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
+) {
+  if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
+  await sendAfterCommit(`Registration email for Event ${code}`, async (emails) => {
+    await context.mailer.send(
+      await emails.registrationEmail({
+        to: context.person.email,
+        event: registered.event,
+        paid: false,
+        baseUrl: context.baseUrl,
+      }),
+    )
+  })
+  return { checkoutUrl: null }
 }

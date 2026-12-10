@@ -1,0 +1,2 @@
+ALTER TABLE "payment" DROP CONSTRAINT "payment_status";--> statement-breakpoint
+ALTER TABLE "payment" ADD CONSTRAINT "payment_status" CHECK ("payment"."status" in ('pending', 'succeeded', 'cancelled', 'expired'));
