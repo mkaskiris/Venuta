@@ -112,26 +112,28 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
  * The Event's Ticket Types with their prices, and registering on a free one,
- * buying a paid one, cancelling a free one, or why none is possible. A signed-out
- * visitor signs in first and comes back here.
+ * buying a paid one, starting an unpaid Checkout again, cancelling a free one, or
+ * why none is possible. A signed-out visitor signs in first and comes back here.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
   // Refused or not, the page may be out of date, so it refetches either way.
   const onSettled = () => invalidateRegistration(queryClient, event.shortCode)
+  // A paid Ticket Type is paid on Stripe's page, which brings the buyer back here.
+  const toCheckout = ({ checkoutUrl }: { checkoutUrl: string | null }) => {
+    if (checkoutUrl) window.location.assign(checkoutUrl)
+  }
   const register = useMutation(
-    orpc.event.register.mutationOptions({
-      onSettled,
-      // A paid Ticket Type is paid on Stripe's page, which brings the buyer back here.
-      onSuccess: ({ checkoutUrl }) => {
-        if (checkoutUrl) window.location.assign(checkoutUrl)
-      },
-    }),
+    orpc.event.register.mutationOptions({ onSettled, onSuccess: toCheckout }),
+  )
+  const startAgain = useMutation(
+    orpc.event.startCheckoutAgain.mutationOptions({ onSettled, onSuccess: toCheckout }),
   )
   const cancel = useMutation(orpc.event.cancelRegistration.mutationOptions({ onSettled }))
   const started = hasPassed(event.startsAt)
-  const pending = register.isPending || cancel.isPending
-  const error = errorMessage(register.error) ?? errorMessage(cancel.error)
+  const pending = register.isPending || startAgain.isPending || cancel.isPending
+  const error =
+    errorMessage(register.error) ?? errorMessage(startAgain.error) ?? errorMessage(cancel.error)
 
   function status() {
     if (viewer?.registered) {
@@ -166,6 +168,27 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         </div>
       )
     }
+    if (viewer?.paymentPending) {
+      return (
+        <div className="flex items-center gap-4">
+          <p className="font-medium">{m.registration_payment_pending()}</p>
+          {started ? null : (
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                register.reset()
+                startAgain.mutate({ code: event.shortCode })
+              }}
+            >
+              {startAgain.isPending
+                ? m.registration_starting_again()
+                : m.registration_start_again()}
+            </Button>
+          )}
+        </div>
+      )
+    }
     if (started) return <p className="font-medium">{m.registration_closed()}</p>
     if (event.soldOut) return <p className="font-medium">{m.registration_sold_out()}</p>
     if (!viewer) {
@@ -180,7 +203,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     return null
   }
 
-  const open = viewer && !viewer.registered && !started
+  const open = viewer && !viewer.registered && !viewer.paymentPending && !started
 
   return (
     <section className="space-y-2">
@@ -204,6 +227,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                 disabled={pending}
                 onClick={() => {
                   cancel.reset()
+                  startAgain.reset()
                   register.mutate({ code: event.shortCode, ticketTypeId: ticketType.id })
                 }}
               >

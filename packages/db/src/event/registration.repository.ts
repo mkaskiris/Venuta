@@ -189,16 +189,20 @@ const listedFields = {
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /**
- * The Event with `shortCode`'s join link, and the Registration's price, if the
- * Person's Registration for it is active.
+ * The status and price of the Person's pending or active Registration for the Event with
+ * `shortCode`, with the Event's join link and Org.
  */
-export async function findActiveRegistration(
+export async function findCurrentRegistration(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<{ onlineUrl: string | null; orgId: string; priceCents: number } | undefined> {
+): Promise<
+  | (Pick<RegistrationRow, 'status' | 'priceCents'> & { onlineUrl: string | null; orgId: string })
+  | undefined
+> {
   const [found] = await db
     .select({
+      status: registration.status,
       onlineUrl: event.onlineUrl,
       orgId: event.organizationId,
       priceCents: registration.priceCents,
@@ -209,7 +213,7 @@ export async function findActiveRegistration(
       and(
         eq(event.shortCode, shortCode),
         eq(registration.personId, personId),
-        eq(registration.status, 'active'),
+        inArray(registration.status, ['pending', 'active']),
       ),
     )
   return found

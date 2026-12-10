@@ -116,6 +116,21 @@ export class StripePayments implements Payments {
     }
   }
 
+  // Stripe expires only an open session and refuses any other with a 400, so a refusal reads its status.
+  async expireCheckout(accountId: string, checkoutId: string): Promise<{ paid: boolean }> {
+    const onAccount = { stripeAccount: accountId }
+    try {
+      await this.#stripe.checkout.sessions.expire(checkoutId, {}, onAccount)
+      return { paid: false }
+    } catch (error) {
+      if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error
+      const session = await this.#stripe.checkout.sessions.retrieve(checkoutId, {}, onAccount)
+      if (session.status === 'complete') return { paid: true }
+      if (session.status === 'expired') return { paid: false }
+      throw error
+    }
+  }
+
   /**
    * The account's inclusive manual Tax Rate "VAT" at `vatRateBp`, created on
    * first use (docs/adr/0006-orgs-sell-their-own-tickets.md).
