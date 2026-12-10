@@ -87,11 +87,23 @@ export async function firstTicketTypeOf(context: ORPCContext, code: string) {
   return first.id
 }
 
-/** Registers the context's Person for the Event with short code `code`, on `ticketTypeId` or else its first Ticket Type. */
-export async function register(context: ORPCContext, code: string, ticketTypeId?: string) {
+/**
+ * Registers the context's Person for the Event with short code `code`, on
+ * `ticketTypeId` or else its first Ticket Type, having accepted the terms at `acceptedTermsUrl`.
+ */
+export async function register(
+  context: ORPCContext,
+  code: string,
+  ticketTypeId?: string,
+  acceptedTermsUrl: string | null = null,
+) {
   return call(
     event.register,
-    { code, ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)) },
+    {
+      code,
+      ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
+      acceptedTermsUrl,
+    },
     { context },
   )
 }
@@ -174,16 +186,19 @@ export async function orgWithPaidTicketType({
 
 /**
  * Chooses the Org's paid Ticket Type as the buyer, on the Org's Stripe, as
- * every request shares Stripe. Returns the Checkout it answered with.
+ * every request shares Stripe, having accepted the terms at `acceptedTermsUrl`.
+ * Returns the Checkout it answered with.
  */
 export async function buy(
   buyer: ORPCContext,
   org: { code: string; paidTicketTypeId: string; payments: InMemoryPayments },
+  acceptedTermsUrl: string | null = null,
 ) {
   const { checkoutUrl } = await register(
     { ...buyer, payments: org.payments },
     org.code,
     org.paidTicketTypeId,
+    acceptedTermsUrl,
   )
   const checkout = org.payments.checkouts.at(-1)
   if (!checkoutUrl || checkout?.url !== checkoutUrl) throw new Error('No Checkout')

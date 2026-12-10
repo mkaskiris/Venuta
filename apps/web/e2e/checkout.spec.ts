@@ -55,39 +55,116 @@ async function payAndExpectRegistered(
   await expect(page.getByText("You're registered")).toBeVisible()
 }
 
-test('a Person buys a paid ticket on Stripe Checkout with a test card and is registered', async ({
+const terms = 'https://acme.example/terms'
+
+/** A Published Event of a new Org on the Stripe account, selling a VIP Ticket Type for €121.00. */
+async function paidEvent(
+  request: APIRequestContext,
+  accountId: string,
+  orgFields: { termsUrl?: string } = {},
+) {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme', ...orgFields })
+  await connectStripe(org, accountId)
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 12100, vatRateBp: 2100 })
+  await publishEvent(owner, org, slug)
+  return { owner, org, slug }
+}
+
+/** The parts of the Event page a buyer uses before paying. */
+function ticketSection(page: Page) {
+  const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
+  return {
+    vip,
+    buy: vip.getByRole('button', { name: 'Buy ticket' }),
+    acceptTerms: page.getByRole('checkbox', { name: "I accept the organizer's terms" }),
+    refundPolicy: page.getByText("Refunds are at the organizer's discretion."),
+  }
+}
+
+/** Expects Stripe's terms line by its pay button, linking `url`, and scrolls to it. */
+async function expectTermsAgreement(page: Page, url: string) {
+  const agreement = cardForm(page).getByText('By paying you agree to the terms')
+  await expect(agreement).toBeVisible()
+  await expect(agreement.getByRole('link', { name: 'terms' })).toHaveAttribute('href', url)
+  await agreement.scrollIntoViewIfNeeded()
+}
+
+test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout with a test card and is registered', async ({
   page,
   request,
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  await connectStripe(org, accountId ?? '')
-  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 12100, vatRateBp: 2100 })
-  await publishEvent(owner, org, slug)
+  const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
   const buyer = await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
-  const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
+  const { vip, buy, acceptTerms, refundPolicy } = ticketSection(page)
 
   await gotoHydrated(page, `/events/${slug}`)
   await expect(vip).toContainText('€121.00')
   await shot('paid-ticket-type')
+  await expect(refundPolicy).toBeVisible()
+  await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', terms)
+  await expect(buy).toBeDisabled()
 
-  await vip.getByRole('button', { name: 'Buy ticket' }).click()
+  await acceptTerms.check()
+  await expect(buy).toBeEnabled()
+  await shot('terms-accepted')
+
+  await buy.click()
   await checkoutLoaded(page)
   await fillTestCard(page)
+  await expectTermsAgreement(page, terms)
   await shot('stripe-checkout')
   await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '' })
   await expect(
     page.getByText('To cancel a paid registration, write to the organizers.'),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel registration' })).toHaveCount(0)
+  await expect(refundPolicy).toBeVisible()
+  await expect(acceptTerms).toHaveCount(0)
   await shot('registered')
 
   const email = await emailTo(buyer.email, "You're registered for Tech Summit")
   expect(email.Text).toContain(supportEmail)
+})
+
+test('a Person buys from an Org without terms with no checkbox to tick', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { slug } = await paidEvent(request, accountId ?? '')
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+  const { vip, buy, refundPolicy } = ticketSection(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(vip).toContainText('€121.00')
+  await shot('no-terms')
+  await expect(refundPolicy).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(buy).toBeEnabled()
+})
+
+test('a Person with a free Registration sees no refund policy, though the Event also sells paid tickets', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Register' }).click()
+  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(ticketSection(page).refundPolicy).toHaveCount(0)
+  await shot('free-registered')
 })
 
 test('a Person who left Checkout starts again, can no longer pay the old Checkout and is registered by the new one', async ({
@@ -96,30 +173,29 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  await connectStripe(org, accountId ?? '')
-  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 12100, vatRateBp: 2100 })
-  await publishEvent(owner, org, slug)
+  const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
-  const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
+  const { buy, acceptTerms } = ticketSection(page)
 
   await gotoHydrated(page, `/events/${slug}`)
-  await vip.getByRole('button', { name: 'Buy ticket' }).click()
+  await acceptTerms.check()
+  await buy.click()
   const firstCheckoutUrl = await checkoutLoaded(page)
   await shot('first-checkout')
 
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText('Payment in progress')).toBeVisible()
   const startAgain = page.getByRole('button', { name: 'Start again' })
-  await expect(startAgain).toBeVisible()
+  await expect(startAgain).toBeEnabled()
+  // The terms accepted on the first Checkout still count.
+  await expect(acceptTerms).toHaveCount(0)
   await shot('payment-in-progress')
 
   await startAgain.click()
   const newCheckoutUrl = await checkoutLoaded(page)
   expect(newCheckoutUrl).not.toBe(firstCheckoutUrl)
+  await expectTermsAgreement(page, terms)
   await shot('new-checkout')
 
   // Stripe shows the same page for a paid Checkout; nothing is paid yet, so this one expired.
@@ -135,4 +211,39 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   await fillTestCard(page)
   await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '' })
   await shot('registered')
+})
+
+test('a Person who starts again after the Org changed its terms accepts the new ones first', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { owner, org, slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+  const { buy, acceptTerms } = ticketSection(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await acceptTerms.check()
+  await buy.click()
+  await checkoutLoaded(page)
+  const newTerms = 'https://acme.example/terms-2027'
+  await owner.post('/organization/update', {
+    organizationId: org.id,
+    data: { termsUrl: newTerms },
+  })
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Start again' }).click()
+  await expect(page.getByText("Accept the organizer's terms to buy a ticket.")).toBeVisible()
+  await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', newTerms)
+  await expect(acceptTerms).not.toBeChecked()
+  await expect(buy).toBeDisabled()
+  await shot('new-terms-required')
+
+  await acceptTerms.check()
+  await buy.click()
+  await checkoutLoaded(page)
+  await expectTermsAgreement(page, newTerms)
+  await shot('checkout-with-new-terms')
 })

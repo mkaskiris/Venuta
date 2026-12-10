@@ -3,7 +3,7 @@ import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
-import { connectedPaymentAccountId } from '../organization/index.ts'
+import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
@@ -24,10 +24,11 @@ export function registerForEvent(
   payments: Payments,
   shortCode: string,
   ticketTypeId: string,
-  buyer: { id: string; email: string },
+  buyer: { id: string; email: string; acceptedTermsUrl: string | null },
   baseUrl: string,
+  termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
-  return register(db, payments, shortCode, ticketTypeId, buyer, baseUrl)
+  return register(db, payments, shortCode, ticketTypeId, buyer, baseUrl, termsAgreement)
 }
 
 /**
@@ -36,7 +37,8 @@ export function registerForEvent(
  * first, outside the Event's lock as it calls Stripe; if they paid it
  * meanwhile, fails with ALREADY_REGISTERED and changes nothing. Otherwise
  * cancels its Order, frees its place and registers them on the same Ticket
- * Type, as `registerForEvent` does. Undefined when they have no pending Order.
+ * Type, as `registerForEvent` does, with the terms they accepted on that Order.
+ * Undefined when they have no pending Order.
  */
 export async function startCheckoutAgain(
   db: Db,
@@ -44,6 +46,7 @@ export async function startCheckoutAgain(
   shortCode: string,
   buyer: { id: string; email: string },
   baseUrl: string,
+  termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
   const held = await checkouts.findHeldOf(db, shortCode, buyer.id)
   if (!held) return undefined
@@ -52,13 +55,22 @@ export async function startCheckoutAgain(
     const { paid } = await payments.expireCheckout(held.accountId, held.checkoutId)
     if (paid) return fail('ALREADY_REGISTERED')
   }
-  return register(db, payments, shortCode, held.ticketTypeId, buyer, baseUrl, held)
+  return register(
+    db,
+    payments,
+    shortCode,
+    held.ticketTypeId,
+    { ...buyer, acceptedTermsUrl: held.acceptedTermsUrl },
+    baseUrl,
+    termsAgreement,
+    held,
+  )
 }
 
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */
 type Registered = Result<
   { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
-  'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED'
+  'REGISTRATION_CLOSED' | 'SOLD_OUT' | 'ALREADY_REGISTERED' | 'TERMS_NOT_ACCEPTED'
 >
 
 /** `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. */
@@ -67,8 +79,9 @@ async function register(
   payments: Payments,
   shortCode: string,
   ticketTypeId: string,
-  buyer: { id: string; email: string },
+  buyer: { id: string; email: string; acceptedTermsUrl: string | null },
   baseUrl: string,
+  termsAgreement: (termsUrl: string) => string,
   releasing?: { paymentId: string; checkoutId: string | null },
 ): Promise<Registered | undefined> {
   const now = new Date()
@@ -86,12 +99,21 @@ async function register(
     if (!ticketType) return undefined
     const { priceCents, vatRateBp } = ticketType
     const ids = { registrationId: crypto.randomUUID(), orderId: crypto.randomUUID() }
-    let payment: { paymentId: string; accountId: string } | undefined
+    let payment:
+      | { paymentId: string; accountId: string; acceptedTermsUrl: string | null }
+      | undefined
     if (priceCents > 0) {
+      const termsUrl = (await findOrg(tx, event.organizationId))?.termsUrl ?? null
+      if (termsUrl !== null && buyer.acceptedTermsUrl !== termsUrl)
+        return fail('TERMS_NOT_ACCEPTED')
       const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
       // Pricing a Ticket Type and publishing need a connected account, and it can't be disconnected meanwhile.
       if (!paymentAccountId) throw new Error(`Org ${event.organizationId} has no Stripe account`)
-      payment = { paymentId: crypto.randomUUID(), accountId: paymentAccountId }
+      payment = {
+        paymentId: crypto.randomUUID(),
+        accountId: paymentAccountId,
+        acceptedTermsUrl: termsUrl,
+      }
     }
     const counted = await registrations.register(
       tx,
@@ -105,9 +127,11 @@ async function register(
     if (!counted) return fail('SOLD_OUT')
     const held = payment && {
       ...ids,
-      ...payment,
+      paymentId: payment.paymentId,
+      accountId: payment.accountId,
       ticketTypeId,
       item: { name: `${event.title}: ${ticketType.name}`, priceCents, vatRateBp },
+      termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
     return ok({ event: toEvent<events.EventRow>(event), held })
   })

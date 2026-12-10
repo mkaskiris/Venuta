@@ -19,7 +19,10 @@ export async function findHeldOf(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<(HeldOrder & { accountId: string; checkoutId: string | null }) | undefined> {
+): Promise<
+  | (HeldOrder & { accountId: string; checkoutId: string | null; acceptedTermsUrl: string | null })
+  | undefined
+> {
   const [found] = await db
     .select({
       orderId: order.id,
@@ -28,6 +31,7 @@ export async function findHeldOf(
       ticketTypeId: registration.ticketTypeId,
       accountId: payment.providerAccountId,
       checkoutId: payment.providerCheckoutId,
+      acceptedTermsUrl: order.acceptedTermsUrl,
     })
     .from(registration)
     .innerJoin(

@@ -31,6 +31,7 @@ import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
 import { sendAfterCommit } from '#/modules/event/send-after-commit'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
+import { m } from '#/paraglide/messages'
 
 const code = z.string()
 /** The `version` of the Event or Ticket Type the change was made from; an outdated one is refused. */
@@ -91,16 +92,19 @@ export const event = {
    * to pay on, and the webhook completes it.
    */
   register: authed
-    .input(z.object({ code, ticketTypeId }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
+    .input(z.object({ code, ticketTypeId, acceptedTermsUrl: z.string().nullable().default(null) }))
+    .errors(
+      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TERMS_NOT_ACCEPTED'),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await registerForEvent(
         context.getDb(),
         context.payments,
         input.code,
         input.ticketTypeId,
-        context.person,
+        { ...context.person, acceptedTermsUrl: input.acceptedTermsUrl },
         context.baseUrl,
+        (url) => m.checkout_terms_agreement({ url }),
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return answerRegistration(context, input.code, orThrow(result, errors))
@@ -109,11 +113,14 @@ export const event = {
   /**
    * Starts the signed-in Person's unpaid Checkout for the Event with short code
    * `code` again: expires the old one and answers as `register` does. Refused
-   * with ALREADY_REGISTERED when they paid the old one first.
+   * with ALREADY_REGISTERED when they paid the old one first, and with
+   * TERMS_NOT_ACCEPTED when the Org's terms URL has changed since.
    */
   startCheckoutAgain: authed
     .input(z.object({ code }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED'))
+    .errors(
+      errorsFor('REGISTRATION_CLOSED', 'SOLD_OUT', 'ALREADY_REGISTERED', 'TERMS_NOT_ACCEPTED'),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await startCheckoutAgain(
         context.getDb(),
@@ -121,6 +128,7 @@ export const event = {
         input.code,
         context.person,
         context.baseUrl,
+        (url) => m.checkout_terms_agreement({ url }),
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return answerRegistration(context, input.code, orThrow(result, errors))

@@ -115,7 +115,7 @@ export async function register(
   personId: string,
   ids: { registrationId: string; orderId: string },
   vatAmountCents: number,
-  paid?: { paymentId: string; accountId: string },
+  paid?: { paymentId: string; accountId: string; acceptedTermsUrl: string | null },
 ): Promise<boolean> {
   const { organizationId, id: eventId } = of
   const counted = await tx
@@ -133,6 +133,7 @@ export async function register(
     totalCents: ticket.priceCents,
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
+    acceptedTermsUrl: paid?.acceptedTermsUrl ?? null,
   })
   await tx.insert(registration).values({
     id: ids.registrationId,

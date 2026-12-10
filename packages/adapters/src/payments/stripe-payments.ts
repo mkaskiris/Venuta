@@ -101,6 +101,10 @@ export class StripePayments implements Payments {
           adaptive_pricing: { enabled: false },
           expires_at: Math.floor(checkout.expiresAt.getTime() / 1000),
           customer_email: checkout.buyerEmail,
+          // Not `consent_collection`: it links the terms in the account's Stripe settings, not the Org's.
+          ...(checkout.termsAgreement && {
+            custom_text: { submit: { message: checkout.termsAgreement } },
+          }),
           client_reference_id: checkout.orderId,
           metadata: { order_id: checkout.orderId },
           success_url: checkout.returnUrl,

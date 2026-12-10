@@ -3,6 +3,7 @@ import type { PaymentAccount } from '@venuta/core'
 import type { InMemoryPayments } from '@venuta/core/testing'
 import { paymentAccount } from '#/modules/organization/payment-account.router'
 import type { ORPCContext } from '#/orpc/procedures'
+import { authPost } from './auth'
 
 /**
  * Connects a new Stripe account for the Org as its owner, and has Stripe
@@ -17,4 +18,19 @@ export async function connectStripe(
   if (!accountId) throw new Error('No account connected')
   org.payments.update(accountId, { state: 'can_take_payments', defaultCurrency: 'eur', ...account })
   return accountId
+}
+
+/** Sets the Org's terms URL, or removes it, as its owner, through Better Auth's endpoint. */
+export async function setTermsUrl(
+  org: { owner: ORPCContext; orgId: string },
+  termsUrl: string | null,
+) {
+  const response = await authPost(
+    org.owner.getAuth(),
+    '/organization/update',
+    { organizationId: org.orgId, data: { termsUrl } },
+    undefined,
+    org.owner.headers,
+  )
+  if (!response.ok) throw new Error(`Terms URL not set: ${response.status}`)
 }

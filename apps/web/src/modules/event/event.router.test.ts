@@ -728,7 +728,7 @@ describe('event.getPublished', () => {
         location: { kind: 'online' },
         shortCode: created.shortCode,
         slug: created.slug,
-        org: { name: 'Acme', slug },
+        org: { name: 'Acme', slug, termsUrl: null },
         status: 'published',
         soldOut: false,
         currency: 'EUR',

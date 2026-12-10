@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
+import { useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Label } from '#/components/ui/label'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
@@ -117,6 +119,11 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
+  // The URL itself, so terms that change while the page is open aren't accepted unseen.
+  const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
+  const { termsUrl } = event.org
+  const acceptedTerms = termsUrl !== null && acceptedTermsUrl === termsUrl
+  const sellsPaid = event.ticketTypes.some((ticketType) => ticketType.priceCents > 0)
   // Refused or not, the page may be out of date, so it refetches either way.
   const onSettled = () => invalidateRegistration(queryClient, event.shortCode)
   // A paid Ticket Type is paid on Stripe's page, which brings the buyer back here.
@@ -204,6 +211,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   }
 
   const open = viewer && !viewer.registered && !viewer.paymentPending && !started
+  const canBuy =
+    open && event.ticketTypes.some(({ priceCents, soldOut }) => priceCents > 0 && !soldOut)
+  const asksTerms = Boolean(canBuy && termsUrl)
 
   return (
     <section className="space-y-2">
@@ -224,11 +234,15 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               )
             ) : open ? (
               <Button
-                disabled={pending}
+                disabled={pending || (ticketType.priceCents > 0 && asksTerms && !acceptedTerms)}
                 onClick={() => {
                   cancel.reset()
                   startAgain.reset()
-                  register.mutate({ code: event.shortCode, ticketTypeId: ticketType.id })
+                  register.mutate({
+                    code: event.shortCode,
+                    ticketTypeId: ticketType.id,
+                    acceptedTermsUrl: ticketType.priceCents > 0 && acceptedTerms ? termsUrl : null,
+                  })
                 }}
               >
                 {registerLabel(
@@ -240,6 +254,24 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
           </li>
         ))}
       </ul>
+      {asksTerms ? (
+        <Label>
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(change) => setAcceptedTermsUrl(change.target.checked ? termsUrl : null)}
+          />
+          <span>
+            {m.registration_terms_accept()}{' '}
+            <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer" className="underline">
+              {m.registration_terms_link()}
+            </a>
+          </span>
+        </Label>
+      ) : null}
+      {(viewer?.registered ? viewer.paid : sellsPaid) ? (
+        <p className="text-sm text-muted-foreground">{m.registration_refund_policy()}</p>
+      ) : null}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
