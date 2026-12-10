@@ -13,7 +13,7 @@ import {
   register,
   ticketTypesOf,
 } from '#/testing/event'
-import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
+import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
 type PaidOrg = Awaited<ReturnType<typeof orgWithPaidTicketType>>
@@ -205,16 +205,86 @@ describe('the Stripe webhook', () => {
     })
   })
 
+  it('gives the seat back when the Checkout expires: Order and Registration cancelled, payment expired', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 1 })
+    const buyer = await signedInPerson('Buyer')
+    const checkout = await buy(buyer, org)
+    const mailer = new InMemoryMailer()
+    const delivery = checkoutExpired(org.accountId, checkout.checkoutId)
+
+    const first = await deliverStripeWebhook(delivery, mailer)
+    const repeat = await deliverStripeWebhook(delivery, mailer)
+
+    expect([first.status, repeat.status]).toEqual([200, 200])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }],
+      payments: [{ status: 'expired', providerPaymentId: null }],
+      registeredCount: 0,
+    })
+    expect(mailer.sent).toEqual([])
+    expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+    await buy(await signedInPerson('Next'), org)
+  })
+
+  it.each([
+    ['completion, then a late expiry', 'completed', 'expired'],
+    ['expiry, then a late completion', 'expired', 'completed'],
+  ] as const)('keeps whichever lands first for %s', async (_, first, late) => {
+    const { org, checkout, mailer } = await bought()
+    const deliveries = {
+      completed: checkoutCompleted(org.accountId, checkout.checkoutId),
+      expired: checkoutExpired(org.accountId, checkout.checkoutId),
+    }
+
+    await deliverStripeWebhook(deliveries[first], mailer)
+    const before = await salesOf(org)
+    const sentBefore = mailer.sent.length
+    await deliverStripeWebhook(deliveries[late], mailer)
+
+    expect(await salesOf(org)).toEqual(before)
+    expect(before.payments).toMatchObject([
+      { status: first === 'completed' ? 'succeeded' : 'expired' },
+    ])
+    expect(mailer.sent).toHaveLength(sentBefore)
+  })
+
+  it('counts the seat exactly once when completion and expiry arrive together', async () => {
+    const { org, checkout, mailer } = await bought()
+
+    await Promise.all([
+      deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), mailer),
+      deliverStripeWebhook(checkoutExpired(org.accountId, checkout.checkoutId), mailer),
+    ])
+
+    const sales = await salesOf(org)
+    const outcomes = {
+      succeeded: { order: 'completed', registration: 'active', registeredCount: 1 },
+      expired: { order: 'cancelled', registration: 'cancelled', registeredCount: 0 },
+    }
+    const won = sales.payments[0]?.status
+    expect(won === 'succeeded' || won === 'expired').toBe(true)
+    const outcome = outcomes[won as keyof typeof outcomes]
+    expect(sales).toMatchObject({
+      orders: [{ status: outcome.order }],
+      registrations: [{ status: outcome.registration }],
+      registeredCount: outcome.registeredCount,
+    })
+  })
+
   it.each([
     ['names the Checkout on another Stripe account', 'acct_someone_else', undefined],
     ['is signed with another secret', undefined, 'whsec_someone_else'],
   ])('changes nothing and sends nothing for a delivery that %s', async (_, account, secret) => {
     const { org, checkout, mailer } = await bought()
-    const delivery = checkoutCompleted(account ?? org.accountId, checkout.checkoutId)
+    for (const delivery of [
+      checkoutCompleted(account ?? org.accountId, checkout.checkoutId),
+      checkoutExpired(account ?? org.accountId, checkout.checkoutId),
+    ]) {
+      const response = await deliverStripeWebhook(delivery, mailer, secret)
+      expect(response.status).toBe(secret ? 400 : 200)
+    }
 
-    const response = await deliverStripeWebhook(delivery, mailer, secret)
-
-    expect(response.status).toBe(secret ? 400 : 200)
     expect(await salesOf(org)).toMatchObject({
       orders: [{ status: 'pending' }],
       registrations: [{ status: 'pending' }],
@@ -273,11 +343,52 @@ describe('starting a paid Checkout again', () => {
       [again?.orderId ?? '']: 'pending',
     })
     expect(byOrder(sales.registrations)).toEqual(statusById)
-    expect(byOrder(sales.payments)).toEqual(statusById)
+    expect(byOrder(sales.payments)).toEqual({ ...statusById, [checkout.orderId]: 'expired' })
     expect(sales.payments.find((row) => row.status === 'pending')?.providerCheckoutId).toBe(
       again?.checkoutId,
     )
     expect(sales.registeredCount).toBe(1)
+  })
+
+  it.each([
+    'before the old Order is released',
+    'after the new Checkout started',
+  ] as const)('frees the old place once and keeps the new Order when Stripe reports the old Checkout expired %s', async (when) => {
+    const { org, checkout, startAgain } = await leftUnpaid({ capacity: 2 })
+    await buy(await signedInPerson('Other'), org)
+    const mailer = new InMemoryMailer()
+    const reportExpired = () =>
+      deliverStripeWebhook(checkoutExpired(org.accountId, checkout.checkoutId), mailer)
+    if (when === 'before the old Order is released') {
+      const expire = org.payments.expireCheckout.bind(org.payments)
+      vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...args) => {
+        const answer = await expire(...args)
+        await reportExpired()
+        return answer
+      })
+    }
+
+    const { checkoutUrl } = await startAgain()
+    await reportExpired()
+
+    const sales = await salesOf(org)
+    const again = org.payments.checkouts.find((created) => created.url === checkoutUrl)
+    const of = (orderId: string | undefined) => ({
+      order: sales.orders.find((row) => row.id === orderId)?.status,
+      registration: sales.registrations.find((row) => row.orderId === orderId)?.status,
+      payment: sales.payments.find((row) => row.orderId === orderId)?.status,
+    })
+    expect(of(checkout.orderId)).toEqual({
+      order: 'cancelled',
+      registration: 'cancelled',
+      payment: 'expired',
+    })
+    expect(of(again?.orderId)).toEqual({
+      order: 'pending',
+      registration: 'pending',
+      payment: 'pending',
+    })
+    expect(sales.registeredCount).toBe(2)
   })
 
   it('answers ALREADY_REGISTERED and creates nothing when the old Checkout was paid first', async () => {

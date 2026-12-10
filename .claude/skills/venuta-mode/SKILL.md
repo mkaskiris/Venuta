@@ -43,7 +43,7 @@ Say one line, `<playbook> · <size> · <why>`, then proceed unless the user amen
 | Restructure without changing behaviour | [playbooks/refactor.md](playbooks/refactor.md) |
 | "How/why does X work", unfamiliar territory | [playbooks/investigation.md](playbooks/investigation.md) |
 | Finish a branch, open a PR | [playbooks/shipping.md](playbooks/shipping.md) |
-| Hand a ticket to the factory | The readiness check in [tracker.md](tracker.md), settling what fails it with the user; then delegate the ticket to `Venuta Factory` in Linear |
+| Hand a ticket to the factory | The readiness check in [tracker.md](tracker.md), settling what fails it with the user; once every blocker is Done, delegate the ticket to `Venuta Factory` in Linear |
 | An idea with no spec | `venuta-grill` → `venuta-spec` → `venuta-tickets`, then offer to hand the ready tickets to the factory |
 | Too big and foggy for one session | Suggest `venuta-wayfinder` |
 

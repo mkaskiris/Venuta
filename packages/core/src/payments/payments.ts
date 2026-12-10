@@ -77,6 +77,12 @@ export interface CheckoutCompleted {
   invoiceId: string | null
 }
 
+/** The provider says a checkout on the Org's account `accountId` expired unpaid. */
+export interface CheckoutExpired {
+  accountId: string
+  checkoutId: string
+}
+
 /** For an environment without a provider: every call fails with PAYMENTS_NOT_CONFIGURED. */
 export const notConfiguredPayments: Payments = {
   createAccount: async () => fail('PAYMENTS_NOT_CONFIGURED'),

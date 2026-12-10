@@ -69,12 +69,16 @@ async function register(
   ticketTypeId: string,
   buyer: { id: string; email: string },
   baseUrl: string,
-  releasing?: checkouts.HeldOrder,
+  releasing?: { paymentId: string; checkoutId: string | null },
 ): Promise<Registered | undefined> {
   const now = new Date()
   const key = { publicShortCode: shortCode }
   const taken = await events.withLockedEvent(db, key, async (tx, event) => {
-    if (releasing) await checkouts.release(tx, event, releasing)
+    if (releasing) {
+      // The same status Stripe's `checkout.session.expired` records, whichever comes first.
+      const ended = releasing.checkoutId ? 'expired' : 'cancelled'
+      await checkouts.release(tx, event, releasing.paymentId, ended)
+    }
     const state = await registrations.findRegisterState(tx, event, ticketTypeId, buyer.id)
     if (state.registered) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')

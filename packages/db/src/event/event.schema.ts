@@ -239,7 +239,7 @@ export const payment = pgTable(
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
     /** An ISO 4217 code, its Order's. */
     currency: varchar('currency', { length: 3 }).notNull(),
-    status: text('status', { enum: ['pending', 'succeeded', 'cancelled'] }).notNull(),
+    status: text('status', { enum: ['pending', 'succeeded', 'cancelled', 'expired'] }).notNull(),
     createdAt: timestamps.createdAt,
   },
   (table) => [
@@ -253,6 +253,9 @@ export const payment = pgTable(
     unique('payment_provider_invoice_id_unique').on(table.provider, table.providerInvoiceId),
     check('payment_provider', sql`${table.provider} in ('stripe')`),
     check('payment_amount_cents', sql`${table.amountCents} > 0`),
-    check('payment_status', sql`${table.status} in ('pending', 'succeeded', 'cancelled')`),
+    check(
+      'payment_status',
+      sql`${table.status} in ('pending', 'succeeded', 'cancelled', 'expired')`,
+    ),
   ],
 )
