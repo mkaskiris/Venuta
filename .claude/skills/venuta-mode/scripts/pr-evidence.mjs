@@ -61,8 +61,6 @@ if (!existsSync(specPath)) {
   process.exit(2)
 }
 const appDir = resolve(root, 'apps/web')
-// E2E_PORT moves the app off 3000, so factory jobs can run side by side.
-const appUrl = `http://localhost:${Number(process.env.E2E_PORT ?? 3000)}`
 const work = mkdtempSync(join(tmpdir(), 'pr-evidence-'))
 
 const slugOf = (title) =>
@@ -80,11 +78,13 @@ function record(label, serverDir, reuseExistingServer, databaseUrl) {
   const shots = join(dir, 'shots')
   mkdirSync(shots, { recursive: true })
   const report = join(dir, 'report.json')
-  // Next to the app's own config, so it resolves the app's dependencies.
+  // Next to the app's own config, which it imports for the app's URL and the variables it sets.
+  // Only pnpm's mise shim loads .env.local (E2E_PORT), so this script can't work out the URL itself.
   const cfgPath = join(appDir, `.pr-shots.${process.pid}.config.mjs`)
   writeFileSync(
     cfgPath,
     `import { defineConfig, devices } from '@playwright/test'
+import app from './playwright.config.ts'
 ${
   // The spec's own database writes (e2e/arrange.ts) go where the app reads, and the web server
   // inherits it; pnpm's mise shim would replace one passed in env with this checkout's.
@@ -99,7 +99,7 @@ export default defineConfig({
   timeout: 120_000,
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: ${JSON.stringify(appUrl)},
+    baseURL: app.use.baseURL,
     viewport,
     video: { mode: 'on', size: viewport },
     // Paces clicks and typing so the recording can be followed.
@@ -108,7 +108,7 @@ export default defineConfig({
   webServer: {
     command: 'pnpm dev',
     cwd: ${JSON.stringify(serverDir)},
-    url: ${JSON.stringify(appUrl)},
+    url: app.use.baseURL,
     reuseExistingServer: ${reuseExistingServer},
     timeout: 180_000,
   },
