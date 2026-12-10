@@ -72,6 +72,7 @@ export const event = {
       viewer: {
         member: Boolean(membership),
         registered: Boolean(registration),
+        paid: registration?.paid ?? false,
         joinLink: memberJoinLink ?? registration?.joinLink ?? null,
         supportEmail: registration?.supportEmail ?? null,
       },
@@ -104,6 +105,7 @@ export const event = {
           await emails.registrationEmail({
             to: context.person.email,
             event: registered.event,
+            paid: false,
             baseUrl: context.baseUrl,
           }),
         )
@@ -111,10 +113,10 @@ export const event = {
       return { checkoutUrl: null }
     }),
 
-  /** Cancels the signed-in Person's Registration for the Event with short code `code`. */
+  /** Cancels the signed-in Person's free Registration for the Event with short code `code`. */
   cancelRegistration: authed
     .input(z.object({ code }))
-    .errors(errorsFor('REGISTRATION_CLOSED'))
+    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_PAID'))
     .handler(async ({ context, input, errors }) => {
       const result = await cancelRegistration(context.getDb(), input.code, context.person.id)
       if (!result) throw new ORPCError('NOT_FOUND')

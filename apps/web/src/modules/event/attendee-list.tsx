@@ -20,6 +20,7 @@ import {
   eventRegistrationsQuery,
   publishedEventQuery,
 } from '#/modules/event/event.queries'
+import { priceLabel } from '#/modules/event/price'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -29,8 +30,9 @@ const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
 
 /**
- * The Event's Registrations, newest first, with the active count against
- * capacity. Every Member sees it; owners and admins (`canCancel`) cancel one.
+ * The Event's Registrations, newest first, each with its status and price,
+ * with the active count against capacity. Every Member sees it; owners and
+ * admins (`canCancel`) cancel one.
  */
 export function AttendeeList({
   orgSlug,
@@ -44,7 +46,7 @@ export function AttendeeList({
   const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode))
   const pages = registrations.data?.pages
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
-  const { shortCode, timeZone } = event
+  const { shortCode, timeZone, currency } = event
   const columns = useMemo(
     () =>
       column.columns([
@@ -54,6 +56,10 @@ export function AttendeeList({
           id: 'status',
           header: () => m.attendees_status(),
           cell: ({ row }) => attendeeStatusLabel(row.original.status),
+        }),
+        column.accessor('priceCents', {
+          header: () => m.attendees_price(),
+          cell: ({ getValue }) => priceLabel(getValue(), currency),
         }),
         column.accessor('registeredAt', {
           header: () => m.attendees_registered_at(),
@@ -72,7 +78,7 @@ export function AttendeeList({
             ]
           : []),
       ]),
-    [orgSlug, shortCode, timeZone, canCancel],
+    [orgSlug, shortCode, timeZone, currency, canCancel],
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
