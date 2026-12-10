@@ -17,9 +17,7 @@ import { vatAmountCents } from './vat.ts'
  * free one registers them at once, through a completed free Order, and returns
  * the Event and its Org's support email for the confirmation email. A paid one
  * holds their place through a pending Order and returns the Stripe Checkout
- * they pay it on. When the Org has a terms URL, buying needs the buyer to have
- * accepted that very URL; Checkout shows `termsAgreement` of it above the pay
- * button. Undefined when there is no such Event or Ticket Type.
+ * they pay it on. Undefined when there is no such Event or Ticket Type.
  */
 export function registerForEvent(
   db: Db,

@@ -106,8 +106,7 @@ export async function findRegisterState(
  * Takes a place on the Ticket Type, if it has room, through a new Order: a
  * free one completed and its Registration active; a paid one pending, with a
  * pending `payment` on the Org's Stripe account, its Registration holding the
- * place until it is paid, and the terms URL the buyer accepted on the Order.
- * False, writing nothing, when the Ticket Type is full.
+ * place until it is paid. False, writing nothing, when the Ticket Type is full.
  */
 export async function register(
   tx: EventTx,

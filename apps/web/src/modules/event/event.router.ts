@@ -89,8 +89,7 @@ export const event = {
    * Registers the signed-in Person for the Published Event with short code
    * `code` on its Ticket Type `ticketTypeId`. A free one registers them and
    * emails them; a paid one holds their place and answers the Stripe Checkout
-   * to pay on, and the webhook completes it. `acceptedTermsUrl` is the Org's
-   * terms URL the buyer accepted, which a paid one needs when the Org has one.
+   * to pay on, and the webhook completes it.
    */
   register: authed
     .input(z.object({ code, ticketTypeId, acceptedTermsUrl: z.string().nullable().default(null) }))

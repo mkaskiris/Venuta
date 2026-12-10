@@ -133,7 +133,7 @@ export const order = pgTable(
     /** An ISO 4217 code; `core` holds the list and narrows what it reads. */
     currency: varchar('currency', { length: 3 }).notNull(),
     status: text('status', { enum: ['pending', 'completed', 'cancelled'] }).notNull(),
-    /** The Org's terms URL the buyer accepted before paying; null when the Org had none or the Order was free. */
+    /** Null when the Org had no terms URL or the Order was free. */
     acceptedTermsUrl: text('accepted_terms_url'),
     createdAt: timestamps.createdAt,
   },

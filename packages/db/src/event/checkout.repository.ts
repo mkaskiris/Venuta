@@ -13,8 +13,7 @@ export type HeldOrder = {
 
 /**
  * The Person's pending Order for the public Event with `shortCode`, with its
- * Stripe account and checkout, and the terms URL accepted on it; the checkout is
- * null until Stripe created it.
+ * Stripe account and checkout; the checkout is null until Stripe created it.
  */
 export async function findHeldOf(
   db: Db,
