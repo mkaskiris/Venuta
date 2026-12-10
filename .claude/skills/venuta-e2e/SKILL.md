@@ -9,6 +9,8 @@ A spec proves one feature in the browser, and its `shot()` calls become the PR's
 
 - **Set up through the API.** `e2e/arrange.ts` signs Persons up and in, creates Orgs and adds Members through `/api/auth`. Extend it when a test needs new state. Drive the UI only for the journey under test.
 - **First `shot()` after setup**, on the first screen of the feature.
+- **One `shot()` per visible acceptance criterion**, taken when the screen shows it: the refusal message, the disabled button, the new state. A criterion a person can see needs a spec even when an oRPC test covers it. The stills in order walk through the feature.
+- **Fully loaded before each `shot()`.** Wait for what the still must show, in the viewport. Playwright counts a transparent element as visible, so on a page that fades in (Stripe Checkout) wait for its opacity too: `checkoutLoaded` in `e2e/checkout.spec.ts`.
 - **Same step names before and after.** Stills pair by `shot()` name, so keep a step's name when the screen changes.
 - **`@motion` only for motion or timing** (`test(title, { tag: '@motion' }, …)`): it adds a GIF and a full video to the evidence.
 - **One test per role or state** (owner, admin, staff, non-member, signed out), each titled as the behaviour it proves. The title names its GIF and screenshots.

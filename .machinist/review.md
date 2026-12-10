@@ -17,5 +17,5 @@ The factory's reviewer reads this from `main` and applies it on top of its own s
 Those files ask for their own findings format; write findings in the factory's
 `review.json` instead, each `text` naming the rule it breaks and the file that states it
 ("duplicated logic" for a duplicate), so the retro can spot a mistake that recurs. A missing
-acceptance criterion, a defect, a missed surface or a red `pnpm verify` is unambiguous. A
+or unshown acceptance criterion, a defect, a missed surface or a red `pnpm verify` is unambiguous. A
 finding that needs a product decision, or one an ADR or the ticket's Decisions say is intended, is ambiguous or not a finding.

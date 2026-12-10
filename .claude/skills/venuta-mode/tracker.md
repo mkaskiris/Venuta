@@ -15,6 +15,7 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
   - Each acceptance criterion names its seam and can be checked from the description alone.
   - It needs no change under `.github/workflows/`: GitHub refuses the factory's push. That part goes to an interactive session.
   - It is one thin vertical slice: the fewest new moving parts (a table, an outside API call, a webhook event, a page, an email) that give a person a path they can use end to end. More than about three new parts means the story becomes a parent issue with one sub-issue per slice.
+  - No other open ticket changes the same flow or adds a migration, unless one blocks the other.
   - Decisions settled in comments are copied into the description: the factory never reads comments.
 
 ## Ticket body
