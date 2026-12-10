@@ -343,6 +343,7 @@ describe('event.register', () => {
       expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
       expect(sent?.text).toContain('help@acme.example')
       expect(sent?.html).toContain('mailto:help@acme.example')
+      expect(sent?.text).toContain("Cancel your registration on the Event's page")
       expect(sent?.attachments).toEqual([
         {
           filename: `${org.eventSlug}.ics`,

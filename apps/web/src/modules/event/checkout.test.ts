@@ -212,6 +212,8 @@ describe('the Stripe webhook', () => {
     expect(more).toEqual([])
     expect(sent?.subject).toBe("You're registered for Tech Summit")
     expect(sent?.text).toContain('help@acme.example')
+    expect(sent?.text).toContain('To cancel a paid registration, write to the organizers.')
+    expect(sent?.text).not.toContain("Cancel your registration on the Event's page")
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ registered: true })
   })
 

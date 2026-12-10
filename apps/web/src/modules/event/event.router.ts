@@ -105,6 +105,7 @@ export const event = {
           await emails.registrationEmail({
             to: context.person.email,
             event: registered.event,
+            paid: false,
             baseUrl: context.baseUrl,
           }),
         )

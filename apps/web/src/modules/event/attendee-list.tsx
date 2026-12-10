@@ -31,7 +31,8 @@ const noAttendees: Attendee[] = []
 
 /**
  * The Event's Registrations, newest first, each with its status and price,
- * with the active count against capacity. Every Member sees it; owners and admins (`canCancel`) cancel one.
+ * with the active count against capacity. Every Member sees it; owners and
+ * admins (`canCancel`) cancel one.
  */
 export function AttendeeList({
   orgSlug,
