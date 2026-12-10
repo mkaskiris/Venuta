@@ -246,13 +246,17 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Cancels the Org's Published Event with short code `code`, and emails each attendee it cancels. */
+  /**
+   * Cancels the Org's Published Event with short code `code`, first expiring its
+   * open Checkouts, and emails each attendee it cancels.
+   */
   cancel: orgScopedWith({ code, version })
     .errors(errorsFor('EVENT_CONFLICT', 'EVENT_STARTED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await cancelEvent(
         context.getDb(),
+        context.payments,
         context.org.id,
         input.code,
         input.version,

@@ -1,4 +1,5 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
+import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import { hasPaid, listOfPublished } from '@venuta/db/event/ticket-type.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
@@ -14,6 +15,12 @@ import { eventSlug, newShortCode } from './short-code.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
 const shortCodeTries = 5
+
+/** Tries to cancel an Event before giving up; each retry is only for buyers who started a Checkout during the last. */
+const cancelTries = 5
+
+/** Checkouts expired at once, to stay well under Stripe's rate limit. */
+const expireBatch = 10
 
 /** The Ticket Type every new Event gets. */
 const generalAdmission = { name: 'General admission', priceCents: 0 }
@@ -201,7 +208,7 @@ export async function changeEventStatus(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     if (event.version !== version || event.status !== from) return fail('EVENT_CONFLICT')
     if (to === 'published' && hasEnded(event, now)) return fail('EVENT_ENDED')
-    if (await events.hasActiveRegistrations(tx, event)) return fail('EVENT_HAS_REGISTRATIONS')
+    if (await events.hasRegistrations(tx, event)) return fail('EVENT_HAS_REGISTRATIONS')
     const moved = await events.updateStatus(tx, event, version, to)
     return moved && ok(toManagedEvent(moved))
   })
@@ -209,13 +216,15 @@ export async function changeEventStatus(
 
 /**
  * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
- * still at `version` and hasn't started, with every pending and active
- * Registration for it. Cancelled is final. Returns the Event and the attendees whose
- * Registrations it cancelled, as email recipients, or undefined when the Org
- * has no such Event. Callers check the Member may.
+ * still at `version` and hasn't started, with every pending Order and every
+ * pending and active Registration for it. Expires its open Checkouts first,
+ * between locks as it calls Stripe. Cancelled is final. Returns the Event and
+ * the attendees whose active Registrations it cancelled, as email recipients,
+ * or undefined when the Org has no such Event. Callers check the Member may.
  */
 export async function cancelEvent(
   db: Db,
+  payments: Payments,
   orgId: string,
   shortCode: string,
   version: number,
@@ -223,16 +232,44 @@ export async function cancelEvent(
 ): Promise<
   Result<{ event: Event; attendees: Addressee[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'> | undefined
 > {
-  const now = new Date()
-  const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
-    if (event.version !== version || event.status !== 'published') return fail('EVENT_CONFLICT')
-    if (hasStarted(event, now)) return fail('EVENT_STARTED')
-    const done = await events.cancel(tx, event, version, personId)
-    return done && ok(done)
-  })
-  if (!cancelled?.ok) return cancelled
-  const attendees = await recipients(db, cancelled.value.personIds)
-  return ok({ event: toManagedEvent(cancelled.value.event), attendees })
+  /** What Stripe said of each Checkout asked to expire, by payment id. */
+  const asked = new Map<string, 'expired' | 'maybe_paid'>()
+  for (let attempt = 0; attempt < cancelTries; attempt++) {
+    const result = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+      if (event.version !== version || event.status !== 'published') return fail('EVENT_CONFLICT')
+      if (hasStarted(event, new Date())) return fail('EVENT_STARTED')
+      const pending = await checkouts.lockPendingPayments(tx, event)
+      const open = pending.flatMap(({ paymentId, accountId, checkoutId }) =>
+        checkoutId && !asked.has(paymentId) ? [{ paymentId, accountId, checkoutId }] : [],
+      )
+      if (open.length) return ok({ open })
+      const idsOf = (rows: checkouts.PendingPayment[]) => rows.map((row) => row.paymentId)
+      // `startCheckout` expires a Checkout it can no longer store.
+      const unstarted = pending.filter((payment) => !payment.checkoutId)
+      // One that may be paid stays pending, for the webhook to record its payment.
+      const expired = pending.filter((payment) => asked.get(payment.paymentId) === 'expired')
+      await checkouts.endPayments(tx, event, idsOf(unstarted), 'cancelled')
+      await checkouts.endPayments(tx, event, idsOf(expired), 'expired')
+      const cancelled = await events.cancel(tx, event, version, personId)
+      return cancelled && ok({ cancelled })
+    })
+    if (!result?.ok) return result
+    if ('cancelled' in result.value) {
+      const { event, personIds } = result.value.cancelled
+      return ok({ event: toManagedEvent(event), attendees: await recipients(db, personIds) })
+    }
+    const { open } = result.value
+    for (let start = 0; start < open.length; start += expireBatch) {
+      await Promise.all(
+        open.slice(start, start + expireBatch).map(async ({ paymentId, accountId, checkoutId }) => {
+          const answer = await payments.expireCheckout(accountId, checkoutId)
+          // An account out of reach can't say, and mustn't keep the Event from being cancelled.
+          asked.set(paymentId, answer.ok && !answer.value.paid ? 'expired' : 'maybe_paid')
+        }),
+      )
+    }
+  }
+  throw new Error(`Event ${shortCode} still had new Checkouts after ${cancelTries} tries`)
 }
 
 /**

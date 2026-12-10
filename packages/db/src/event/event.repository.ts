@@ -74,7 +74,7 @@ const eventDetailFields = {
   shortCode: event.shortCode,
   currency: event.currency,
   version: event.version,
-  /** Its Ticket Types' active Registrations. */
+  /** Its Ticket Types' pending and active Registrations. */
   registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
     from ${itsTicketTypes})`,
   /** Its Ticket Types' capacities added up; null when any has no limit. */
@@ -83,7 +83,7 @@ const eventDetailFields = {
   hasOrders,
 } as const
 
-/** An Event as its manage page shows it, with its Ticket Types' capacity and active Registrations. */
+/** An Event as its manage page shows it, with its Ticket Types' capacity and registered count. */
 export type EventDetails = RowOf<typeof eventDetailFields>
 
 const listFields = {
@@ -227,7 +227,8 @@ export async function hasOrder(tx: EventTx, of: LockedEvent): Promise<boolean> {
   return Boolean(found?.hasOrders)
 }
 
-export async function hasActiveRegistrations(tx: EventTx, of: LockedEvent): Promise<boolean> {
+/** Whether anyone holds a place: a pending Registration counts as registered. */
+export async function hasRegistrations(tx: EventTx, of: LockedEvent): Promise<boolean> {
   const [found] = await tx
     .select({ id: ticketType.id })
     .from(ticketType)
@@ -259,8 +260,8 @@ export async function updateStatus(
 }
 
 /**
- * Cancels the Event at `version` with its pending and active Registrations, zeroing
- * its registered counts. Returns the Persons whose active Registrations it cancelled.
+ * Cancels the Event at `version` with its pending Orders and its pending and active
+ * Registrations, zeroing its registered counts. Returns the Persons whose active Registrations it cancelled.
  */
 export async function cancel(
   tx: EventTx,
@@ -280,6 +281,10 @@ export async function cancel(
       .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
       .where(and(underEvent(of, registration), eq(registration.status, status)))
       .returning({ personId: registration.personId })
+  await tx
+    .update(order)
+    .set({ status: 'cancelled' })
+    .where(and(underEvent(of, order), eq(order.status, 'pending')))
   // Pending ones too, as their places are counted; a later payment for one leaves it cancelled.
   await cancelAll('pending')
   const attendees = await cancelAll('active')

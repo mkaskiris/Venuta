@@ -258,6 +258,9 @@ function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }
         void queryClient.invalidateQueries({
           queryKey: eventRegistrationsQuery(orgSlug, event.shortCode).queryKey,
         })
+        void queryClient.invalidateQueries({
+          queryKey: ticketTypesQuery(orgSlug, event.shortCode).queryKey,
+        })
       },
     }),
   )

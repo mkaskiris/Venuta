@@ -55,7 +55,7 @@ export async function startCheckout(
   }
   const { checkoutId, url } = created
   if (!(await checkouts.storeCheckout(db, event.organizationId, held.paymentId, checkoutId))) {
-    // Its Order was started again meanwhile, so nothing would record this checkout's payment.
+    // Its Order was started again or its Event cancelled meanwhile, so nothing would record this checkout's payment.
     await payments.expireCheckout(held.accountId, checkoutId)
     throw new Error(`Order ${held.orderId} was released before its Checkout was stored`)
   }
