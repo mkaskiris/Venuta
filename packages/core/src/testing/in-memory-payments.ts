@@ -70,6 +70,10 @@ export class InMemoryPayments implements Payments {
     return ok({ url: invoice.url })
   }
 
+  paymentUrl(accountId: string, paymentId: string) {
+    return `https://dashboard.stripe.test/${accountId}/payments/${paymentId}`
+  }
+
   /**
    * Marks the open checkout paid, as the buyer paying it on Stripe's page would.
    * Returns the id of its invoice, null when the buyer didn't ask for one.

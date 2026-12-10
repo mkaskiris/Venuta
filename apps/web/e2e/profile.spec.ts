@@ -1,26 +1,13 @@
-import { randomUUID } from 'node:crypto'
+import { password, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
-import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
-test('a signed-in Person edits their Profile', async ({ page }) => {
-  const email = `${randomUUID()}@example.com`
-  const password = 'correct horse battery staple'
+test('a signed-in Person edits their Profile', async ({ page, request }) => {
+  const { email } = await signedInPerson(request, 'Grace Hopper')
   const shot = screenshots(page)
   await setOwnClientIp(page)
 
-  await gotoHydrated(page, '/profile')
-  await expect(page).toHaveURL(/\/sign-in/)
-  await shot('signed-out-redirect')
-
-  await gotoHydrated(page, '/sign-up')
-  await page.getByLabel('Name').fill('Grace Hopper')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Sign up' }).click()
-  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
-  await gotoHydrated(page, await linkInEmailTo(email))
   await gotoHydrated(page, '/profile')
   await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fprofile$/)
   await signIn(page, email, password)

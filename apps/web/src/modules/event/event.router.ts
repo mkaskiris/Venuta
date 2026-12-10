@@ -178,9 +178,18 @@ export const event = {
       orThrow(result, errors)
     }),
 
-  /** The Registrations for the Org's Event with short code `code`, newest first, a page at a time. */
+  /**
+   * The Registrations for the Org's Event with short code `code`, newest first,
+   * a page at a time. Only owners and admins get the links to payments in Stripe.
+   */
   listRegistrations: orgScopedWith({ code, ...pageInput.shape }).handler(({ context, input }) =>
-    listRegistrationsOfEvent(context.getDb(), context.org.id, input.code, input),
+    listRegistrationsOfEvent(
+      context.getDb(),
+      canManageEvents(context.role) ? context.payments : null,
+      context.org.id,
+      input.code,
+      input,
+    ),
   ),
 
   /** Cancels an attendee's Registration for the Org's Event with short code `code`, and emails them. */
@@ -204,6 +213,7 @@ export const event = {
             await emails.registrationCancelledEmail({
               to: cancelled.email,
               event: cancelled.event,
+              paid: cancelled.paid,
               baseUrl: context.baseUrl,
             }),
           )

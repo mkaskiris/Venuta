@@ -569,6 +569,7 @@ describe('event.listRegistrations', () => {
         registeredAt: expect.any(Date),
         status: 'active',
         priceCents: 0,
+        paymentUrl: null,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])
@@ -648,6 +649,7 @@ describe('event.cancelAttendeeRegistration', () => {
     expect(sent?.text).toContain('May 20, 2099')
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
     expect(sent?.html).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.text).not.toContain('refund')
 
     await register(attendee, org.code)
 

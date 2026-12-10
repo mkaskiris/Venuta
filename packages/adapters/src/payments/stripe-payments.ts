@@ -18,9 +18,11 @@ const unreachable: Failure = { ok: false, reason: 'PAYMENT_ACCOUNT_UNREACHABLE' 
  */
 export class StripePayments implements Payments {
   readonly #stripe: Stripe
+  readonly #live: boolean
 
   constructor(secretKey: string) {
     this.#stripe = new Stripe(secretKey)
+    this.#live = /^[a-z]+_live_/.test(secretKey)
   }
 
   // Stripe adds the merchant configuration only to an account whose country it knows.
@@ -163,6 +165,13 @@ export class StripePayments implements Payments {
       if (isUnreachable(error)) return unreachable
       throw error
     }
+  }
+
+  // Naming the account opens it even when the organizer's Stripe login is on another one.
+  // https://docs.stripe.com/stripe-apps/deep-links documents the account and mode segments.
+  paymentUrl(accountId: string, paymentId: string): string {
+    const mode = this.#live ? '' : '/test'
+    return `https://dashboard.stripe.com/${accountId}${mode}/payments/${paymentId}`
   }
 
   /**

@@ -197,9 +197,10 @@ export async function cancelRegistration(
 /**
  * Cancels the Org's Registration `registrationId` at its Event with
  * `shortCode`, as the organizer `organizerId`, until the Event starts. Returns
- * the attendee's email and the Event, for the email that tells them, or
- * undefined when the Org's Event has no such Registration. Callers check the
- * Member may.
+ * the attendee's email, the Event and whether the Registration was paid, for the
+ * email that tells them, or undefined when the Org's Event has no such
+ * Registration. A paid one isn't refunded: the organizer does that in Stripe.
+ * Callers check the Member may.
  */
 export async function cancelAttendeeRegistration(
   db: Db,
@@ -228,15 +229,17 @@ export async function cancelAttendeeRegistration(
     const { title, startsAt, endsAt, timeZone } = event
     return ok({
       personId: found.personId,
+      paid: found.priceCents > 0,
       event: { title, startsAt, endsAt, timeZone, shortCode: event.shortCode },
     })
   })
   if (!cancelled?.ok) return cancelled
-  const { personId, event } = cancelled.value
+  const { personId, paid, event } = cancelled.value
   const attendee = (await findPersonsAsShown(db, [personId])).get(personId)
   if (!attendee) throw new Error(`Person ${personId} not found`)
   return ok({
     email: attendee.email,
+    paid,
     event: { ...event, slug: eventSlug(event.title, event.shortCode) },
   })
 }
@@ -244,6 +247,7 @@ export async function cancelAttendeeRegistration(
 /** A Registration an organizer cancelled: whom to tell, and about which Event. */
 export type CancelledRegistration = {
   email: string
+  paid: boolean
   event: registrations.ListedEventRow & { slug: string }
 }
 
@@ -289,10 +293,13 @@ export async function listRegisteredEvents(db: Db, personId: string) {
 /**
  * The Registrations, pending, active and cancelled, for the Org's Event with
  * `shortCode`, newest first, a page at a time, with each attendee's name and
- * email and the price they hold. Callers check that the reader may see them.
+ * email and the price they hold. `payments` links each payment in the
+ * provider's dashboard; null for a reader who may not refund it. Callers check
+ * that the reader may see the Registrations.
  */
 export async function listRegistrationsOfEvent(
   db: Db,
+  payments: Payments | null,
   orgId: string,
   shortCode: string,
   page: PageInput,
@@ -303,7 +310,7 @@ export async function listRegistrationsOfEvent(
     items.map((item) => item.personId),
   )
   return {
-    items: items.map(({ id, personId, status, priceCents, createdAt }) => {
+    items: items.map(({ id, personId, status, priceCents, createdAt, payment }) => {
       const shown = persons.get(personId)
       if (!shown) throw new Error(`Person ${personId} not found`)
       return {
@@ -312,6 +319,9 @@ export async function listRegistrationsOfEvent(
         registeredAt: createdAt,
         status,
         priceCents,
+        paymentUrl: payment?.paymentId
+          ? (payments?.paymentUrl(payment.accountId, payment.paymentId) ?? null)
+          : null,
       }
     }),
     nextCursor,
