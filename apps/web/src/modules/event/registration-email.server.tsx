@@ -206,12 +206,17 @@ export async function registrationCancelledEmail({
   }
 }
 
-/** Tells attendees the organizers cancelled the Event, and with it their Registration. */
+/**
+ * Tells attendees the organizers cancelled the Event, and with it their
+ * Registration, and holders of a `paid` one that the organizer handles refunds.
+ */
 export async function eventCancelledEmail({
   event,
+  paid,
   baseUrl,
 }: {
   event: Event
+  paid: boolean
   baseUrl: string
 }): Promise<MessageToEach> {
   const url = eventUrl(event.slug, baseUrl)
@@ -220,6 +225,7 @@ export async function eventCancelledEmail({
     <EventEmailFrame event={event} intro={intro}>
       <EventStart event={event} />
       <Text>{m.event_cancelled_email_registration()}</Text>
+      {paid ? <Text>{m.registration_cancelled_email_refund()}</Text> : null}
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
     </EventEmailFrame>
