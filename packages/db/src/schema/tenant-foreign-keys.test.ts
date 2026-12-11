@@ -104,6 +104,35 @@ describe('tenant foreign keys', () => {
     await expect(pay('pay-5', 'org-d', 'order-d2', null)).resolves.toBeDefined()
   })
 
+  it("refuses a refund in another Org than its payment's, and a provider refund id used twice", async () => {
+    await pool.query(`
+      insert into organization (id, name, slug, support_email)
+        values ('org-f', 'F', 'f', 'help@f.example'), ('org-g', 'G', 'g', 'help@g.example');
+      insert into person (id, name, email) values ('person-f', 'Ada', 'ada@f.example');
+      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+        values ('event-f', 'org-f', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+          'Europe/Athens', 'https://example.com/join', 'fghj2345', 'EUR');
+      insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+        values ('order-f', 'org-f', 'event-f', 'person-f', 12100, 'EUR', 'completed');
+      insert into payment
+        (id, org_id, order_id, provider, provider_account_id, amount_cents, currency, status)
+        values ('pay-f', 'org-f', 'order-f', 'stripe', 'acct_f', 12100, 'EUR', 'succeeded');
+    `)
+    const refund = (id: string, orgId: string, refundId: string) =>
+      pool.query(
+        `insert into refund (id, org_id, payment_id, provider_refund_id, amount_cents, status, created_at)
+          values ($1, $2, 'pay-f', $3, 5000, 'succeeded', now())`,
+        [id, orgId, refundId],
+      )
+
+    await expect(refund('refund-1', 'org-g', 're_1')).rejects.toMatchObject({ code: '23503' })
+    await expect(refund('refund-2', 'org-f', 're_1')).resolves.toBeDefined()
+    await expect(refund('refund-3', 'org-f', 're_1')).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'refund_provider_refund_id_unique',
+    })
+  })
+
   it('include org_id on both sides whenever both tables are tenant-owned', async () => {
     // Without org_id in the key, a row can point at another Org's row.
     const { rows } = await pool.query<{ name: string }>(`
