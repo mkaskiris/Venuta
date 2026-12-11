@@ -68,8 +68,12 @@ async function payAndExpectRegistered(
   { slug, accountId }: { slug: string; accountId: string },
 ) {
   const checkoutUrl = page.url()
-  await cardForm(page).getByTestId('payment-form-submit-button').click()
-  await page.waitForURL(new RegExp(`/events/${slug}$`))
+  const pay = cardForm(page).getByTestId('payment-form-submit-button')
+  // Stripe sometimes drops the first Pay click on a form with billing address fields.
+  await expect(async () => {
+    await pay.click({ timeout: 5_000 })
+    await page.waitForURL(new RegExp(`/events/${slug}$`), { timeout: 15_000 })
+  }).toPass({ timeout: 60_000 })
   await deliverCheckoutCompleted(request, checkoutUrl, accountId)
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText("You're registered")).toBeVisible()
@@ -338,6 +342,8 @@ test('a Person who bought with an invoice opens the paid invoice from the Event 
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  // Two Stripe pages and a payment outlast the default timeout.
+  test.slow()
   const { slug } = await paidEvent(request, accountId ?? '')
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)

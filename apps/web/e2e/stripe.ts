@@ -32,14 +32,17 @@ export async function deliverCheckoutCompleted(
   const checkoutId = checkoutUrl.match(/\/(cs_test_[A-Za-z0-9]+)/)?.[1]
   if (!checkoutId) throw new Error(`No Checkout Session in ${checkoutUrl}`)
   let session: CheckoutSession | undefined
-  // Stripe attaches the invoice a moment after the buyer is back, and only then sends its webhook.
+  // Stripe attaches the invoice often over 5s after the buyer is back, and only then sends its webhook.
   await expect
-    .poll(async () => {
-      session = await readSession(checkoutId, accountId)
-      return (
-        session.status === 'complete' && (!session.invoice_creation?.enabled || session.invoice)
-      )
-    })
+    .poll(
+      async () => {
+        session = await readSession(checkoutId, accountId)
+        return (
+          session.status === 'complete' && (!session.invoice_creation?.enabled || session.invoice)
+        )
+      },
+      { timeout: 30_000 },
+    )
     .toBeTruthy()
   const payload = JSON.stringify({
     id: `evt_e2e_${checkoutId}`,
