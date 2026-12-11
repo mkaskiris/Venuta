@@ -17,7 +17,7 @@ import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
-import { deliverCheckoutCompleted } from './stripe'
+import { deliverCheckoutCompleted, refundInStripe } from './stripe'
 
 // Stripe's card form is an Elements iframe on its hosted page.
 const cardForm = (page: Page) => page.frameLocator('iframe[title="Secure embedded form frame"]')
@@ -61,7 +61,10 @@ async function fillTestCard(page: Page) {
   await form.getByLabel('Country').selectOption({ label: 'Netherlands' })
 }
 
-/** Pays the filled-in Checkout, delivers its webhook and expects the Event page to say so. */
+/**
+ * Pays the filled-in Checkout, delivers its webhook and expects the Event page
+ * to say so. Returns the payment's id.
+ */
 async function payAndExpectRegistered(
   page: Page,
   request: APIRequestContext,
@@ -74,9 +77,10 @@ async function payAndExpectRegistered(
     await pay.click({ timeout: 5_000 })
     await page.waitForURL(new RegExp(`/events/${slug}$`), { timeout: 15_000 })
   }).toPass({ timeout: 60_000 })
-  await deliverCheckoutCompleted(request, checkoutUrl, accountId)
+  const paymentId = await deliverCheckoutCompleted(request, checkoutUrl, accountId)
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText("You're registered")).toBeVisible()
+  return paymentId
 }
 
 const terms = 'https://acme.example/terms'
@@ -438,6 +442,52 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await expectCheckoutExpired(buyerPage)
   await shot('checkout-expired', buyerPage)
   await buyerContext.close()
+})
+
+test('an owner sees refunds made in Stripe in the attendee list, partly refunded then refunded', async ({
+  page,
+  browser,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  await setOwnClientIp(page)
+  const { org, slug } = await paidEvent(page.request, accountId ?? '')
+  const buyerContext = await browser.newContext()
+  const buyerPage = await buyerContext.newPage()
+  await signInPage(buyerPage, 'Ada Attendee')
+  await gotoHydrated(buyerPage, `/events/${slug}`)
+  await ticketSection(buyerPage).buy.click()
+  await checkoutLoaded(buyerPage)
+  await fillTestCard(buyerPage)
+  const paymentId = await payAndExpectRegistered(buyerPage, buyerPage.request, {
+    slug,
+    accountId: accountId ?? '',
+  })
+  await buyerContext.close()
+  const shot = screenshots(page)
+  const row = page.getByRole('row', { name: /Ada Attendee/ })
+  // The attendee table is wider than the page column; scroll it to the payment.
+  const payment = (label: string) => row.getByRole('cell', { name: label, exact: true })
+  const refund = (amountCents: number) =>
+    refundInStripe(page.request, { accountId: accountId ?? '', paymentId, amountCents })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(row).toContainText('€121.00')
+  await expect(payment('Paid')).toBeVisible()
+  await payment('Paid').scrollIntoViewIfNeeded()
+  await shot('paid')
+
+  await refund(5000)
+  await page.reload()
+  await expect(payment('Partly refunded (€50.00)')).toBeVisible()
+  await payment('Partly refunded (€50.00)').scrollIntoViewIfNeeded()
+  await shot('partly-refunded')
+
+  await refund(7100)
+  await page.reload()
+  await expect(payment('Refunded')).toBeVisible()
+  await payment('Refunded').scrollIntoViewIfNeeded()
+  await shot('refunded')
 })
 
 const cannotTakePayments = "This organizer can't take payments right now."
