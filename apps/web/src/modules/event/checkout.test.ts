@@ -830,6 +830,90 @@ describe('the invoice of a paid Registration', () => {
   })
 })
 
+describe('a refund of an invoiced Order', () => {
+  function listed(org: { slug: string; code: string }, context: ORPCContext) {
+    return call(event.listRegistrations, { orgSlug: org.slug, code: org.code }, { context })
+  }
+
+  it.each([
+    ['a succeeded partial refund', true, false, [[5000, 'succeeded']], true],
+    [
+      'a succeeded refund after its Registration was cancelled',
+      true,
+      true,
+      [[12100, 'succeeded']],
+      true,
+    ],
+    ['no refund', true, false, [], false],
+    ['only a pending refund', true, false, [[5000, 'pending']], false],
+    ['only a failed refund', true, false, [[5000, 'failed']], false],
+    ['a succeeded refund but no invoice', false, false, [[5000, 'succeeded']], false],
+  ] as const)('with %s reminds the organizer to check for a credit note: %s', async (_, invoiced, cancelled, made, checkCreditNote) => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Buyer')
+    const { refund, registrationId } = invoiced
+      ? await buyInvoiced(buyer, org)
+      : await buyAndPay(buyer, org)
+    if (cancelled) {
+      await call(
+        event.cancelAttendeeRegistration,
+        { orgSlug: org.slug, code: org.code, registrationId },
+        { context: org.owner },
+      )
+    }
+    for (const [amountCents, status] of made) await refund(amountCents, status)
+
+    const { items } = await listed(org, org.owner)
+
+    expect(items).toMatchObject([{ checkCreditNote }])
+  })
+
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['staff', false],
+  ] as const)('links %s to the invoice in Stripe: %s', async (caller, linked) => {
+    const org = await orgWithPaidTicketType()
+    const { invoiceId, refund } = await buyInvoiced(await signedInPerson('Buyer'), org)
+    await refund(5000, 'succeeded')
+
+    const { items } = await listed(org, await contextOf(caller, org))
+
+    expect(
+      items.map(({ invoiceUrl, checkCreditNote }) => ({ invoiceUrl, checkCreditNote })),
+    ).toEqual([
+      {
+        invoiceUrl: linked
+          ? `https://dashboard.stripe.test/${org.accountId}/invoices/${invoiceId}`
+          : null,
+        checkCreditNote: true,
+      },
+    ])
+  })
+
+  it('links no invoice for an Order without one', async () => {
+    const org = await orgWithPaidTicketType()
+    await buyAndPay(await signedInPerson('Buyer'), org)
+
+    expect(await listed(org, org.owner)).toMatchObject({ items: [{ invoiceUrl: null }] })
+  })
+
+  it('shows another Org neither the invoice nor its link', async () => {
+    const org = await orgWithPaidTicketType()
+    const { invoiceId, refund } = await buyInvoiced(await signedInPerson('Buyer'), org)
+    await refund(5000, 'succeeded')
+    const other = await orgWithPaidTicketType()
+    await buyAndPay(await signedInPerson('Other buyer'), other)
+
+    const own = await listed(other, other.owner)
+    const theirs = await listed({ slug: other.slug, code: org.code }, other.owner)
+
+    expect(own.items).toMatchObject([{ name: 'Other buyer', invoiceUrl: null }])
+    expect(theirs.items).toEqual([])
+    expect(JSON.stringify([own, theirs])).not.toContain(invoiceId)
+  })
+})
+
 describe('the Stripe webhook', () => {
   /** An Org's paid Ticket Type that the buyer chose, and the Checkout they pay on. */
   async function bought() {

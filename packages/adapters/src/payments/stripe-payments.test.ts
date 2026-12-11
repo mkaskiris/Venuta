@@ -94,6 +94,15 @@ describe('StripePayments.paymentUrl', () => {
   })
 })
 
+describe('StripePayments.invoiceUrl', () => {
+  it.each([
+    ['sk_test_key', 'https://dashboard.stripe.com/acct_1/test/invoices/in_1'],
+    ['sk_live_key', 'https://dashboard.stripe.com/acct_1/invoices/in_1'],
+  ])('with key %s opens the invoice on the Org’s account at %s', (key, url) => {
+    expect(new StripePayments(key).invoiceUrl('acct_1', 'in_1')).toBe(url)
+  })
+})
+
 const secretKey = process.env.STRIPE_SECRET_KEY
 const onboarded = process.env.STRIPE_TEST_CONNECTED_ACCOUNT
 
