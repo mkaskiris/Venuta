@@ -322,10 +322,33 @@ export async function listRegistrationsOfEvent(
         paymentUrl: payment?.paymentId
           ? (payments?.paymentUrl(payment.accountId, payment.paymentId) ?? null)
           : null,
+        payment: payment && paidOrderOf(payment),
       }
     }),
     nextCursor,
   }
+}
+
+/**
+ * Where a paid Order's money stands: refunded once its succeeded refunds cover
+ * the payment, partly refunded below that, refund failed when its only refunds
+ * failed, else paid. A pending refund leaves it paid.
+ */
+function paidOrderOf(payment: {
+  amountCents: number
+  refundedCents: number | null
+  refundFailed: boolean | null
+}) {
+  const refundedCents = payment.refundedCents ?? 0
+  const status =
+    refundedCents >= payment.amountCents
+      ? 'refunded'
+      : refundedCents > 0
+        ? 'partly_refunded'
+        : payment.refundFailed
+          ? 'refund_failed'
+          : 'paid'
+  return { status, refundedCents } as const
 }
 
 /** A Registration as the Event's attendee list shows it: its `status` says whether it is still active. */

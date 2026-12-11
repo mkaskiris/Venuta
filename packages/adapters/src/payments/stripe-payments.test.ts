@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import Stripe from 'stripe'
 import { afterAll, describe, expect, it } from 'vitest'
-import { paymentAccountOf, StripePayments } from './stripe-payments.ts'
+import { paymentAccountOf, refundOf, StripePayments } from './stripe-payments.ts'
 
 type Account = Stripe.V2.Core.Account
 
@@ -44,6 +44,42 @@ describe('paymentAccountOf', () => {
     ['nothing owed but inactive', account('rejected', []), 'restricted'],
   ])('maps an account with %s to %s', (_, input, state) => {
     expect(paymentAccountOf(input)).toEqual({ state, defaultCurrency: 'eur', displayName: 'Acme' })
+  })
+})
+
+describe('refundOf', () => {
+  const refund = (status: string | null, paymentIntent: unknown = 'pi_1') =>
+    ({
+      id: 're_1',
+      object: 'refund',
+      amount: 5000,
+      status,
+      payment_intent: paymentIntent,
+      created: 1_780_000_000,
+    }) as unknown as Stripe.Refund
+
+  it.each([
+    ['succeeded', 'succeeded'],
+    ['pending', 'pending'],
+    ['requires_action', 'pending'],
+    [null, 'pending'],
+    ['failed', 'failed'],
+    ['canceled', 'failed'],
+  ])('records a refund Stripe reports %s as %s, with Stripe’s amount and time', (status, recorded) => {
+    expect(refundOf(refund(status))).toEqual({
+      refundId: 're_1',
+      paymentId: 'pi_1',
+      amountCents: 5000,
+      status: recorded,
+      createdAt: new Date('2026-05-28T20:26:40Z'),
+    })
+  })
+
+  it.each([
+    ['an expanded payment', { id: 'pi_2' }, 'pi_2'],
+    ['no payment', null, null],
+  ])('reads the payment of a refund with %s', (_, paymentIntent, paymentId) => {
+    expect(refundOf(refund('succeeded', paymentIntent)).paymentId).toBe(paymentId)
   })
 })
 

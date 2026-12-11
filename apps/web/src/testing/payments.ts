@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { notConfiguredPayments, type Payments } from '@venuta/core'
 import { InMemoryMailer, type InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -46,14 +47,34 @@ export function checkoutExpired(accountId: string, checkoutId: string) {
   })
 }
 
+/** A `refund.created`, `.updated` or `.failed` delivery naming the refund `refundId` on `accountId`. */
+export function refundChanged(
+  accountId: string,
+  refundId: string,
+  type: 'created' | 'updated' | 'failed' = 'updated',
+) {
+  return JSON.stringify({
+    id: `evt_${type}_${refundId}`,
+    object: 'event',
+    type: `refund.${type}`,
+    account: accountId,
+    // Venuta fetches the refund, so what the payload says of it doesn't matter.
+    data: { object: { id: refundId, object: 'refund' } },
+  })
+}
+
 /**
  * Delivers `payload` to the Stripe webhook endpoint, signed as Stripe documents
- * it (HMAC-SHA256 of `${timestamp}.${payload}`) with `secret`.
+ * it (HMAC-SHA256 of `${timestamp}.${payload}`) with `secret`. `payments` is
+ * the Stripe the handler fetches refunds from.
  */
 export function deliverStripeWebhook(
   payload: string,
   mailer: InMemoryMailer,
-  secret = webhookSecret,
+  {
+    secret = webhookSecret,
+    payments = notConfiguredPayments,
+  }: { secret?: string | undefined; payments?: Payments } = {},
 ) {
   const at = Math.floor(Date.now() / 1000)
   const signature = createHmac('sha256', secret).update(`${at}.${payload}`).digest('hex')
@@ -65,6 +86,7 @@ export function deliverStripeWebhook(
   return handleStripeWebhook(request, {
     db: testDb(),
     mailer,
+    payments,
     baseUrl: testBaseUrl,
     webhookSecret,
   })

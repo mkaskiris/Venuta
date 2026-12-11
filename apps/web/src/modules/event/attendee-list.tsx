@@ -14,7 +14,11 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { attendeeStatusLabel, canCancelAttendee } from '#/modules/event/attendee-status'
+import {
+  attendeeStatusLabel,
+  canCancelAttendee,
+  paymentLabel,
+} from '#/modules/event/attendee-status'
 import {
   eventQuery,
   eventRegistrationsQuery,
@@ -30,8 +34,8 @@ const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
 
 /**
- * The Event's Registrations, newest first, each with its status and price,
- * with the active count against capacity. Every Member sees it; owners and
+ * The Event's Registrations, newest first, each with its status, price and
+ * where its payment stands after refunds made in Stripe, with the active count against capacity. Every Member sees it; owners and
  * admins (`canCancel`) cancel one.
  */
 export function AttendeeList({
@@ -60,6 +64,11 @@ export function AttendeeList({
         column.accessor('priceCents', {
           header: () => m.attendees_price(),
           cell: ({ getValue }) => priceLabel(getValue(), currency),
+        }),
+        column.display({
+          id: 'payment',
+          header: () => m.attendees_payment(),
+          cell: ({ row }) => paymentLabel(row.original.payment, currency),
         }),
         column.accessor('registeredAt', {
           header: () => m.attendees_registered_at(),

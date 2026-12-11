@@ -1,5 +1,7 @@
 import type { Attendee } from '@venuta/core'
+import { type Currency, formatMoney } from '@venuta/core/rules'
 import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
 
 type Status = Attendee['status']
 
@@ -27,5 +29,24 @@ export function canCancelAttendee(status: Status): boolean {
       return false
     default:
       return status satisfies never
+  }
+}
+
+/** How the attendee list names where a paid Order's money stands; null for a Registration with no payment. */
+export function paymentLabel(payment: Attendee['payment'], currency: Currency): string | null {
+  if (!payment) return null
+  switch (payment.status) {
+    case 'paid':
+      return m.attendees_payment_paid()
+    case 'refunded':
+      return m.attendees_payment_refunded()
+    case 'partly_refunded':
+      return m.attendees_payment_partly_refunded({
+        amount: formatMoney(payment.refundedCents, currency, getLocale()),
+      })
+    case 'refund_failed':
+      return m.attendees_payment_refund_failed()
+    default:
+      return payment.status satisfies never
   }
 }

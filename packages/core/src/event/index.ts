@@ -15,6 +15,7 @@ export {
 export type { EventChange } from './event-change.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export { disconnectPayments } from './payment-account.ts'
+export { recordRefund } from './refund.ts'
 export {
   type Attendee,
   type CancelledRegistration,

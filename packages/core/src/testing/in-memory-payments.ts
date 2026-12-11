@@ -1,9 +1,15 @@
 import { fail, ok } from '@venuta/db'
 import type { PaymentCountry } from '../payments/payment-country.ts'
-import type { Checkout, CheckoutRequest, PaymentAccount, Payments } from '../payments/payments.ts'
+import type {
+  Checkout,
+  CheckoutRequest,
+  PaymentAccount,
+  Payments,
+  Refund,
+} from '../payments/payments.ts'
 
 // Random, as test files share a database and Stripe never hands out an id twice.
-const newId = (prefix: 'acct' | 'cs' | 'in') => `${prefix}_test_${crypto.randomUUID()}`
+const newId = (prefix: 'acct' | 'cs' | 'in' | 're') => `${prefix}_test_${crypto.randomUUID()}`
 
 /** Test adapter: keeps accounts in memory; tests set the state Stripe would report. */
 export class InMemoryPayments implements Payments {
@@ -12,6 +18,7 @@ export class InMemoryPayments implements Payments {
   /** The checkouts created, oldest first. */
   readonly checkouts: (CheckoutRequest & Checkout & { status: 'open' | 'paid' | 'expired' })[] = []
   readonly #invoices = new Map<string, { accountId: string; url: string }>()
+  readonly #refunds = new Map<string, Refund & { accountId: string }>()
   #whileCreating: (() => Promise<unknown>) | undefined
   #checkoutFails = false
 
@@ -70,6 +77,15 @@ export class InMemoryPayments implements Payments {
     return ok({ url: invoice.url })
   }
 
+  async readRefund(accountId: string, refundId: string) {
+    const found = this.#refunds.get(refundId)
+    if (!this.accounts.has(accountId) || found?.accountId !== accountId) {
+      return fail('PAYMENT_ACCOUNT_UNREACHABLE')
+    }
+    const { accountId: _, ...refund } = found
+    return ok(refund)
+  }
+
   paymentUrl(accountId: string, paymentId: string) {
     return `https://dashboard.stripe.test/${accountId}/payments/${paymentId}`
   }
@@ -94,6 +110,30 @@ export class InMemoryPayments implements Payments {
     )
     if (!found) throw new Error(`No Checkout ${checkoutId} on ${accountId}`)
     return found
+  }
+
+  /**
+   * Refunds `amountCents` of the payment `paymentId`, as the organizer would in
+   * Stripe's dashboard, and returns the refund's id. It starts `pending`.
+   */
+  refund(accountId: string, paymentId: string, amountCents: number): string {
+    const refundId = newId('re')
+    this.#refunds.set(refundId, {
+      accountId,
+      refundId,
+      paymentId,
+      amountCents,
+      status: 'pending',
+      createdAt: new Date(),
+    })
+    return refundId
+  }
+
+  /** Sets what Stripe reports for the refund, e.g. once it succeeded. */
+  updateRefund(refundId: string, refund: Partial<Pick<Refund, 'status' | 'amountCents'>>): void {
+    const found = this.#refunds.get(refundId)
+    if (!found) throw new Error(`No refund ${refundId}`)
+    Object.assign(found, refund)
   }
 
   /** Makes every later `createCheckout` throw, as Stripe refusing the session would. */

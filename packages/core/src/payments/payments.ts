@@ -56,6 +56,8 @@ export interface Payments {
     accountId: string,
     invoiceId: string,
   ): Promise<Result<{ url: string }, PaymentsFailure>>
+  /** The refund `refundId` on the Org's account `accountId`, read live. */
+  readRefund(accountId: string, refundId: string): Promise<Result<Refund, PaymentsFailure>>
   /**
    * The page in the provider's dashboard where the Org refunds the payment
    * `paymentId` on its account `accountId`; null without a provider. Calls nothing.
@@ -100,6 +102,22 @@ export interface CheckoutExpired {
   checkoutId: string
 }
 
+/** The provider says something changed about a refund on the Org's account `accountId`. */
+export interface RefundChanged {
+  accountId: string
+  refundId: string
+}
+
+/** A refund the organizer made in the provider's dashboard, as the provider reports it. */
+export interface Refund {
+  refundId: string
+  /** The provider's payment it returns money on; null for a charge made outside Checkout. */
+  paymentId: string | null
+  amountCents: number
+  status: 'pending' | 'succeeded' | 'failed'
+  createdAt: Date
+}
+
 /** For an environment without a provider: every call fails with PAYMENTS_NOT_CONFIGURED. */
 export const notConfiguredPayments: Payments = {
   createAccount: async () => fail('PAYMENTS_NOT_CONFIGURED'),
@@ -111,5 +129,6 @@ export const notConfiguredPayments: Payments = {
     throw new Error('Payments are not configured')
   },
   readInvoiceUrl: async () => fail('PAYMENTS_NOT_CONFIGURED'),
+  readRefund: async () => fail('PAYMENTS_NOT_CONFIGURED'),
   paymentUrl: () => null,
 }
