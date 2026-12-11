@@ -1,7 +1,7 @@
 // The event module's public API (Event, Ticket Type). Other modules and apps
 // import event only through this file. Its browser-safe rules are in ../rules.ts.
 
-export { completeCheckout, expireCheckout } from './checkout.ts'
+export { completeCheckout, expireCheckout, findInvoiceUrl } from './checkout.ts'
 export {
   cancelEvent,
   changeEventStatus,

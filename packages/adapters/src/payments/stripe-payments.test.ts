@@ -126,6 +126,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       buyerEmail: 'ada@example.com',
       returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
       termsAgreement: 'By paying you agree to the [terms](https://acme.example/terms).',
+      needsInvoice: false,
     })
     if (!result.ok) throw new Error(result.reason)
     const { checkoutId, url } = result.value
@@ -153,7 +154,11 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
         submit: { message: 'By paying you agree to the [terms](https://acme.example/terms).' },
       },
       consent_collection: null,
+      invoice_creation: { enabled: false },
+      billing_address_collection: null,
     })
+    expect(session.name_collection?.business?.enabled ?? false).toBe(false)
+    expect(session.tax_id_collection?.enabled ?? false).toBe(false)
     expect(session.line_items?.data).toEqual([
       expect.objectContaining({
         quantity: 1,
@@ -169,6 +174,51 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     ])
   })
 
+  it('requires the company name and billing address on an invoiced Checkout, and asks for an optional VAT ID', async () => {
+    const accountId = onboarded ?? ''
+
+    const result = await payments.createCheckout({
+      accountId,
+      orderId: 'order-adapter-invoice',
+      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      currency: 'EUR',
+      expiresAt: new Date(Date.now() + 30 * 60_000),
+      buyerEmail: 'ada@example.com',
+      returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+      termsAgreement: null,
+      needsInvoice: true,
+    })
+    if (!result.ok) throw new Error(result.reason)
+    const { checkoutId } = result.value
+    const onAccount = { stripeAccount: accountId }
+    const session = await stripe.checkout.sessions.retrieve(checkoutId, {}, onAccount)
+    await stripe.checkout.sessions.expire(checkoutId, {}, onAccount)
+
+    expect(session).toMatchObject({
+      invoice_creation: { enabled: true },
+      name_collection: { business: { enabled: true, optional: false } },
+      billing_address_collection: 'required',
+      tax_id_collection: { enabled: true, required: 'never' },
+    })
+  })
+
+  it('links the hosted page of an invoice on the account', async () => {
+    const accountId = onboarded ?? ''
+    const onAccount = { stripeAccount: accountId }
+    const customer = await stripe.customers.create({ name: 'Adapter test buyer' }, onAccount)
+    const draft = await stripe.invoices.create({ customer: customer.id }, onAccount)
+    // Nothing is owed on an empty invoice, so finalizing it also marks it paid.
+    await stripe.invoices.finalizeInvoice(draft.id, {}, onAccount)
+
+    const found = await payments.readInvoiceUrl(accountId, draft.id)
+    await stripe.customers.del(customer.id, {}, onAccount)
+
+    expect(found).toEqual({
+      ok: true,
+      value: { url: expect.stringMatching(/^https:\/\/invoice\.stripe\.com\//) },
+    })
+  })
+
   it('expires an open Checkout so it can no longer be paid, and answers the same for one already expired', async () => {
     const accountId = onboarded ?? ''
     const result = await payments.createCheckout({
@@ -180,6 +230,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       buyerEmail: 'ada@example.com',
       returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
       termsAgreement: null,
+      needsInvoice: false,
     })
     if (!result.ok) throw new Error(result.reason)
     const { checkoutId } = result.value

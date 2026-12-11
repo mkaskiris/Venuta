@@ -771,6 +771,7 @@ describe('event.getPublished', () => {
     registered: false,
     paymentPending: false,
     paid: false,
+    invoicedRegistrationId: null,
     joinLink: null,
     supportEmail: null,
   }
@@ -784,6 +785,7 @@ describe('event.getPublished', () => {
         registered: false,
         paymentPending: false,
         paid: false,
+        invoicedRegistrationId: null,
         joinLink,
         supportEmail: null,
       },
@@ -796,6 +798,7 @@ describe('event.getPublished', () => {
         registered: false,
         paymentPending: false,
         paid: false,
+        invoicedRegistrationId: null,
         joinLink,
         supportEmail: null,
       },

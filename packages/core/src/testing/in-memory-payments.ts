@@ -2,8 +2,8 @@ import { fail, ok } from '@venuta/db'
 import type { PaymentCountry } from '../payments/payment-country.ts'
 import type { Checkout, CheckoutRequest, PaymentAccount, Payments } from '../payments/payments.ts'
 
-// Module-wide, so two fakes never hand out the same account id, as Stripe wouldn't.
-let created = 0
+// Random, as test files share a database and Stripe never hands out an id twice.
+const newId = (prefix: 'acct' | 'cs' | 'in') => `${prefix}_test_${crypto.randomUUID()}`
 
 /** Test adapter: keeps accounts in memory; tests set the state Stripe would report. */
 export class InMemoryPayments implements Payments {
@@ -11,6 +11,7 @@ export class InMemoryPayments implements Payments {
   readonly links: { accountId: string; returnUrl: string; refreshUrl: string }[] = []
   /** The checkouts created, oldest first. */
   readonly checkouts: (CheckoutRequest & Checkout & { status: 'open' | 'paid' | 'expired' })[] = []
+  readonly #invoices = new Map<string, { accountId: string; url: string }>()
   #whileCreating: (() => Promise<unknown>) | undefined
   #checkoutFails = false
 
@@ -18,7 +19,7 @@ export class InMemoryPayments implements Payments {
     const meanwhile = this.#whileCreating
     this.#whileCreating = undefined
     await meanwhile?.()
-    const accountId = `acct_test_${++created}`
+    const accountId = newId('acct')
     this.accounts.set(accountId, {
       orgId: org.id,
       country,
@@ -48,7 +49,7 @@ export class InMemoryPayments implements Payments {
     const meanwhile = this.#whileCreating
     this.#whileCreating = undefined
     await meanwhile?.()
-    const checkoutId = `cs_test_${++created}`
+    const checkoutId = newId('cs')
     const url = `https://checkout.stripe.test/c/pay/${checkoutId}`
     this.checkouts.push({ ...checkout, checkoutId, url, status: 'open' })
     return ok({ checkoutId, url })
@@ -61,15 +62,30 @@ export class InMemoryPayments implements Payments {
     return ok({ paid: checkout.status === 'paid' })
   }
 
+  async readInvoiceUrl(accountId: string, invoiceId: string) {
+    const invoice = this.#invoices.get(invoiceId)
+    if (!this.accounts.has(accountId) || invoice?.accountId !== accountId) {
+      return fail('PAYMENT_ACCOUNT_UNREACHABLE')
+    }
+    return ok({ url: invoice.url })
+  }
+
   paymentUrl(accountId: string, paymentId: string) {
     return `https://dashboard.stripe.test/${accountId}/payments/${paymentId}`
   }
 
-  /** Marks the open checkout paid, as the buyer paying it on Stripe's page would. */
-  pay(accountId: string, checkoutId: string): void {
+  /**
+   * Marks the open checkout paid, as the buyer paying it on Stripe's page would.
+   * Returns the id of its invoice, null when the buyer didn't ask for one.
+   */
+  pay(accountId: string, checkoutId: string): string | null {
     const checkout = this.#checkout(accountId, checkoutId)
     if (checkout.status !== 'open') throw new Error(`Checkout ${checkoutId} is ${checkout.status}`)
     checkout.status = 'paid'
+    if (!checkout.needsInvoice) return null
+    const invoiceId = newId('in')
+    this.#invoices.set(invoiceId, { accountId, url: `https://invoice.stripe.test/i/${invoiceId}` })
+    return invoiceId
   }
 
   #checkout(accountId: string, checkoutId: string) {

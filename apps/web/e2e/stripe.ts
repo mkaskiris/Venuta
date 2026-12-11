@@ -1,5 +1,22 @@
 import { createHmac } from 'node:crypto'
-import type { APIRequestContext } from '@playwright/test'
+import { type APIRequestContext, expect } from '@playwright/test'
+
+type CheckoutSession = {
+  status: string
+  invoice: string | null
+  invoice_creation: { enabled: boolean } | null
+}
+
+async function readSession(checkoutId: string, accountId: string) {
+  const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${checkoutId}`, {
+    headers: {
+      authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+      'stripe-account': accountId,
+    },
+  })
+  if (!response.ok) throw new Error(`Stripe: ${response.status} ${await response.text()}`)
+  return (await response.json()) as CheckoutSession
+}
 
 /**
  * Delivers `checkout.session.completed` for the paid Checkout Session at
@@ -14,15 +31,19 @@ export async function deliverCheckoutCompleted(
 ) {
   const checkoutId = checkoutUrl.match(/\/(cs_test_[A-Za-z0-9]+)/)?.[1]
   if (!checkoutId) throw new Error(`No Checkout Session in ${checkoutUrl}`)
-  const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${checkoutId}`, {
-    headers: {
-      authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-      'stripe-account': accountId,
-    },
-  })
-  if (!response.ok) throw new Error(`Stripe: ${response.status} ${await response.text()}`)
-  const session = (await response.json()) as { status: string }
-  if (session.status !== 'complete') throw new Error(`Checkout Session is ${session.status}`)
+  let session: CheckoutSession | undefined
+  // Stripe attaches the invoice often over 5s after the buyer is back, and only then sends its webhook.
+  await expect
+    .poll(
+      async () => {
+        session = await readSession(checkoutId, accountId)
+        return (
+          session.status === 'complete' && (!session.invoice_creation?.enabled || session.invoice)
+        )
+      },
+      { timeout: 30_000 },
+    )
+    .toBeTruthy()
   const payload = JSON.stringify({
     id: `evt_e2e_${checkoutId}`,
     object: 'event',

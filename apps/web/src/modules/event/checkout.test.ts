@@ -27,7 +27,12 @@ import {
   vip,
 } from '#/testing/event'
 import { setTermsUrl } from '#/testing/organization'
-import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
+import {
+  buyInvoiced,
+  checkoutCompleted,
+  checkoutExpired,
+  deliverStripeWebhook,
+} from '#/testing/payments'
 import { event } from './event.router'
 
 type PaidOrg = Awaited<ReturnType<typeof orgWithPaidTicketType>>
@@ -82,6 +87,7 @@ describe('choosing a paid Ticket Type', () => {
       buyerEmail: email,
       returnUrl: `http://localhost:3000/events/${org.eventSlug}`,
       termsAgreement: null,
+      needsInvoice: false,
     })
     const expiresIn = checkout.expiresAt.getTime() - before
     expect(expiresIn).toBeGreaterThanOrEqual(30 * 60_000)
@@ -130,6 +136,7 @@ describe('choosing a paid Ticket Type', () => {
       registered: false,
       paymentPending: true,
       paid: false,
+      invoicedRegistrationId: null,
       joinLink: null,
       supportEmail: null,
     })
@@ -141,12 +148,20 @@ describe('choosing a paid Ticket Type', () => {
     const buyer = await signedInPerson('Buyer')
     expect((await viewOf(buyer, org.code)).event.org.termsUrl).toBe(terms)
 
-    const checkout = await buy(buyer, org, terms)
+    const checkout = await buy(buyer, org, { acceptedTermsUrl: terms })
 
     expect(checkout.termsAgreement).toBe(
       'By paying you agree to the [terms](https://acme.example/terms).',
     )
     expect((await salesOf(org)).orders).toMatchObject([{ acceptedTermsUrl: terms }])
+  })
+
+  it('asks Stripe for an invoice when the buyer needs one', async () => {
+    const org = await orgWithPaidTicketType()
+
+    const checkout = await buy(await signedInPerson('Buyer'), org, { needsInvoice: true })
+
+    expect(checkout.needsInvoice).toBe(true)
   })
 
   it.each([
@@ -157,7 +172,9 @@ describe('choosing a paid Ticket Type', () => {
     await setTermsUrl(org, terms)
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
 
-    await expect(register(buyer, org.code, org.paidTicketTypeId, accepted)).rejects.toMatchObject({
+    await expect(
+      register(buyer, org.code, org.paidTicketTypeId, { acceptedTermsUrl: accepted }),
+    ).rejects.toMatchObject({
       code: 'TERMS_NOT_ACCEPTED',
       defined: true,
     })
@@ -404,6 +421,76 @@ describe('a paid Registration', () => {
   })
 })
 
+describe('the invoice of a paid Registration', () => {
+  it('is linked on the Event page and in the confirmation email, and only its attendee can open it', async () => {
+    const org = await orgWithPaidTicketType()
+    const mailer = new InMemoryMailer()
+    const buyer = await signedInPerson('Buyer')
+    const { invoiceId, registrationId } = await buyInvoiced(buyer, org, mailer)
+
+    expect((await salesOf(org)).payments).toMatchObject([{ providerInvoiceId: invoiceId }])
+    expect((await viewOf(buyer, org.code)).viewer?.invoicedRegistrationId).toBe(registrationId)
+    const [sent] = sentTo(mailer, await emailOf(buyer))
+    expect(sent?.text).toContain(`http://localhost:3000/registrations/${registrationId}/invoice`)
+
+    const open = (context: ORPCContext) =>
+      call(
+        event.invoiceUrl,
+        { registrationId },
+        { context: { ...context, payments: org.payments } },
+      )
+    expect(await open(buyer)).toEqual({ url: `https://invoice.stripe.test/i/${invoiceId}` })
+    // The Org's owner reads it in Stripe, not here.
+    for (const other of [org.owner, await signedInPerson('Other')]) {
+      await expect(open(other)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    }
+  })
+
+  it('still opens from the email once an organizer cancelled the Registration', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const { invoiceId, registrationId } = await buyInvoiced(buyer, org)
+    await call(
+      event.cancelAttendeeRegistration,
+      { orgSlug: org.slug, code: org.code, registrationId },
+      { context: org.owner },
+    )
+
+    expect(await call(event.invoiceUrl, { registrationId }, { context: buyer })).toEqual({
+      url: `https://invoice.stripe.test/i/${invoiceId}`,
+    })
+  })
+
+  it('is neither linked nor found when the buyer asked for none', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const mailer = new InMemoryMailer()
+    const { checkoutId } = await buy(buyer, org)
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), mailer)
+
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      paid: true,
+      invoicedRegistrationId: null,
+    })
+    expect(sentTo(mailer, await emailOf(buyer))[0]?.text).not.toContain('/invoice')
+    const registrationId = (await salesOf(org)).registrations[0]?.id ?? ''
+    await expect(
+      call(event.invoiceUrl, { registrationId }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('answers PAYMENT_ACCOUNT_UNREACHABLE when Stripe no longer has the Org’s account', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const { registrationId } = await buyInvoiced(buyer, org)
+    org.payments.accounts.delete(org.accountId)
+
+    await expect(
+      call(event.invoiceUrl, { registrationId }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_ACCOUNT_UNREACHABLE', defined: true })
+  })
+})
+
 describe('the Stripe webhook', () => {
   /** An Org's paid Ticket Type that the buyer chose, and the Checkout they pay on. */
   async function bought() {
@@ -567,7 +654,7 @@ describe('starting a paid Checkout again', () => {
     const org = await orgWithPaidTicketType(input)
     if (termsUrl) await setTermsUrl(org, termsUrl)
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
-    const checkout = await buy(buyer, org, termsUrl)
+    const checkout = await buy(buyer, org, { acceptedTermsUrl: termsUrl })
     const startAgain = () => call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
     return { org, buyer, checkout, startAgain }
   }
@@ -699,6 +786,17 @@ describe('starting a paid Checkout again', () => {
     })
   })
 
+  it.each([
+    true,
+    false,
+  ])('asks again whether the buyer needs an invoice: %s', async (needsInvoice) => {
+    const { org, buyer } = await leftUnpaid()
+
+    await call(event.startCheckoutAgain, { code: org.code, needsInvoice }, { context: buyer })
+
+    expect(org.payments.checkouts.at(-1)).toMatchObject({ status: 'open', needsInvoice })
+  })
+
   it('starts again with no terms when the Org removed them since', async () => {
     const { org, startAgain } = await leftUnpaid({}, terms)
     await setTermsUrl(org, null)
@@ -729,7 +827,7 @@ describe('starting a paid Checkout again', () => {
       registeredCount: 0,
     })
     expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(false)
-    await buy(buyer, org, newTerms)
+    await buy(buyer, org, { acceptedTermsUrl: newTerms })
     expect((await salesOf(org)).orders.find((row) => row.status === 'pending')).toMatchObject({
       acceptedTermsUrl: newTerms,
     })

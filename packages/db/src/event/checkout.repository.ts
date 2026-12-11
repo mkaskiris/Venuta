@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
@@ -223,7 +223,7 @@ export async function complete(
   of: LockedEvent,
   paymentId: string,
   paid: { providerPaymentId: string; providerInvoiceId: string | null },
-): Promise<{ activated: { personId: string } | null } | undefined> {
+): Promise<{ activated: { registrationId: string; personId: string } | null } | undefined> {
   const [succeeded] = await tx
     .update(payment)
     .set({
@@ -254,6 +254,39 @@ export async function complete(
         eq(registration.status, 'pending'),
       ),
     )
-    .returning({ personId: registration.personId })
+    .returning({ registrationId: registration.id, personId: registration.personId })
   return { activated: activated ?? null }
+}
+
+/**
+ * The Stripe account and invoice of the Person's Registration `registrationId`,
+ * whatever its status, or undefined when it has no invoice or isn't theirs.
+ */
+export async function findInvoiceOf(
+  db: Db,
+  registrationId: string,
+  personId: string,
+): Promise<{ accountId: string; invoiceId: string } | undefined> {
+  const [found] = await db
+    .select({
+      accountId: payment.providerAccountId,
+      // The WHERE leaves no null.
+      invoiceId: sql<string>`${payment.providerInvoiceId}`,
+    })
+    .from(registration)
+    .innerJoin(
+      payment,
+      and(
+        eq(payment.organizationId, registration.organizationId),
+        eq(payment.orderId, registration.orderId),
+      ),
+    )
+    .where(
+      and(
+        eq(registration.id, registrationId),
+        eq(registration.personId, personId),
+        isNotNull(payment.providerInvoiceId),
+      ),
+    )
+  return found
 }

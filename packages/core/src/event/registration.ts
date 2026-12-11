@@ -11,6 +11,9 @@ import { hasStarted, supportEmailOf, toEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
+/** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
+type Buyer = { id: string; email: string; needsInvoice: boolean }
+
 /**
  * Registers the Person `buyer` for the Published Event with `shortCode` on its
  * Ticket Type `ticketTypeId`, or registers them again after they cancelled. A
@@ -24,7 +27,7 @@ export function registerForEvent(
   payments: Payments,
   shortCode: string,
   ticketTypeId: string,
-  buyer: { id: string; email: string; acceptedTermsUrl: string | null },
+  buyer: Buyer & { acceptedTermsUrl: string | null },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
@@ -38,13 +41,14 @@ export function registerForEvent(
  * meanwhile, fails with ALREADY_REGISTERED and changes nothing. Otherwise
  * cancels its Order, frees its place and registers them on the same Ticket
  * Type, as `registerForEvent` does, with the terms they accepted on that Order.
+ * Whether they need an invoice is asked again, as it isn't stored.
  * Undefined when they have no pending Order.
  */
 export async function startCheckoutAgain(
   db: Db,
   payments: Payments,
   shortCode: string,
-  buyer: { id: string; email: string },
+  buyer: Buyer,
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
@@ -97,7 +101,7 @@ async function register(
   payments: Payments,
   shortCode: string,
   ticketTypeId: string,
-  buyer: { id: string; email: string; acceptedTermsUrl: string | null },
+  buyer: Buyer & { acceptedTermsUrl: string | null },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
   releasing?: { paymentId: string; checkoutId: string | null },
@@ -156,7 +160,7 @@ async function register(
   if (!taken?.ok) return taken
   const { event, held } = taken.value
   if (held) {
-    const checkout = await startCheckout(db, payments, event, held, buyer.email, baseUrl)
+    const checkout = await startCheckout(db, payments, event, held, buyer, baseUrl)
     return checkout.ok ? ok({ checkoutUrl: checkout.value }) : checkout
   }
   return ok({
@@ -250,7 +254,8 @@ export type CancelledRegistration = {
 /**
  * Whether the Person's Registration for the Event with `shortCode` is active or
  * waiting for its payment. Only an active one says whether it is paid and gets
- * the join link of an online Event and the Org's support email.
+ * the join link of an online Event, the Org's support email and, when Stripe issued an
+ * invoice for it, its id to open that invoice with.
  */
 export async function findRegistration(db: Db, shortCode: string, personId: string) {
   const found = await registrations.findCurrentRegistration(db, shortCode, personId)
@@ -259,11 +264,18 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     case 'cancelled':
       return undefined
     case 'pending':
-      return { status: found.status, paid: false, joinLink: null, supportEmail: null }
+      return {
+        status: found.status,
+        paid: false,
+        invoicedRegistrationId: null,
+        joinLink: null,
+        supportEmail: null,
+      }
     case 'active':
       return {
         status: found.status,
         paid: found.priceCents > 0,
+        invoicedRegistrationId: found.invoiceId ? found.id : null,
         joinLink: found.onlineUrl,
         supportEmail: await supportEmailOf(db, found.orgId),
       }

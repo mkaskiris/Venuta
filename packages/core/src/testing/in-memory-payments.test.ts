@@ -52,6 +52,7 @@ describe('InMemoryPayments', () => {
         buyerEmail: 'ada@example.com',
         returnUrl: urls.returnUrl,
         termsAgreement: null,
+        needsInvoice: false,
       }),
     ).toEqual({ ok: false, reason: 'PAYMENT_ACCOUNT_UNREACHABLE' })
   })
@@ -71,6 +72,7 @@ describe('InMemoryPayments', () => {
         buyerEmail: 'ada@example.com',
         returnUrl: urls.returnUrl,
         termsAgreement: null,
+        needsInvoice: false,
       })
       if (!result.ok) throw new Error(result.reason)
       return result.value.checkoutId
