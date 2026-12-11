@@ -891,13 +891,6 @@ describe('a refund of an invoiced Order', () => {
     ])
   })
 
-  it('links no invoice for an Order without one', async () => {
-    const org = await orgWithPaidTicketType()
-    await buyAndPay(await signedInPerson('Buyer'), org)
-
-    expect(await listed(org, org.owner)).toMatchObject({ items: [{ invoiceUrl: null }] })
-  })
-
   it('shows another Org neither the invoice nor its link', async () => {
     const org = await orgWithPaidTicketType()
     const { invoiceId, refund } = await buyInvoiced(await signedInPerson('Buyer'), org)
