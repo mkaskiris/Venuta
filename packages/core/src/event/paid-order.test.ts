@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paidOrderOf } from './paid-order.ts'
+import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 
 describe('a paid Order of 121.00', () => {
   it.each([
@@ -18,5 +18,21 @@ describe('a paid Order of 121.00', () => {
       status,
       refundedCents: refundedCents ?? 0,
     })
+  })
+})
+
+describe('the credit-note reminder', () => {
+  it.each([
+    // invoice, succeeded refunds (pending and failed ones sum to nothing), reminds
+    ['in_1', 5000, true],
+    ['in_1', 12100, true],
+    ['in_1', null, false],
+    [null, 5000, false],
+  ] as const)('for an Order with invoice %o, refunded %o: %s', (invoiceId, refundedCents, reminds) => {
+    expect(checksCreditNote({ refundedCents, invoiceId })).toBe(reminds)
+  })
+
+  it('is off for a Registration with no payment', () => {
+    expect(checksCreditNote(null)).toBe(false)
   })
 })

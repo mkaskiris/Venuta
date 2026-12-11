@@ -63,6 +63,11 @@ export interface Payments {
    * `paymentId` on its account `accountId`; null without a provider. Calls nothing.
    */
   paymentUrl(accountId: string, paymentId: string): string | null
+  /**
+   * The page in the provider's dashboard for the invoice `invoiceId` on the
+   * Org's account `accountId`, where credit notes are made; null without a provider. Calls nothing.
+   */
+  invoiceUrl(accountId: string, invoiceId: string): string | null
 }
 
 export interface CheckoutRequest {
@@ -131,4 +136,5 @@ export const notConfiguredPayments: Payments = {
   readInvoiceUrl: async () => fail('PAYMENTS_NOT_CONFIGURED'),
   readRefund: async () => fail('PAYMENTS_NOT_CONFIGURED'),
   paymentUrl: () => null,
+  invoiceUrl: () => null,
 }

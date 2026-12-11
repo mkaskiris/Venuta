@@ -287,7 +287,10 @@ async function checkOutInvoiced(page: Page, slug: string, shot?: ReturnType<type
   await checkoutLoaded(page, { needsInvoice: true })
 }
 
-/** Buys a VIP ticket with an invoice for the company "Buyers BV", without a VAT ID. */
+/**
+ * Buys a VIP ticket with an invoice for the company "Buyers BV", without a VAT
+ * ID. Returns the payment's id.
+ */
 async function buyInvoiced(
   page: Page,
   request: APIRequestContext,
@@ -303,7 +306,7 @@ async function buyInvoiced(
   await form.getByLabel(/^Address( line 1)?$/).fill('Damrak 1')
   await form.getByLabel('Postal code').fill('1012 LG')
   await form.getByLabel('City').fill('Amsterdam')
-  await payAndExpectRegistered(page, request, { slug, accountId })
+  return payAndExpectRegistered(page, request, { slug, accountId })
 }
 
 /** Expects Stripe's hosted page for the paid invoice. */
@@ -553,6 +556,59 @@ test('an owner who cancels an Event sees which paid Orders still need a refund',
 
   const email = await emailTo(unrefunded.email, 'Tech Summit was cancelled')
   expect(email.Text).toContain('The organizer handles refunds')
+})
+
+test('an owner who refunds an invoiced payment is reminded to check for a credit note, linked to the invoice', async ({
+  page,
+  browser,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  // Two Stripe Checkouts paid one after the other outlast the default timeout.
+  test.slow()
+  await setOwnClientIp(page)
+  const { org, slug } = await paidEvent(page.request, accountId ?? '')
+  const buyTicket = async (name: string, needsInvoice: boolean) => {
+    const buyerContext = await browser.newContext()
+    const buyerPage = await buyerContext.newPage()
+    await signInPage(buyerPage, name)
+    let paymentId: string
+    if (needsInvoice) {
+      paymentId = await buyInvoiced(buyerPage, buyerPage.request, {
+        slug,
+        accountId: accountId ?? '',
+      })
+    } else {
+      await gotoHydrated(buyerPage, `/events/${slug}`)
+      await ticketSection(buyerPage).buy.click()
+      await checkoutLoaded(buyerPage)
+      await fillTestCard(buyerPage)
+      paymentId = await payAndExpectRegistered(buyerPage, buyerPage.request, {
+        slug,
+        accountId: accountId ?? '',
+      })
+    }
+    await buyerContext.close()
+    await refundInStripe(page.request, { accountId: accountId ?? '', paymentId, amountCents: 5000 })
+  }
+  await buyTicket('Ada Attendee', true)
+  await buyTicket('Bob Buyer', false)
+  const shot = screenshots(page)
+  const invoiced = page.getByRole('row', { name: /Ada Attendee/ })
+  const plain = page.getByRole('row', { name: /Bob Buyer/ })
+  const reminder = 'Check that a credit note was issued'
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(invoiced).toContainText('Partly refunded (€50.00)')
+  await expect(invoiced).toContainText(reminder)
+  await expect(
+    invoiced.getByRole('link', { name: "Open Ada Attendee's invoice in Stripe" }),
+  ).toHaveAttribute('href', /^https:\/\/dashboard\.stripe\.com\/acct_\w+\/test\/invoices\/in_\w+$/)
+  await expect(plain).toContainText('Partly refunded (€50.00)')
+  await expect(plain).not.toContainText(reminder)
+  // The attendee table is wider than the page column; scroll it to the payments.
+  await invoiced.getByText(reminder).scrollIntoViewIfNeeded()
+  await shot('credit-note-reminder')
 })
 
 const cannotTakePayments = "This organizer can't take payments right now."

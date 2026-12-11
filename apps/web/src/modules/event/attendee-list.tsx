@@ -37,7 +37,8 @@ const noAttendees: Attendee[] = []
  * The Event's Registrations, newest first, each with its status, price and
  * where its payment stands after refunds made in Stripe, with the active count against capacity
  * and how many paid Orders still need a refund. Every Member sees it; owners and
- * admins (`canCancel`) cancel one and get the Stripe link of each one needing a refund.
+ * admins (`canCancel`) cancel one and get the Stripe link of each one needing a refund,
+ * and of each invoice whose refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,
@@ -72,22 +73,43 @@ export function AttendeeList({
           id: 'payment',
           header: () => m.attendees_payment(),
           cell: ({ row }) => {
-            const { name, payment, paymentUrl } = row.original
+            const { name, payment, paymentUrl, invoiceUrl, checkCreditNote } = row.original
             const label = paymentLabel(payment, currency)
-            // Only owners and admins get `paymentUrl`.
-            if (payment?.status !== 'needs_refund' || !paymentUrl) return label
+            // Only owners and admins get `paymentUrl` and `invoiceUrl`.
+            const refundLink = payment?.status === 'needs_refund' && paymentUrl
+            if (!refundLink && !checkCreditNote) return label
             return (
-              <span className="flex gap-2">
-                {label}
-                <a
-                  href={paymentUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={m.attendees_payment_open_in_stripe_label({ name })}
-                  className="underline"
-                >
-                  {m.attendees_payment_open_in_stripe()}
-                </a>
+              <span className="flex flex-col gap-1">
+                <span className="flex gap-2">
+                  {label}
+                  {refundLink ? (
+                    <a
+                      href={paymentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={m.attendees_payment_open_in_stripe_label({ name })}
+                      className="underline"
+                    >
+                      {m.attendees_payment_open_in_stripe()}
+                    </a>
+                  ) : null}
+                </span>
+                {checkCreditNote ? (
+                  <span className="flex gap-2">
+                    {m.attendees_payment_check_credit_note()}
+                    {invoiceUrl ? (
+                      <a
+                        href={invoiceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={m.attendees_payment_open_invoice_label({ name })}
+                        className="underline"
+                      >
+                        {m.attendees_payment_open_invoice()}
+                      </a>
+                    ) : null}
+                  </span>
+                ) : null}
               </span>
             )
           },

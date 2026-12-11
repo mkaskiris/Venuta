@@ -8,7 +8,7 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, supportEmailOf, toEvent } from './event.ts'
-import { paidOrderOf } from './paid-order.ts'
+import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
@@ -295,7 +295,7 @@ export async function listRegisteredEvents(db: Db, personId: string) {
  * The Registrations, pending, active and cancelled, for the Org's Event with
  * `shortCode`, newest first, a page at a time, with each attendee's name and
  * email and the price they hold, and how many paid Orders of the Event still
- * need a refund. `payments` links each payment in the
+ * need a refund. `payments` links each payment and invoice in the
  * provider's dashboard; null for a reader who may not refund it. Callers check
  * that the reader may see the Registrations.
  */
@@ -329,7 +329,11 @@ export async function listRegistrationsOfEvent(
         paymentUrl: payment?.paymentId
           ? (payments?.paymentUrl(payment.accountId, payment.paymentId) ?? null)
           : null,
+        invoiceUrl: payment?.invoiceId
+          ? (payments?.invoiceUrl(payment.accountId, payment.invoiceId) ?? null)
+          : null,
         payment: payment && paidOrderOf(payment, status),
+        checkCreditNote: checksCreditNote(payment),
       }
     }),
     nextCursor,

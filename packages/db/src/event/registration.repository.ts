@@ -297,6 +297,7 @@ type AttendeeRow = RowOf<typeof attendeeFields> & {
     amountCents: number
     refundedCents: number | null
     refundFailed: boolean | null
+    invoiceId: string | null
   } | null
 }
 
@@ -379,6 +380,7 @@ export async function listOfEvent(
           eq(refund.organizationId, payment.organizationId),
           eq(refund.paymentId, payment.id),
         )})`,
+        invoiceId: payment.providerInvoiceId,
       },
       needsRefundCount: needsRefundCount(db, orgId),
     })

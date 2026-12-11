@@ -185,6 +185,11 @@ export class StripePayments implements Payments {
     return `https://dashboard.stripe.com/${accountId}${mode}/payments/${paymentId}`
   }
 
+  invoiceUrl(accountId: string, invoiceId: string): string {
+    const mode = this.#live ? '' : '/test'
+    return `https://dashboard.stripe.com/${accountId}${mode}/invoices/${invoiceId}`
+  }
+
   /**
    * The account's inclusive manual Tax Rate "VAT" at `vatRateBp`, created on
    * first use (docs/adr/0006-orgs-sell-their-own-tickets.md).
