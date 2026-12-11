@@ -328,6 +328,8 @@ test('a Person who ticks "I need an invoice" can’t pay on Checkout without a c
   await checkOutInvoiced(page, slug, shot)
   const form = cardForm(page)
   await fillCardNumber(page)
+  // Stripe defaults the country from the runner's IP and offers a tax ID only for some countries.
+  await form.getByLabel('Country or region').selectOption({ label: 'Netherlands' })
   await form.getByTestId('payment-form-submit-button').click()
   const errors = form.getByRole('alert')
   await expect(errors.filter({ hasText: 'Enter your business name.' })).toBeVisible()
