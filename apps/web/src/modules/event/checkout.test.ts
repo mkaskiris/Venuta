@@ -28,6 +28,7 @@ import {
 } from '#/testing/event'
 import { setTermsUrl } from '#/testing/organization'
 import {
+  buyAndPay,
   buyInvoiced,
   checkoutCompleted,
   checkoutExpired,
@@ -609,6 +610,156 @@ describe('a refund made in Stripe', () => {
   })
 })
 
+describe('a paid Order after a cancel', () => {
+  function listed(org: { slug: string; code: string }, context: ORPCContext) {
+    return call(event.listRegistrations, { orgSlug: org.slug, code: org.code }, { context })
+  }
+
+  it.each([
+    ['no refund', 'needs_refund', 0, 1, []],
+    ['a pending refund', 'needs_refund', 0, 1, [[12100, 'pending']]],
+    ['a succeeded partial refund', 'needs_refund', 5000, 1, [[5000, 'succeeded']]],
+    ['a failed refund', 'needs_refund', 0, 1, [[12100, 'failed']]],
+    [
+      'succeeded refunds that cover the payment',
+      'refunded',
+      12100,
+      0,
+      [
+        [5000, 'succeeded'],
+        [7100, 'succeeded'],
+      ],
+    ],
+  ] as const)('with %s, once the Event is cancelled, shows as %s, refunded %i, counting %i as needing a refund', async (_, status, refundedCents, needsRefundCount, made) => {
+    const org = await orgWithPaidTicketType()
+    const { refund } = await buyAndPay(await signedInPerson('Buyer'), org)
+    for (const [amountCents, refundStatus] of made) await refund(amountCents, refundStatus)
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    expect(await listed(org, org.owner)).toMatchObject({
+      items: [{ status: 'cancelled', payment: { status, refundedCents } }],
+      needsRefundCount,
+    })
+  })
+
+  it('counts only a cancelled paid Registration, not an active paid one nor a cancelled free one', async () => {
+    const org = await orgWithPaidTicketType()
+    const free = await signedInPerson('Free')
+    await register(free, org.code)
+    await call(event.cancelRegistration, { code: org.code }, { context: free })
+    await buyAndPay(await signedInPerson('Active'), org)
+    const { registrationId } = await buyAndPay(await signedInPerson('Cancelled'), org)
+    await call(
+      event.cancelAttendeeRegistration,
+      { orgSlug: org.slug, code: org.code, registrationId },
+      { context: org.owner },
+    )
+
+    const { items, needsRefundCount } = await listed(org, org.owner)
+
+    expect(items.map(({ name, status, payment }) => ({ name, status, payment }))).toEqual([
+      {
+        name: 'Cancelled',
+        status: 'cancelled',
+        payment: { status: 'needs_refund', refundedCents: 0 },
+      },
+      { name: 'Active', status: 'active', payment: { status: 'paid', refundedCents: 0 } },
+      { name: 'Free', status: 'cancelled', payment: null },
+    ])
+    expect(needsRefundCount).toBe(1)
+  })
+
+  it('counts every paid Order needing a refund, not only the ones on the first page', async () => {
+    const org = await orgWithPaidTicketType()
+    await buyAndPay(await signedInPerson('First'), org)
+    await buyAndPay(await signedInPerson('Second'), org)
+    await cancelEvent(org.owner, org, org.current.version)
+
+    const first = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code, limit: 1 },
+      { context: org.owner },
+    )
+
+    expect(first).toMatchObject({ items: [{ name: 'Second' }], needsRefundCount: 2 })
+  })
+
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['staff', false],
+  ] as const)('links %s to its payment in Stripe: %s', async (caller, linked) => {
+    const org = await orgWithPaidTicketType()
+    const { paymentId } = await buyAndPay(await signedInPerson('Buyer'), org)
+    await cancelEvent(org.owner, org, org.current.version)
+
+    const { items, needsRefundCount } = await listed(org, await contextOf(caller, org))
+
+    expect(items.map(({ paymentUrl, payment }) => ({ paymentUrl, payment }))).toEqual([
+      {
+        paymentUrl: linked
+          ? `https://dashboard.stripe.test/${org.accountId}/payments/${paymentId}`
+          : null,
+        payment: { status: 'needs_refund', refundedCents: 0 },
+      },
+    ])
+    expect(needsRefundCount).toBe(1)
+  })
+
+  it('shows another Org neither the rows nor the count', async () => {
+    const org = await orgWithPaidTicketType()
+    await buyAndPay(await signedInPerson('Buyer'), org)
+    await cancelEvent(org.owner, org, org.current.version)
+    const other = await ownedOrg()
+
+    await expect(listed({ slug: other.slug, code: org.code }, other.owner)).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+      needsRefundCount: 0,
+    })
+  })
+
+  it('tells each paid attendee in the Event cancel email that the organizer handles refunds, and a free one nothing about refunds', async () => {
+    const org = await orgWithPaidTicketType()
+    const free = await signedInPerson('Free')
+    await register(free, org.code)
+    const paidBuyer = await signedInPerson('Paid')
+    await buyAndPay(paidBuyer, org)
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    const [paidEmail, ...morePaid] = sentTo(org.mailer, await emailOf(paidBuyer))
+    const [freeEmail, ...moreFree] = sentTo(org.mailer, await emailOf(free))
+    expect([...morePaid, ...moreFree]).toEqual([])
+    for (const [sent, mentionsRefunds] of [
+      [paidEmail, true],
+      [freeEmail, false],
+    ] as const) {
+      expect(sent?.subject).toBe('Tech Summit was cancelled')
+      for (const body of [sent?.text, sent?.html]) {
+        expect(body).toContain('Your registration is cancelled too')
+        expect(body?.includes('The organizer handles refunds')).toBe(mentionsRefunds)
+      }
+    }
+  })
+
+  it.each([
+    ['only free Registrations', false, 'free'],
+    ['a pending paid Order', false, 'pending'],
+    ['a paid Order', true, 'paid'],
+  ] as const)('says whether an Event with %s has paid Orders: %s', async (_, paying, buying) => {
+    const org = await orgWithPaidTicketType()
+    await register(await signedInPerson('Free'), org.code)
+    if (buying === 'paid') await buyAndPay(await signedInPerson('Buyer'), org)
+    if (buying === 'pending') await buy(await signedInPerson('Buyer'), org)
+
+    const got = await call(event.get, { orgSlug: org.slug, code: org.code }, { context: org.owner })
+
+    expect(got.hasPaidOrders).toBe(paying)
+  })
+})
+
 describe('the invoice of a paid Registration', () => {
   it('is linked on the Event page and in the confirmation email, and only its attendee can open it', async () => {
     const org = await orgWithPaidTicketType()
@@ -833,6 +984,12 @@ describe('the Stripe webhook', () => {
       registeredCount: 0,
     })
     expect(mailer.sent).toEqual([])
+    await expect(
+      call(event.listRegistrations, { orgSlug: org.slug, code: org.code }, { context: org.owner }),
+    ).resolves.toMatchObject({
+      items: [{ status: 'cancelled', payment: { status: 'needs_refund', refundedCents: 0 } }],
+      needsRefundCount: 1,
+    })
   })
 })
 

@@ -1,4 +1,19 @@
-import { and, asc, desc, eq, gt, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  type Column,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import {
@@ -285,11 +300,44 @@ type AttendeeRow = RowOf<typeof attendeeFields> & {
   } | null
 }
 
-/** The refunds of the payment in the same query, within its Org. */
-const refundsOfPayment: SQL | undefined = and(
-  eq(refund.organizationId, payment.organizationId),
-  eq(refund.paymentId, payment.id),
-)
+/** The sum of the payment `of`'s succeeded refunds, within its Org; null while it has none. */
+function succeededRefundCents(of: { organizationId: Column; id: Column }): SQL<number | null> {
+  return sql<number | null>`(select sum(${refund.amountCents}) from ${refund} where ${and(
+    eq(refund.organizationId, of.organizationId),
+    eq(refund.paymentId, of.id),
+    eq(refund.status, 'succeeded'),
+  )})`.mapWith(Number)
+}
+
+/**
+ * How many of the Org's cancelled Registrations for the Event in the same
+ * query have a payment that succeeded and that succeeded refunds don't cover
+ * yet; `paidOrderOf` in core calls each one "needs refund".
+ */
+function needsRefundCount(db: Db, orgId: string): SQL<number> {
+  const needing = alias(registration, 'needing')
+  const needingPayment = alias(payment, 'needing_payment')
+  const counted = db
+    .select({ count: count() })
+    .from(needing)
+    .innerJoin(
+      needingPayment,
+      and(
+        eq(needingPayment.organizationId, needing.organizationId),
+        eq(needingPayment.orderId, needing.orderId),
+        eq(needingPayment.status, 'succeeded'),
+      ),
+    )
+    .where(
+      and(
+        eq(needing.organizationId, orgId),
+        eq(needing.eventId, event.id),
+        eq(needing.status, 'cancelled'),
+        lt(sql`coalesce(${succeededRefundCents(needingPayment)}, 0)`, needingPayment.amountCents),
+      ),
+    )
+  return sql<number>`(${counted})`.mapWith(Number)
+}
 
 /**
  * Rows after the Registration `cursor` in newest-first order, among the rows
@@ -307,14 +355,15 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
 
 /**
  * The Registrations, pending, active and cancelled, for the Org's Event with
- * `shortCode`, newest first, each with its succeeded payment and its refunds.
+ * `shortCode`, newest first, each with its succeeded payment and its refunds,
+ * and how many of the Event's paid Orders, on any page, still need a refund.
  */
 export async function listOfEvent(
   db: Db,
   orgId: string,
   shortCode: string,
   { cursor, limit }: PageRequest,
-): Promise<Page<AttendeeRow>> {
+): Promise<Page<AttendeeRow> & { needsRefundCount: number }> {
   const scope = eq(registration.organizationId, orgId)
   const rows = await db
     .select({
@@ -323,15 +372,15 @@ export async function listOfEvent(
         accountId: payment.providerAccountId,
         paymentId: payment.providerPaymentId,
         amountCents: payment.amountCents,
-        refundedCents: sql<
-          number | null
-        >`(select sum(${refund.amountCents}) from ${refund} where ${refundsOfPayment} and ${refund.status} = 'succeeded')`.mapWith(
-          Number,
-        ),
+        refundedCents: succeededRefundCents(payment),
         refundFailed: sql<
           boolean | null
-        >`(select bool_or(${refund.status} = 'failed') from ${refund} where ${refundsOfPayment})`,
+        >`(select bool_or(${refund.status} = 'failed') from ${refund} where ${and(
+          eq(refund.organizationId, payment.organizationId),
+          eq(refund.paymentId, payment.id),
+        )})`,
       },
+      needsRefundCount: needsRefundCount(db, orgId),
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -346,5 +395,11 @@ export async function listOfEvent(
     .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
     .orderBy(desc(registration.createdAt), desc(registration.id))
     .limit(limit + 1)
-  return toPage(rows, limit)
+  const { items, nextCursor } = toPage(rows, limit)
+  return {
+    items: items.map(({ needsRefundCount: _, ...row }) => row),
+    nextCursor,
+    // Every row carries the Event's count; only an Event with no Registrations has an empty first page.
+    needsRefundCount: rows[0]?.needsRefundCount ?? 0,
+  }
 }

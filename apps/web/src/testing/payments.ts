@@ -108,3 +108,30 @@ export async function buyInvoiced(
   if (!invoiceId || !registration) throw new Error('No invoiced Registration')
   return { invoiceId, registrationId: registration.id }
 }
+
+/**
+ * Buys the Org's paid Ticket Type, pays it and delivers Stripe's webhook.
+ * Returns its Registration's id, its Stripe payment's id, and `refund`, which
+ * makes a refund of it in Stripe with `status` and delivers its webhook.
+ */
+export async function buyAndPay(
+  buyer: ORPCContext,
+  org: { accountId: string; code: string; paidTicketTypeId: string; payments: InMemoryPayments },
+) {
+  const { checkoutId, orderId } = await buy(buyer, org)
+  await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+  const paymentId = `pi_${checkoutId}`
+  const [registration] = await testDb()
+    .select({ id: schema.registration.id })
+    .from(schema.registration)
+    .where(eq(schema.registration.orderId, orderId))
+  if (!registration) throw new Error('No paid Registration')
+  const refund = async (amountCents: number, status: 'pending' | 'succeeded' | 'failed') => {
+    const refundId = org.payments.refund(org.accountId, paymentId, amountCents)
+    org.payments.updateRefund(refundId, { status })
+    await deliverStripeWebhook(refundChanged(org.accountId, refundId), new InMemoryMailer(), {
+      payments: org.payments,
+    })
+  }
+  return { registrationId: registration.id, paymentId, refund }
+}

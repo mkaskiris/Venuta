@@ -201,6 +201,8 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  // Three Stripe pages and a payment outlast the default timeout under parallel workers.
+  test.slow()
   const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
@@ -488,6 +490,69 @@ test('an owner sees refunds made in Stripe in the attendee list, partly refunded
   await expect(payment('Refunded')).toBeVisible()
   await payment('Refunded').scrollIntoViewIfNeeded()
   await shot('refunded')
+})
+
+test('an owner who cancels an Event sees which paid Orders still need a refund', async ({
+  page,
+  browser,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  // Two Stripe Checkouts paid one after the other outlast the default timeout.
+  test.slow()
+  await setOwnClientIp(page)
+  const { org, slug } = await paidEvent(page.request, accountId ?? '')
+  const buyTicket = async (name: string) => {
+    const buyerContext = await browser.newContext()
+    const buyerPage = await buyerContext.newPage()
+    const buyer = await signInPage(buyerPage, name)
+    await gotoHydrated(buyerPage, `/events/${slug}`)
+    await ticketSection(buyerPage).buy.click()
+    await checkoutLoaded(buyerPage)
+    await fillTestCard(buyerPage)
+    const paymentId = await payAndExpectRegistered(buyerPage, buyerPage.request, {
+      slug,
+      accountId: accountId ?? '',
+    })
+    await buyerContext.close()
+    return { email: buyer.email, paymentId }
+  }
+  const refunded = await buyTicket('Ada Attendee')
+  const unrefunded = await buyTicket('Bob Buyer')
+  await refundInStripe(page.request, {
+    accountId: accountId ?? '',
+    paymentId: refunded.paymentId,
+    amountCents: 12100,
+  })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('alertdialog')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(
+    dialog.getByText("It doesn't refund anyone. Refunds are made in Stripe."),
+  ).toBeVisible()
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('cancel-confirm')
+
+  await dialog.getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('1 paid Order needs a refund')).toBeVisible()
+  const needsRefund = page.getByRole('row', { name: /Bob Buyer/ })
+  await expect(needsRefund).toContainText('Needs refund')
+  const refundedCell = page
+    .getByRole('row', { name: /Ada Attendee/ })
+    .getByRole('cell', { name: 'Refunded', exact: true })
+  await expect(refundedCell).toBeVisible()
+  await expect(page.getByRole('cell', { name: /Needs refund/ })).toHaveCount(1)
+  const stripeLink = needsRefund.getByRole('link', { name: "Open Bob Buyer's payment in Stripe" })
+  await expect(stripeLink).toHaveAttribute('href', new RegExp(unrefunded.paymentId))
+  // The attendee table is wider than the page column; scroll it to the payments.
+  await refundedCell.scrollIntoViewIfNeeded()
+  await shot('needs-refund')
+
+  const email = await emailTo(unrefunded.email, 'Tech Summit was cancelled')
+  expect(email.Text).toContain('The organizer handles refunds')
 })
 
 const cannotTakePayments = "This organizer can't take payments right now."

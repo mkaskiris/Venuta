@@ -219,7 +219,8 @@ export async function changeEventStatus(
  * still at `version` and hasn't started, with every pending Order and every
  * pending and active Registration for it. Expires its open Checkouts first,
  * between locks as it calls Stripe. Cancelled is final. Returns the Event and
- * the attendees whose active Registrations it cancelled, as email recipients,
+ * the attendees whose active Registrations it cancelled, as email recipients
+ * with whether theirs was paid,
  * or undefined when the Org has no such Event. Callers check the Member may.
  */
 export async function cancelEvent(
@@ -230,7 +231,11 @@ export async function cancelEvent(
   version: number,
   personId: string,
 ): Promise<
-  Result<{ event: Event; attendees: Addressee[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'> | undefined
+  | Result<
+      { event: Event; attendees: (Addressee & { paid: boolean })[] },
+      'EVENT_CONFLICT' | 'EVENT_STARTED'
+    >
+  | undefined
 > {
   /** What Stripe said of each Checkout asked to expire, by payment id. */
   const asked = new Map<string, 'expired' | 'maybe_paid'>()
@@ -255,8 +260,16 @@ export async function cancelEvent(
     })
     if (!result?.ok) return result
     if ('cancelled' in result.value) {
-      const { event, personIds } = result.value.cancelled
-      return ok({ event: toManagedEvent(event), attendees: await recipients(db, personIds) })
+      const { event, attendees } = result.value.cancelled
+      const paid = new Set(attendees.flatMap((row) => (row.paid ? [row.personId] : [])))
+      const addressees = await recipients(
+        db,
+        attendees.map((row) => row.personId),
+      )
+      return ok({
+        event: toManagedEvent(event),
+        attendees: addressees.map((addressee) => ({ ...addressee, paid: paid.has(addressee.id) })),
+      })
     }
     const { open } = result.value
     for (let start = 0; start < open.length; start += expireBatch) {

@@ -278,7 +278,8 @@ export const event = {
 
   /**
    * Cancels the Org's Published Event with short code `code`, first expiring its
-   * open Checkouts, and emails each attendee it cancels.
+   * open Checkouts, and emails each attendee it cancels, telling the holder of a
+   * paid Registration that the organizer handles refunds.
    */
   cancel: orgScopedWith({ code, version })
     .errors(errorsFor('EVENT_CONFLICT', 'EVENT_STARTED'))
@@ -295,12 +296,21 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       const { event: cancelled, attendees } = orThrow(result, errors)
       if (attendees.length) {
-        await sendAfterCommit(`Event cancelled emails for Event ${input.code}`, async (emails) =>
-          context.mailer.sendToEach(
-            await emails.eventCancelledEmail({ event: cancelled, baseUrl: context.baseUrl }),
-            attendees,
-          ),
-        )
+        await sendAfterCommit(`Event cancelled emails for Event ${input.code}`, async (emails) => {
+          const sent = await Promise.all(
+            [true, false].map(async (paid) => {
+              const holders = attendees.filter((attendee) => attendee.paid === paid)
+              if (!holders.length) return []
+              const message = await emails.eventCancelledEmail({
+                event: cancelled,
+                paid,
+                baseUrl: context.baseUrl,
+              })
+              return (await context.mailer.sendToEach(message, holders)).failed
+            }),
+          )
+          return { failed: sent.flat() }
+        })
       }
       return cancelled
     }),

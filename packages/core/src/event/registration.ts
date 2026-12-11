@@ -8,6 +8,7 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, supportEmailOf, toEvent } from './event.ts'
+import { paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
@@ -293,7 +294,8 @@ export async function listRegisteredEvents(db: Db, personId: string) {
 /**
  * The Registrations, pending, active and cancelled, for the Org's Event with
  * `shortCode`, newest first, a page at a time, with each attendee's name and
- * email and the price they hold. `payments` links each payment in the
+ * email and the price they hold, and how many paid Orders of the Event still
+ * need a refund. `payments` links each payment in the
  * provider's dashboard; null for a reader who may not refund it. Callers check
  * that the reader may see the Registrations.
  */
@@ -304,7 +306,12 @@ export async function listRegistrationsOfEvent(
   shortCode: string,
   page: PageInput,
 ) {
-  const { items, nextCursor } = await registrations.listOfEvent(db, orgId, shortCode, page)
+  const { items, nextCursor, needsRefundCount } = await registrations.listOfEvent(
+    db,
+    orgId,
+    shortCode,
+    page,
+  )
   const persons = await findPersonsAsShown(
     db,
     items.map((item) => item.personId),
@@ -322,33 +329,12 @@ export async function listRegistrationsOfEvent(
         paymentUrl: payment?.paymentId
           ? (payments?.paymentUrl(payment.accountId, payment.paymentId) ?? null)
           : null,
-        payment: payment && paidOrderOf(payment),
+        payment: payment && paidOrderOf(payment, status),
       }
     }),
     nextCursor,
+    needsRefundCount,
   }
-}
-
-/**
- * Where a paid Order's money stands: refunded once its succeeded refunds cover
- * the payment, partly refunded below that, refund failed when its only refunds
- * failed, else paid. A pending refund leaves it paid.
- */
-function paidOrderOf(payment: {
-  amountCents: number
-  refundedCents: number | null
-  refundFailed: boolean | null
-}) {
-  const refundedCents = payment.refundedCents ?? 0
-  const status =
-    refundedCents >= payment.amountCents
-      ? 'refunded'
-      : refundedCents > 0
-        ? 'partly_refunded'
-        : payment.refundFailed
-          ? 'refund_failed'
-          : 'paid'
-  return { status, refundedCents } as const
 }
 
 /** A Registration as the Event's attendee list shows it: its `status` says whether it is still active. */
