@@ -570,6 +570,7 @@ describe('event.listRegistrations', () => {
         status: 'active',
         priceCents: 0,
         paymentUrl: null,
+        payment: null,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])

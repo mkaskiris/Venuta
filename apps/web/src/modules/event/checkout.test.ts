@@ -32,6 +32,7 @@ import {
   checkoutCompleted,
   checkoutExpired,
   deliverStripeWebhook,
+  refundChanged,
 } from '#/testing/payments'
 import { event } from './event.router'
 
@@ -303,7 +304,7 @@ describe('choosing a paid Ticket Type', () => {
     )
 
     expect(items).toMatchObject([
-      { name: 'Buyer', status: 'pending', priceCents: 12100, paymentUrl: null },
+      { name: 'Buyer', status: 'pending', priceCents: 12100, paymentUrl: null, payment: null },
     ])
   })
 })
@@ -415,9 +416,196 @@ describe('a paid Registration', () => {
       { context: await contextOf(caller, org) },
     )
 
-    expect(items.map((item) => item.paymentUrl)).toEqual([
-      shown ? `https://dashboard.stripe.test/${org.accountId}/payments/pi_${checkoutId}` : null,
+    expect(items.map(({ paymentUrl, payment }) => ({ paymentUrl, payment }))).toEqual([
+      {
+        paymentUrl: shown
+          ? `https://dashboard.stripe.test/${org.accountId}/payments/pi_${checkoutId}`
+          : null,
+        payment: { status: 'paid', refundedCents: 0 },
+      },
     ])
+  })
+})
+
+describe('a refund made in Stripe', () => {
+  /** An Org's paid Registration for 121.00, its Stripe payment, and how to refund it there. */
+  async function paid() {
+    const org = await orgWithPaidTicketType()
+    const { checkoutId } = await buy(await signedInPerson('Buyer'), org)
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+    const paymentId = `pi_${checkoutId}`
+    const deliver = (refundId: string, type?: 'created' | 'updated' | 'failed') =>
+      deliverStripeWebhook(refundChanged(org.accountId, refundId, type), new InMemoryMailer(), {
+        payments: org.payments,
+      })
+    return { org, paymentId, deliver }
+  }
+
+  async function attendeesOf(org: PaidOrg, context: ORPCContext = org.owner) {
+    const { items } = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context },
+    )
+    return items.map(({ status, payment }) => ({ status, payment }))
+  }
+
+  async function refundsOf(org: PaidOrg) {
+    return org.owner
+      .getDb()
+      .select()
+      .from(schema.refund)
+      .where(eq(schema.refund.organizationId, org.orgId))
+  }
+
+  it.each([
+    ['no refund', 'paid', 0, []],
+    ['a pending refund', 'paid', 0, [[12100, 'pending']]],
+    ['a succeeded partial refund', 'partly_refunded', 5000, [[5000, 'succeeded']]],
+    [
+      'succeeded refunds that cover the payment',
+      'refunded',
+      12100,
+      [
+        [5000, 'succeeded'],
+        [7100, 'succeeded'],
+      ],
+    ],
+    [
+      'a succeeded and a pending refund',
+      'partly_refunded',
+      5000,
+      [
+        [5000, 'succeeded'],
+        [7100, 'pending'],
+      ],
+    ],
+    ['a failed refund', 'refund_failed', 0, [[12100, 'failed']]],
+    [
+      'a failed refund, then one that succeeded',
+      'refunded',
+      12100,
+      [
+        [12100, 'failed'],
+        [12100, 'succeeded'],
+      ],
+    ],
+  ] as const)('with %s shows the paid Order as %s, refunded %i, and keeps the Registration active', async (_, status, refundedCents, made) => {
+    const { org, paymentId, deliver } = await paid()
+
+    for (const [amountCents, refundStatus] of made) {
+      const refundId = org.payments.refund(org.accountId, paymentId, amountCents)
+      org.payments.updateRefund(refundId, { status: refundStatus })
+      const response = await deliver(refundId)
+      expect(response.status).toBe(200)
+    }
+
+    expect(await attendeesOf(org)).toEqual([
+      { status: 'active', payment: { status, refundedCents } },
+    ])
+    expect(await refundsOf(org)).toHaveLength(made.length)
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'completed' }],
+      registrations: [{ status: 'active' }],
+      payments: [{ status: 'succeeded' }],
+      registeredCount: 1,
+    })
+  })
+
+  it('stores what Stripe returns now, whatever the delivery or its order', async () => {
+    const { org, paymentId, deliver } = await paid()
+    const refundId = org.payments.refund(org.accountId, paymentId, 5000)
+    await deliver(refundId, 'created')
+    expect(await refundsOf(org)).toMatchObject([{ status: 'pending' }])
+    org.payments.updateRefund(refundId, { status: 'succeeded' })
+
+    await deliver(refundId, 'updated')
+    await deliver(refundId, 'updated')
+    // A late `refund.created`, sent when the refund was pending.
+    await deliver(refundId, 'created')
+
+    const [payment] = (await salesOf(org)).payments
+    expect(await refundsOf(org)).toEqual([
+      {
+        id: expect.any(String),
+        organizationId: org.orgId,
+        paymentId: payment?.id,
+        providerRefundId: refundId,
+        amountCents: 5000,
+        status: 'succeeded',
+        createdAt: expect.any(Date),
+      },
+    ])
+
+    org.payments.updateRefund(refundId, { status: 'failed' })
+    await deliver(refundId, 'failed')
+
+    expect(await refundsOf(org)).toMatchObject([{ status: 'failed', amountCents: 5000 }])
+    expect(await attendeesOf(org)).toEqual([
+      { status: 'active', payment: { status: 'refund_failed', refundedCents: 0 } },
+    ])
+  })
+
+  it.each([
+    ['a payment Venuta doesn’t have', 'pi_someone_else', undefined],
+    ['a refund Stripe doesn’t show on the account', undefined, 'acct_someone_else'],
+  ])('changes nothing for %s', async (_, otherPayment, otherAccount) => {
+    const { org, paymentId } = await paid()
+    const refundId = org.payments.refund(org.accountId, otherPayment ?? paymentId, 5000)
+    org.payments.updateRefund(refundId, { status: 'succeeded' })
+
+    const response = await deliverStripeWebhook(
+      refundChanged(otherAccount ?? org.accountId, refundId),
+      new InMemoryMailer(),
+      { payments: org.payments },
+    )
+
+    expect(response.status).toBe(200)
+    expect(await refundsOf(org)).toEqual([])
+    expect(await attendeesOf(org)).toEqual([
+      { status: 'active', payment: { status: 'paid', refundedCents: 0 } },
+    ])
+  })
+
+  it('refuses a refund delivery signed with another secret', async () => {
+    const { org, paymentId } = await paid()
+    const refundId = org.payments.refund(org.accountId, paymentId, 5000)
+
+    const response = await deliverStripeWebhook(
+      refundChanged(org.accountId, refundId),
+      new InMemoryMailer(),
+      { secret: 'whsec_someone_else', payments: org.payments },
+    )
+
+    expect(response.status).toBe(400)
+    expect(await refundsOf(org)).toEqual([])
+  })
+
+  it('records nothing on another Org that names the first Org’s payment from its own account', async () => {
+    const first = await paid()
+    const second = await paid()
+    const refundId = second.org.payments.refund(second.org.accountId, first.paymentId, 5000)
+    second.org.payments.updateRefund(refundId, { status: 'succeeded' })
+
+    await second.deliver(refundId)
+
+    expect(await refundsOf(first.org)).toEqual([])
+    expect(await refundsOf(second.org)).toEqual([])
+  })
+
+  it.each(refusals(null))('listed to %s: refused with %s', async (caller, refusal) => {
+    const { org, paymentId, deliver } = await paid()
+    const refundId = org.payments.refund(org.accountId, paymentId, 5000)
+    org.payments.updateRefund(refundId, { status: 'succeeded' })
+    await deliver(refundId)
+
+    const listed = attendeesOf(org, await contextOf(caller, org))
+
+    if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
+    else
+      expect(await listed).toEqual([
+        { status: 'active', payment: { status: 'partly_refunded', refundedCents: 5000 } },
+      ])
   })
 })
 
@@ -607,7 +795,7 @@ describe('the Stripe webhook', () => {
       checkoutCompleted(account ?? org.accountId, checkout.checkoutId),
       checkoutExpired(account ?? org.accountId, checkout.checkoutId),
     ]) {
-      const response = await deliverStripeWebhook(delivery, mailer, secret)
+      const response = await deliverStripeWebhook(delivery, mailer, { secret })
       expect(response.status).toBe(secret ? 400 : 200)
     }
 

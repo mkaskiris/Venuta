@@ -26,5 +26,7 @@ export {
   type PaymentAccountState,
   type Payments,
   type PaymentsFailure,
+  type Refund,
+  type RefundChanged,
 } from './payments/payments.ts'
 export * from './rules.ts'

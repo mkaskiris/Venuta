@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attendeeStatusLabel, canCancelAttendee } from './attendee-status'
+import { attendeeStatusLabel, canCancelAttendee, paymentLabel } from './attendee-status'
 
 describe('a Registration in the attendee list', () => {
   it.each([
@@ -9,5 +9,17 @@ describe('a Registration in the attendee list', () => {
   ] as const)('%s is labelled %s; an organizer may cancel it: %s', (status, label, cancellable) => {
     expect(attendeeStatusLabel(status)).toBe(label)
     expect(canCancelAttendee(status)).toBe(cancellable)
+  })
+})
+
+describe('a paid Order in the attendee list', () => {
+  it.each([
+    [null, null],
+    [{ status: 'paid', refundedCents: 0 }, 'Paid'],
+    [{ status: 'refunded', refundedCents: 12100 }, 'Refunded'],
+    [{ status: 'partly_refunded', refundedCents: 5000 }, 'Partly refunded (€50.00)'],
+    [{ status: 'refund_failed', refundedCents: 0 }, 'Refund failed'],
+  ] as const)('%o is labelled %s', (payment, label) => {
+    expect(paymentLabel(payment, 'EUR')).toBe(label)
   })
 })

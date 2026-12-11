@@ -1,4 +1,4 @@
-import type { CheckoutCompleted, CheckoutExpired } from '@venuta/core'
+import type { CheckoutCompleted, CheckoutExpired, RefundChanged } from '@venuta/core'
 import Stripe from 'stripe'
 
 /** A webhook delivery: refused when its signature doesn't check out, else what it says, if Venuta acts on it. */
@@ -10,16 +10,20 @@ export type StripeWebhook =
         | ({ type: 'completed' } & CheckoutCompleted)
         | ({ type: 'expired' } & CheckoutExpired)
         | null
+      refund: RefundChanged | null
     }
 
 // SubtleCrypto runs on Workers as well as Node.
 const crypto = Stripe.createSubtleCryptoProvider()
 
+const nothing = { verified: true, checkout: null, refund: null } as const
+
 /**
  * Reads a delivery to the Connect webhook endpoint, signed with `secret`.
- * Venuta acts only on `checkout.session.completed` and `.expired` from a
- * connected account: Checkout takes only instant methods, so completed always
- * means the buyer paid.
+ * Venuta acts only on these from a connected account:
+ * `checkout.session.completed` and `.expired` (Checkout takes only instant
+ * methods, so completed always means the buyer paid), and `refund.created`,
+ * `.updated` and `.failed`, which only name the refund for Venuta to fetch.
  */
 export async function readStripeWebhook(
   payload: string,
@@ -39,18 +43,25 @@ export async function readStripeWebhook(
     if (error instanceof Stripe.errors.StripeSignatureVerificationError) return { verified: false }
     throw error
   }
-  if (!event.account) return { verified: true, checkout: null }
+  if (!event.account) return nothing
+  if (
+    event.type === 'refund.created' ||
+    event.type === 'refund.updated' ||
+    event.type === 'refund.failed'
+  ) {
+    return { ...nothing, refund: { accountId: event.account, refundId: event.data.object.id } }
+  }
   if (event.type === 'checkout.session.expired') {
     const session = event.data.object
     return {
-      verified: true,
+      ...nothing,
       checkout: { type: 'expired', accountId: event.account, checkoutId: session.id },
     }
   }
-  if (event.type !== 'checkout.session.completed') return { verified: true, checkout: null }
+  if (event.type !== 'checkout.session.completed') return nothing
   const session = event.data.object
   return {
-    verified: true,
+    ...nothing,
     checkout: {
       type: 'completed',
       accountId: event.account,

@@ -250,6 +250,8 @@ export const payment = pgTable(
       foreignColumns: [order.organizationId, order.id],
     }).onDelete('cascade'),
     unique('payment_order_id_unique').on(table.orderId),
+    // Target of refund's foreign key, which keeps a refund in its payment's Org.
+    unique('payment_org_id_id_unique').on(table.organizationId, table.id),
     unique('payment_provider_checkout_id_unique').on(table.provider, table.providerCheckoutId),
     unique('payment_provider_payment_id_unique').on(table.provider, table.providerPaymentId),
     unique('payment_provider_invoice_id_unique').on(table.provider, table.providerInvoiceId),
@@ -259,5 +261,34 @@ export const payment = pgTable(
       'payment_status',
       sql`${table.status} in ('pending', 'succeeded', 'cancelled', 'expired')`,
     ),
+  ],
+)
+
+/**
+ * Money returned on a payment, made by the organizer in the provider's
+ * dashboard. Each row is what the provider last returned when Venuta fetched
+ * it; `created_at` is the provider's.
+ */
+export const refund = pgTable(
+  'refund',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    paymentId: text('payment_id').notNull(),
+    providerRefundId: text('provider_refund_id').notNull().unique(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    status: text('status', { enum: ['pending', 'succeeded', 'failed'] }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.paymentId],
+      foreignColumns: [payment.organizationId, payment.id],
+    }).onDelete('cascade'),
+    index('refund_payment_id_idx').on(table.paymentId),
+    check('refund_amount_cents', sql`${table.amountCents} > 0`),
+    check('refund_status', sql`${table.status} in ('pending', 'succeeded', 'failed')`),
   ],
 )

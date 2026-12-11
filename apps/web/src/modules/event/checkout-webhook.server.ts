@@ -1,17 +1,29 @@
 import { readStripeWebhook } from '@venuta/adapters/payments'
-import { completeCheckout, expireCheckout, type Mailer } from '@venuta/core'
+import {
+  completeCheckout,
+  expireCheckout,
+  type Mailer,
+  type Payments,
+  recordRefund,
+} from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { sendAfterCommit } from '#/modules/event/send-after-commit'
 
 /**
  * Handles a delivery to Stripe's Connect webhook endpoint: a paid Checkout
  * makes its Registration active and emails the attendee; an expired one gives
- * its place back. Answers 200 to any verified delivery, so Stripe stops
- * retrying, and 400 to a bad signature.
+ * its place back; a refund is fetched from Stripe and recorded. Answers 200 to
+ * any verified delivery, so Stripe stops retrying, and 400 to a bad signature.
  */
 export async function handleStripeWebhook(
   request: Request,
-  services: { db: Db; mailer: Mailer; baseUrl: string; webhookSecret: string },
+  services: {
+    db: Db
+    mailer: Mailer
+    payments: Payments
+    baseUrl: string
+    webhookSecret: string
+  },
 ): Promise<Response> {
   const delivery = await readStripeWebhook(
     await request.text(),
@@ -19,7 +31,8 @@ export async function handleStripeWebhook(
     services.webhookSecret,
   )
   if (!delivery.verified) return new Response('Invalid signature', { status: 400 })
-  const { checkout } = delivery
+  const { checkout, refund } = delivery
+  if (refund) await recordRefund(services.db, services.payments, refund)
   if (checkout?.type === 'expired') await expireCheckout(services.db, checkout)
   const registered =
     checkout?.type === 'completed' && (await completeCheckout(services.db, checkout))

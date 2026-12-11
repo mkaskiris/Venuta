@@ -34,6 +34,7 @@ describe('readStripeWebhook', () => {
         paymentId: 'pi_1',
         invoiceId: null,
       },
+      refund: null,
     })
   })
 
@@ -57,6 +58,21 @@ describe('readStripeWebhook', () => {
     expect(await readStripeWebhook(payload, sign(payload), secret)).toEqual({
       verified: true,
       checkout: { type: 'expired', accountId: 'acct_1', checkoutId: 'cs_test_1' },
+      refund: null,
+    })
+  })
+
+  it.each([
+    'refund.created',
+    'refund.updated',
+    'refund.failed',
+  ])('reads the refund a %s on a connected account names', async (type) => {
+    const payload = delivery(type, 'acct_1', { id: 're_1', object: 'refund', amount: 5000 })
+
+    expect(await readStripeWebhook(payload, sign(payload), secret)).toEqual({
+      verified: true,
+      checkout: null,
+      refund: { accountId: 'acct_1', refundId: 're_1' },
     })
   })
 
@@ -67,10 +83,15 @@ describe('readStripeWebhook', () => {
       "an expiry on the platform's own account",
       delivery('checkout.session.expired', undefined, session),
     ],
+    [
+      "a refund on the platform's own account",
+      delivery('refund.updated', undefined, { id: 're_1', object: 'refund' }),
+    ],
   ])('verifies, then ignores, %s', async (_, payload) => {
     expect(await readStripeWebhook(payload, sign(payload), secret)).toEqual({
       verified: true,
       checkout: null,
+      refund: null,
     })
   })
 

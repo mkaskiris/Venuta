@@ -8,7 +8,7 @@ import {
   type RowOf,
   underEvent,
 } from './event.repository.ts'
-import { event, order, payment, registration, ticketType } from './event.schema.ts'
+import { event, order, payment, refund, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
 const joinItsEvent: SQL | undefined = and(
@@ -270,10 +270,26 @@ const attendeeFields = {
   createdAt: registration.createdAt,
 } as const
 
-/** `payment` is null unless the provider took one for the Registration's Order. */
+/**
+ * `payment` is null unless the provider took one for the Registration's Order.
+ * `refundedCents` sums its succeeded refunds and `refundFailed` says whether
+ * one failed; both are null while it has no refunds.
+ */
 type AttendeeRow = RowOf<typeof attendeeFields> & {
-  payment: { accountId: string; paymentId: string | null } | null
+  payment: {
+    accountId: string
+    paymentId: string | null
+    amountCents: number
+    refundedCents: number | null
+    refundFailed: boolean | null
+  } | null
 }
+
+/** The refunds of the payment in the same query, within its Org. */
+const refundsOfPayment: SQL | undefined = and(
+  eq(refund.organizationId, payment.organizationId),
+  eq(refund.paymentId, payment.id),
+)
 
 /**
  * Rows after the Registration `cursor` in newest-first order, among the rows
@@ -291,7 +307,7 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
 
 /**
  * The Registrations, pending, active and cancelled, for the Org's Event with
- * `shortCode`, newest first, each with its succeeded payment.
+ * `shortCode`, newest first, each with its succeeded payment and its refunds.
  */
 export async function listOfEvent(
   db: Db,
@@ -303,7 +319,19 @@ export async function listOfEvent(
   const rows = await db
     .select({
       ...attendeeFields,
-      payment: { accountId: payment.providerAccountId, paymentId: payment.providerPaymentId },
+      payment: {
+        accountId: payment.providerAccountId,
+        paymentId: payment.providerPaymentId,
+        amountCents: payment.amountCents,
+        refundedCents: sql<
+          number | null
+        >`(select sum(${refund.amountCents}) from ${refund} where ${refundsOfPayment} and ${refund.status} = 'succeeded')`.mapWith(
+          Number,
+        ),
+        refundFailed: sql<
+          boolean | null
+        >`(select bool_or(${refund.status} = 'failed') from ${refund} where ${refundsOfPayment})`,
+      },
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)

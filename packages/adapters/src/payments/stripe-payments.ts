@@ -5,6 +5,7 @@ import type {
   PaymentCountry,
   Payments,
   PaymentsFailure,
+  Refund,
 } from '@venuta/core'
 import Stripe from 'stripe'
 
@@ -167,6 +168,16 @@ export class StripePayments implements Payments {
     }
   }
 
+  async readRefund(accountId: string, refundId: string): ReturnType<Payments['readRefund']> {
+    try {
+      const refund = await this.#stripe.refunds.retrieve(refundId, {}, { stripeAccount: accountId })
+      return { ok: true, value: refundOf(refund) }
+    } catch (error) {
+      if (isUnreachable(error)) return unreachable
+      throw error
+    }
+  }
+
   // Naming the account opens it even when the organizer's Stripe login is on another one.
   // https://docs.stripe.com/stripe-apps/deep-links documents the account and mode segments.
   paymentUrl(accountId: string, paymentId: string): string {
@@ -201,6 +212,26 @@ function isUnreachable(error: unknown) {
     error instanceof Stripe.errors.StripeError &&
     (error.statusCode === 403 || error.statusCode === 404)
   )
+}
+
+/**
+ * What Venuta records of a refund. One that needs the buyer's action is still
+ * pending; a canceled one returned nothing, as a failed one.
+ */
+export function refundOf(refund: Stripe.Refund): Refund {
+  const paymentIntent = refund.payment_intent
+  return {
+    refundId: refund.id,
+    paymentId: typeof paymentIntent === 'string' ? paymentIntent : (paymentIntent?.id ?? null),
+    amountCents: refund.amount,
+    status:
+      refund.status === 'succeeded'
+        ? 'succeeded'
+        : refund.status === 'failed' || refund.status === 'canceled'
+          ? 'failed'
+          : 'pending',
+    createdAt: new Date(refund.created * 1000),
+  }
 }
 
 /** What Venuta shows of a v2 account read with its merchant configuration and requirements. */
