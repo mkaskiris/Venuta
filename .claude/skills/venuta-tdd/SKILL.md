@@ -41,7 +41,7 @@ Push each test to the lowest level that can catch its bug.
 
 ## Seams
 
-The ticket's acceptance criteria name the seams. When one doesn't, report a proposal as a design question: each seam, its pyramid level, and a line on what it catches and misses, with ➡️ your suggestion. Prefer existing seams and the highest one that reaches the behaviour. For the shape of a new interface, the global `codebase-design` skill has the vocabulary.
+The ticket's acceptance criteria name the seams. When one doesn't, report a proposal as a design question: each seam, its pyramid level, and a line on what it catches and misses, with ➡️ your suggestion. Prefer existing seams and the highest one that reaches the behaviour. Before designing a new interface or choosing a new test seam, load `codebase-design`.
 
 ## The loop
 
