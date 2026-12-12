@@ -41,6 +41,7 @@ The rest of this document is meant to help you navigate the codebase and make ch
 - **Tests** use real Postgres (`pnpm db:up`, then `pnpm db:migrate`), never Neon; each integration run migrates its own throwaway database (`@venuta/db/testing`). Mailpit's inbox is at http://localhost:8025.
 - **E2E:** `pnpm --filter @venuta/web e2e` runs Playwright (needs the root `.env.local`; first time: `pnpm --filter @venuta/web exec playwright install chromium`).
 - `pnpm verify` is green before every push; `.husky/pre-push` runs it.
+- **Commit and PR titles** are Conventional Commits (`feat:`, `fix:`, `test:`, `refactor:`, `chore:`, optional scope), no trailing period. The PR title becomes the squash commit on `main`, so it follows the same rule.
 
 ## Hit every surface
 
