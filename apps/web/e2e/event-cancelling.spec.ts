@@ -36,6 +36,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText("This can't be undone.")
   await expect(dialog).toContainText('Attendees will receive an email update (1 registered).')
+  await expect(dialog).not.toContainText('Refunds are made in Stripe')
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   await shot('confirm-cancel')
   await dialog.getByRole('button', { name: 'Cancel Event' }).click()
@@ -46,10 +47,12 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(page.getByText('0 registered')).toBeVisible()
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await expect(page.getByText(/need(s)? a refund/)).toHaveCount(0)
   await shot('cancelled')
 
   const email = await emailTo(attendee.email, 'Tech Summit was cancelled')
   expect(email.Text).toContain(`/events/${slug}`)
+  expect(email.Text).not.toContain('The organizer handles refunds')
 
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()

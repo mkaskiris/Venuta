@@ -92,7 +92,10 @@ export function deliverStripeWebhook(
   })
 }
 
-/** Buys the Org's paid Ticket Type with an invoice, pays it and delivers Stripe's webhook. */
+/**
+ * Buys the Org's paid Ticket Type with an invoice, pays it and delivers Stripe's
+ * webhook. `refund` refunds it in Stripe as `buyAndPay`'s does.
+ */
 export async function buyInvoiced(
   buyer: ORPCContext,
   org: { accountId: string; code: string; paidTicketTypeId: string; payments: InMemoryPayments },
@@ -106,5 +109,40 @@ export async function buyInvoiced(
     .from(schema.registration)
     .where(eq(schema.registration.orderId, orderId))
   if (!invoiceId || !registration) throw new Error('No invoiced Registration')
-  return { invoiceId, registrationId: registration.id }
+  return {
+    invoiceId,
+    registrationId: registration.id,
+    refund: refundIn(org, `pi_${checkoutId}`),
+  }
+}
+
+/**
+ * Buys the Org's paid Ticket Type, pays it and delivers Stripe's webhook.
+ * Returns its Registration's id, its Stripe payment's id, and `refund`, which
+ * makes a refund of it in Stripe with `status` and delivers its webhook.
+ */
+export async function buyAndPay(
+  buyer: ORPCContext,
+  org: { accountId: string; code: string; paidTicketTypeId: string; payments: InMemoryPayments },
+) {
+  const { checkoutId, orderId } = await buy(buyer, org)
+  await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+  const paymentId = `pi_${checkoutId}`
+  const [registration] = await testDb()
+    .select({ id: schema.registration.id })
+    .from(schema.registration)
+    .where(eq(schema.registration.orderId, orderId))
+  if (!registration) throw new Error('No paid Registration')
+  return { registrationId: registration.id, paymentId, refund: refundIn(org, paymentId) }
+}
+
+/** Makes a refund of the Org's Stripe payment `paymentId` with `status` and delivers its webhook. */
+function refundIn(org: { accountId: string; payments: InMemoryPayments }, paymentId: string) {
+  return async (amountCents: number, status: 'pending' | 'succeeded' | 'failed') => {
+    const refundId = org.payments.refund(org.accountId, paymentId, amountCents)
+    org.payments.updateRefund(refundId, { status })
+    await deliverStripeWebhook(refundChanged(org.accountId, refundId), new InMemoryMailer(), {
+      payments: org.payments,
+    })
+  }
 }

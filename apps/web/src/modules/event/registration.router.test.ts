@@ -570,7 +570,9 @@ describe('event.listRegistrations', () => {
         status: 'active',
         priceCents: 0,
         paymentUrl: null,
+        invoiceUrl: null,
         payment: null,
+        checkCreditNote: false,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])
@@ -579,6 +581,7 @@ describe('event.listRegistrations', () => {
         expect.objectContaining({ name: 'Ada', email: await emailOf(ada), status: 'active' }),
       ],
       nextCursor: null,
+      needsRefundCount: 0,
     })
     const got = await call(event.get, { orgSlug: org.slug, code: org.code }, { context: org.owner })
     expect(got).toMatchObject({ registeredCount: 2, capacity: 10 })
@@ -591,7 +594,7 @@ describe('event.listRegistrations', () => {
 
     await expect(
       listRegistrations(other.owner, { slug: other.slug, code: org.code }),
-    ).resolves.toEqual({ items: [], nextCursor: null })
+    ).resolves.toEqual({ items: [], nextCursor: null, needsRefundCount: 0 })
   })
 })
 
@@ -1291,7 +1294,7 @@ describe('the Order a Registration is made through', () => {
         { orgSlug: asOther.slug, code: asOther.code },
         { context: other.owner },
       ),
-    ).resolves.toEqual({ items: [], nextCursor: null })
+    ).resolves.toEqual({ items: [], nextCursor: null, needsRefundCount: 0 })
     await expect(
       call(
         event.cancelAttendeeRegistration,

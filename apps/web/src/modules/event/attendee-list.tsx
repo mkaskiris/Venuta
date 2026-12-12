@@ -35,8 +35,10 @@ const noAttendees: Attendee[] = []
 
 /**
  * The Event's Registrations, newest first, each with its status, price and
- * where its payment stands after refunds made in Stripe, with the active count against capacity. Every Member sees it; owners and
- * admins (`canCancel`) cancel one.
+ * where its payment stands after refunds made in Stripe, with the active count against capacity
+ * and how many paid Orders still need a refund. Every Member sees it; owners and
+ * admins (`canCancel`) cancel one and get the Stripe link of each one needing a refund,
+ * and of each invoice whose refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,
@@ -50,6 +52,8 @@ export function AttendeeList({
   const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode))
   const pages = registrations.data?.pages
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
+  // Every page counts the whole Event; the first is always loaded.
+  const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
   const { shortCode, timeZone, currency } = event
   const columns = useMemo(
     () =>
@@ -68,7 +72,47 @@ export function AttendeeList({
         column.display({
           id: 'payment',
           header: () => m.attendees_payment(),
-          cell: ({ row }) => paymentLabel(row.original.payment, currency),
+          cell: ({ row }) => {
+            const { name, payment, paymentUrl, invoiceUrl, checkCreditNote } = row.original
+            const label = paymentLabel(payment, currency)
+            // Only owners and admins get `paymentUrl` and `invoiceUrl`.
+            const refundLink = payment?.status === 'needs_refund' && paymentUrl
+            if (!refundLink && !checkCreditNote) return label
+            return (
+              <span className="flex flex-col gap-1">
+                <span className="flex gap-2">
+                  {label}
+                  {refundLink ? (
+                    <a
+                      href={paymentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={m.attendees_payment_open_in_stripe_label({ name })}
+                      className="underline"
+                    >
+                      {m.attendees_payment_open_in_stripe()}
+                    </a>
+                  ) : null}
+                </span>
+                {checkCreditNote ? (
+                  <span className="flex gap-2">
+                    {m.attendees_payment_check_credit_note()}
+                    {invoiceUrl ? (
+                      <a
+                        href={invoiceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={m.attendees_payment_open_invoice_label({ name })}
+                        className="underline"
+                      >
+                        {m.attendees_payment_open_invoice()}
+                      </a>
+                    ) : null}
+                  </span>
+                ) : null}
+              </span>
+            )
+          },
         }),
         column.accessor('registeredAt', {
           header: () => m.attendees_registered_at(),
@@ -101,6 +145,11 @@ export function AttendeeList({
             : m.attendees_count_of({ registered: event.registeredCount, capacity: event.capacity })}
         </p>
       </header>
+      {needsRefundCount > 0 ? (
+        <p className="text-sm font-medium">
+          {m.attendees_needs_refund_count({ count: needsRefundCount })}
+        </p>
+      ) : null}
       {registrations.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>

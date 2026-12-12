@@ -216,6 +216,7 @@
   "events_cancel_title": "Cancel {title}?",
   "events_cancel_description": "This can't be undone. Its public page will say it's cancelled, and it will take no more registrations.",
   "events_attendees_notified": "Attendees will receive an email update ({count} registered).",
+  "events_cancel_refund": "It doesn't refund anyone. Refunds are made in Stripe.",
   "events_cancel_keep": "Keep Event",
   "events_cancel_confirm": "Cancel Event",
   "events_cancelling": "Cancelling…",
@@ -289,6 +290,22 @@
   "attendees_payment_refunded": "Refunded",
   "attendees_payment_partly_refunded": "Partly refunded ({amount})",
   "attendees_payment_refund_failed": "Refund failed",
+  "attendees_payment_needs_refund": "Needs refund",
+  "attendees_payment_open_in_stripe": "Open in Stripe",
+  "attendees_payment_open_in_stripe_label": "Open {name}'s payment in Stripe",
+  "attendees_payment_check_credit_note": "Check that a credit note was issued",
+  "attendees_payment_open_invoice": "Open invoice in Stripe",
+  "attendees_payment_open_invoice_label": "Open {name}'s invoice in Stripe",
+  "attendees_needs_refund_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} paid Order needs a refund",
+        "countPlural=other": "{count} paid Orders need a refund"
+      }
+    }
+  ],
   "attendees_cancel": "Cancel",
   "attendees_cancel_label": "Cancel {name}'s registration",
   "attendees_cancel_title": "Cancel {name}'s registration?",

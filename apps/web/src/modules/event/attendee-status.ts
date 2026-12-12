@@ -46,6 +46,8 @@ export function paymentLabel(payment: Attendee['payment'], currency: Currency): 
       })
     case 'refund_failed':
       return m.attendees_payment_refund_failed()
+    case 'needs_refund':
+      return m.attendees_payment_needs_refund()
     default:
       return payment.status satisfies never
   }

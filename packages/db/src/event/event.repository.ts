@@ -60,6 +60,12 @@ const hasOrders: SQL<boolean> = sql<boolean>`exists (select 1 from ${order}
   where ${order.eventId} = ${eventColumn(event.id)}
     and ${order.organizationId} = ${eventColumn(event.organizationId)})`
 
+/** Whether any Order for the Event was paid: a priced one completed when its payment succeeded. */
+const hasPaidOrders: SQL<boolean> = sql<boolean>`exists (select 1 from ${order}
+  where ${order.eventId} = ${eventColumn(event.id)}
+    and ${order.organizationId} = ${eventColumn(event.organizationId)}
+    and ${order.totalCents} > 0 and ${order.status} = 'completed')`
+
 const eventDetailFields = {
   id: event.id,
   title: event.title,
@@ -81,6 +87,7 @@ const eventDetailFields = {
   capacity: sql<number | null>`(select case when bool_or(${ticketType.capacity} is null) then null
     else sum(${ticketType.capacity})::int end from ${itsTicketTypes})`,
   hasOrders,
+  hasPaidOrders,
 } as const
 
 /** An Event as its manage page shows it, with its Ticket Types' capacity and registered count. */
@@ -261,26 +268,29 @@ export async function updateStatus(
 
 /**
  * Cancels the Event at `version` with its pending Orders and its pending and active
- * Registrations, zeroing its registered counts. Returns the Persons whose active Registrations it cancelled.
+ * Registrations, zeroing its registered counts. Returns the Persons whose active Registrations it cancelled,
+ * and whether each one's was paid.
  */
 export async function cancel(
   tx: EventTx,
   of: LockedEvent,
   version: number,
   cancelledBy: string,
-): Promise<{ event: EventDetails; personIds: string[] } | undefined> {
+): Promise<{ event: EventDetails; attendees: { personId: string; paid: boolean }[] } | undefined> {
   const [cancelled] = await tx
     .update(event)
     .set({ status: 'cancelled' })
     .where(and(theEvent(of), eq(event.version, version)))
     .returning(eventDetailFields)
   if (!cancelled) return undefined
-  const cancelAll = (status: 'pending' | 'active'): Promise<{ personId: string }[]> =>
+  const cancelAll = (
+    status: 'pending' | 'active',
+  ): Promise<{ personId: string; priceCents: number }[]> =>
     tx
       .update(registration)
       .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
       .where(and(underEvent(of, registration), eq(registration.status, status)))
-      .returning({ personId: registration.personId })
+      .returning({ personId: registration.personId, priceCents: registration.priceCents })
   await tx
     .update(order)
     .set({ status: 'cancelled' })
@@ -291,7 +301,7 @@ export async function cancel(
   await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
   return {
     event: { ...cancelled, registeredCount: 0 },
-    personIds: attendees.map((attendee) => attendee.personId),
+    attendees: attendees.map(({ personId, priceCents }) => ({ personId, paid: priceCents > 0 })),
   }
 }
 

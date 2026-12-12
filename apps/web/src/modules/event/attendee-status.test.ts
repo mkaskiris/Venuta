@@ -19,6 +19,7 @@ describe('a paid Order in the attendee list', () => {
     [{ status: 'refunded', refundedCents: 12100 }, 'Refunded'],
     [{ status: 'partly_refunded', refundedCents: 5000 }, 'Partly refunded (€50.00)'],
     [{ status: 'refund_failed', refundedCents: 0 }, 'Refund failed'],
+    [{ status: 'needs_refund', refundedCents: 5000 }, 'Needs refund'],
   ] as const)('%o is labelled %s', (payment, label) => {
     expect(paymentLabel(payment, 'EUR')).toBe(label)
   })
