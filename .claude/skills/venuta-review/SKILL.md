@@ -21,10 +21,12 @@ In order: a ticket id in the commit messages or branch name (fetch via [tracker.
 
 One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location. Reviewers cannot reach Linear, so paste the spec's acceptance criteria, plus any decisions the user made since, into the Spec brief. Paste the duplicated blocks into the Correctness brief (the Spec brief when Correctness doesn't run): a copied rule, query or check is a finding with rule `smell: duplicated logic`, since the copies drift apart; look-alike markup isn't.
 
-| Axis | Brief | Model | When |
+Use the [interactive assignments](../venuta-mode/models.json) and [dispatch instructions](../venuta-mode/SKILL.md#2-delegate) for both axes. Both use the `venuta-reviewer` brief.
+
+| Axis | Brief | Role | When |
 |---|---|---|---|
-| Spec | [spec.md](spec.md) | Opus, medium | M, L, if a spec exists |
-| Correctness | [correctness.md](correctness.md) | Opus, `effort: high` | L, or any risk in [gates.md](../venuta-mode/gates.md) |
+| Spec | [spec.md](spec.md) | `venuta-reviewer-spec` | M, L, if a spec exists |
+| Correctness | [correctness.md](correctness.md) | `venuta-reviewer-correctness` | L, or any risk in [gates.md](../venuta-mode/gates.md) |
 
 ## 4. Merge
 
