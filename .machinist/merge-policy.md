@@ -22,6 +22,6 @@ Require human review (`decision: "human_review"`, `risk: "medium"` or `"high"`):
 - **Auth and roles:** sign-in, sessions, invitations, Member roles, or who may do what
 - **Money:** Stripe, the Payments port, Orders, prices, VAT or refunds
 - **Email to people:** a new email, or a change to who receives one
-- **Rules agents work by:** CI, `.claude/`, `CLAUDE.md`, `.machinist/`, dependency-cruiser or
-  Biome rules, or a new or major-version dependency
+- **Rules agents work by:** CI, `.agents/`, `AGENTS.md`, `.claude/`, `CLAUDE.md`, `.codex/`,
+  `scripts/guardrails/`, `.machinist/`, dependency-cruiser or Biome rules, or a new or major-version dependency
 - **Integrity:** skipped, deleted or weakened tests, or changes well outside the request

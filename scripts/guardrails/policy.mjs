@@ -1,27 +1,16 @@
-#!/usr/bin/env node
-// Claude Code PreToolUse guardrail for Venuta (see docs/STACK.md "Guardrails").
-// GitHub Free has no branch protection, so this hook stops agents from pushing to main,
-// force-pushing, destroying local work, or closing a ticket with a PR that doesn't finish it.
-// Deliberately minimal while there are no
-// environments; the stricter release-stage rules are tracked in Linear VEN-5.
-// Reads the hook payload on stdin; a deny exits 2 with the reason on stderr.
-// Plain Node (no jq, no deps) so it runs the same in Git Bash on Windows and on Linux CI.
-
-import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 const deny = (what) => ({
   decision: 'deny',
   reason:
-    `BLOCKED by .claude/hooks/guardrails.mjs: ${what}. Leave this to the human: stop, explain ` +
+    `BLOCKED by scripts/guardrails/policy.mjs: ${what}. Leave this to the human: stop, explain ` +
     'what you wanted to run and why, and ask them to run it. Do not work around this guardrail.',
 })
 
 // ---------- shell parsing (good enough for guardrails, not a full shell) ----------
 
 /** Split a command line into segments of words, splitting on ; && || | & newlines ( ) $( and backticks. */
-export function segments(command) {
+function segments(command) {
   const out = [[]]
   let word = null
   const push = () => {
@@ -81,14 +70,15 @@ function checkGit(words, cwd, ctx) {
   const sub = words[i]
   const args = words.slice(i + 1)
   const flags = args.filter((a) => a.startsWith('-'))
-  const shortHas = (letter) => flags.some((f) => /^-[^-]/.test(f) && f.includes(letter))
-
   if (sub === 'push') return checkPush(args, dir, ctx)
   if (sub === 'reset' && flags.includes('--hard'))
     return deny('`git reset --hard` discards uncommitted work')
-  if (sub === 'clean' && (shortHas('f') || flags.includes('--force')))
+  if (sub === 'clean' && (shortFlag(flags, 'f') || flags.includes('--force')))
     return deny('`git clean -f` permanently deletes untracked files')
-  if (sub === 'branch' && (shortHas('d') || shortHas('D') || flags.includes('--delete')))
+  if (
+    sub === 'branch' &&
+    (shortFlag(flags, 'd') || shortFlag(flags, 'D') || flags.includes('--delete'))
+  )
     if (args.some((a) => a === 'main' || a === 'origin/main'))
       return deny('deleting the `main` branch is not allowed')
   return null
@@ -164,7 +154,7 @@ export function checkPrTitle(title, head) {
   return {
     decision: 'deny',
     reason:
-      `BLOCKED by .claude/hooks/guardrails.mjs: ${where}, and Linear marks ${id} Done when ` +
+      `BLOCKED by scripts/guardrails/policy.mjs: ${where}, and Linear marks ${id} Done when ` +
       `this merges. If the PR finishes ${id}, name it in both the title and the branch. If not, ` +
       `drop it from both (rename the branch) and write "Part of ${id}" in the body, which links ` +
       'without closing.',
@@ -189,46 +179,6 @@ export function checkCommand(command, cwd, ctx = {}) {
   return null
 }
 
-/** Decide on one PreToolUse payload. Returns null (allow) or { decision: 'deny', reason }. */
-export function evaluate(payload, ctx = {}) {
-  const { tool_name: tool = '', tool_input: input = {}, cwd } = payload ?? {}
-  if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string')
-    return checkCommand(input.command, cwd, ctx)
-  if (/^mcp__github__(push_files|create_or_update_file)$/.test(tool) && input.branch === 'main')
-    return deny('writing files directly to `main` on GitHub; use a PR')
-  if (tool === 'mcp__github__create_pull_request') return checkPrTitle(input.title, input.head)
-  if (tool === 'mcp__t3-code__pull_request_create')
-    return checkPrTitle(input.title, ctx.currentBranch?.(cwd))
-  return null
+export function checkFileWrite(branch) {
+  return branch === 'main' ? deny('writing files directly to `main` on GitHub; use a PR') : null
 }
-
-export function currentBranch(dir) {
-  try {
-    return execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], {
-      cwd: dir || undefined,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-  } catch {
-    return undefined
-  }
-}
-
-async function main() {
-  let raw = ''
-  for await (const chunk of process.stdin) raw += chunk
-  let payload
-  try {
-    payload = JSON.parse(raw)
-  } catch {
-    process.stderr.write('guardrails: could not parse hook input; allowing\n')
-    return
-  }
-  const verdict = evaluate(payload, { currentBranch })
-  if (verdict) {
-    process.stderr.write(`${verdict.reason}\n`)
-    process.exitCode = 2
-  }
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

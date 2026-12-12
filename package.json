@@ -11,7 +11,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:tooling": "node --test '.claude/**/*.test.mjs'",
+    "test:tooling": "node --test '.claude/**/*.test.mjs' 'scripts/guardrails/*.test.mjs'",
     "check:links": "node .claude/skills/venuta-mode/scripts/doc-links.mjs",
     "check:shots": "node .claude/skills/venuta-mode/scripts/e2e-shots.mjs",
     "check:ssr": "node .claude/skills/venuta-mode/scripts/route-ssr.mjs",

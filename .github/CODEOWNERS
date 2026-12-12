@@ -27,8 +27,12 @@ package.json                          @mkaskiris
 
 # The rules agents work and merge by
 /.github/                             @mkaskiris
+/.agents/                             @mkaskiris
 /.claude/                             @mkaskiris
+/.codex/                              @mkaskiris
+/scripts/guardrails/                  @mkaskiris
 /.machinist/                          @mkaskiris
+/AGENTS.md                            @mkaskiris
 /CLAUDE.md                            @mkaskiris
 /.dependency-cruiser.cjs              @mkaskiris
 /biome.json                           @mkaskiris

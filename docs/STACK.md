@@ -124,7 +124,9 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 
 ### Guardrails
 
-A ruleset on `main` (the repo is public, so GitHub Free enforces it) requires a PR, a squash merge, passing `verify` and `e2e`, and the code owner's approval for paths in `.github/CODEOWNERS`; it blocks force-pushes and deletion, and only the admin may bypass, through a PR. `.claude/hooks/guardrails.mjs` also stops agents locally from pushing to `main`, force-pushing, destroying local work, and opening a PR whose title and branch name different tickets (Linear closes every ticket either one names when the PR merges); factory branches (`machinist/*`) are exempt, since the factory closes its job's ticket itself. Stricter rules for the release stage are tracked in VEN-5.
+A ruleset on `main` (the repo is public, so GitHub Free enforces it) requires a PR, a squash merge, passing `verify` and `e2e`, and the code owner's approval for paths in `.github/CODEOWNERS`; it blocks force-pushes and deletion, and only the admin may bypass, through a PR. The [shared policy](../scripts/guardrails/policy.mjs) also stops agents locally from pushing to `main`, force-pushing, destroying local work, and opening a PR whose title and branch name different tickets (Linear closes every ticket either one names when the PR merges); factory branches (`machinist/*`) are exempt, since the factory closes its job's ticket itself. Stricter rules for the release stage are tracked in VEN-5.
+
+Claude and Codex run the same [PreToolUse adapter](../scripts/guardrails/pre-tool-use.mjs) through `.claude/settings.json` and `.codex/hooks.json`. In Codex, trust the project and review the hook with `/hooks` before relying on it. Run `pnpm test:tooling` to check both registrations.
 
 - Agents hold no production credentials: only the Neon `venuta-nonprod` key and Stripe test-mode keys.
 - Only a human runs `pnpm release` and `wrangler rollback`. Production migrations run only inside the release workflow.
