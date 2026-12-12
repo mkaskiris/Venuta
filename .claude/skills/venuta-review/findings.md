@@ -12,7 +12,7 @@ Every reviewer returns exactly one fenced `json` block, and nothing else:
       "file": "packages/core/src/events/register.ts",
       "line": 42,
       "quote": "const rows = await db.select().from(registrations)",
-      "rule": "CLAUDE.md: every query on a tenant-owned table is scoped by org_id",
+      "rule": "AGENTS.md: every query on a tenant-owned table is scoped by org_id",
       "issue": "Query returns registrations from every org.",
       "cause": "The repository takes no orgId, so callers can't scope it.",
       "fix": "Make orgId a required parameter of the repository function.",

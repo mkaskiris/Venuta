@@ -1,6 +1,6 @@
 /**
  * Architecture boundaries. Run with `pnpm depcruise`.
- * Each rule's comment states the boundary and why; CLAUDE.md "Rules" has the summary.
+ * Each rule's comment states the boundary and why; AGENTS.md "Rules" has the summary.
  * @type {import('dependency-cruiser').IConfiguration}
  */
 // Folders under packages/core/src and packages/db/src that are infrastructure, not modules.

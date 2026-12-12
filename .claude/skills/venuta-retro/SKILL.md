@@ -39,7 +39,7 @@ A mistake seen once gets no rule, unless a check catches it for free. A rule nee
    | Domain term | `docs/CONTEXT.md` via `venuta-domain` |
    | Routing, size, model, gate | `.claude/skills/venuta-mode/` (`SKILL.md`, `gates.md`, a playbook) |
    | Agent behaviour | `.claude/agents/venuta-*.md`; model and effort only via `venuta-setup-models` |
-   | Navigation | A one-line pointer in the doc the agent was already reading; `CLAUDE.md` only as a last resort |
+   | Navigation | A one-line pointer in the doc the agent was already reading; `AGENTS.md` only as a last resort |
 
 6. **Prune**: read, line by line, every skill, playbook and agent file the session loaded, plus the area skills for the areas it touched. Mark a line as a cut when it is:
    - **Stale**: it names a file, command, flag or behaviour that no longer exists. Check with Grep or by running it.

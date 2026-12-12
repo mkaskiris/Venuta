@@ -18,5 +18,5 @@ an interactive session, without anyone to ask.
 5. **Load the skills the change reaches**, before editing: `venuta-tdd` always; `venuta-auth` for
    auth, Org, Member or invitation flows; `venuta-payments` for Stripe; `venuta-web-data` for
    loaders, queries, oRPC procedures and what a form does after a save; `venuta-e2e` for any
-   spec in `apps/web/e2e`. TanStack code also needs its `intent load` (`CLAUDE.md`).
+   spec in `apps/web/e2e`. TanStack code also needs its `intent load` (`AGENTS.md`).
 6. **Done** is the ticket's acceptance criteria met and `pnpm verify` green on `HEAD`.
