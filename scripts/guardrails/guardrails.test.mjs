@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { evaluate } from './guardrails.mjs'
+import { evaluate } from './pre-tool-use.mjs'
 
 const run = (command, branch = 'feature-branch', tool = 'Bash') =>
   evaluate({ tool_name: tool, tool_input: { command }, cwd: '.' }, { currentBranch: () => branch })
@@ -120,26 +120,26 @@ describe('a PR title names only the ticket its branch carries', () => {
     assert.equal(run('gh pr create -t "feat: x (VEN-56)" -H me/ven-56-x', 'docs/x'), 'allow')
     assert.equal(run('gh pr create --title="feat: x (VEN-56)"', 'feat/ven-56-x'), 'allow')
   })
-  test('settings.json wires the PR tools', () => {
-    const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'))
-    const { matcher } = settings.hooks.PreToolUse[0]
-    for (const tool of ['mcp__github__create_pull_request', 'mcp__t3-code__pull_request_create'])
-      assert.match(tool, new RegExp(`^(${matcher})$`))
+  test('T3 uses the explicit PR head when it differs from the current branch', () => {
+    const pr = (head) =>
+      evaluate(
+        {
+          tool_name: 'mcp__t3_code__pull_request_create',
+          tool_input: { title: 'Fix VEN-9', head },
+        },
+        { currentBranch: () => 'feature/ven-9' },
+      )
+    assert.equal(pr('unrelated')?.decision, 'deny')
+    assert.equal(pr('fix/ven-9'), null)
+    assert.equal(pr(undefined), null)
   })
 })
 
-describe('hook wire format (spawns the script like Claude Code does)', () => {
-  const script = fileURLToPath(new URL('./guardrails.mjs', import.meta.url))
+describe('PreToolUse wire format', () => {
+  const script = fileURLToPath(new URL('./pre-tool-use.mjs', import.meta.url))
   const hook = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8' })
   const bash = (command) => hook(JSON.stringify({ tool_name: 'Bash', tool_input: { command } }))
 
-  test('settings.json wires this script for Bash and PowerShell', () => {
-    const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'))
-    const [entry] = settings.hooks.PreToolUse
-    assert.match(entry.hooks[0].command, /\.claude\/hooks\/guardrails\.mjs/)
-    for (const tool of ['Bash', 'PowerShell'])
-      assert.match(tool, new RegExp(`^(${entry.matcher})$`))
-  })
   test('deny exits 2 with the reason on stderr', () => {
     const r = bash('git push origin main')
     assert.equal(r.status, 2)
@@ -152,3 +152,26 @@ describe('hook wire format (spawns the script like Claude Code does)', () => {
   })
   test('unparseable input fails open', () => assert.equal(hook('not json').status, 0))
 })
+
+for (const config of ['.claude/settings.json', '.codex/hooks.json']) {
+  test(`${config} routes shell and MCP tools to the shared hook`, () => {
+    const settings = JSON.parse(readFileSync(new URL(`../../${config}`, import.meta.url), 'utf8'))
+    const [entry] = settings.hooks.PreToolUse
+    for (const tool of [
+      'Bash',
+      'PowerShell',
+      'mcp__github__push_files',
+      'mcp__github__create_or_update_file',
+      'mcp__github__create_pull_request',
+      'mcp__t3-code__pull_request_create',
+      'mcp__t3_code__pull_request_create',
+    ])
+      assert.match(tool, new RegExp(`^(${entry.matcher})$`))
+    const [handler] = entry.hooks
+    assert.equal(handler.type, 'command')
+    const root = config.startsWith('.claude')
+      ? '$CLAUDE_PROJECT_DIR'
+      : '$(git rev-parse --show-toplevel)'
+    assert.equal(handler.command, `node "${root}/scripts/guardrails/pre-tool-use.mjs"`)
+  })
+}

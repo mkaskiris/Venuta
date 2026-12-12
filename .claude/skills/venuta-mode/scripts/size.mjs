@@ -3,7 +3,7 @@
 // Usage: node .claude/skills/venuta-mode/scripts/size.mjs [base=main]
 // Counts committed, staged, unstaged and untracked changes. Rules: ../gates.md "Size and risk".
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs'
 
 const base = process.argv[2] ?? 'main'
 const git = (...args) =>
@@ -26,8 +26,10 @@ for (const row of git('diff', '--numstat', mergeBase).split('\n').filter(Boolean
   changes.set(file, (Number(added) || 0) + (Number(removed) || 0))
 }
 const untracked = git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean)
+const untrackedLines = (file) =>
+  lstatSync(file).isSymbolicLink() ? [readlinkSync(file)] : readFileSync(file, 'utf8').split('\n')
 for (const file of untracked) {
-  changes.set(file, readFileSync(file, 'utf8').split('\n').length)
+  changes.set(file, untrackedLines(file).length)
 }
 
 const counted = [...changes].filter(([file]) => !IGNORED.some((re) => re.test(file)))
@@ -69,7 +71,7 @@ let comments = 0
 for (const [file] of counted) {
   if (!PROD.test(file) || NOT_PROD.test(file)) continue
   const lines = untracked.includes(file)
-    ? readFileSync(file, 'utf8').split('\n')
+    ? untrackedLines(file)
     : git('diff', '-U0', mergeBase, '--', file)
         .split('\n')
         .filter((l) => l.startsWith('+') && !l.startsWith('+++ '))

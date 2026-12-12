@@ -2,7 +2,7 @@
 
 A reported defect, reproduced and fixed with runtime evidence.
 
-1. **Reproduce** on the surface where it was reported, following the global `mattpocock-skills:diagnosing-bugs` skill, Phases 1–2; the loop runs against `pnpm --filter @venuta/web dev`, and `venuta-scout` runs it and reads logs while you reason. Ask the user only when you can say why you cannot reach that surface.
+1. **Reproduce** on the surface where it was reported. Load `diagnosing-bugs` and follow phases 1–2. Have `venuta-scout` run the loop against `pnpm --filter @venuta/web dev` and read logs while you reason. Ask the user only when you can say why you cannot reach that surface.
 2. **Find the mechanism**: `diagnosing-bugs` Phases 3–4. Confirm the cause before any fix.
 3. **Design check**: if the fix changes an interface, schema, concurrency or `org_id` scoping, put the shape to the user with ➡️.
 4. **Fix**: regression test first (`venuta-tdd`), then the fix. A known-cause fix in one or two files goes to `venuta-builder-lite`; everything else to `venuta-builder`.

@@ -1,57 +1,61 @@
 #!/usr/bin/env node
-// Shows or sets the model and effort of the Venuta subagents, enforcing the model rules
-// in ../../venuta-mode/gates.md.
-// Usage: set-model.mjs --list
-//        set-model.mjs <agent> <haiku|sonnet|opus|fable> <low|medium|high|xhigh> [--user-asked]
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
 
-const AGENTS_DIR = '.claude/agents'
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable']
-const EFFORTS = ['low', 'medium', 'high', 'xhigh']
-const WRITE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
+const file = new URL('../../venuta-mode/models.json', import.meta.url)
+const roles = JSON.parse(readFileSync(file, 'utf8'))
+const aliases = new Map([
+  ['haiku', 'claude-haiku-5-5'],
+  ['sonnet', 'claude-sonnet-5-5'],
+  ['opus', 'claude-opus-5-5'],
+  ['fable', 'claude-fable-5-2'],
+])
+const efforts = ['low', 'medium', 'high', 'xhigh']
+const claudeFamily = (model) => model.match(/^claude-([a-z]+)(?:-|$)/)?.[1]
 
-const fail = (msg) => {
-  console.error(`refused: ${msg}`)
+function fail(message) {
+  console.error(`refused: ${message}`)
   process.exit(1)
 }
 
-const field = (text, name) => text.match(new RegExp(`^${name}:\\s*(.*)$`, 'm'))?.[1].trim()
-
-const agents = readdirSync(AGENTS_DIR)
-  .filter((f) => /^venuta-.*\.md$/.test(f))
-  .map((f) => ({ file: join(AGENTS_DIR, f), text: readFileSync(join(AGENTS_DIR, f), 'utf8') }))
-
-const args = process.argv.slice(2)
-
-if (args[0] === '--list' || args.length === 0) {
-  for (const { text } of agents) {
-    const tools = field(text, 'tools') ?? 'all'
-    console.log(
-      `${field(text, 'name').padEnd(22)} ${field(text, 'model').padEnd(7)} ${field(text, 'effort').padEnd(7)} tools: ${tools}`,
-    )
-  }
-  process.exit(0)
+function validate(role, { model, effort }) {
+  if (!Object.hasOwn(roles, role)) fail(`unknown role "${role}"; run --list`)
+  if (!/^(?:claude|gpt)-[a-z0-9][a-z0-9.-]*$/.test(model))
+    fail('use a claude-* or gpt-* model ID from the T3 catalog')
+  if (!efforts.includes(effort)) fail(`effort must be one of ${efforts.join(', ')}`)
+  if (
+    claudeFamily(model) === 'haiku' &&
+    role !== 'venuta-scout' &&
+    !role.startsWith('venuta-reviewer-')
+  )
+    fail('Haiku is read-only')
+  if (claudeFamily(model) === 'sonnet' && !['venuta-scout', 'venuta-builder-lite'].includes(role))
+    fail('Sonnet is for narrow, simple work only')
 }
 
-const [name, model, effort] = args
-const userAsked = args.includes('--user-asked')
-const agent = agents.find((a) => field(a.text, 'name') === name)
-
-if (!agent) fail(`unknown agent "${name}"; run --list`)
-if (!MODELS.includes(model)) fail(`model must be one of ${MODELS.join(', ')}`)
-if (effort === 'max') fail('max effort is never used')
-if (!EFFORTS.includes(effort)) fail(`effort must be one of ${EFFORTS.join(', ')}`)
-if (effort === 'xhigh' && !userAsked)
-  fail('xhigh only when the user explicitly asks (--user-asked)')
-if (model === 'fable' && !userAsked) fail('fable only when the user explicitly asks (--user-asked)')
-
-const tools = field(agent.text, 'tools')
-const canWrite = !tools || WRITE_TOOLS.some((t) => tools.split(/,\s*/).includes(t))
-if (model === 'haiku' && canWrite) fail(`haiku is read-only; ${name} can edit files`)
-
-const updated = agent.text
-  .replace(/^model:.*$/m, `model: ${model}`)
-  .replace(/^effort:.*$/m, `effort: ${effort}`)
-writeFileSync(agent.file, updated)
-console.log(`${name}: ${model} / ${effort}`)
+const [action = '--list', name, effort, flag] = process.argv.slice(2)
+if (action === '--list') {
+  for (const [role, assignment] of Object.entries(roles)) {
+    validate(role, assignment)
+    console.log(`${role.padEnd(30)} ${assignment.model.padEnd(20)} ${assignment.effort}`)
+  }
+} else if (action === '--target') {
+  const assignment = roles[name]
+  if (!Object.hasOwn(roles, name)) fail('unknown role; run --list')
+  validate(name, assignment)
+  const codex = assignment.model.startsWith('gpt-')
+  console.log(
+    JSON.stringify({
+      providerInstanceId: codex ? 'codex' : 'claudeAgent',
+      model: assignment.model,
+      options: { [codex ? 'reasoningEffort' : 'effort']: assignment.effort },
+    }),
+  )
+} else {
+  const model = aliases.get(name) ?? name
+  validate(action, { model, effort })
+  if ((claudeFamily(model) === 'fable' || effort === 'xhigh') && flag !== '--user-asked')
+    fail('Fable and xhigh require an explicit user request (--user-asked)')
+  roles[action] = { model, effort }
+  writeFileSync(file, `${JSON.stringify(roles, null, 2)}\n`)
+  console.log(`${action}: ${model} / ${effort}`)
+}

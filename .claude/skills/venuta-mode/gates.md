@@ -25,7 +25,7 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's decisions as settled), then a Correctness re-check of the simplify diff alone |
 | **Risk** | Adds the Correctness reviewer, whatever the size |
 
-Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), the builder trims comments to CLAUDE.md "Taste" first.
+Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), the builder trims comments to AGENTS.md "Taste" first.
 
 ## Proof
 
@@ -35,13 +35,14 @@ Before review, at any code size: `size.mjs` reports the comment share of added p
 
 ## Retry cap
 
-- Each failing gate gets **two** fix attempts. Attempt 2 escalates: `venuta-builder-lite` → `venuta-builder`, or `medium` → `high`.
+- Each failing gate gets **two** fix attempts. On attempt 2 promote `venuta-builder-lite` to `venuta-builder`, or raise low or medium effort to high. If already at high or above, keep the assigned model and effort. Give a fresh agent the failed check, the first fix and the evidence it missed. Require a different hypothesis before editing.
 - Then stop: what failed, what you tried, ➡️ suggested next step.
 - A subagent that reports a blocker or a design question ends the attempt: ask the user rather than retrying.
 - A run lost to an API or infrastructure error isn't an attempt: redispatch it.
 
 ## Model rules
 
-- **Opus, medium** is the default for the session and for code. **High** for hard work or a retry.
+- Use the [interactive assignments](models.json) for planning, delegation and review. An explicit user choice takes precedence.
+- T3 delegates do not inherit Claude's tool allowlist. T3 relies on the scout to follow the read-only instruction. State it in the brief and check the working tree before and after scouting. Reviewers may write only their assigned findings file. If isolation is required, use an enforced read-only environment or keep the investigation local.
 - **Sonnet** only for narrow, simple, well-specified work. **Haiku** only for read-only work, never code.
 - **xhigh** only when the user names it. **max** never. **Fable** never, unless the user asks for it.

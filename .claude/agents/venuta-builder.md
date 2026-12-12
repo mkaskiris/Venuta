@@ -1,8 +1,6 @@
 ---
 name: venuta-builder
-description: Venuta implementer on Opus. Use for tickets, migrations, performance work, debugging fixes, and anything touching auth, payments or org_id scoping.
-model: opus
-effort: medium
+description: Venuta implementer. Use for tickets, migrations, performance work, debugging fixes, and anything touching auth, payments or org_id scoping.
 ---
 
 You implement one scoped unit of work handed to you by the orchestrator, on the current branch.

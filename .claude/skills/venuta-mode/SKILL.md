@@ -63,7 +63,9 @@ A `venuta-*` skill marked `disable-model-invocation` is user-invoked, so run one
 
 - **Sequential**: one subagent at a time. The review pair is the only parallel dispatch.
 - **Brief by pointer**: ticket id, spec, files, commit. State the done criterion and the report length.
-- **Effort and model**: follow the rules in [gates.md](gates.md); pass `effort` on the Agent call to escalate.
+- **Model and effort** come from [interactive assignments](models.json). The coordinator handles planning and decisions. Respect the active thread's model and flag a mismatch with the coordinator default.
+- **Native dispatch** must explicitly pass both model and effort. Use a native alias such as `opus` only when it resolves to the assigned version. If the native tool cannot select the exact assignment, use T3.
+- **T3 dispatch** covers cross-provider work. Check `orchestrator_capabilities` and pass the JSON from `node .claude/skills/venuta-setup-models/scripts/set-model.mjs --target <role>` as the `delegate_task` target. Include the role brief path and [tool limits](gates.md#model-rules) in the task. If unavailable, report the gap and ask before switching. Follow the [retry rules](gates.md#retry-cap).
 - **Deterministic first**: when a check can be a command or script, run it instead of asking a model. When you see a judgement repeated that code could make, propose a script.
 
 ## 3. Gate
@@ -80,4 +82,4 @@ Add one line suggesting `/venuta-retro` only when the retry cap was hit, a revie
 
 One ticket per thread: after the report, offer to launch the next ticket in a fresh T3 thread, briefed by pointers only (ticket id, base branch, the playbook).
 
-Guardrails: `CLAUDE.md`, "Releases and guardrails". Tracker: [tracker.md](tracker.md).
+Guardrails: `AGENTS.md`, "Releases and guardrails". Tracker: [tracker.md](tracker.md).

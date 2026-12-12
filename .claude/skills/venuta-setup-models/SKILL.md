@@ -1,16 +1,15 @@
 ---
 name: venuta-setup-models
-description: Show or change the model and effort each Venuta subagent runs on, enforcing the model rules.
+description: Show or change the interactive Venuta coordinator, scout, builders and reviewers across providers.
 disable-model-invocation: true
-argument-hint: "[agent model effort]"
+argument-hint: "[role model effort]"
 ---
 
 # Venuta setup models
 
-The agents' frontmatter in `.claude/agents/venuta-*.md` is the single source of truth. The script reads and rewrites it and enforces the model rules in [gates.md](../venuta-mode/gates.md); don't edit the frontmatter by hand.
+[Interactive assignments](../venuta-mode/models.json) apply to T3 sessions. The factory has its own agent configuration. The role briefs in `.claude/agents/` describe the work and tool limits.
 
-1. **Show** the current table: `node .claude/skills/venuta-setup-models/scripts/set-model.mjs --list`.
-2. **Change**: for each change the user asks for, run `node .claude/skills/venuta-setup-models/scripts/set-model.mjs <agent> <model> <effort>`. Models: `haiku`, `sonnet`, `opus`, `fable`. Efforts: `low`, `medium`, `high`, `xhigh`.
-   - Add `--user-asked` only when the user explicitly named `xhigh` or `fable` in this conversation.
-   - If the script refuses, relay its reason; don't work around it.
-3. **Confirm** with `--list` and report the table.
+1. Show the current table with `node .claude/skills/venuta-setup-models/scripts/set-model.mjs --list`.
+2. Verify the exact model ID and effort with `orchestrator_capabilities` before saving. The script checks the provider family and [model rules](../venuta-mode/gates.md#model-rules) offline. For each requested change run `node .claude/skills/venuta-setup-models/scripts/set-model.mjs <role> <model-id> <effort>`. Use `--user-asked` only for an explicit request for Fable or xhigh. Relay a refusal and stop.
+3. For a coordinator change, compare the new assignment with the default for new threads in `t3_project_read`. Report any mismatch. Only when the user authorizes changing the project default, use `t3_project_update` and verify with `t3_project_read`. Leave the active thread alone unless asked.
+4. Confirm with `--list`. Use `--target <role>` to inspect the provider, model and effort for delegation.

@@ -4,7 +4,7 @@ A behaviour-preserving structural change. Split out any feature or bug fix.
 
 1. **Pin behaviour** with a characterisation test or equivalence harness at the seam. Typecheck and lint are not a pin.
 2. **Name the missing structure**: the reshape must delete branches or invalid states.
-3. **Name the target shape**; if it crosses a module boundary, agree it with the user with ➡️. The global `codebase-design` skill has the vocabulary.
+3. **Name the target shape**. Load `codebase-design` before choosing the interface and where to put the seam. If the change crosses a module boundary, agree it with the user with ➡️.
 4. **Subtract first**: delete dead code, then make the smallest change that reaches the target.
 5. **Small steps**, each keeping the pin green. Mechanical edits go to `venuta-builder-lite`. Wide refactors run expand → migrate callers → contract.
 6. **Prove** behaviour is unchanged: the pin and `pnpm verify` on the final tree.

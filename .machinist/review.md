@@ -7,7 +7,7 @@ The factory's reviewer reads this from `main` and applies it on top of its own s
 - **Correctness:** hunt for defects with
   [`.claude/skills/venuta-review/correctness.md`](../.claude/skills/venuta-review/correctness.md):
   tenancy, data, time, concurrency, security, email caps.
-- **Every surface:** walk CLAUDE.md "Hit every surface" (roles, tenancy, reverse states, side
+- **Every surface:** walk AGENTS.md "Hit every surface" (roles, tenancy, reverse states, side
   effects, Paraglide text, docs) and flag the entries the change reaches but misses.
 - **Duplicates:** `node .claude/skills/venuta-review/scripts/duplicates.mjs origin/HEAD` lists
   copy-pasted blocks the diff touches. A copied rule, query or check is a finding (the copies
