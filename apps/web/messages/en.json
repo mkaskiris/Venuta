@@ -144,7 +144,6 @@
   "app_not_found_description": "There's no page at this address.",
   "app_home": "Home",
   "members_list_title": "Current members",
-  "members_item": "{name} · {email}",
   "members_role_label": "Role of {name}",
   "members_remove": "Remove",
   "members_remove_label": "Remove {name}",

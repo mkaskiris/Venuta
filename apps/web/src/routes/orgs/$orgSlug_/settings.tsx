@@ -3,18 +3,18 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { imageUrlLimits, orgNameLimits } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { canEditOrg, canEditOrgContact } from '#/auth/roles'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
+import { PageHeader, PageSection } from '#/components/page-section'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import {
-  OrgContactCard,
+  OrgContactSection,
   SupportEmailField,
   TermsUrlField,
 } from '#/modules/organization/org-contact'
 import { loadMembership } from '#/modules/organization/org-guard'
-import { PaymentAccountCard } from '#/modules/organization/payment-account'
+import { PaymentAccountSection } from '#/modules/organization/payment-account'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -60,19 +60,19 @@ function OrgSettings() {
   const org = useOrg(orgSlug)
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-12">
-      <h1 className="text-2xl font-semibold">{m.org_settings_title()}</h1>
-      {canEditOrg(org.role) ? <OrgDetailsCard org={org} orgSlug={orgSlug} /> : null}
-      {canEditOrgContact(org.role) ? null : <OrgContactCard org={org} />}
-      <PaymentAccountCard orgSlug={orgSlug} role={org.role} />
-      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="text-sm underline">
+    <main className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
+      <PageHeader title={m.org_settings_title()} description={org.name} />
+      {canEditOrg(org.role) ? <OrgDetailsSection org={org} orgSlug={orgSlug} /> : null}
+      {canEditOrgContact(org.role) ? null : <OrgContactSection org={org} />}
+      <PaymentAccountSection orgSlug={orgSlug} role={org.role} />
+      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="mt-8 inline-block text-sm">
         {m.org_back()}
       </Link>
     </main>
   )
 }
 
-function OrgDetailsCard({ org, orgSlug }: { org: Org; orgSlug: string }) {
+function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const editsContact = canEditOrgContact(org.role)
@@ -108,14 +108,8 @@ function OrgDetailsCard({ org, orgSlug }: { org: Org; orgSlug: string }) {
   })
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="text-xl">{m.org_details_title()}</h2>
-        </CardTitle>
-        <CardDescription>{m.org_settings_description()}</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <PageSection title={m.org_details_title()} description={m.org_settings_description()}>
+      <div className="max-w-md">
         <AuthForm form={form} submitLabel={m.org_save()} pendingLabel={m.org_saving()}>
           <div className="space-y-2">
             <Label htmlFor="name">{m.org_name()}</Label>
@@ -149,7 +143,7 @@ function OrgDetailsCard({ org, orgSlug }: { org: Org; orgSlug: string }) {
             </>
           ) : null}
         </AuthForm>
-      </CardContent>
-    </Card>
+      </div>
+    </PageSection>
   )
 }
