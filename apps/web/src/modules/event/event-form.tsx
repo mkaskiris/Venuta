@@ -15,6 +15,7 @@ import { m } from '#/paraglide/messages'
 
 const blankValues = {
   title: '',
+  category: '',
   description: '',
   startsAt: '',
   endsAt: '',
@@ -42,6 +43,7 @@ export function eventValues(event: Event): EventFormValues {
   const { location } = event
   return {
     title: event.title,
+    category: event.category,
     description: event.description,
     startsAt: toWallClock(event.startsAt, event.timeZone),
     endsAt: toWallClock(event.endsAt, event.timeZone),
@@ -86,6 +88,7 @@ function changesTimeOrPlace(values: EventFormValues, saved: EventFormValues) {
 
 const invalidMessage: Record<FieldName, () => string> = {
   title: m.events_title_invalid,
+  category: m.events_category_invalid,
   description: m.events_description_invalid,
   startsAt: m.events_starts_at_invalid,
   endsAt: m.events_ends_at_invalid,
@@ -100,6 +103,7 @@ const invalidMessage: Record<FieldName, () => string> = {
 /** The field that shows an issue at each path of the server's input. */
 const fieldAtPath: Partial<Record<string, FieldName>> = {
   title: 'title',
+  category: 'category',
   description: 'description',
   startsAt: 'startsAt',
   endsAt: 'endsAt',
@@ -177,6 +181,15 @@ export function EventForm({
             label={m.events_field_title()}
             maxLength={eventLimits.title}
             required
+          />
+        )}
+      </form.Field>
+      <form.Field name="category">
+        {(field) => (
+          <TextField
+            field={field}
+            label={m.events_field_category()}
+            maxLength={eventLimits.category}
           />
         )}
       </form.Field>

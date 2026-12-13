@@ -214,8 +214,8 @@ const listedFields = {
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /**
- * The Person's pending or active Registration for the Event with `shortCode`, with
- * its payment's invoice, if any, and the Event's join link and Org.
+ * The Person's pending or active Registration, falling back to a cancelled one
+ * only to distinguish a cancellation from never registering.
  */
 export async function findCurrentRegistration(
   db: Db,
@@ -247,13 +247,9 @@ export async function findCurrentRegistration(
         eq(payment.orderId, registration.orderId),
       ),
     )
-    .where(
-      and(
-        eq(event.shortCode, shortCode),
-        eq(registration.personId, personId),
-        inArray(registration.status, ['pending', 'active']),
-      ),
-    )
+    .where(and(eq(event.shortCode, shortCode), eq(registration.personId, personId)))
+    .orderBy(asc(eq(registration.status, 'cancelled')))
+    .limit(1)
   return found
 }
 

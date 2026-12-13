@@ -146,7 +146,7 @@ function TicketTypeDialog({
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} className="max-h-[95dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {ticketType
@@ -194,7 +194,13 @@ function TicketTypeDialog({
   )
 }
 
-type TicketTypeValues = { name: string; price: string; vatRate: string; capacity: string }
+type TicketTypeValues = {
+  name: string
+  ticketDescription: string
+  price: string
+  vatRate: string
+  capacity: string
+}
 
 type FieldName = keyof TicketTypeValues
 
@@ -202,6 +208,7 @@ type FieldName = keyof TicketTypeValues
 function toInput(values: TicketTypeValues) {
   return {
     name: values.name,
+    description: values.ticketDescription,
     priceCents: parseMoney(values.price) ?? Number.NaN,
     vatRateBp: parseVatRate(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
@@ -211,6 +218,7 @@ function toInput(values: TicketTypeValues) {
 /** The field that shows an issue at each path of the server's input. */
 const fieldAtPath: Partial<Record<string, FieldName>> = {
   name: 'name',
+  description: 'ticketDescription',
   priceCents: 'price',
   vatRateBp: 'vatRate',
   capacity: 'capacity',
@@ -218,6 +226,7 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
 
 const invalidMessage: Record<FieldName, () => string> = {
   name: m.ticket_types_name_invalid,
+  ticketDescription: m.ticket_types_description_invalid,
   price: m.ticket_types_price_invalid,
   vatRate: m.ticket_types_vat_rate_invalid,
   capacity: m.events_capacity_invalid,
@@ -239,6 +248,7 @@ function TicketTypeForm({
   const form = useForm({
     defaultValues: {
       name: ticketType?.name ?? '',
+      ticketDescription: ticketType?.description ?? '',
       price: ticketType ? amountText(ticketType.priceCents) : '',
       vatRate: ticketType ? vatRateText(ticketType.vatRateBp) : '0',
       capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
@@ -270,6 +280,15 @@ function TicketTypeForm({
             label={m.ticket_types_field_name()}
             maxLength={ticketTypeLimits.name}
             required
+          />
+        )}
+      </form.Field>
+      <form.Field name="ticketDescription">
+        {(field) => (
+          <TextField
+            field={field}
+            label={m.events_field_description()}
+            maxLength={ticketTypeLimits.description}
           />
         )}
       </form.Field>

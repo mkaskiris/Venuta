@@ -4,6 +4,7 @@ import { currency } from './currency.ts'
 /** Maximum lengths, shared by the schema and the Event form. */
 export const eventLimits = {
   title: 120,
+  category: 60,
   description: 5000,
   venueName: 200,
   address: 500,
@@ -53,6 +54,7 @@ const eventLocation = z.discriminatedUnion('kind', [
 export const eventInput = z
   .object({
     title: text(eventLimits.title),
+    category: z.string().trim().max(eventLimits.category).default(''),
     description: z.string().trim().max(eventLimits.description).default(''),
     startsAt: instant,
     endsAt: instant,
