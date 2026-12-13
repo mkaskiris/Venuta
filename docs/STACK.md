@@ -16,7 +16,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Env validation | **t3env** | Fails the build on missing or wrong env vars |
 | Duplicate code | **jscpd** | Not a gate: reviews list the copy-pasted blocks a diff touches (`venuta-review/scripts/duplicates.mjs`) and judge them |
 | Web framework | **TanStack Start**, **Query**, **Router**, **Form**, **Table** | Pinned versions. Use `docs/tanstack-skills.md`, not memory. Prefer TanStack CLI add-ons over hand-wiring; not used: `neon` (provisions a throwaway neon.new database and the serverless driver), `clerk`, `prisma`, `convex`, `tRPC`, `eslint` |
-| UI | **Tailwind CSS + shadcn/ui** | Owned components, so orgs can be white-labelled |
+| UI | **Tailwind CSS + shadcn/ui** | Owned components, so orgs can be white-labelled. Self-host Anton and IBM Plex Sans through **Fontsource** |
 | API | **oRPC** mounted under `/api` | Typed calls plus OpenAPI from the same router; that router is also the future public API. Server functions for web-only UI calls |
 | Validation | **Zod** | Shared by oRPC, forms and env |
 | ORM | **Drizzle** with the **`pg`** driver (`drizzle-orm/node-postgres`); migrations via `drizzle-kit` | One driver for local Postgres, CI and Neon (through Hyperdrive). `@neondatabase/serverless` speaks HTTP/WebSocket and cannot reach local Postgres |

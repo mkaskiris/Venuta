@@ -30,7 +30,9 @@ export const Route = createFileRoute('/events/$slug')({
     }
     return { title: page.event.title }
   },
-  head: ({ loaderData }) => ({ meta: loaderData ? [{ title: loaderData.title }] : [] }),
+  head: ({ loaderData }) => ({
+    meta: loaderData ? [{ title: `${loaderData.title} · Venuta` }] : [],
+  }),
   component: PublicEvent,
 })
 
