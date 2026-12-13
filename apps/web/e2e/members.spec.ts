@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
-import { addMember, createOrg, signedInPerson, signInPage } from './arrange'
+import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
+import { layoutShots } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -55,6 +56,30 @@ test("an admin manages staff but can't change the owner", async ({ page, request
   await staffRole.selectOption('admin')
   await expect(staffRole).toHaveValue('admin')
   await shot('staff-promoted')
+})
+
+test("an owner's Members screen fits a phone, in light and dark", async ({ page, request }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  await addMember(
+    owner,
+    org,
+    await signedInPerson(request, 'Adelaide Abernathy-Whitfield'),
+    'admin',
+  )
+  await addMember(owner, org, await signedInPerson(request, 'Stacy Staff'), 'staff')
+  const email = `bartholomew.featherstonehaugh.${newEmail()}`
+  await invite(owner, org, email, 'staff')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
+  await expect(page.getByLabel('Role of Adelaide Abernathy-Whitfield')).toHaveValue('admin')
+  await expect(page.getByLabel('Role of Stacy Staff')).toHaveValue('staff')
+  await expect(
+    page.getByRole('button', { name: `Revoke the invitation for ${email}` }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send invitation' })).toBeVisible()
+  await layoutShots(page, shot, 'members')
 })
 
 test('the last owner is refused leaving', async ({ page }) => {

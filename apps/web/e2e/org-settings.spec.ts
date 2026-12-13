@@ -1,5 +1,6 @@
 import { addMember, createOrg, signedInPerson, signInPage, supportEmail } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport, layoutShots } from './layout'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
@@ -58,6 +59,22 @@ test('an owner sees how to connect Stripe in its settings', async ({ page }) => 
   await shot('stripe-not-connected')
 })
 
+test("an owner's settings fit a phone, in light and dark", async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, {
+    name: 'The Northwind Collective for Independent Designers',
+    logo: 'https://example.com/northwind-collective-for-independent-designers/logo.png',
+    termsUrl: 'https://northwind-collective.example/legal/terms-and-conditions-of-sale',
+  })
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
+  await expect(page.getByLabel('Name')).toHaveValue(org.name)
+  await expect(page.getByLabel('Terms URL')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect Stripe' })).toBeEnabled()
+  await layoutShots(page, shot, 'settings')
+})
+
 test('an admin edits the Org name in its settings', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -84,7 +101,10 @@ test("staff see the Org's Stripe status in its settings, but can't edit the Org"
   request,
 }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
+  const org = await createOrg(owner, {
+    name: 'Acme',
+    termsUrl: 'https://acme.example/legal/terms-and-conditions-of-sale-for-every-event',
+  })
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
@@ -101,6 +121,8 @@ test("staff see the Org's Stripe status in its settings, but can't edit the Org"
   await expect(page.getByRole('button', { name: 'Connect Stripe' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Disconnect Stripe' })).toHaveCount(0)
   await shot('settings-for-staff')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fitsViewport(page)
 })
 
 test("a non-member gets Organization not found for an Org's settings", async ({

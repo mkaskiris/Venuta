@@ -9,9 +9,9 @@ import { useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
 import { LoadMore } from '#/components/load-more'
+import { PageHeader, PageSection } from '#/components/page-section'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
@@ -58,11 +58,8 @@ function OrgMembers() {
   const { data: me } = useSuspenseQuery(orpc.me.queryOptions())
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-bold">{m.members_title()}</h1>
-        <p className="text-muted-foreground">{m.members_description()}</p>
-      </header>
+    <main className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
+      <PageHeader title={m.members_title()} description={m.members_description()} />
       <MemberList
         organizationId={org.id}
         orgSlug={orgSlug}
@@ -71,7 +68,7 @@ function OrgMembers() {
       />
       <InviteForm organizationId={org.id} orgSlug={orgSlug} />
       <PendingInvitations orgSlug={orgSlug} />
-      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
+      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="mt-8 inline-block text-sm">
         {m.org_back()}
       </Link>
     </main>
@@ -96,8 +93,7 @@ function MemberList({
   const items = members.data?.pages.flatMap((page) => page.items)
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-semibold">{m.members_list_title()}</h2>
+    <PageSection title={m.members_list_title()}>
       {members.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
@@ -109,7 +105,7 @@ function MemberList({
         </Alert>
       ) : null}
       {items?.length ? (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y border-t">
           {items.map((member) => {
             // Shown only where the plugin would allow it; the plugin still decides.
             // Leave is how you remove yourself; another owner demotes an owner.
@@ -118,11 +114,12 @@ function MemberList({
             return (
               <li
                 key={member.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-3 wrap-anywhere"
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4"
               >
-                <span className="text-sm">
-                  {m.members_item({ name: member.name, email: member.email })}
-                </span>
+                <div className="min-w-0 wrap-anywhere">
+                  <p className="font-semibold">{member.name}</p>
+                  <p className="text-sm text-muted-foreground">{member.email}</p>
+                </div>
                 {roles.length ? (
                   <div className="flex items-center gap-2">
                     <NativeSelect
@@ -165,7 +162,7 @@ function MemberList({
         </ul>
       ) : null}
       <LoadMore query={members} />
-    </section>
+    </PageSection>
   )
 }
 
@@ -199,13 +196,8 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
   })
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{m.members_invite_title()}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <PageSection title={m.members_invite_title()}>
+      <div className="max-w-md space-y-4">
         <AuthForm
           key={formKey}
           form={form}
@@ -232,8 +224,8 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
             {m.members_invited({ email: invited })}
           </output>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </PageSection>
   )
 }
 
@@ -251,8 +243,7 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
   const items = invitations.data?.pages.flatMap((page) => page.items)
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-semibold">{m.members_pending_title()}</h2>
+    <PageSection title={m.members_pending_title()}>
       {invitations.isError || revoke.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
@@ -260,13 +251,13 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
       ) : null}
       {items &&
         (items.length ? (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y border-t">
             {items.map((invitation) => (
               <li
                 key={invitation.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-3 wrap-anywhere"
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4"
               >
-                <span className="text-sm">
+                <span className="min-w-0 text-sm wrap-anywhere">
                   {m.members_pending_item({
                     email: invitation.email,
                     role: roleLabel(invitation.role),
@@ -289,6 +280,6 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
           <p className="text-sm text-muted-foreground">{m.members_pending_empty()}</p>
         ))}
       <LoadMore query={invitations} />
-    </section>
+    </PageSection>
   )
 }

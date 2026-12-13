@@ -1,5 +1,5 @@
 import { orgContactLimits } from '@venuta/core/rules'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
+import { PageSection } from '#/components/page-section'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { m } from '#/paraglide/messages'
@@ -48,31 +48,23 @@ export function TermsUrlField({ defaultValue }: { defaultValue: string | null })
 }
 
 /** The Org's support email and terms URL, for Members who can't change them. */
-export function OrgContactCard({
+export function OrgContactSection({
   org,
 }: {
   org: { supportEmail: string; termsUrl: string | null }
 }) {
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="text-xl">{m.org_contact_title()}</h2>
-        </CardTitle>
-        <CardDescription>{m.org_contact_owner_only()}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <dl className="space-y-2 text-sm">
-          <div>
-            <dt className="font-medium">{m.org_support_email()}</dt>
-            <dd>{org.supportEmail}</dd>
-          </div>
-          <div>
-            <dt className="font-medium">{m.org_terms_url()}</dt>
-            <dd className="break-all">{org.termsUrl ?? m.org_terms_url_none()}</dd>
-          </div>
-        </dl>
-      </CardContent>
-    </Card>
+    <PageSection title={m.org_contact_title()} description={m.org_contact_owner_only()}>
+      <dl className="divide-y border-t text-sm">
+        <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
+          <dt className="font-semibold">{m.org_support_email()}</dt>
+          <dd className="wrap-anywhere">{org.supportEmail}</dd>
+        </div>
+        <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
+          <dt className="font-semibold">{m.org_terms_url()}</dt>
+          <dd className="wrap-anywhere">{org.termsUrl ?? m.org_terms_url_none()}</dd>
+        </div>
+      </dl>
+    </PageSection>
   )
 }
