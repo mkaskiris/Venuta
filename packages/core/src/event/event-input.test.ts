@@ -3,6 +3,7 @@ import { eventInput } from './event-input.ts'
 
 const valid = {
   title: 'Tech Summit',
+  category: 'Conference',
   description: 'Talks and workshops.',
   startsAt: new Date('2099-03-29T08:00:00Z'),
   endsAt: new Date('2099-03-29T17:00:00Z'),
@@ -47,6 +48,7 @@ describe('eventInput', () => {
   })
 
   it.each([
+    ['a category over 60 characters', { category: 'a'.repeat(61) }, 'category'],
     ['a blank title', { title: '   ' }, 'title'],
     ['a title over 120 characters', { title: 'a'.repeat(121) }, 'title'],
     ['a description over 5000 characters', { description: 'a'.repeat(5001) }, 'description'],

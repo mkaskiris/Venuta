@@ -32,6 +32,7 @@ import { event } from './event.router'
 
 const summit: EventFormInput = {
   title: 'Tech Summit',
+  category: 'Conference',
   description: 'Talks and workshops.',
   startsAt: '2099-07-01T10:00',
   endsAt: '2099-07-01T18:00',
@@ -51,6 +52,7 @@ describe('event.create', () => {
     expect(created).toEqual({
       id: expect.any(String),
       title: 'Tech Summit',
+      category: 'Conference',
       description: 'Talks and workshops.',
       startsAt: new Date('2099-07-01T07:00:00Z'),
       endsAt: new Date('2099-07-01T15:00:00Z'),
@@ -722,6 +724,7 @@ describe('event.getPublished', () => {
     expect(page).toEqual({
       event: {
         title: 'Tech Summit',
+        category: 'Conference',
         description: 'Talks and workshops.',
         startsAt: new Date('2099-07-01T07:00:00Z'),
         endsAt: new Date('2099-07-01T15:00:00Z'),
@@ -734,7 +737,13 @@ describe('event.getPublished', () => {
         soldOut: false,
         currency: 'EUR',
         ticketTypes: [
-          { id: expect.any(String), name: 'General admission', priceCents: 0, soldOut: false },
+          {
+            id: expect.any(String),
+            name: 'General admission',
+            description: '',
+            priceCents: 0,
+            soldOut: false,
+          },
         ],
       },
       viewer: null,

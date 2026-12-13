@@ -4,6 +4,7 @@ import { text } from './event-input.ts'
 /** Limits shared by the schema and the Ticket Type form. */
 export const ticketTypeLimits = {
   name: 120,
+  description: 500,
   /** Minor units: 1,000,000.00 in a two-decimal currency. */
   priceCents: 100_000_000,
   capacity: 1_000_000,
@@ -12,6 +13,7 @@ export const ticketTypeLimits = {
 /** What an owner or admin enters for a Ticket Type. Price and VAT rate are integers: minor units and basis points. */
 export const ticketTypeInput = z.object({
   name: text(ticketTypeLimits.name),
+  description: z.string().trim().max(ticketTypeLimits.description).default(''),
   priceCents: z.number().int().min(0).max(ticketTypeLimits.priceCents),
   /** 0–100%: the bound only catches typos such as 210 for 21. */
   vatRateBp: z.number().int().min(0).max(10_000),

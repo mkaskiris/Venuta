@@ -16,6 +16,7 @@ import { event, registration, ticketType } from './event.schema.ts'
 const ticketTypeFields = {
   id: ticketType.id,
   name: ticketType.name,
+  description: ticketType.description,
   priceCents: ticketType.priceCents,
   vatRateBp: ticketType.vatRateBp,
   capacity: ticketType.capacity,
@@ -41,6 +42,7 @@ export function listOfEvent(db: Db, orgId: string, shortCode: string): Promise<T
 const publishedFields = {
   id: ticketType.id,
   name: ticketType.name,
+  description: ticketType.description,
   priceCents: ticketType.priceCents,
   soldOut: sql<boolean>`not ${hasRoom}`,
 } as const
