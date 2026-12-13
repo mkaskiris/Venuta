@@ -1,0 +1,377 @@
+import type { VariantProps } from 'class-variance-authority'
+import { Plus } from 'lucide-react'
+import type { ComponentProps } from 'react'
+import { PageHeader, PageSection } from '#/components/page-section'
+import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '#/components/ui/alert-dialog'
+import { Button, type buttonVariants } from '#/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardPerforation,
+  CardTitle,
+  StubPanel,
+} from '#/components/ui/card'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '#/components/ui/dialog'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { PosterHeadline } from '#/components/ui/poster-headline'
+import { StatusText } from '#/components/ui/status-text'
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '#/components/ui/table'
+import { Textarea } from '#/components/ui/textarea'
+import css from '#/styles.css?raw'
+
+/** Lists every member of `K`. A variant added to a component fails to compile until it's listed here. */
+const every = <K extends string>(members: Record<K, true>) => Object.keys(members) as K[]
+
+type Variant<T> = NonNullable<T>
+const buttonVariantNames = every<Variant<VariantProps<typeof buttonVariants>['variant']>>({
+  default: true,
+  destructive: true,
+  outline: true,
+  secondary: true,
+  ghost: true,
+  link: true,
+})
+const buttonSizes = every<Variant<VariantProps<typeof buttonVariants>['size']>>({
+  default: true,
+  xs: true,
+  sm: true,
+  lg: true,
+  icon: true,
+  'icon-xs': true,
+  'icon-sm': true,
+  'icon-lg': true,
+})
+const alertVariants = every<Variant<ComponentProps<typeof Alert>['variant']>>({
+  default: true,
+  destructive: true,
+})
+const statuses = every<ComponentProps<typeof StatusText>['variant']>({
+  paid: true,
+  free: true,
+  paymentPending: true,
+  cancelled: true,
+  draft: true,
+  published: true,
+})
+const headlineSizes = every<Variant<ComponentProps<typeof PosterHeadline>['size']>>({
+  default: true,
+  compact: true,
+})
+const selectSizes = every<Variant<ComponentProps<typeof NativeSelect>['size']>>({
+  default: true,
+  sm: true,
+})
+
+/** The custom properties of the first `:root { }` in `block`. */
+function declarations(block: string) {
+  const body = block.match(/:root\s*\{([^}]+)\}/)?.[1] ?? ''
+  const values: Record<string, string> = {}
+  for (const [, name, value] of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) {
+    if (name && value) values[name] = value.trim()
+  }
+  return values
+}
+
+const [lightBlock = '', darkBlock = ''] = css
+  .replace(/\/\*.*?\*\//gs, '')
+  .split(/@media\s*\(prefers-color-scheme:\s*dark\)/)
+const light = declarations(lightBlock)
+const dark = { ...light, ...declarations(darkBlock) }
+
+function resolve(theme: Record<string, string>, value: string): string {
+  const alias = value.match(/^var\(--([\w-]+)\)$/)?.[1]
+  const target = alias ? theme[alias] : undefined
+  return target ? resolve(theme, target) : value
+}
+
+const colors = Object.keys(light).filter((name) =>
+  resolve(light, light[name] ?? '').startsWith('#'),
+)
+const others = Object.keys(light).filter((name) => !colors.includes(name))
+
+export default function DesignSystem() {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-8">
+      <PageHeader
+        title="Design system"
+        description="Dev only. Every token is read from styles.css and every sample is the real component, so this page changes when they do."
+      />
+
+      <PageSection
+        title="Colors"
+        description="Light on the left of each swatch, dark on the right. The app follows the OS theme."
+      >
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-4">
+          {colors.map((name) => {
+            const lightColor = resolve(light, light[name] ?? '')
+            const darkColor = resolve(dark, dark[name] ?? '')
+            return (
+              <div key={name} className="space-y-1.5">
+                <div className="flex h-12 overflow-hidden rounded-md border">
+                  <span className="flex-1" style={{ background: lightColor }} />
+                  <span className="flex-1" style={{ background: darkColor }} />
+                </div>
+                <p className="font-mono text-xs">--{name}</p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {lightColor} · {darkColor}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+        <ul className="font-mono text-xs text-muted-foreground">
+          {others.map((name) => (
+            <li key={name}>
+              --{name}: {light[name]}
+            </li>
+          ))}
+        </ul>
+      </PageSection>
+
+      <PageSection
+        title="Type"
+        description="h1 to h3 are Anton capitals from the base layer; set only the size. Everything else is IBM Plex Sans."
+      >
+        {headlineSizes.map((size) => (
+          <PosterHeadline key={size} as="h3" size={size}>
+            PosterHeadline {size}
+          </PosterHeadline>
+        ))}
+        <h3 className="text-4xl leading-none sm:text-5xl">PageHeader title</h3>
+        <h3 className="text-2xl">PageSection title · CardTitle</h3>
+        <p>Body text. Doors open at 18:00; bring the email we send you.</p>
+        <p className="text-sm text-muted-foreground">Secondary text, for descriptions and hints.</p>
+        <a href="#top">A link</a>
+      </PageSection>
+
+      <PageSection
+        title="Button"
+        description="Pick a variant and size; don't restyle with className."
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {buttonVariantNames.map((variant) => (
+            <Button key={variant} variant={variant}>
+              {variant}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {buttonSizes.map((size) => (
+            <Button key={size} variant="outline" size={size} aria-label={size}>
+              {size.startsWith('icon') ? <Plus /> : size}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button>
+            <Plus /> With icon
+          </Button>
+          <Button disabled>Disabled</Button>
+          <Button variant="outline" aria-invalid>
+            Invalid
+          </Button>
+        </div>
+      </PageSection>
+
+      <PageSection
+        title="Fields"
+        description="Input, Textarea and NativeSelect share fieldStyles. Errors come from aria-invalid."
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label htmlFor="ds-email">Email</Label>
+            <Input id="ds-email" type="email" placeholder="you@company.com" />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="ds-invalid">Invalid</Label>
+            <Input id="ds-invalid" defaultValue="not-an-email" aria-invalid />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="ds-disabled">Disabled</Label>
+            <Input id="ds-disabled" defaultValue="Locked after publish" disabled />
+          </div>
+          {selectSizes.map((size) => (
+            <div key={size} className="grid gap-2">
+              <Label htmlFor={`ds-select-${size}`}>NativeSelect {size}</Label>
+              <NativeSelect id={`ds-select-${size}`} size={size}>
+                <NativeSelectOption>Staff</NativeSelectOption>
+                <NativeSelectOption>Admin</NativeSelectOption>
+                <NativeSelectOption>Owner</NativeSelectOption>
+              </NativeSelect>
+            </div>
+          ))}
+          <div className="grid gap-2 sm:col-span-2">
+            <Label htmlFor="ds-textarea">Textarea</Label>
+            <Textarea id="ds-textarea" placeholder="What attendees should know" />
+          </div>
+        </div>
+      </PageSection>
+
+      <PageSection
+        title="StatusText"
+        description="A coloured word with an icon or dot, never a filled badge."
+      >
+        <div className="flex flex-wrap gap-x-8 gap-y-3">
+          {statuses.map((status) => (
+            <StatusText key={status} variant={status} />
+          ))}
+        </div>
+      </PageSection>
+
+      <PageSection title="Alert">
+        {alertVariants.map((variant) => (
+          <Alert key={variant} variant={variant}>
+            <AlertTitle>Alert {variant}</AlertTitle>
+            <AlertDescription>
+              This event changed since you opened it. Reload to see the latest version.
+            </AlertDescription>
+          </Alert>
+        ))}
+      </PageSection>
+
+      <PageSection
+        title="Card and StubPanel"
+        description="StubPanel over a Card makes a ticket, as AuthCard does; CardPerforation tears off the footer."
+      >
+        <div className="grid items-start gap-8 md:grid-cols-2">
+          <div>
+            <StubPanel barcode>
+              <h3 className="text-4xl leading-tight text-balance sm:text-5xl">Sign in</h3>
+            </StubPanel>
+            <Card>
+              <CardContent>
+                <div className="grid gap-5">
+                  <div className="grid gap-2">
+                    <Label htmlFor="ds-ticket-email">Email</Label>
+                    <Input id="ds-ticket-email" type="email" />
+                  </div>
+                  <Button className="w-full">Sign in</Button>
+                </div>
+              </CardContent>
+              <CardPerforation />
+              <CardFooter>
+                <p className="text-sm">
+                  No account? <a href="#top">Sign up</a>
+                </p>
+              </CardFooter>
+            </Card>
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>CardTitle</CardTitle>
+              <CardDescription>CardDescription sits under the title.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm">CardContent.</p>
+            </CardContent>
+          </Card>
+        </div>
+      </PageSection>
+
+      <PageSection title="Table">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Attendee</TableHead>
+              <TableHead>Ticket</TableHead>
+              <TableHead className="text-right">Price</TableHead>
+              <TableHead>Payment</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell>Ada Lovelace</TableCell>
+              <TableCell>General</TableCell>
+              <TableCell className="text-right">€40.00</TableCell>
+              <TableCell>
+                <StatusText variant="paid" />
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>Alan Turing</TableCell>
+              <TableCell>Community</TableCell>
+              <TableCell className="text-right">€0.00</TableCell>
+              <TableCell>
+                <StatusText variant="free" />
+              </TableCell>
+            </TableRow>
+          </TableBody>
+          <TableCaption>TableCaption</TableCaption>
+        </Table>
+      </PageSection>
+
+      <PageSection title="Dialog and AlertDialog" description="AlertDialog backs ConfirmCancel.">
+        <div className="flex flex-wrap gap-3">
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline">Open Dialog</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Dialog</DialogTitle>
+                <DialogDescription>
+                  A task that needs focus without leaving the page.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button variant="outline">Close</Button>
+                </DialogClose>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive">Open AlertDialog</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Cancel this registration?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Ada loses her seat and gets an email. This can't be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep registration</AlertDialogCancel>
+                <AlertDialogAction variant="destructive">Cancel registration</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </PageSection>
+    </main>
+  )
+}

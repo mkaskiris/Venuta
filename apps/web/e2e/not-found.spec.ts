@@ -16,6 +16,17 @@ test('an unknown URL shows the not-found screen with a link home', async ({ page
   await expect(page).toHaveURL(/\/$/)
 })
 
+// E2E runs the production build, where the dev-only design system page must not exist.
+test('the design system page is not served in production', async ({ page }) => {
+  const shot = screenshots(page)
+
+  const response = await page.goto('/design-system')
+  expect(response?.status()).toBe(404)
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+  await shot('design-system-not-found')
+})
+
 test('a signed-in Person sees the not-found screen for an unknown URL', async ({ page }) => {
   await signInPage(page, 'Ada Lovelace')
   const shot = screenshots(page)
