@@ -4,6 +4,7 @@ import { createRootRouteWithContext, HeadContent, Scripts } from '@tanstack/reac
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
 import { AppHeader } from '#/components/app-header'
+import { orpc } from '#/orpc/client'
 import { getLocale } from '#/paraglide/runtime'
 import PostHogProvider from '../integrations/posthog/provider'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
@@ -19,6 +20,13 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     // https://github.com/TanStack/router/tree/main/examples/react/i18n-paraglide#offline-redirect
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('lang', getLocale())
+    }
+  },
+
+  loader: async ({ context, params }) => {
+    // Render the public header with the right account on the first paint.
+    if (typeof document === 'undefined' && !('orgSlug' in params)) {
+      await context.queryClient.prefetchQuery(orpc.me.queryOptions())
     }
   },
 

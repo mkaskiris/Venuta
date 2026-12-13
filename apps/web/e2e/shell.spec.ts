@@ -3,6 +3,7 @@ import {
   addMember,
   createEvent,
   createOrg,
+  publishEvent,
   publishedEvent,
   signedInPerson,
   signInPage,
@@ -25,7 +26,12 @@ async function shellShots(page: Page, shot: ReturnType<typeof screenshots>, shel
       await page.emulateMedia({ colorScheme })
       await fitsViewport(page)
       await page.evaluate(() =>
-        Promise.all(document.getAnimations().map((animation) => animation.finished)),
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((animation) => animation instanceof CSSTransition)
+            .map((animation) => animation.finished),
+        ),
       )
       await shot(`${shell}-${width}-${colorScheme}`)
     }
@@ -56,9 +62,15 @@ test('a Person can reach each Org, their Profile and sign out from the public he
   const person = await signInPage(page, 'Ada Lovelace')
   const first = await createOrg(person, { name: 'Northwind Collective' })
   const second = await createOrg(person, { name: 'Studio West' })
+  const slug = await createEvent(person, first, { title: 'Design Assembly' })
+  await publishEvent(person, first, slug)
   const shot = screenshots(page)
   await page.setViewportSize({ width: 390, height: 844 })
-  await gotoHydrated(page, '/')
+  const url = `/events/${slug}`
+  // The initial HTML should already show the Person, without flashing Sign in.
+  const html = await (await page.request.get(url)).text()
+  expect(html.split('</header>')[0]).toContain('Ada Lovelace')
+  await gotoHydrated(page, url)
   const header = page.getByRole('banner')
   const account = header.getByRole('button', { name: 'Ada Lovelace' })
   await account.click()
