@@ -57,6 +57,11 @@ for (const [scheme, background, primary, ink] of [
     await expect(page.locator('body')).toHaveCSS('background-color', background)
     await expect(signUp).toHaveCSS('background-color', primary)
     await expect(signUp).toHaveCSS('color', ink)
+    const headline = page.getByRole('heading', { name: 'Venuta' })
+    await expect(headline).toHaveCSS('font-family', /Anton/)
+    await expect(headline).toHaveCSS('text-transform', 'uppercase')
+    await expect(signUp).toHaveCSS('font-family', /IBM Plex Sans/)
+    await expect(signUp).toHaveCSS('text-transform', 'uppercase')
     await shot(scheme)
   })
 }
