@@ -4,6 +4,7 @@ import { authClient } from '#/auth/auth-client'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { PosterHeadline } from '#/components/ui/poster-headline'
 import { myEventsQuery } from '#/modules/event/event.queries'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { useResetSession } from '#/modules/identity/auth-card'
@@ -38,7 +39,10 @@ function Home() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <h1 className="text-4xl font-bold">Venuta</h1>
+      <PosterHeadline>
+        <img src="/venuta.svg" alt="" className="mr-3 inline-block size-[1em] align-top" />
+        Venuta
+      </PosterHeadline>
       <Session me={me} />
     </main>
   )
