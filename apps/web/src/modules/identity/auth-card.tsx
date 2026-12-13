@@ -17,7 +17,7 @@ import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { m } from '#/paraglide/messages'
 
-/** Centered card and form for the auth pages and other single-form pages, such as Org settings. */
+/** Centered card and form for the auth pages and other single-form pages. */
 export function AuthCard({
   title,
   description,
