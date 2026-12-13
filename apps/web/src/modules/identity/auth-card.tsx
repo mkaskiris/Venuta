@@ -5,19 +5,12 @@ import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-cli
 import { minPasswordLength } from '#/auth/password'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
+import { Card, CardContent, CardFooter, CardPerforation, StubPanel } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { m } from '#/paraglide/messages'
 
-/** Centered card and form for the auth pages and other single-form pages. */
+/** A single task or message with an optional return link. */
 export function AuthCard({
   title,
   description,
@@ -25,22 +18,29 @@ export function AuthCard({
   footer,
 }: {
   title: string
-  description?: ReactNode
+  description?: string
   children?: ReactNode
   footer?: ReactNode
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>
-            <h1 className="text-2xl">{title}</h1>
-          </CardTitle>
-          {description ? <CardDescription>{description}</CardDescription> : null}
-        </CardHeader>
-        {children ? <CardContent>{children}</CardContent> : null}
+    <main className="mx-auto max-w-lg wrap-anywhere px-4 py-8 sm:py-14">
+      <StubPanel barcode>
+        <h1 className="text-4xl leading-tight text-balance sm:text-5xl">{title}</h1>
+      </StubPanel>
+      <Card>
+        <CardContent>
+          <div className="grid gap-5">
+            {description ? <p className="text-muted-foreground">{description}</p> : null}
+            {children}
+          </div>
+        </CardContent>
         {footer ? (
-          <CardFooter className="text-sm text-muted-foreground">{footer}</CardFooter>
+          <>
+            <CardPerforation />
+            <CardFooter>
+              <div className="text-sm">{footer}</div>
+            </CardFooter>
+          </>
         ) : null}
       </Card>
     </main>

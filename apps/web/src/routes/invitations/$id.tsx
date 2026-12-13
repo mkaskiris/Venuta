@@ -107,11 +107,11 @@ function AcceptInvitation({
             <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
           </Alert>
         ) : null}
-        <div className="flex gap-2">
-          <Button className="flex-1" disabled={busy} onClick={accept}>
+        <div className="grid grid-cols-2 gap-3">
+          <Button disabled={busy} onClick={accept}>
             {accepting ? m.invitation_accepting() : m.invitation_accept()}
           </Button>
-          <Button variant="outline" className="flex-1" disabled={busy} onClick={decline}>
+          <Button variant="outline" disabled={busy} onClick={decline}>
             {m.invitation_decline()}
           </Button>
         </div>
@@ -126,11 +126,11 @@ function SignedOut() {
       title={m.invitation_signed_out_title()}
       description={m.invitation_signed_out_description()}
     >
-      <div className="flex gap-2">
-        <Button asChild className="flex-1">
+      <div className="grid grid-cols-2 gap-3">
+        <Button asChild>
           <Link to="/sign-in">{m.auth_sign_in()}</Link>
         </Button>
-        <Button asChild variant="outline" className="flex-1">
+        <Button asChild variant="outline">
           <Link to="/sign-up">{m.auth_sign_up()}</Link>
         </Button>
       </div>

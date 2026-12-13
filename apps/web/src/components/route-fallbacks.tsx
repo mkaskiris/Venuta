@@ -15,7 +15,7 @@ export function AppError(): ReactElement {
         <Alert variant="destructive">
           <AlertDescription>{m.app_error_description()}</AlertDescription>
         </Alert>
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-3">
           {/* Re-runs the loaders and resets the error boundary. */}
           <Button onClick={() => router.invalidate()}>{m.app_error_try_again()}</Button>
           <HomeLink />

@@ -36,7 +36,7 @@ function VerifyEmail() {
 
   return (
     <AuthCard title={m.auth_verified_title()} description={m.auth_verified_description()}>
-      <Button asChild className="w-full">
+      <Button asChild>
         <Link to="/sign-in" search={redirect ? { redirect } : {}}>
           {m.auth_sign_in()}
         </Link>
