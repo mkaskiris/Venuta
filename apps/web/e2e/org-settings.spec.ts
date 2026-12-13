@@ -12,7 +12,7 @@ test('an owner edits the Org name, logo and support contact in its settings', as
   await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible()
   await shot('org-page-settings-link')
 
-  await page.getByRole('link', { name: 'Organization settings' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByLabel('Name')).toHaveValue('Acme')
   await expect(page.getByLabel('Logo URL')).toHaveValue('https://example.com/acme.png')
   await shot('settings')
@@ -30,11 +30,13 @@ test('an owner edits the Org name, logo and support contact in its settings', as
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
+  await page.getByRole('button', { name: /Acme Events owner/i }).click()
   const switcher = page.getByRole('navigation', { name: 'Your organizations' })
   await expect(switcher.getByRole('link', { name: 'Acme Events' })).toBeVisible()
   await shot('org-page-new-name')
+  await page.keyboard.press('Escape')
 
-  await page.getByRole('link', { name: 'Organization settings' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByLabel('Support email')).toHaveValue('tickets@acme.example')
   await expect(page.getByLabel('Terms URL')).toHaveValue('https://acme.example/terms')
   await shot('settings-saved-contact')
@@ -66,7 +68,7 @@ test('an admin edits the Org name in its settings', async ({ page, request }) =>
   await expect(page.getByText('You are admin of this organization.')).toBeVisible()
   await shot('org-page-settings-link')
 
-  await page.getByRole('link', { name: 'Organization settings' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByText(supportEmail)).toBeVisible()
   await expect(page.getByLabel('Support email')).toHaveCount(0)
   await shot('settings-contact-read-only')
@@ -88,7 +90,9 @@ test("staff see the Org's Stripe status in its settings, but can't edit the Org"
 
   await gotoHydrated(page, `/orgs/${org.slug}`)
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
-  await page.getByRole('link', { name: 'Organization settings' }).click()
+  await expect(page.getByRole('button', { name: /Acme staff/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Settings' }).click()
 
   await expect(page.getByText('Not connected.')).toBeVisible()
   await expect(page.getByText('Only the owner can connect or disconnect Stripe.')).toBeVisible()

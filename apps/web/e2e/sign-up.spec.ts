@@ -47,6 +47,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   await expect(page).toHaveURL(new RegExp(`/orgs/${slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
   await expect(page.getByText('You are owner of this organization.')).toBeVisible()
+  await page.getByRole('button', { name: /Acme Events owner/i }).click()
   const switcher = page.getByRole('navigation', { name: 'Your organizations' })
   await expect(switcher.getByRole('link', { name: 'Acme Events' })).toHaveAttribute(
     'aria-current',

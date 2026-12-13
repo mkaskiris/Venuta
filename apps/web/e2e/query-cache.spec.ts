@@ -9,10 +9,12 @@ test('fresh data is not refetched on a preload or a refocus', async ({ page }) =
   const org = await createOrg(owner, { name: 'Acme' })
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}`)
+  await page.getByRole('button', { name: /Acme owner/i }).click()
   await expect(
     page.getByRole('navigation', { name: 'Your organizations' }).getByRole('link'),
   ).toHaveText('Acme')
   await shot('org-page')
+  await page.keyboard.press('Escape')
 
   const calls: string[] = []
   page.on('request', (request) => {

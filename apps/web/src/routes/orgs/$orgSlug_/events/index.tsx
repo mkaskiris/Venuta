@@ -32,7 +32,7 @@ function OrgEvents() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <header className="flex items-start justify-between gap-4">
+      <header className="grid grid-cols-[1fr_auto] items-start gap-4">
         <div className="space-y-1">
           <h1 className="text-3xl font-bold">{m.events_title()}</h1>
           <p className="text-muted-foreground">{m.events_description()}</p>
