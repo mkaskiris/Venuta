@@ -1,7 +1,7 @@
 import { publishedEvent } from './arrange'
 import { expect, test } from './fixtures'
 import { gotoHydrated } from './session'
-import { screenshots } from './shots'
+import { responsiveShots, screenshots } from './shots'
 
 test('the home page serves the Venuta mark as its favicon', async ({ page }) => {
   await gotoHydrated(page, '/')
@@ -65,3 +65,19 @@ for (const [scheme, background, primary, ink] of [
     await shot(scheme)
   })
 }
+
+test('the public home page leads to sign-up and sign-in', async ({ page }) => {
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/')
+  const signUp = page.getByRole('link', { name: 'Sign up' })
+  const signIn = page.getByRole('link', { name: 'Sign in' })
+  await expect(signUp).toHaveAttribute('href', '/sign-up')
+  await expect(signIn).toHaveAttribute('href', '/sign-in')
+  await responsiveShots(page, shot, 'home')
+  await signUp.click()
+  await expect(page.getByLabel('Name')).toBeVisible()
+  await responsiveShots(page, shot, 'sign-up')
+  await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await responsiveShots(page, shot, 'sign-in')
+})

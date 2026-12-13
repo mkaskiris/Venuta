@@ -1,6 +1,6 @@
 import { stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { type Page, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 /**
  * Saves numbered screenshots of each step into `$SHOTS` when it is set, for PR
@@ -34,4 +34,34 @@ async function markVideoStart(page: Page, file: string) {
   // The video file is created when recording starts.
   const { birthtimeMs } = await stat(await video.path()).catch(() => ({ birthtimeMs: 0 }))
   if (birthtimeMs) await writeFile(file, String((Date.now() - birthtimeMs) / 1000))
+}
+
+export async function fitsViewport(page: Page) {
+  await page.evaluate(() => document.fonts.ready)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    await page.evaluate(() => window.innerWidth),
+  )
+}
+
+export async function responsiveShots(
+  page: Page,
+  shot: ReturnType<typeof screenshots>,
+  name: string,
+) {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await fitsViewport(page)
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((animation) => animation instanceof CSSTransition)
+            .map((animation) => animation.finished),
+        ),
+      )
+      await shot(`${name}-${width}-${colorScheme}`)
+    }
+  }
 }

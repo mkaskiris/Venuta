@@ -2,7 +2,7 @@ import { password, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
-import { screenshots } from './shots'
+import { responsiveShots, screenshots } from './shots'
 
 test('a Person who forgot their password resets it by email and signs in with the new one', async ({
   page,
@@ -17,7 +17,7 @@ test('a Person who forgot their password resets it by email and signs in with th
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
   await page.getByLabel('Email').fill(email)
-  await shot('forgot-password')
+  await responsiveShots(page, shot, 'forgot-password')
   await page.getByRole('button', { name: 'Send reset link' }).click()
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
   await shot('check-email')
@@ -27,7 +27,7 @@ test('a Person who forgot their password resets it by email and signs in with th
   await gotoHydrated(page, resetLink)
   await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible()
   await page.getByLabel('New password').fill(newPassword)
-  await shot('set-new-password')
+  await responsiveShots(page, shot, 'set-new-password')
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('heading', { name: 'Password changed' })).toBeVisible()
   await shot('password-changed')

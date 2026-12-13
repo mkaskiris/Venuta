@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test'
 import {
   addMember,
   createEvent,
@@ -10,33 +9,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { gotoHydrated } from './session'
-import { screenshots } from './shots'
-
-async function fitsViewport(page: Page) {
-  await page.evaluate(() => document.fonts.ready)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    await page.evaluate(() => window.innerWidth),
-  )
-}
-
-async function shellShots(page: Page, shot: ReturnType<typeof screenshots>, shell: string) {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 844 })
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme })
-      await fitsViewport(page)
-      await page.evaluate(() =>
-        Promise.all(
-          document
-            .getAnimations()
-            .filter((animation) => animation instanceof CSSTransition)
-            .map((animation) => animation.finished),
-        ),
-      )
-      await shot(`${shell}-${width}-${colorScheme}`)
-    }
-  }
-}
+import { fitsViewport, responsiveShots, screenshots } from './shots'
 
 test('a visitor can sign in or go home from a public Event', async ({ page, request }) => {
   const slug = await publishedEvent(request, { title: 'Design Assembly' })
@@ -49,7 +22,7 @@ test('a visitor can sign in or go home from a public Event', async ({ page, requ
   await expect(home.locator('img')).toBeVisible()
   await expect(signIn).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Design Assembly' })).toBeVisible()
-  await shellShots(page, shot, 'public')
+  await responsiveShots(page, shot, 'public')
   await signIn.click()
   await expect(page).toHaveURL(/\/sign-in/)
   await home.click()
@@ -113,7 +86,7 @@ test('an owner navigates the Org and switches Orgs from Events', async ({ page, 
   const events = header.getByRole('link', { name: 'Events' })
   await expect(events).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('link', { name: 'Design Assembly' })).toBeVisible()
-  await shellShots(page, shot, 'org')
+  await responsiveShots(page, shot, 'org')
 
   await header.getByRole('link', { name: 'Members' }).click()
   await expect(page.getByRole('heading', { name: 'Invite a member' })).toBeVisible()

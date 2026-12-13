@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
-import { screenshots } from './shots'
+import { responsiveShots, screenshots } from './shots'
 
 test('a visitor signs up, verifies their email, signs in, creates an Org and signs out', async ({
   page,
@@ -30,7 +30,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
 
   await gotoHydrated(page, await linkInEmailTo(email))
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
-  await shot('email-verified')
+  await responsiveShots(page, shot, 'email-verified')
 
   await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click()
   await signIn(page, email, password)
@@ -40,9 +40,10 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   // A new Person creates an Org, becomes its owner and lands on its page.
   const slug = `acme-${randomUUID().slice(0, 8)}`
   await page.getByRole('link', { name: 'Create an organization' }).click()
+  await expect(page.getByLabel('Support email')).toHaveValue(email)
+  await responsiveShots(page, shot, 'new-org')
   await page.getByLabel('Name').fill('Acme Events')
   await page.getByLabel('URL').fill(slug)
-  await expect(page.getByLabel('Support email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Create organization' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()

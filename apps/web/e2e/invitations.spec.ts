@@ -3,7 +3,7 @@ import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } fr
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
-import { screenshots } from './shots'
+import { fitsViewport, responsiveShots, screenshots } from './shots'
 
 const invitationSubject = "You're invited"
 
@@ -44,12 +44,12 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   await invitee.goto(link)
   await expect(invitee.getByRole('heading', { name: "You're invited" })).toBeVisible()
   await expect(invitee.getByRole('link', { name: 'Sign up' })).toBeVisible()
-  await inviteeShot('signed-out')
+  await responsiveShots(invitee, inviteeShot, 'signed-out')
 
   await signInPage(invitee, 'Ivy Invitee', email)
   await gotoHydrated(invitee, link)
   await expect(invitee.getByRole('heading', { name: 'Join Acme' })).toBeVisible()
-  await inviteeShot('invitation')
+  await responsiveShots(invitee, inviteeShot, 'invitation')
 
   await invitee.getByRole('button', { name: 'Accept' }).click()
   await expect(invitee).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
@@ -72,7 +72,7 @@ test('an invited Person accepts from the home page', async ({ page, request }) =
   expect(await serverHtml(page, '/')).toContain('Acme invited you as staff.')
   await gotoHydrated(page, '/')
   await expect(page.getByText('Acme invited you as staff.')).toBeVisible()
-  await shot('home-invitation')
+  await responsiveShots(page, shot, 'home-invitation')
 
   await page.getByRole('button', { name: 'Accept' }).click()
   const switcher = page.getByRole('navigation', { name: 'Your organizations' })
@@ -149,4 +149,25 @@ test('staff have no Members page, and are sent back to the Org page', async ({ p
   await gotoHydrated(page, `/orgs/${org.slug}/members`)
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
   await shot('members-redirects-to-org-page')
+})
+
+test('an invitee can read a long Org name on a phone and decline', async ({ page, request }) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'NorthwindCollective'.repeat(4) })
+  const person = await signInPage(page, 'Ivy Invitee')
+  const invitation = await invite(owner, org, person.email, 'staff')
+  const shot = screenshots(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await gotoHydrated(page, '/')
+  await expect(page.getByText(`${org.name} invited you as staff.`)).toBeVisible()
+  await fitsViewport(page)
+  await shot('home-long-name')
+  await gotoHydrated(page, `/invitations/${invitation.id}`)
+  await expect(page.getByRole('heading', { name: `Join ${org.name}` })).toBeVisible()
+  await fitsViewport(page)
+  await shot('invitation-long-name')
+  await page.getByRole('button', { name: 'Decline' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByText('Signed in as Ivy Invitee')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
 })
