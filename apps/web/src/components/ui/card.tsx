@@ -80,6 +80,21 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** A torn-ticket rule across a Card: a dashed line notched at both edges. */
+function CardPerforation({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="card-perforation"
+      aria-hidden="true"
+      className={cn(
+        "relative border-t-2 border-dashed before:absolute before:-top-2.5 before:-left-2.5 before:size-5 before:rounded-full before:bg-background after:absolute after:-top-2.5 after:-right-2.5 after:size-5 after:rounded-full after:bg-background",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function StubPanel({
   barcode = false,
   className,
@@ -121,6 +136,7 @@ function StubPanel({
 export {
   StubPanel,
   Card,
+  CardPerforation,
   CardHeader,
   CardFooter,
   CardTitle,

@@ -116,17 +116,22 @@ type TicketType = { id: string; name: string; version: number }
 
 /**
  * `manager` (an owner or admin) creates a Draft Event in the Org, its free
- * Ticket Type holding `capacity`, no limit by default; returns its URL segment.
+ * Ticket Type holding `capacity`, no limit by default, and described as
+ * `ticketDescription`; returns its URL segment.
  */
 export async function createEvent(
   manager: ApiPerson,
   org: ApiOrg,
   {
     capacity = null,
+    ticketDescription = '',
     ...event
   }: {
     title: string
+    category?: string
+    description?: string
     capacity?: number | null
+    ticketDescription?: string
     startsAt?: string
     endsAt?: string
     location?: { kind: 'online'; url: string }
@@ -136,7 +141,7 @@ export async function createEvent(
     orgSlug: org.slug,
     event: { ...defaultEvent, ...event },
   })
-  if (capacity !== null) {
+  if (capacity !== null || ticketDescription) {
     const code = created.shortCode
     const [ticket] = await manager.rpc<TicketType[]>('event/ticketTypes', {
       orgSlug: org.slug,
@@ -148,7 +153,13 @@ export async function createEvent(
       code,
       ticketTypeId: ticket.id,
       version: ticket.version,
-      ticketType: { name: ticket.name, priceCents: 0, vatRateBp: 0, capacity },
+      ticketType: {
+        name: ticket.name,
+        description: ticketDescription,
+        priceCents: 0,
+        vatRateBp: 0,
+        capacity,
+      },
     })
   }
   return created.slug
@@ -228,6 +239,29 @@ export async function endEvent(slug: string) {
   )
 }
 
+/**
+ * Prices every Ticket Type of the Event at URL segment `slug` at `priceCents`,
+ * straight in the app's database: a paid price needs a Stripe account.
+ */
+export async function priceTicketTypes(slug: string, priceCents: number) {
+  const code = shortCodeOf(slug)
+  if (!code) throw new Error(`No short code in ${slug}`)
+  await inAppDb((db) =>
+    db
+      .update(schema.ticketType)
+      .set({ priceCents })
+      .where(
+        inArray(
+          schema.ticketType.eventId,
+          db
+            .select({ id: schema.event.id })
+            .from(schema.event)
+            .where(eq(schema.event.shortCode, code)),
+        ),
+      ),
+  )
+}
+
 /** The developer's pre-onboarded Stripe test account, or undefined when this machine has none. */
 export function testStripeAccount() {
   return process.env.STRIPE_SECRET_KEY ? process.env.STRIPE_TEST_CONNECTED_ACCOUNT : undefined
@@ -264,9 +298,10 @@ export async function disconnectStripe(org: ApiOrg) {
 export async function publishedEvent(
   request: APIRequestContext,
   event: Parameters<typeof createEvent>[2],
+  orgFields: { name?: string; logo?: string } = {},
 ) {
   const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
+  const org = await createOrg(owner, { name: 'Acme', ...orgFields })
   const slug = await createEvent(owner, org, event)
   await publishEvent(owner, org, slug)
   return slug
