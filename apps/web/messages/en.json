@@ -4,6 +4,7 @@
   "about_page": "About page",
   "example_message": "Welcome to your i18n app.",
   "learn_router": "Learn Paraglide JS",
+  "status_payment_pending": "Payment pending",
   "auth_name": "Name",
   "auth_email": "Email",
   "auth_password": "Password",

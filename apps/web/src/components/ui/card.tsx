@@ -80,7 +80,46 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+function StubPanel({
+  barcode = false,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { barcode?: boolean }) {
+  return (
+    <div
+      data-slot="stub-panel"
+      className={cn("flex overflow-hidden bg-gold text-black", className)}
+      {...props}
+    >
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-5">
+        {children}
+      </div>
+      <div
+        aria-hidden="true"
+        className="relative w-1/6 max-w-17 border-l-2 border-dashed border-[#715519] before:absolute before:-top-2.5 before:-left-3 before:size-5 before:rounded-full before:bg-background after:absolute after:-bottom-2.5 after:-left-3 after:size-5 after:rounded-full after:bg-background"
+      >
+        {barcode && (
+          <svg
+            className="absolute inset-x-1/4 top-[9%] h-[82%] w-1/2"
+            viewBox="0 0 32 264"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M16 0v264"
+              stroke="currentColor"
+              strokeWidth="32"
+              strokeDasharray="2 2 1 3 2.7 1.3 1 3 1.5 2.5 2.8 1.2 1 3 1 3 3 1"
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export {
+  StubPanel,
   Card,
   CardHeader,
   CardFooter,

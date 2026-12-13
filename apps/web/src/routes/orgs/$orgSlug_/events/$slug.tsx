@@ -8,6 +8,7 @@ import { canManageEvents } from '#/auth/roles'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { AttendeeList } from '#/modules/event/attendee-list'
 import {
@@ -96,7 +97,11 @@ function ManageEvent() {
     <main className="mx-auto max-w-2xl space-y-6 p-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-bold">{event.title}</h1>
-        <p className="text-muted-foreground">{statusLabel(event.status)}</p>
+        {event.status === 'draft' ? (
+          <p className="text-muted-foreground">{statusLabel(event.status)}</p>
+        ) : (
+          <StatusText variant={event.status} />
+        )}
       </header>
       {canManageEvents(org.role) ? (
         <EventStatusActions key={`status-${reloads}`} {...writer} />
