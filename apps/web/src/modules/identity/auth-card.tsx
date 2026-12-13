@@ -103,7 +103,7 @@ export function isEmailNotVerified(error: AuthClientError | null) {
  * observer unmounting mid-fetch, as StrictMode does in dev) restores the old
  * data, and the router renders its cached matches while it reloads them.
  */
-export function useResetSession() {
+function useResetSession() {
   const router = useRouter()
   const queryClient = useQueryClient()
   return async () => {

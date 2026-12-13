@@ -48,6 +48,7 @@ test("a Person who signs in after another in the same tab sees none of the other
   await shot('first-person-org-page')
 
   await navigateInApp(page, '/')
+  await page.getByRole('button', { name: 'Olive Owner' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.getByRole('link', { name: 'Sign in' }).click()
   await signIn(page, bea.email, 'correct horse battery staple')

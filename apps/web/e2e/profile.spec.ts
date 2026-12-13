@@ -32,6 +32,7 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await expect(page.getByText('Signed in as Grace Brewster Hopper')).toBeVisible()
   await shot('home-shows-new-name')
 
+  await page.getByRole('button', { name: 'Grace Brewster Hopper' }).click()
   await page.getByRole('link', { name: 'Your profile' }).click()
   await page.reload()
   await expect(page.getByLabel('Name')).toHaveValue('Grace Brewster Hopper')
