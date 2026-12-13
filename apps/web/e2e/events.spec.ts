@@ -23,6 +23,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
 
   await page.getByRole('link', { name: 'New Event' }).click()
   await page.getByLabel('Title').fill('Tech Summit')
+  await page.getByLabel('Category').fill('Conference')
   await page.getByLabel('Description').fill('Talks and workshops.')
   await page.getByLabel('Starts').fill('2099-05-20T09:00')
   await page.getByLabel('Ends').fill('2099-05-20T08:00')
@@ -45,7 +46,9 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Starts')).toHaveValue('2099-05-20T09:00')
   await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
+  await expect(page.getByLabel('Category')).toHaveValue('Conference')
   await shot('created')
+  await page.getByLabel('Category').clear()
 
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await page.getByLabel('Location').selectOption('online')
@@ -60,6 +63,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByLabel('Location')).toHaveValue('online')
   await expect(page.getByLabel('Join link')).toHaveValue('https://meet.example.com/summit')
   await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+  await expect(page.getByLabel('Category')).toHaveValue('')
   await shot('edited')
 
   await page.getByRole('link', { name: 'Back to Events' }).click()

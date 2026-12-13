@@ -104,6 +104,7 @@ describe('event.register', () => {
       member: false,
       registered: true,
       paymentPending: false,
+      cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
       joinLink: null,
@@ -771,6 +772,7 @@ describe('event.getPublished for an attendee', () => {
       member: false,
       registered: true,
       paymentPending: false,
+      cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
       joinLink,
@@ -780,6 +782,7 @@ describe('event.getPublished for an attendee', () => {
       member: false,
       registered: false,
       paymentPending: false,
+      cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
       joinLink: null,
@@ -789,8 +792,17 @@ describe('event.getPublished for an attendee', () => {
     await cancelRegistration(attendee, org.code)
 
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({
+      cancelled: true,
       joinLink: null,
       supportEmail: null,
+    })
+    expect((await viewOf(other, org.code)).viewer?.cancelled).toBe(false)
+
+    await register(attendee, org.code)
+    expect((await viewOf(attendee, org.code)).viewer).toMatchObject({
+      registered: true,
+      cancelled: false,
+      joinLink,
     })
   })
 

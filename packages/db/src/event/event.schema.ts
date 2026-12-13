@@ -30,6 +30,7 @@ export const event = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
+    category: text('category').notNull().default(''),
     description: text('description').notNull().default(''),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
@@ -77,6 +78,7 @@ export const ticketType = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     eventId: text('event_id').notNull(),
     name: text('name').notNull(),
+    description: text('description').notNull().default(''),
     /** VAT included, in the Event's currency's minor units. */
     priceCents: bigint('price_cents', { mode: 'number' }).notNull().default(0),
     /** VAT rate in basis points: 2100 is 21%. */

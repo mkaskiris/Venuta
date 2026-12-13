@@ -253,17 +253,13 @@ export type CancelledRegistration = {
 }
 
 /**
- * Whether the Person's Registration for the Event with `shortCode` is active or
- * waiting for its payment. Only an active one says whether it is paid and gets
- * the join link of an online Event, the Org's support email and, when Stripe issued an
- * invoice for it, its id to open that invoice with.
+ * Only an active Registration reveals payment details, the join link and support email.
  */
 export async function findRegistration(db: Db, shortCode: string, personId: string) {
   const found = await registrations.findCurrentRegistration(db, shortCode, personId)
   if (!found) return undefined
   switch (found.status) {
     case 'cancelled':
-      return undefined
     case 'pending':
       return {
         status: found.status,

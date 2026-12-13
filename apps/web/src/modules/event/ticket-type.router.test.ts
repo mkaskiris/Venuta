@@ -17,7 +17,13 @@ import { event } from './event.router'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
 
-const vip: TicketTypeInput = { name: 'VIP', priceCents: 0, vatRateBp: 2100, capacity: 20 }
+const vip: TicketTypeInput = {
+  name: 'VIP',
+  description: 'Lounge access',
+  priceCents: 0,
+  vatRateBp: 2100,
+  capacity: 20,
+}
 
 function list(context: ORPCContext, org: Org) {
   return call(event.ticketTypes, { orgSlug: org.slug, code: org.code }, { context })
@@ -69,6 +75,7 @@ describe('event.ticketTypes', () => {
       {
         id: org.ticketTypeId,
         name: 'General admission',
+        description: '',
         priceCents: 0,
         vatRateBp: 0,
         capacity: null,
@@ -178,6 +185,7 @@ describe('event.updateTicketType', () => {
 
     const updated = await update(org.owner, org, added, {
       name: 'VIP lounge',
+      description: '',
       priceCents: 5000,
       vatRateBp: 1950,
       capacity: null,
@@ -186,6 +194,7 @@ describe('event.updateTicketType', () => {
     expect(updated).toEqual({
       id: added.id,
       name: 'VIP lounge',
+      description: '',
       priceCents: 5000,
       vatRateBp: 1950,
       capacity: null,

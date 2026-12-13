@@ -37,7 +37,6 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   await expect(row).toContainText(attendee.email)
-  await expect(row).toContainText('Registered')
   await expect(row).toContainText('Free')
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
@@ -123,7 +122,7 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
 
-  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Registered')
+  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Free')
   await expect(page.getByText('1 registered')).toBeVisible()
   await showAttendees(page)
   await expect(page.getByRole('button', { name: /^Cancel/ })).toHaveCount(0)
@@ -143,9 +142,9 @@ test('a Member sees pending, active and cancelled Registrations, each with the p
       name: 'Pia Pending',
       status: 'pending',
       priceCents: 12100,
-      shown: ['Awaiting payment', '€121.00'],
+      shown: ['Payment pending', '€121.00'],
     },
-    { name: 'Ada Active', status: 'active', priceCents: 4950, shown: ['Registered', '€49.50'] },
+    { name: 'Ada Active', status: 'active', priceCents: 4950, shown: ['Paid', '€49.50'] },
     {
       name: 'Cas Cancelled',
       status: 'cancelled',

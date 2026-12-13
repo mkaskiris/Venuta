@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { ticketTypeInput } from './ticket-type-input.ts'
 
-const valid = { name: 'Early bird', priceCents: 12100, vatRateBp: 2100, capacity: 50 }
+const valid = {
+  name: 'Early bird',
+  description: 'Main stage',
+  priceCents: 12100,
+  vatRateBp: 2100,
+  capacity: 50,
+}
 
 describe('ticketTypeInput', () => {
   it.each([
@@ -12,6 +18,7 @@ describe('ticketTypeInput', () => {
   })
 
   it.each([
+    ['a description over 500 characters', { description: 'a'.repeat(501) }, 'description'],
     ['a blank name', { name: '  ' }, 'name'],
     ['a negative price', { priceCents: -1 }, 'priceCents'],
     ['a fractional price', { priceCents: 12.5 }, 'priceCents'],

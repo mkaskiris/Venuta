@@ -54,8 +54,8 @@ export function TicketTypes({
 
   return (
     <section className="space-y-3">
-      <header className="flex items-baseline justify-between gap-4">
-        <h2 className="text-xl font-semibold">{m.ticket_types_title()}</h2>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-2xl">{m.ticket_types_title()}</h2>
         {canManage ? (
           <TicketTypeDialog
             orgSlug={orgSlug}
@@ -64,24 +64,40 @@ export function TicketTypes({
           />
         ) : null}
       </header>
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y border-y">
         {ticketTypes.map((ticketType) => (
-          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{ticketType.name}</p>
-              <p className="text-sm text-muted-foreground">
-                {priceLabel(ticketType.priceCents, event.currency)}
-                {ticketType.priceCents > 0
-                  ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
-                  : null}
-                {' · '}
-                {ticketType.capacity === null
-                  ? m.ticket_types_taken({ taken: ticketType.registeredCount })
-                  : m.ticket_types_taken_of({
-                      taken: ticketType.registeredCount,
-                      capacity: ticketType.capacity,
-                    })}
-              </p>
+          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p className="wrap-anywhere">
+                  <span className="font-semibold">{ticketType.name}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {' · '}
+                    {priceLabel(ticketType.priceCents, event.currency)}
+                    {ticketType.priceCents > 0
+                      ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
+                      : null}
+                  </span>
+                </p>
+                <p className="text-sm tabular-nums">
+                  {ticketType.capacity === null
+                    ? m.ticket_types_taken({ taken: ticketType.registeredCount })
+                    : m.ticket_types_taken_of({
+                        taken: ticketType.registeredCount,
+                        capacity: ticketType.capacity,
+                      })}
+                </p>
+              </div>
+              {ticketType.capacity === null ? null : (
+                <div aria-hidden="true" className="h-1 bg-muted">
+                  <div
+                    className="h-full bg-gold"
+                    style={{
+                      width: `${Math.min(100, (100 * ticketType.registeredCount) / ticketType.capacity)}%`,
+                    }}
+                  />
+                </div>
+              )}
             </div>
             {canManage ? (
               <div className="flex gap-2">
@@ -146,7 +162,7 @@ function TicketTypeDialog({
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} className="max-h-[95dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {ticketType
@@ -194,7 +210,13 @@ function TicketTypeDialog({
   )
 }
 
-type TicketTypeValues = { name: string; price: string; vatRate: string; capacity: string }
+type TicketTypeValues = {
+  name: string
+  ticketDescription: string
+  price: string
+  vatRate: string
+  capacity: string
+}
 
 type FieldName = keyof TicketTypeValues
 
@@ -202,6 +224,7 @@ type FieldName = keyof TicketTypeValues
 function toInput(values: TicketTypeValues) {
   return {
     name: values.name,
+    description: values.ticketDescription,
     priceCents: parseMoney(values.price) ?? Number.NaN,
     vatRateBp: parseVatRate(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
@@ -211,6 +234,7 @@ function toInput(values: TicketTypeValues) {
 /** The field that shows an issue at each path of the server's input. */
 const fieldAtPath: Partial<Record<string, FieldName>> = {
   name: 'name',
+  description: 'ticketDescription',
   priceCents: 'price',
   vatRateBp: 'vatRate',
   capacity: 'capacity',
@@ -218,6 +242,7 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
 
 const invalidMessage: Record<FieldName, () => string> = {
   name: m.ticket_types_name_invalid,
+  ticketDescription: m.ticket_types_description_invalid,
   price: m.ticket_types_price_invalid,
   vatRate: m.ticket_types_vat_rate_invalid,
   capacity: m.events_capacity_invalid,
@@ -239,6 +264,7 @@ function TicketTypeForm({
   const form = useForm({
     defaultValues: {
       name: ticketType?.name ?? '',
+      ticketDescription: ticketType?.description ?? '',
       price: ticketType ? amountText(ticketType.priceCents) : '',
       vatRate: ticketType ? vatRateText(ticketType.vatRateBp) : '0',
       capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
@@ -270,6 +296,15 @@ function TicketTypeForm({
             label={m.ticket_types_field_name()}
             maxLength={ticketTypeLimits.name}
             required
+          />
+        )}
+      </form.Field>
+      <form.Field name="ticketDescription">
+        {(field) => (
+          <TextField
+            field={field}
+            label={m.events_field_description()}
+            maxLength={ticketTypeLimits.description}
           />
         )}
       </form.Field>

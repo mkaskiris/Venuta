@@ -216,7 +216,7 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
 
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText('Payment in progress')).toBeVisible()
-  const startAgain = page.getByRole('button', { name: 'Start again' })
+  const startAgain = page.getByRole('button', { name: 'Pay again' })
   await expect(startAgain).toBeEnabled()
   // The terms accepted on the first Checkout still count.
   await expect(acceptTerms).toHaveCount(0)
@@ -260,7 +260,7 @@ test('a Person who starts again after the Org changed its terms accepts the new 
   })
 
   await gotoHydrated(page, `/events/${slug}`)
-  await page.getByRole('button', { name: 'Start again' }).click()
+  await page.getByRole('button', { name: 'Pay again' }).click()
   await expect(page.getByText("Accept the organizer's terms to buy a ticket.")).toBeVisible()
   await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', newTerms)
   await expect(acceptTerms).not.toBeChecked()
@@ -427,7 +427,7 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await shot('buyer-in-checkout', buyerPage)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(row).toContainText('Awaiting payment')
+  await expect(row).toContainText('Payment pending')
   await expect(page.getByText('1 registered')).toBeVisible()
   await row.scrollIntoViewIfNeeded()
   await shot('awaiting-payment')
@@ -472,7 +472,8 @@ test('an owner sees refunds made in Stripe in the attendee list, partly refunded
   const shot = screenshots(page)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   // The attendee table is wider than the page column; scroll it to the payment.
-  const payment = (label: string) => row.getByRole('cell', { name: label, exact: true })
+  // The Payment cell comes after the Status cell, which says Paid as well.
+  const payment = (label: string) => row.getByRole('cell', { name: label, exact: true }).last()
   const refund = (amountCents: number) =>
     refundInStripe(page.request, { accountId: accountId ?? '', paymentId, amountCents })
 
@@ -660,7 +661,7 @@ test('a Person who starts again is told the organizer can no longer take payment
   await expect(page.getByText('Payment in progress')).toBeVisible()
   await shot('payment-in-progress')
 
-  await page.getByRole('button', { name: 'Start again' }).click()
+  await page.getByRole('button', { name: 'Pay again' }).click()
   await expect(page.getByText(cannotTakePayments)).toBeVisible()
   await expect(page.getByText('Payment in progress')).toHaveCount(0)
   await expect(buy).toBeEnabled()
