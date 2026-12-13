@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { Event, TicketType } from '@venuta/core'
 import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
-import { m } from '#/paraglide/messages'
 
 /** The Org's Events, latest start first. */
 export function orgEventsQuery(orgSlug: string) {
@@ -75,13 +74,4 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
 /** Marks every cached public Event page stale: they show their Org's name, and a Member the join link. */
 export function invalidatePublishedEvents(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() })
-}
-
-/** What an Event's status is called on the page. */
-export function statusLabel(status: Event['status']) {
-  return {
-    draft: m.events_status_draft(),
-    published: m.events_status_published(),
-    cancelled: m.events_status_cancelled(),
-  }[status]
 }

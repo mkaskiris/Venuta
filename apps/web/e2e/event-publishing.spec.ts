@@ -88,7 +88,7 @@ test('an owner cannot move an Event back to Draft while a buyer’s payment is p
   const published = page.locator('main > header').getByText('Published', { exact: true })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(row).toContainText('Awaiting payment')
+  await expect(row).toContainText('Payment pending')
   await row.scrollIntoViewIfNeeded()
   await shot('payment-pending')
 

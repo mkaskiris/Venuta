@@ -6,6 +6,7 @@ import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { StatusText } from '#/components/ui/status-text'
 import {
   Table,
   TableBody,
@@ -14,11 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import {
-  attendeeStatusLabel,
-  canCancelAttendee,
-  paymentLabel,
-} from '#/modules/event/attendee-status'
+import { attendeeStatus, canCancelAttendee, paymentLabel } from '#/modules/event/attendee-status'
 import {
   eventQuery,
   eventRegistrationsQuery,
@@ -63,7 +60,7 @@ export function AttendeeList({
         column.display({
           id: 'status',
           header: () => m.attendees_status(),
-          cell: ({ row }) => attendeeStatusLabel(row.original.status),
+          cell: ({ row }) => <StatusText variant={attendeeStatus(row.original)} />,
         }),
         column.accessor('priceCents', {
           header: () => m.attendees_price(),
@@ -137,8 +134,8 @@ export function AttendeeList({
 
   return (
     <section className="space-y-3">
-      <header className="flex items-baseline justify-between gap-4">
-        <h2 className="text-xl font-semibold">{m.attendees_title()}</h2>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-2xl">{m.attendees_title()}</h2>
         <p className="text-sm text-muted-foreground">
           {event.capacity === null
             ? m.attendees_count({ registered: event.registeredCount })
@@ -159,32 +156,30 @@ export function AttendeeList({
         <p className="text-sm text-muted-foreground">{m.attendees_empty()}</p>
       ) : null}
       {data.length ? (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getAllCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      <table.FlexRender cell={cell} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <Table>
+          <TableHeader>
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getAllCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    <table.FlexRender cell={cell} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       ) : null}
       <LoadMore query={registrations} />
     </section>

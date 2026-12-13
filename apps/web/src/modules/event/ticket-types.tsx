@@ -54,8 +54,8 @@ export function TicketTypes({
 
   return (
     <section className="space-y-3">
-      <header className="flex items-baseline justify-between gap-4">
-        <h2 className="text-xl font-semibold">{m.ticket_types_title()}</h2>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-2xl">{m.ticket_types_title()}</h2>
         {canManage ? (
           <TicketTypeDialog
             orgSlug={orgSlug}
@@ -64,24 +64,40 @@ export function TicketTypes({
           />
         ) : null}
       </header>
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y border-y">
         {ticketTypes.map((ticketType) => (
-          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{ticketType.name}</p>
-              <p className="text-sm text-muted-foreground">
-                {priceLabel(ticketType.priceCents, event.currency)}
-                {ticketType.priceCents > 0
-                  ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
-                  : null}
-                {' · '}
-                {ticketType.capacity === null
-                  ? m.ticket_types_taken({ taken: ticketType.registeredCount })
-                  : m.ticket_types_taken_of({
-                      taken: ticketType.registeredCount,
-                      capacity: ticketType.capacity,
-                    })}
-              </p>
+          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p className="wrap-anywhere">
+                  <span className="font-semibold">{ticketType.name}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {' · '}
+                    {priceLabel(ticketType.priceCents, event.currency)}
+                    {ticketType.priceCents > 0
+                      ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
+                      : null}
+                  </span>
+                </p>
+                <p className="text-sm tabular-nums">
+                  {ticketType.capacity === null
+                    ? m.ticket_types_taken({ taken: ticketType.registeredCount })
+                    : m.ticket_types_taken_of({
+                        taken: ticketType.registeredCount,
+                        capacity: ticketType.capacity,
+                      })}
+                </p>
+              </div>
+              {ticketType.capacity === null ? null : (
+                <div aria-hidden="true" className="h-1 bg-muted">
+                  <div
+                    className="h-full bg-gold"
+                    style={{
+                      width: `${Math.min(100, (100 * ticketType.registeredCount) / ticketType.capacity)}%`,
+                    }}
+                  />
+                </div>
+              )}
             </div>
             {canManage ? (
               <div className="flex gap-2">

@@ -4,7 +4,9 @@ import { canManageEvents } from '#/auth/roles'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { orgEventsQuery, statusLabel } from '#/modules/event/event.queries'
+import { PosterHeadline } from '#/components/ui/poster-headline'
+import { StatusText } from '#/components/ui/status-text'
+import { orgEventsQuery } from '#/modules/event/event.queries'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { orpc } from '#/orpc/client'
@@ -31,11 +33,11 @@ function OrgEvents() {
   const items = events.data?.pages.flatMap((page) => page.items)
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <header className="grid grid-cols-[1fr_auto] items-start gap-4">
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8">
+      <header className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-3xl font-bold">{m.events_title()}</h1>
-          <p className="text-muted-foreground">{m.events_description()}</p>
+          <PosterHeadline size="compact">{m.events_title()}</PosterHeadline>
+          <p className="text-sm text-muted-foreground">{m.events_description()}</p>
         </div>
         {canManageEvents(org.role) ? (
           <Button asChild>
@@ -52,22 +54,28 @@ function OrgEvents() {
       ) : null}
       {items &&
         (items.length ? (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y border-y">
             {items.map((event) => (
-              <li key={event.id} className="space-y-1 p-3">
+              <li
+                key={event.id}
+                className="grid grid-cols-[1fr_7rem] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[1fr_16rem_7rem]"
+              >
                 <Link
                   to="/orgs/$orgSlug/events/$slug"
                   params={{ orgSlug, slug: event.slug }}
-                  className="font-medium underline"
+                  className="w-fit font-semibold wrap-anywhere no-underline hover:underline"
                 >
                   {event.title}
                 </Link>
-                <p className="text-sm text-muted-foreground">
-                  {m.events_item_when({
-                    start: formatInZone(event.startsAt, event.timeZone),
-                    status: statusLabel(event.status),
-                  })}
-                </p>
+                <time
+                  dateTime={event.startsAt.toISOString()}
+                  className="col-start-1 text-sm text-muted-foreground tabular-nums sm:col-start-auto"
+                >
+                  {formatInZone(event.startsAt, event.timeZone)}
+                </time>
+                <div className="col-start-2 row-start-1 row-span-2 sm:col-start-auto sm:row-auto">
+                  <StatusText variant={event.status} />
+                </div>
               </li>
             ))}
           </ul>
