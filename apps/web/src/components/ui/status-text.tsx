@@ -7,6 +7,7 @@ const statuses = {
   free: { label: m.ticket_types_free, icon: Tag, color: "text-muted-foreground" },
   paymentPending: { label: m.status_payment_pending, icon: Clock, color: "text-warning" },
   cancelled: { label: m.events_status_cancelled, icon: X, color: "text-destructive" },
+  draft: { label: m.events_status_draft, icon: null, color: "text-muted-foreground" },
   published: { label: m.events_status_published, icon: null, color: "text-success" },
 }
 

@@ -427,7 +427,7 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await shot('buyer-in-checkout', buyerPage)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(row).toContainText('Awaiting payment')
+  await expect(row).toContainText('Payment pending')
   await expect(page.getByText('1 registered')).toBeVisible()
   await row.scrollIntoViewIfNeeded()
   await shot('awaiting-payment')
@@ -472,7 +472,8 @@ test('an owner sees refunds made in Stripe in the attendee list, partly refunded
   const shot = screenshots(page)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   // The attendee table is wider than the page column; scroll it to the payment.
-  const payment = (label: string) => row.getByRole('cell', { name: label, exact: true })
+  // The Payment cell comes after the Status cell, which says Paid as well.
+  const payment = (label: string) => row.getByRole('cell', { name: label, exact: true }).last()
   const refund = (amountCents: number) =>
     refundInStripe(page.request, { accountId: accountId ?? '', paymentId, amountCents })
 

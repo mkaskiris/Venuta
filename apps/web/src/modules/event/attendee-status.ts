@@ -5,15 +5,15 @@ import { getLocale } from '#/paraglide/runtime'
 
 type Status = Attendee['status']
 
-/** How the attendee list names a Registration's status. */
-export function attendeeStatusLabel(status: Status): string {
+/** Which status text the attendee list shows for a Registration: an active one is Paid or Free by its price. */
+export function attendeeStatus({ status, priceCents }: Pick<Attendee, 'status' | 'priceCents'>) {
   switch (status) {
     case 'pending':
-      return m.attendees_status_pending()
+      return 'paymentPending'
     case 'active':
-      return m.attendees_status_active()
+      return priceCents > 0 ? 'paid' : 'free'
     case 'cancelled':
-      return m.attendees_status_cancelled()
+      return 'cancelled'
     default:
       return status satisfies never
   }

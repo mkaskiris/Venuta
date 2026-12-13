@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { attendeeStatusLabel, canCancelAttendee, paymentLabel } from './attendee-status'
+import { attendeeStatus, canCancelAttendee, paymentLabel } from './attendee-status'
 
 describe('a Registration in the attendee list', () => {
   it.each([
-    ['pending', 'Awaiting payment', false],
-    ['active', 'Registered', true],
-    ['cancelled', 'Cancelled', false],
-  ] as const)('%s is labelled %s; an organizer may cancel it: %s', (status, label, cancellable) => {
-    expect(attendeeStatusLabel(status)).toBe(label)
+    ['pending', 12100, 'paymentPending', false],
+    ['active', 4950, 'paid', true],
+    ['active', 0, 'free', true],
+    ['cancelled', 1005, 'cancelled', false],
+    ['cancelled', 0, 'cancelled', false],
+  ] as const)('%s at %i cents shows as %s; an organizer may cancel it: %s', (status, priceCents, shown, cancellable) => {
+    expect(attendeeStatus({ status, priceCents })).toBe(shown)
     expect(canCancelAttendee(status)).toBe(cancellable)
   })
 })

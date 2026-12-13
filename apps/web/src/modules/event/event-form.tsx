@@ -202,136 +202,146 @@ export function EventForm({
           />
         )}
       </form.Field>
-      <form.Field name="startsAt">
-        {(field) => (
-          <TextField
-            field={field}
-            label={m.events_field_starts_at()}
-            hint={m.events_field_times_hint()}
-            type="datetime-local"
-            required
-          />
-        )}
-      </form.Field>
-      <form.Field name="endsAt">
-        {(field) => (
-          <TextField
-            field={field}
-            label={m.events_field_ends_at()}
-            type="datetime-local"
-            required
-          />
-        )}
-      </form.Field>
-      <form.Field name="timeZone">
-        {(field) => (
-          <Field field={field} label={m.events_field_time_zone()}>
-            {(control) => (
-              <NativeSelect
-                {...control}
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-              >
-                {(timeZones.includes(field.state.value)
-                  ? timeZones
-                  : [field.state.value, ...timeZones]
-                ).map((zone) => (
-                  <NativeSelectOption key={zone} value={zone}>
-                    {zone}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-          </Field>
-        )}
-      </form.Field>
-      <form.Field name="locationKind">
-        {(field) => (
-          <Field field={field} label={m.events_field_location()}>
-            {(control) => (
-              <NativeSelect
-                {...control}
-                value={field.state.value}
-                onChange={(e) =>
-                  field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
-                }
-              >
-                <NativeSelectOption value="in_person">
-                  {m.events_location_in_person()}
-                </NativeSelectOption>
-                <NativeSelectOption value="online">{m.events_location_online()}</NativeSelectOption>
-              </NativeSelect>
-            )}
-          </Field>
-        )}
-      </form.Field>
-      <form.Subscribe selector={(state) => state.values.locationKind}>
-        {(locationKind) =>
-          locationKind === 'in_person' ? (
-            <>
-              <form.Field name="venueName">
-                {(field) => (
-                  <TextField
-                    field={field}
-                    label={m.events_field_venue_name()}
-                    maxLength={eventLimits.venueName}
-                    required
-                  />
-                )}
-              </form.Field>
-              <form.Field name="address">
-                {(field) => (
-                  <TextAreaField
-                    field={field}
-                    label={m.events_field_address()}
-                    maxLength={eventLimits.address}
-                    required
-                  />
-                )}
-              </form.Field>
-            </>
-          ) : (
-            <form.Field name="url">
-              {(field) => (
-                <TextField
-                  field={field}
-                  label={m.events_field_url()}
-                  type="url"
-                  maxLength={eventLimits.url}
-                  required
-                />
+      <div className="grid gap-4 border-t pt-4 md:grid-cols-3">
+        <form.Field name="startsAt">
+          {(field) => (
+            <TextField
+              field={field}
+              label={m.events_field_starts_at()}
+              hint={m.events_field_times_hint()}
+              type="datetime-local"
+              required
+            />
+          )}
+        </form.Field>
+        <form.Field name="endsAt">
+          {(field) => (
+            <TextField
+              field={field}
+              label={m.events_field_ends_at()}
+              type="datetime-local"
+              required
+            />
+          )}
+        </form.Field>
+        <form.Field name="timeZone">
+          {(field) => (
+            <Field field={field} label={m.events_field_time_zone()}>
+              {(control) => (
+                <NativeSelect
+                  {...control}
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                >
+                  {(timeZones.includes(field.state.value)
+                    ? timeZones
+                    : [field.state.value, ...timeZones]
+                  ).map((zone) => (
+                    <NativeSelectOption key={zone} value={zone}>
+                      {zone}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
               )}
-            </form.Field>
-          )
-        }
-      </form.Subscribe>
-      <form.Field name="currency">
-        {(field) => (
-          <Field
-            field={field}
-            label={m.events_field_currency()}
-            hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
-          >
-            {(control) => (
-              <NativeSelect
-                {...control}
-                value={field.state.value || defaultCurrency}
-                disabled={currencyLocked}
-                onChange={(e) => {
-                  const chosen = currencies.find((code) => code === e.target.value)
-                  if (chosen) field.handleChange(chosen)
-                }}
-              >
-                {currencies.map((code) => (
-                  <NativeSelectOption key={code} value={code}>
-                    {code}
+            </Field>
+          )}
+        </form.Field>
+      </div>
+      <div className="grid gap-4 border-t pt-4 sm:grid-cols-[auto_1fr]">
+        <form.Field name="locationKind">
+          {(field) => (
+            <Field field={field} label={m.events_field_location()}>
+              {(control) => (
+                <NativeSelect
+                  {...control}
+                  value={field.state.value}
+                  onChange={(e) =>
+                    field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
+                  }
+                >
+                  <NativeSelectOption value="in_person">
+                    {m.events_location_in_person()}
                   </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-          </Field>
-        )}
-      </form.Field>
+                  <NativeSelectOption value="online">
+                    {m.events_location_online()}
+                  </NativeSelectOption>
+                </NativeSelect>
+              )}
+            </Field>
+          )}
+        </form.Field>
+        <div className="min-w-0 space-y-4">
+          <form.Subscribe selector={(state) => state.values.locationKind}>
+            {(locationKind) =>
+              locationKind === 'in_person' ? (
+                <>
+                  <form.Field name="venueName">
+                    {(field) => (
+                      <TextField
+                        field={field}
+                        label={m.events_field_venue_name()}
+                        maxLength={eventLimits.venueName}
+                        required
+                      />
+                    )}
+                  </form.Field>
+                  <form.Field name="address">
+                    {(field) => (
+                      <TextAreaField
+                        field={field}
+                        label={m.events_field_address()}
+                        maxLength={eventLimits.address}
+                        required
+                      />
+                    )}
+                  </form.Field>
+                </>
+              ) : (
+                <form.Field name="url">
+                  {(field) => (
+                    <TextField
+                      field={field}
+                      label={m.events_field_url()}
+                      type="url"
+                      maxLength={eventLimits.url}
+                      required
+                    />
+                  )}
+                </form.Field>
+              )
+            }
+          </form.Subscribe>
+        </div>
+      </div>
+      <div className="border-t pt-4">
+        <form.Field name="currency">
+          {(field) => (
+            <Field
+              field={field}
+              label={m.events_field_currency()}
+              hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
+            >
+              {(control) => (
+                <NativeSelect
+                  {...control}
+                  value={field.state.value || defaultCurrency}
+                  disabled={currencyLocked}
+                  onChange={(e) => {
+                    const chosen = currencies.find((code) => code === e.target.value)
+                    if (chosen) field.handleChange(chosen)
+                  }}
+                >
+                  {currencies.map((code) => (
+                    <NativeSelectOption key={code} value={code}>
+                      {code}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
+          )}
+        </form.Field>
+      </div>
       {accountCurrency ? (
         <form.Subscribe selector={(state) => state.values.currency || defaultCurrency}>
           {(chosen) =>
@@ -409,7 +419,7 @@ export function Field({
   const errorId = `${field.name}-error`
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ')
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-1.5">
       <Label htmlFor={field.name}>{label}</Label>
       {children({
         id: field.name,
