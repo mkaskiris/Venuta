@@ -32,6 +32,7 @@ import { event } from './event.router'
 
 const summit: EventFormInput = {
   title: 'Tech Summit',
+  category: 'Conference',
   description: 'Talks and workshops.',
   startsAt: '2099-07-01T10:00',
   endsAt: '2099-07-01T18:00',
@@ -51,6 +52,7 @@ describe('event.create', () => {
     expect(created).toEqual({
       id: expect.any(String),
       title: 'Tech Summit',
+      category: 'Conference',
       description: 'Talks and workshops.',
       startsAt: new Date('2099-07-01T07:00:00Z'),
       endsAt: new Date('2099-07-01T15:00:00Z'),
@@ -722,6 +724,7 @@ describe('event.getPublished', () => {
     expect(page).toEqual({
       event: {
         title: 'Tech Summit',
+        category: 'Conference',
         description: 'Talks and workshops.',
         startsAt: new Date('2099-07-01T07:00:00Z'),
         endsAt: new Date('2099-07-01T15:00:00Z'),
@@ -729,12 +732,18 @@ describe('event.getPublished', () => {
         location: { kind: 'online' },
         shortCode: created.shortCode,
         slug: created.slug,
-        org: { name: 'Acme', slug, termsUrl: null },
+        org: { name: 'Acme', slug, logo: null, termsUrl: null },
         status: 'published',
         soldOut: false,
         currency: 'EUR',
         ticketTypes: [
-          { id: expect.any(String), name: 'General admission', priceCents: 0, soldOut: false },
+          {
+            id: expect.any(String),
+            name: 'General admission',
+            description: '',
+            priceCents: 0,
+            soldOut: false,
+          },
         ],
       },
       viewer: null,
@@ -771,6 +780,7 @@ describe('event.getPublished', () => {
     member: false,
     registered: false,
     paymentPending: false,
+    cancelled: false,
     paid: false,
     invoicedRegistrationId: null,
     joinLink: null,
@@ -785,6 +795,7 @@ describe('event.getPublished', () => {
         member: true,
         registered: false,
         paymentPending: false,
+        cancelled: false,
         paid: false,
         invoicedRegistrationId: null,
         joinLink,
@@ -798,6 +809,7 @@ describe('event.getPublished', () => {
         member: true,
         registered: false,
         paymentPending: false,
+        cancelled: false,
         paid: false,
         invoicedRegistrationId: null,
         joinLink,
@@ -809,11 +821,17 @@ describe('event.getPublished', () => {
     ['a signed-out visitor', 'signed out', null],
   ] as const)('gives %s the join link only as a Member', async (_, caller, viewer) => {
     const org = await orgWithPublishedEvent(onlineSummit)
+    const logo = 'https://acme.example/logo.svg'
+    await org.owner.getAuth().api.updateOrganization({
+      body: { organizationId: org.orgId, data: { logo } },
+      headers: org.owner.headers,
+    })
     const context =
       caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
 
     const page = await call(event.getPublished, { code: org.created.shortCode }, { context })
 
+    expect(page.event.org).toEqual({ name: 'Acme', slug: org.slug, logo, termsUrl: null })
     expect(page.viewer).toEqual(viewer)
   })
 
@@ -842,7 +860,7 @@ describe('event.getPublished', () => {
   ])('answers NOT_FOUND for %s, even to its owner', async (_, arrange) => {
     const { owner, code } = await arrange()
 
-    for (const context of [owner, testContext(createTestAuth())]) {
+    for (const context of [owner, (await ownedOrg()).owner, testContext(createTestAuth())]) {
       await expect(call(event.getPublished, { code }, { context })).rejects.toMatchObject({
         code: 'NOT_FOUND',
       })

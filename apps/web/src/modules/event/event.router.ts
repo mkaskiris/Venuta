@@ -68,8 +68,8 @@ export const event = {
 
   /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for
-   * a signed-in Person, with whether their Registration is active or waiting for
-   * its payment; only a Member of its Org or a registered attendee gets the join
+   * a signed-in Person, with whether their Registration is active, pending
+   * or cancelled; only a Member of its Org or a registered attendee gets the join
    * link, and only a registered attendee the Org's support email and the id to open their invoice with.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
@@ -89,6 +89,7 @@ export const event = {
         member: Boolean(membership),
         registered: registration?.status === 'active',
         paymentPending: registration?.status === 'pending',
+        cancelled: registration?.status === 'cancelled',
         paid: registration?.paid ?? false,
         invoicedRegistrationId: registration?.invoicedRegistrationId ?? null,
         joinLink: memberJoinLink ?? registration?.joinLink ?? null,

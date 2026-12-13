@@ -120,6 +120,13 @@
       "when": 1797021986261,
       "tag": "0016_refund",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797166160505,
+      "tag": "0017_event_category_ticket_description",
+      "breakpoints": true
     }
   ]
 }

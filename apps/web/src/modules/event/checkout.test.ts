@@ -137,6 +137,7 @@ describe('choosing a paid Ticket Type', () => {
       member: false,
       registered: false,
       paymentPending: true,
+      cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
       joinLink: null,

@@ -1,16 +1,20 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Card, CardContent, CardHeader, CardPerforation, StubPanel } from '#/components/ui/card'
 import { Label } from '#/components/ui/label'
+import { PosterHeadline } from '#/components/ui/poster-headline'
+import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
 
 /**
  * A Published or Cancelled Event's public page, for anyone. Only the short code after the
@@ -46,65 +50,160 @@ function PublicEvent() {
   const { event, viewer } = data
   const { location, timeZone } = event
   const cancelled = event.status === 'cancelled'
-  const closed = cancelled || hasPassed(event.endsAt)
-  const notice = cancelled ? m.events_status_cancelled() : m.events_public_ended()
+  const ended = !cancelled && hasPassed(event.endsAt)
+  const format =
+    location.kind === 'in_person' ? m.events_location_in_person() : m.events_location_online()
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-bold">{event.title}</h1>
-        <p className="text-muted-foreground">
-          {m.events_public_hosted_by({ org: event.org.name })}
-        </p>
-        {closed ? <p className="font-medium">{notice}</p> : null}
-      </header>
-      {closed ? null : <Registration page={data} />}
-      {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
-      <dl className="grid grid-cols-[8rem_1fr] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
-        <dt>{m.events_field_starts_at()}</dt>
-        <dd>
-          {formatInZone(event.startsAt, timeZone)}
-          <ClientOnly>
-            <ViewerTimeText instant={event.startsAt} timeZone={timeZone} />
-          </ClientOnly>
-        </dd>
-        <dt>{m.events_field_ends_at()}</dt>
-        <dd>
-          {formatInZone(event.endsAt, timeZone)}
-          <ClientOnly>
-            <ViewerTimeText instant={event.endsAt} timeZone={timeZone} />
-          </ClientOnly>
-        </dd>
-        {location.kind === 'in_person' ? (
-          <>
-            <dt>{m.events_field_venue_name()}</dt>
-            <dd>{location.venueName}</dd>
-            <dt>{m.events_field_address()}</dt>
-            <dd>{location.address}</dd>
-          </>
-        ) : (
-          <>
-            <dt>{m.events_field_location()}</dt>
-            <dd>{m.events_location_online()}</dd>
-            {viewer?.joinLink ? (
-              <>
-                <dt>{m.events_field_url()}</dt>
-                <dd>{viewer.joinLink}</dd>
-              </>
-            ) : null}
-          </>
+    <main className="mx-auto max-w-6xl px-4 sm:px-8">
+      <section className="grid gap-8 border-b-2 border-foreground py-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-12">
+        <div className="flex min-w-0 flex-col justify-end gap-4">
+          <p className="flex items-center gap-3.5 text-[13px] font-semibold tracking-[0.09em] uppercase before:h-2.5 before:w-9 before:shrink-0 before:bg-gold">
+            {[event.category, format].filter(Boolean).join(' · ')}
+          </p>
+          <PosterHeadline>{event.title}</PosterHeadline>
+          {cancelled ? <StatusText variant="cancelled" /> : null}
+          {ended ? <p className="font-semibold">{m.events_public_ended()}</p> : null}
+        </div>
+        <TicketStub startsAt={event.startsAt} timeZone={timeZone} orgName={event.org.name} />
+      </section>
+      <div className="grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-x-12">
+        <dl className="grid gap-x-8 gap-y-4 border-b pb-8 sm:grid-cols-2 [&_dd]:whitespace-pre-line [&_dt]:text-[13px] [&_dt]:font-semibold [&_dt]:tracking-[0.09em] [&_dt]:text-muted-foreground [&_dt]:uppercase">
+          <div>
+            <dt>{m.events_field_starts_at()}</dt>
+            <dd>
+              {formatInZone(event.startsAt, timeZone)}
+              <ClientOnly>
+                <ViewerTimeText instant={event.startsAt} timeZone={timeZone} />
+              </ClientOnly>
+            </dd>
+          </div>
+          <div>
+            <dt>{m.events_field_ends_at()}</dt>
+            <dd>
+              {formatInZone(event.endsAt, timeZone)}
+              <ClientOnly>
+                <ViewerTimeText instant={event.endsAt} timeZone={timeZone} />
+              </ClientOnly>
+            </dd>
+          </div>
+          {location.kind === 'in_person' ? (
+            <>
+              <div>
+                <dt>{m.events_field_venue_name()}</dt>
+                <dd>{location.venueName}</dd>
+              </div>
+              <div>
+                <dt>{m.events_field_address()}</dt>
+                <dd>{location.address}</dd>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <dt>{m.events_field_location()}</dt>
+                <dd>{m.events_location_online()}</dd>
+              </div>
+              {viewer?.joinLink ? (
+                <div>
+                  <dt>{m.events_field_url()}</dt>
+                  <dd className="wrap-anywhere">
+                    <a href={viewer.joinLink} target="_blank" rel="noreferrer">
+                      {viewer.joinLink}
+                    </a>
+                  </dd>
+                </div>
+              ) : null}
+            </>
+          )}
+        </dl>
+        {cancelled || ended ? null : (
+          <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start">
+            <Registration page={data} />
+          </div>
         )}
-      </dl>
-      {viewer?.member ? (
-        <Link
-          to="/orgs/$orgSlug/events/$slug"
-          params={{ orgSlug: event.org.slug, slug: event.slug }}
-          className="block text-sm underline"
-        >
-          {m.events_public_manage()}
-        </Link>
-      ) : null}
+        {event.description ? (
+          <section className="space-y-3">
+            <h2 className="text-2xl">{m.events_public_about()}</h2>
+            <p className="max-w-[60ch] whitespace-pre-line">{event.description}</p>
+          </section>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+          <Host name={event.org.name} logo={event.org.logo} />
+          {viewer?.member ? (
+            <Link
+              to="/orgs/$orgSlug/events/$slug"
+              params={{ orgSlug: event.org.slug, slug: event.slug }}
+              className="text-sm"
+            >
+              {m.events_public_manage()}
+            </Link>
+          ) : null}
+        </div>
+      </div>
     </main>
+  )
+}
+
+/** The cover with no photo: a gold ticket stub with the Org, the start date and its time. */
+function TicketStub({
+  startsAt,
+  timeZone,
+  orgName,
+}: {
+  startsAt: Date
+  timeZone: string
+  orgName: string
+}) {
+  const at = new Date(startsAt)
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    at.toLocaleString(getLocale(), { ...options, timeZone })
+  const stamp = 'flex justify-between gap-3 text-[13px] font-semibold tracking-[0.09em] uppercase'
+  return (
+    <StubPanel barcode className="min-h-64">
+      <p className={`${stamp} border-b border-current pb-3`}>
+        <span className="truncate">{orgName}</span>
+      </p>
+      <p className="text-center font-display text-[clamp(4.5rem,20vw,6.5rem)] leading-none whitespace-nowrap uppercase">
+        {part({ day: 'numeric' })} {part({ month: 'short' })}
+      </p>
+      <p className={`${stamp} border-t border-current pt-3`}>
+        <span>
+          {part({ weekday: 'short' })} · {part({ year: 'numeric' })}
+        </span>
+        <span>{part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span>
+      </p>
+    </StubPanel>
+  )
+}
+
+/** "Hosted by" the Org, beside its logo or, without one, a monogram of its name. */
+function Host({ name, logo }: { name: string; logo: string | null }) {
+  const monogram = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => [...word][0])
+    .join('')
+  return (
+    <div className="flex items-center gap-3">
+      {logo ? (
+        <img src={logo} alt="" className="size-10 object-contain" />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="grid size-10 shrink-0 place-items-center border border-[#47433c] bg-black font-display text-lg text-gold uppercase"
+        >
+          {monogram}
+        </span>
+      )}
+      <p className="text-sm">
+        <span className="block text-[13px] text-muted-foreground">
+          {m.events_public_hosted_by()}
+        </span>{' '}
+        <span className="font-semibold">{name}</span>
+      </p>
+    </div>
   )
 }
 
@@ -115,12 +214,13 @@ function hasPassed(instant: Date) {
 type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
- * The Event's Ticket Types with their prices, and registering on a free one,
- * buying a paid one, starting an unpaid Checkout again, cancelling a free one, or
- * why none is possible. A signed-out visitor signs in first and comes back here.
+ * The ticket panel: the Event's Ticket Types with their prices, and registering on a
+ * free one, buying a paid one, paying again for an unpaid Checkout, cancelling a free
+ * one, or why none is possible. A signed-out visitor signs in first and comes back here.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
+  const headingId = useId()
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
@@ -148,22 +248,25 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   function status() {
     if (viewer?.registered) {
       return (
-        <div className="space-y-2">
-          <div className="flex items-center gap-4">
-            <p className="font-medium">{m.registration_registered()}</p>
-            {started || viewer.paid ? null : (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  register.reset()
-                  cancel.mutate({ code: event.shortCode })
-                }}
-              >
-                {cancel.isPending ? m.registration_cancelling() : m.registration_cancel()}
-              </Button>
-            )}
-          </div>
+        <div className="space-y-3">
+          <StatusLine
+            title={m.registration_registered()}
+            status={<StatusText variant={viewer.paid ? 'paid' : 'free'} />}
+            action={
+              started || viewer.paid ? null : (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    register.reset()
+                    cancel.mutate({ code: event.shortCode })
+                  }}
+                >
+                  {cancel.isPending ? m.registration_cancelling() : m.registration_cancel()}
+                </Button>
+              )
+            }
+          />
           {viewer.invoicedRegistrationId ? (
             // Each visit asks Stripe for the link, so hovering must not preload it.
             <Link
@@ -171,7 +274,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               params={{ registrationId: viewer.invoicedRegistrationId }}
               preload={false}
               target="_blank"
-              className="block text-sm underline"
+              className="block text-sm"
             >
               {m.registration_invoice_view()}
             </Link>
@@ -182,9 +285,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
           {viewer.supportEmail ? (
             <p className="text-sm text-muted-foreground">
               {m.registration_support()}{' '}
-              <a href={`mailto:${viewer.supportEmail}`} className="underline">
-                {viewer.supportEmail}
-              </a>
+              <a href={`mailto:${viewer.supportEmail}`}>{viewer.supportEmail}</a>
             </p>
           ) : null}
         </div>
@@ -192,112 +293,172 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     }
     if (viewer?.paymentPending) {
       return (
-        <div className="space-y-2">
-          <div className="flex items-center gap-4">
-            <p className="font-medium">{m.registration_payment_pending()}</p>
-            {started ? null : (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  register.reset()
-                  startAgain.mutate({ code: event.shortCode, needsInvoice })
-                }}
-              >
-                {startAgain.isPending
-                  ? m.registration_starting_again()
-                  : m.registration_start_again()}
-              </Button>
-            )}
-          </div>
+        <div className="space-y-3">
+          <StatusLine
+            title={m.registration_payment_pending()}
+            status={<StatusText variant="paymentPending" />}
+            action={
+              started ? null : (
+                <Button
+                  disabled={pending}
+                  onClick={() => {
+                    register.reset()
+                    startAgain.mutate({ code: event.shortCode, needsInvoice })
+                  }}
+                >
+                  {startAgain.isPending
+                    ? m.registration_starting_again()
+                    : m.registration_pay_again()}
+                </Button>
+              )
+            }
+          />
           {started ? null : <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />}
         </div>
       )
     }
-    if (started) return <p className="font-medium">{m.registration_closed()}</p>
-    if (event.soldOut) return <p className="font-medium">{m.registration_sold_out()}</p>
+    const cancelled = viewer?.cancelled ? (
+      <StatusLine title={m.registration_cancelled()} status={<StatusText variant="cancelled" />} />
+    ) : null
+    if (started) return [cancelled, <StatusLine key="closed" title={m.registration_closed()} />]
+    if (event.soldOut) {
+      return [cancelled, <StatusLine key="sold-out" title={m.registration_sold_out()} />]
+    }
     if (!viewer) {
       return (
-        <Button asChild>
-          <Link to="/sign-in" search={{ redirect: `/events/${event.slug}` }}>
-            {m.registration_sign_in_to_register()}
-          </Link>
-        </Button>
+        <div className="grid">
+          <Button asChild size="lg">
+            <Link to="/sign-in" search={{ redirect: `/events/${event.slug}` }}>
+              {m.registration_sign_in_to_register()}
+            </Link>
+          </Button>
+        </div>
       )
     }
-    return null
+    return cancelled
   }
 
   const open = viewer && !viewer.registered && !viewer.paymentPending && !started
   const canBuy =
     open && event.ticketTypes.some(({ priceCents, soldOut }) => priceCents > 0 && !soldOut)
   const asksTerms = Boolean(canBuy && termsUrl)
+  const showsRefundPolicy = viewer?.registered ? viewer.paid : sellsPaid
 
   return (
-    <section className="space-y-2">
-      {status()}
-      <ul className="divide-y rounded-md border">
-        {event.ticketTypes.map((ticketType) => (
-          <li key={ticketType.id} className="flex items-center justify-between gap-4 p-3">
-            <div>
-              <p className="font-medium">{ticketType.name}</p>
-              <p className="text-sm text-muted-foreground">
-                {priceLabel(ticketType.priceCents, event.currency)}
-              </p>
-            </div>
-            {ticketType.soldOut ? (
-              // A sold-out Event says so once, above.
-              event.soldOut ? null : (
-                <p className="text-sm font-medium">{m.registration_sold_out()}</p>
-              )
-            ) : open ? (
-              <Button
-                disabled={pending || (ticketType.priceCents > 0 && asksTerms && !acceptedTerms)}
-                onClick={() => {
-                  cancel.reset()
-                  startAgain.reset()
-                  register.mutate({
-                    code: event.shortCode,
-                    ticketTypeId: ticketType.id,
-                    acceptedTermsUrl: ticketType.priceCents > 0 && acceptedTerms ? termsUrl : null,
-                    needsInvoice: ticketType.priceCents > 0 && needsInvoice,
-                  })
-                }}
+    <section aria-labelledby={headingId}>
+      <Card>
+        <CardHeader>
+          <h2 id={headingId} className="text-2xl">
+            {m.events_public_tickets()}
+          </h2>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {status()}
+          <ul className="divide-y border-y">
+            {event.ticketTypes.map((ticketType) => (
+              <li
+                key={ticketType.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 py-4"
               >
-                {registerLabel(
-                  ticketType.priceCents > 0,
-                  register.isPending && register.variables?.ticketTypeId === ticketType.id,
-                )}
-              </Button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {asksTerms ? (
-        <Label>
-          <input
-            type="checkbox"
-            checked={acceptedTerms}
-            onChange={(change) => setAcceptedTermsUrl(change.target.checked ? termsUrl : null)}
-          />
-          <span>
-            {m.registration_terms_accept()}{' '}
-            <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer" className="underline">
-              {m.registration_terms_link()}
-            </a>
-          </span>
-        </Label>
-      ) : null}
-      {canBuy ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}
-      {(viewer?.registered ? viewer.paid : sellsPaid) ? (
-        <p className="text-sm text-muted-foreground">{m.registration_refund_policy()}</p>
-      ) : null}
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+                <div className="min-w-0">
+                  <p className="font-semibold wrap-anywhere">{ticketType.name}</p>
+                  {ticketType.description ? (
+                    <p className="text-sm whitespace-pre-line text-muted-foreground wrap-anywhere">
+                      {ticketType.description}
+                    </p>
+                  ) : null}
+                </div>
+                <p className="font-display text-xl uppercase">
+                  {priceLabel(ticketType.priceCents, event.currency)}
+                </p>
+                {ticketType.soldOut ? (
+                  // A sold-out Event says so once, above.
+                  event.soldOut ? null : (
+                    <p className="col-span-2 text-sm font-semibold">{m.registration_sold_out()}</p>
+                  )
+                ) : open ? (
+                  <div className="col-span-2 grid">
+                    <Button
+                      size="lg"
+                      disabled={
+                        pending || (ticketType.priceCents > 0 && asksTerms && !acceptedTerms)
+                      }
+                      onClick={() => {
+                        cancel.reset()
+                        startAgain.reset()
+                        register.mutate({
+                          code: event.shortCode,
+                          ticketTypeId: ticketType.id,
+                          acceptedTermsUrl:
+                            ticketType.priceCents > 0 && acceptedTerms ? termsUrl : null,
+                          needsInvoice: ticketType.priceCents > 0 && needsInvoice,
+                        })
+                      }}
+                    >
+                      {registerLabel(
+                        ticketType.priceCents > 0,
+                        register.isPending && register.variables?.ticketTypeId === ticketType.id,
+                      )}
+                    </Button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {asksTerms ? (
+            <Label>
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(change) => setAcceptedTermsUrl(change.target.checked ? termsUrl : null)}
+              />
+              <span>
+                {m.registration_terms_accept()}{' '}
+                <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer">
+                  {m.registration_terms_link()}
+                </a>
+              </span>
+            </Label>
+          ) : null}
+          {canBuy ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}
+          {error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+        </CardContent>
+        {sellsPaid || showsRefundPolicy ? (
+          <>
+            <CardPerforation />
+            <CardContent className="space-y-2 text-sm text-muted-foreground">
+              {sellsPaid ? <p>{m.registration_prices_include_vat()}</p> : null}
+              {showsRefundPolicy ? <p>{m.registration_refund_policy()}</p> : null}
+            </CardContent>
+          </>
+        ) : null}
+      </Card>
     </section>
+  )
+}
+
+/** A Registration state: what it means for the viewer, its status and what they can do. */
+function StatusLine({
+  title,
+  status,
+  action,
+}: {
+  title: string
+  status?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="space-y-1">
+        <p className="font-semibold">{title}</p>
+        {status}
+      </div>
+      {action}
+    </div>
   )
 }
 

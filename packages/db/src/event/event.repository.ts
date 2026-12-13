@@ -20,6 +20,7 @@ import { event, order, registration, ticketType } from './event.schema.ts'
 export type EventValues = Pick<
   typeof event.$inferInsert,
   | 'title'
+  | 'category'
   | 'description'
   | 'startsAt'
   | 'endsAt'
@@ -33,7 +34,7 @@ export type EventValues = Pick<
 /** What an owner or admin sets on a Ticket Type, as stored. */
 export type TicketTypeValues = Pick<
   typeof ticketType.$inferInsert,
-  'name' | 'priceCents' | 'vatRateBp' | 'capacity'
+  'name' | 'description' | 'priceCents' | 'vatRateBp' | 'capacity'
 >
 
 /** The row a selection of columns and SQL expressions reads as. */
@@ -69,6 +70,7 @@ const hasPaidOrders: SQL<boolean> = sql<boolean>`exists (select 1 from ${order}
 const eventDetailFields = {
   id: event.id,
   title: event.title,
+  category: event.category,
   description: event.description,
   startsAt: event.startsAt,
   endsAt: event.endsAt,
@@ -112,6 +114,7 @@ export const isPublic: SQL = ne(event.status, 'draft')
 // No online_url: the public page never reads the join link.
 const publishedFields = {
   title: event.title,
+  category: event.category,
   description: event.description,
   startsAt: event.startsAt,
   endsAt: event.endsAt,

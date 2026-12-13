@@ -32,6 +32,7 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
     ),
   ).toBeVisible()
   await dialog.getByLabel('Name').fill('VIP')
+  await dialog.getByLabel('Description').fill('Lounge access')
   await dialog.getByLabel('Price including VAT (EUR)').fill('12.50')
   await dialog.getByLabel('VAT rate (%)').fill('21')
   await dialog.getByLabel('Capacity').fill('50')
@@ -51,6 +52,8 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
 
   await vip.getByRole('button', { name: 'Edit' }).click()
   await expect(dialog.getByLabel('VAT rate (%)')).toHaveValue('21')
+  await expect(dialog.getByLabel('Description')).toHaveValue('Lounge access')
+  await dialog.getByLabel('Description').clear()
   await dialog.getByLabel('Name').fill('VIP lounge')
   await dialog.getByLabel('Capacity').fill('')
   await dialog.getByRole('button', { name: 'Save ticket type' }).click()
