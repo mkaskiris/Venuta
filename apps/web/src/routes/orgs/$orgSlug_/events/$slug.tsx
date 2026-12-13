@@ -21,6 +21,7 @@ import {
 import { EventForm, eventValues } from '#/modules/event/event-form'
 import { TicketTypes } from '#/modules/event/ticket-types'
 import { formatInZone } from '#/modules/event/wall-clock'
+import { AuthCard } from '#/modules/identity/auth-card'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
@@ -369,12 +370,12 @@ function EventDetails({ event, notice }: { event: Event; notice: string }) {
 function EventNotFound() {
   const { orgSlug } = Route.useParams()
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-8">
-      <h1 className="text-2xl font-bold">{m.events_not_found_title()}</h1>
-      <p className="text-muted-foreground">{m.events_not_found_description()}</p>
-      <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="underline">
-        {m.events_back()}
-      </Link>
-    </main>
+    <AuthCard title={m.events_not_found_title()} description={m.events_not_found_description()}>
+      <Button asChild variant="outline">
+        <Link to="/orgs/$orgSlug/events" params={{ orgSlug }}>
+          {m.events_back()}
+        </Link>
+      </Button>
+    </AuthCard>
   )
 }

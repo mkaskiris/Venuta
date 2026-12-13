@@ -6,18 +6,11 @@ import { imageUrlLimits, profileLimits } from '@venuta/core/rules'
 import { type FormEvent, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
+import { AuthCard } from '#/modules/identity/auth-card'
 import { client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -84,76 +77,65 @@ function ProfilePage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h1 className="text-2xl">{m.profile_title()}</h1>
-          </CardTitle>
-          <CardDescription>{m.profile_description()}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* Keyed by the saved values, so the inputs show them after a save. */}
-          <form
-            key={JSON.stringify(profile)}
-            method="post"
-            onSubmit={onSubmit}
-            className="space-y-4"
-            noValidate
-          >
-            <ProfileField
-              name="name"
-              label={m.profile_name()}
-              defaultValue={profile.name}
-              invalid={invalid}
-              autoComplete="name"
-              maxLength={profileLimits.name}
-              required
-            />
-            <ProfileField
-              name="headline"
-              label={m.profile_headline()}
-              defaultValue={profile.headline}
-              invalid={invalid}
-              maxLength={profileLimits.headline}
-            />
-            <ProfileField
-              name="company"
-              label={m.profile_company()}
-              defaultValue={profile.company}
-              invalid={invalid}
-              autoComplete="organization"
-              maxLength={profileLimits.company}
-            />
-            <ProfileField
-              name="avatarUrl"
-              label={m.profile_avatar_url()}
-              hint={m.profile_avatar_url_hint()}
-              defaultValue={profile.avatarUrl}
-              invalid={invalid}
-              type="url"
-              maxLength={imageUrlLimits.max}
-            />
-            {outcome === 'failed' ? (
-              <Alert variant="destructive">
-                <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
-              </Alert>
-            ) : null}
-            {outcome === 'saved' ? (
-              <output className="block text-sm text-muted-foreground">{m.profile_saved()}</output>
-            ) : null}
-            <Button type="submit" disabled={pending}>
-              {pending ? m.profile_saving() : m.profile_save()}
-            </Button>
-          </form>
-        </CardContent>
-        <CardFooter className="text-sm text-muted-foreground">
-          <Link to="/" className="underline">
-            {m.profile_back_home()}
-          </Link>
-        </CardFooter>
-      </Card>
-    </main>
+    <AuthCard
+      title={m.profile_title()}
+      description={m.profile_description()}
+      footer={<Link to="/">{m.profile_back_home()}</Link>}
+    >
+      {/* Keyed by the saved values, so the inputs show them after a save. */}
+      <form
+        key={JSON.stringify(profile)}
+        method="post"
+        onSubmit={onSubmit}
+        className="grid gap-4"
+        noValidate
+      >
+        <ProfileField
+          name="name"
+          label={m.profile_name()}
+          defaultValue={profile.name}
+          invalid={invalid}
+          autoComplete="name"
+          maxLength={profileLimits.name}
+          required
+        />
+        <ProfileField
+          name="headline"
+          label={m.profile_headline()}
+          defaultValue={profile.headline}
+          invalid={invalid}
+          maxLength={profileLimits.headline}
+        />
+        <ProfileField
+          name="company"
+          label={m.profile_company()}
+          defaultValue={profile.company}
+          invalid={invalid}
+          autoComplete="organization"
+          maxLength={profileLimits.company}
+        />
+        <ProfileField
+          name="avatarUrl"
+          label={m.profile_avatar_url()}
+          hint={m.profile_avatar_url_hint()}
+          defaultValue={profile.avatarUrl}
+          invalid={invalid}
+          type="url"
+          maxLength={imageUrlLimits.max}
+        />
+        {outcome === 'failed' ? (
+          <Alert variant="destructive">
+            <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+          </Alert>
+        ) : null}
+        {outcome === 'saved' ? (
+          <output className="text-sm font-semibold text-success">{m.profile_saved()}</output>
+        ) : null}
+        <Button type="submit" disabled={pending}>
+          {pending ? m.profile_saving() : m.profile_save()}
+        </Button>
+      </form>
+    </AuthCard>
   )
 }
 

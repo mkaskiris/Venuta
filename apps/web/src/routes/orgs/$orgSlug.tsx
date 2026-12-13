@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
+import { AuthCard } from '#/modules/identity/auth-card'
 import { roleLabel } from '#/modules/organization/invitation.queries'
 import { memberError, useLeaveOrg } from '#/modules/organization/member.queries'
 import { orpc } from '#/orpc/client'
@@ -72,12 +73,10 @@ function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug
 
 function OrgNotFound() {
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-8">
-      <h1 className="text-2xl font-bold">{m.org_not_found_title()}</h1>
-      <p className="text-muted-foreground">{m.org_not_found_description()}</p>
-      <Link to="/" className="underline">
-        {m.profile_back_home()}
-      </Link>
-    </main>
+    <AuthCard title={m.org_not_found_title()} description={m.org_not_found_description()}>
+      <Button asChild variant="outline">
+        <Link to="/">{m.profile_back_home()}</Link>
+      </Button>
+    </AuthCard>
   )
 }

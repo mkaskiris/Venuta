@@ -64,7 +64,7 @@ function NewPasswordForm({ token }: { token: string }) {
         title={m.auth_password_changed_title()}
         description={m.auth_password_changed_description()}
       >
-        <Button asChild className="w-full">
+        <Button asChild>
           <Link to="/sign-in">{m.auth_sign_in()}</Link>
         </Button>
       </AuthCard>
