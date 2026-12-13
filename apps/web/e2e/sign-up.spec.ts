@@ -32,7 +32,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
   await shot('email-verified')
 
-  await page.getByRole('link', { name: 'Sign in' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click()
   await signIn(page, email, password)
   await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
   await shot('signed-in')
@@ -47,6 +47,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   await expect(page).toHaveURL(new RegExp(`/orgs/${slug}$`))
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
   await expect(page.getByText('You are owner of this organization.')).toBeVisible()
+  await page.getByRole('button', { name: /Acme Events owner/i }).click()
   const switcher = page.getByRole('navigation', { name: 'Your organizations' })
   await expect(switcher.getByRole('link', { name: 'Acme Events' })).toHaveAttribute(
     'aria-current',
@@ -55,6 +56,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   await shot('org-created')
 
   await gotoHydrated(page, '/')
+  await page.getByRole('button', { name: 'Ada Lovelace' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
 

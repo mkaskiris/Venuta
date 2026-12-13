@@ -116,7 +116,10 @@ function MemberList({
             const roles =
               member.personId === viewerId ? [] : assignableRoles(viewerRole, member.role)
             return (
-              <li key={member.id} className="flex items-center justify-between gap-4 p-3">
+              <li
+                key={member.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-3 wrap-anywhere"
+              >
                 <span className="text-sm">
                   {m.members_item({ name: member.name, email: member.email })}
                 </span>
@@ -259,7 +262,10 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
         (items.length ? (
           <ul className="divide-y rounded-md border">
             {items.map((invitation) => (
-              <li key={invitation.id} className="flex items-center justify-between gap-4 p-3">
+              <li
+                key={invitation.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-3 wrap-anywhere"
+              >
                 <span className="text-sm">
                   {m.members_pending_item({
                     email: invitation.email,

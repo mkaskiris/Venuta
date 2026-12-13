@@ -1,13 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { authClient } from '#/auth/auth-client'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { myEventsQuery } from '#/modules/event/event.queries'
 import { formatInZone } from '#/modules/event/wall-clock'
-import { useResetSession } from '#/modules/identity/auth-card'
 import {
   myInvitationsQuery,
   roleLabel,
@@ -39,10 +37,7 @@ function Home() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <PosterHeadline>
-        <img src="/venuta.svg" alt="" className="mr-3 inline-block size-[1em] align-top" />
-        Venuta
-      </PosterHeadline>
+      <PosterHeadline>Venuta</PosterHeadline>
       <Session me={me} />
     </main>
   )
@@ -53,36 +48,18 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
   // A failed refetch keeps the old data, so check isSuccess.
   if (me.isSuccess) return <SignedIn person={me.data} />
   return (
-    <div className="flex gap-2">
-      <Button asChild>
-        <Link to="/sign-up">{m.auth_sign_up()}</Link>
-      </Button>
-      <Button asChild variant="outline">
-        <Link to="/sign-in">{m.auth_sign_in()}</Link>
-      </Button>
-    </div>
+    <Button asChild>
+      <Link to="/sign-up">{m.auth_sign_up()}</Link>
+    </Button>
   )
 }
 
 function SignedIn({ person }: { person: Me }) {
-  const resetSession = useResetSession()
-
-  async function signOut() {
-    await authClient.signOut()
-    await resetSession()
-  }
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <p>{m.auth_signed_in_as({ name: person.name, email: person.email })}</p>
-        <Button asChild variant="outline">
-          <Link to="/profile">{m.profile_link()}</Link>
-        </Button>
-        <Button variant="outline" onClick={signOut}>
-          {m.auth_sign_out()}
-        </Button>
-      </div>
+      <p className="wrap-anywhere">
+        {m.auth_signed_in_as({ name: person.name, email: person.email })}
+      </p>
       <MyInvitations />
       <MyEvents />
       <OrgSwitcher />

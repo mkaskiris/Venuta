@@ -1,13 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
-import { canInvite } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import { roleLabel } from '#/modules/organization/invitation.queries'
 import { memberError, useLeaveOrg } from '#/modules/organization/member.queries'
-import { OrgSwitcher } from '#/modules/organization/org-switcher'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -40,33 +38,10 @@ function OrgPage() {
   })
 
   return (
-    <main className="mx-auto grid max-w-4xl gap-8 p-8 sm:grid-cols-[12rem_1fr]">
-      <aside className="space-y-4">
-        <OrgSwitcher />
-        <Link to="/new" className="block text-sm underline">
-          {m.org_new_link()}
-        </Link>
-      </aside>
-      <section className="space-y-2">
-        <h1 className="text-3xl font-bold">{org.name}</h1>
-        <p className="text-muted-foreground">{m.org_role({ role: roleLabel(org.role) })}</p>
-        <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
-          {m.org_events_link()}
-        </Link>
-        <Link to="/orgs/$orgSlug/settings" params={{ orgSlug }} className="block text-sm underline">
-          {m.org_settings_link()}
-        </Link>
-        {canInvite(org.role) ? (
-          <Link
-            to="/orgs/$orgSlug/members"
-            params={{ orgSlug }}
-            className="block text-sm underline"
-          >
-            {m.org_members_link()}
-          </Link>
-        ) : null}
-        <LeaveOrg organizationId={org.id} orgSlug={orgSlug} />
-      </section>
+    <main className="mx-auto max-w-2xl space-y-2 p-8">
+      <h1 className="wrap-anywhere text-3xl">{org.name}</h1>
+      <p className="text-muted-foreground">{m.org_role({ role: roleLabel(org.role) })}</p>
+      <LeaveOrg organizationId={org.id} orgSlug={orgSlug} />
     </main>
   )
 }

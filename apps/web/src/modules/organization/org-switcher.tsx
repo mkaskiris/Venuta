@@ -6,7 +6,7 @@ import { m } from '#/paraglide/messages'
 /** Links to each of the signed-in Person's Orgs, marking the current one. */
 export function OrgSwitcher() {
   const orgs = useQuery(orpc.org.list.queryOptions())
-  if (!orgs.data?.length) return null
+  if (!orgs.isSuccess || !orgs.data.length) return null
 
   return (
     <nav aria-label={m.org_switcher_label()} className="space-y-2">
@@ -17,8 +17,8 @@ export function OrgSwitcher() {
             <Link
               to="/orgs/$orgSlug"
               params={{ orgSlug: org.slug }}
-              className="underline"
-              activeProps={{ 'aria-current': 'page', className: 'font-semibold no-underline' }}
+              className="block wrap-anywhere rounded-md p-2 no-underline hover:bg-accent hover:text-accent-foreground"
+              activeProps={{ className: 'bg-accent font-semibold text-accent-foreground' }}
             >
               {org.name}
             </Link>
