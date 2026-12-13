@@ -1,7 +1,8 @@
 import { publishedEvent } from './arrange'
 import { expect, test } from './fixtures'
+import { layoutShots } from './layout'
 import { gotoHydrated } from './session'
-import { responsiveShots, screenshots } from './shots'
+import { screenshots } from './shots'
 
 test('the home page serves the Venuta mark as its favicon', async ({ page }) => {
   await gotoHydrated(page, '/')
@@ -73,11 +74,11 @@ test('the public home page leads to sign-up and sign-in', async ({ page }) => {
   const signIn = page.getByRole('link', { name: 'Sign in' })
   await expect(signUp).toHaveAttribute('href', '/sign-up')
   await expect(signIn).toHaveAttribute('href', '/sign-in')
-  await responsiveShots(page, shot, 'home')
+  await layoutShots(page, shot, 'home')
   await signUp.click()
   await expect(page.getByLabel('Name')).toBeVisible()
-  await responsiveShots(page, shot, 'sign-up')
+  await layoutShots(page, shot, 'sign-up')
   await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
-  await responsiveShots(page, shot, 'sign-in')
+  await layoutShots(page, shot, 'sign-in')
 })

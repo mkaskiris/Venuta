@@ -1,15 +1,16 @@
 import { createOrg, signInPage } from './arrange'
 import { expect, test } from './fixtures'
+import { layoutShots } from './layout'
 import { navigateInApp } from './router'
 import { gotoHydrated } from './session'
-import { responsiveShots, screenshots } from './shots'
+import { screenshots } from './shots'
 
 test('an unknown URL shows the not-found screen with a link home', async ({ page }) => {
   const shot = screenshots(page)
 
   await gotoHydrated(page, '/no-such-page')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
-  await responsiveShots(page, shot, 'not-found')
+  await layoutShots(page, shot, 'not-found')
 
   await page.getByRole('link', { name: 'Home' }).click()
   await expect(page).toHaveURL(/\/$/)
@@ -25,7 +26,7 @@ test('a signed-in Person sees the not-found screen for an unknown URL', async ({
 
   await gotoHydrated(page, '/orgs/no-such-org')
   await expect(page.getByRole('heading', { name: 'Organization not found' })).toBeVisible()
-  await responsiveShots(page, shot, 'unknown-org')
+  await layoutShots(page, shot, 'unknown-org')
 })
 
 test('a Member can return to Events from a missing Event', async ({ page }) => {
@@ -33,7 +34,7 @@ test('a Member can return to Events from a missing Event', async ({ page }) => {
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}/events/missing`)
   await expect(page.getByRole('heading', { name: 'Event not found' })).toBeVisible()
-  await responsiveShots(page, shot, 'unknown-event')
+  await layoutShots(page, shot, 'unknown-event')
   await page.getByRole('link', { name: 'Back to Events' }).click()
   await expect(page.getByRole('heading', { name: 'Events', exact: true })).toBeVisible()
 })
@@ -51,7 +52,7 @@ test.describe('route error', () => {
     })
     await navigateInApp(page, '/profile')
     await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible()
-    await responsiveShots(page, shot, 'error')
+    await layoutShots(page, shot, 'error')
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByLabel('Name')).toHaveValue('Ada Lovelace')
   })

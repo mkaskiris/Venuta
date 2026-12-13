@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test'
 import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport, layoutShots } from './layout'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
-import { fitsViewport, responsiveShots, screenshots } from './shots'
+import { screenshots } from './shots'
 
 const invitationSubject = "You're invited"
 
@@ -44,12 +45,12 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   await invitee.goto(link)
   await expect(invitee.getByRole('heading', { name: "You're invited" })).toBeVisible()
   await expect(invitee.getByRole('link', { name: 'Sign up' })).toBeVisible()
-  await responsiveShots(invitee, inviteeShot, 'signed-out')
+  await layoutShots(invitee, inviteeShot, 'signed-out')
 
   await signInPage(invitee, 'Ivy Invitee', email)
   await gotoHydrated(invitee, link)
   await expect(invitee.getByRole('heading', { name: 'Join Acme' })).toBeVisible()
-  await responsiveShots(invitee, inviteeShot, 'invitation')
+  await layoutShots(invitee, inviteeShot, 'invitation')
 
   await invitee.getByRole('button', { name: 'Accept' }).click()
   await expect(invitee).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
@@ -72,7 +73,7 @@ test('an invited Person accepts from the home page', async ({ page, request }) =
   expect(await serverHtml(page, '/')).toContain('Acme invited you as staff.')
   await gotoHydrated(page, '/')
   await expect(page.getByText('Acme invited you as staff.')).toBeVisible()
-  await responsiveShots(page, shot, 'home-invitation')
+  await layoutShots(page, shot, 'home-invitation')
 
   await page.getByRole('button', { name: 'Accept' }).click()
   const switcher = page.getByRole('navigation', { name: 'Your organizations' })

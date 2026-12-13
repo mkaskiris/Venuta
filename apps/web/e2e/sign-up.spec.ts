@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from './fixtures'
+import { layoutShots } from './layout'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
-import { responsiveShots, screenshots } from './shots'
+import { screenshots } from './shots'
 
 test('a visitor signs up, verifies their email, signs in, creates an Org and signs out', async ({
   page,
@@ -30,7 +31,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
 
   await gotoHydrated(page, await linkInEmailTo(email))
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
-  await responsiveShots(page, shot, 'email-verified')
+  await layoutShots(page, shot, 'email-verified')
 
   await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click()
   await signIn(page, email, password)
@@ -41,7 +42,7 @@ test('a visitor signs up, verifies their email, signs in, creates an Org and sig
   const slug = `acme-${randomUUID().slice(0, 8)}`
   await page.getByRole('link', { name: 'Create an organization' }).click()
   await expect(page.getByLabel('Support email')).toHaveValue(email)
-  await responsiveShots(page, shot, 'new-org')
+  await layoutShots(page, shot, 'new-org')
   await page.getByLabel('Name').fill('Acme Events')
   await page.getByLabel('URL').fill(slug)
   await page.getByRole('button', { name: 'Create organization' }).click()

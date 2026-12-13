@@ -1,7 +1,8 @@
 import { password, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
+import { layoutShots } from './layout'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
-import { responsiveShots, screenshots } from './shots'
+import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page, request }) => {
   const { email } = await signedInPerson(request, 'Grace Hopper')
@@ -13,7 +14,7 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await signIn(page, email, password)
   await expect(page).toHaveURL(/\/profile$/)
   await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper')
-  await responsiveShots(page, shot, 'new-profile')
+  await layoutShots(page, shot, 'new-profile')
 
   await page.getByLabel('Name').fill('Grace Brewster Hopper')
   await page.getByLabel('Headline').fill('Rear admiral')

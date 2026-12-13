@@ -4,9 +4,9 @@ import { type PaymentCountry, paymentCountries, paymentCountry } from '@venuta/c
 import { type ReactNode, useId, useState } from 'react'
 import { canManagePayments } from '#/auth/roles'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { PageSection } from '#/components/page-section'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { errorMessage } from '#/lib/orpc-errors'
@@ -16,7 +16,7 @@ import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 /** The Org's Stripe account, as Stripe reports it now. */
-export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: string }) {
+export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role: string }) {
   const queryClient = useQueryClient()
   const statusQuery = paymentAccountQuery(orgSlug)
   const { data: status, error, isPending } = useQuery(statusQuery)
@@ -47,14 +47,8 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
   const writeError = errorMessage(connect.error ?? connectNew.error)
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="text-xl">{m.payments_title()}</h2>
-        </CardTitle>
-        <CardDescription>{m.payments_description()}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <PageSection title={m.payments_title()} description={m.payments_description()}>
+      <div className="max-w-md space-y-4">
         {isPending ? (
           <p className="text-sm text-muted-foreground">{m.payments_checking()}</p>
         ) : null}
@@ -96,8 +90,8 @@ export function PaymentAccountCard({ orgSlug, role }: { orgSlug: string; role: s
         {status && !owner ? (
           <p className="text-sm text-muted-foreground">{m.payments_owner_only()}</p>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </PageSection>
   )
 }
 
@@ -160,7 +154,7 @@ function NotConnected({
   )
   return (
     <>
-      <p className="text-sm">{m.payments_not_connected()}</p>
+      <p className="font-semibold">{m.payments_not_connected()}</p>
       {owner && previousAccount === null ? (
         <CountryForm label={m.payments_connect()} busy={busy} onSubmit={onConnect} />
       ) : null}
@@ -197,7 +191,7 @@ function Connected({
 }: { text: string; currency: string | null; resume?: boolean } & Actions) {
   return (
     <>
-      <p className="text-sm">{text}</p>
+      <p className="font-semibold">{text}</p>
       {currency ? (
         <p className="text-sm text-muted-foreground">
           {m.payments_currency({ currency: currency.toUpperCase() })}

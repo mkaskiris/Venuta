@@ -8,8 +8,9 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport, layoutShots } from './layout'
 import { gotoHydrated } from './session'
-import { fitsViewport, responsiveShots, screenshots } from './shots'
+import { screenshots } from './shots'
 
 test('a visitor can sign in or go home from a public Event', async ({ page, request }) => {
   const slug = await publishedEvent(request, { title: 'Design Assembly' })
@@ -22,7 +23,7 @@ test('a visitor can sign in or go home from a public Event', async ({ page, requ
   await expect(home.locator('img')).toBeVisible()
   await expect(signIn).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Design Assembly' })).toBeVisible()
-  await responsiveShots(page, shot, 'public')
+  await layoutShots(page, shot, 'public')
   await signIn.click()
   await expect(page).toHaveURL(/\/sign-in/)
   await home.click()
@@ -86,7 +87,7 @@ test('an owner navigates the Org and switches Orgs from Events', async ({ page, 
   const events = header.getByRole('link', { name: 'Events' })
   await expect(events).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('link', { name: 'Design Assembly' })).toBeVisible()
-  await responsiveShots(page, shot, 'org')
+  await layoutShots(page, shot, 'org')
 
   await header.getByRole('link', { name: 'Members' }).click()
   await expect(page.getByRole('heading', { name: 'Invite a member' })).toBeVisible()

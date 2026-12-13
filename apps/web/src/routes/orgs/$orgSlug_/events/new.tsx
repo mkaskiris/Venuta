@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { defaultCurrencyOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
+import { PosterHeadline } from '#/components/ui/poster-headline'
 import { cacheEvent } from '#/modules/event/event.queries'
 import { EventForm, newEventValues } from '#/modules/event/event-form'
 import { loadMembership } from '#/modules/organization/org-guard'
@@ -39,10 +40,10 @@ function NewEvent() {
   )
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-8">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-bold">{m.events_new_title()}</h1>
-        <p className="text-muted-foreground">{m.events_new_description()}</p>
+    <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
+      <header className="space-y-1 border-b pb-4">
+        <PosterHeadline size="compact">{m.events_new_title()}</PosterHeadline>
+        <p className="text-sm text-muted-foreground">{m.events_new_description()}</p>
       </header>
       <EventForm
         defaultValues={newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone)}
