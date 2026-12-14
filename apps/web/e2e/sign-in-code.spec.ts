@@ -1,4 +1,4 @@
-import { eventWithFreeTicketTypes, newEmail, signedInPerson } from './arrange'
+import { eventWithFreeTicketTypes, newEmail, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
