@@ -246,7 +246,7 @@
   "event_email_time_range": "{starts} to {ends} ({zone})",
   "registration_quantity": "Quantity",
   "registration_quantity_for": "Quantity for {name}",
-  "registration_quantity_hint": "Choose up to {limit} free tickets. The first is yours. The rest stay unnamed.",
+  "registration_quantity_hint": "Limit of {limit} free tickets per order. The first is yours. The rest stay unnamed.",
   "registration_additional_hint": "You already have a ticket. All additional tickets will be unnamed.",
   "registration_more": "Get more tickets",
   "registration_your_tickets": "Your tickets",

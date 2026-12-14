@@ -52,6 +52,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   ).toBeVisible()
   await expect(general).toHaveValue('3')
   await expect(vip).toHaveValue('2')
+  await tickets.scrollIntoViewIfNeeded()
   await shot('signed-in')
   await register.click()
   await expect(tickets.getByText("You're registered")).toBeVisible()

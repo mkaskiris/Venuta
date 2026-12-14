@@ -437,6 +437,13 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               </li>
             ))}
           </ul>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertDescription>
+                <span className="wrap-anywhere">{error}</span>
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {picking && free.length ? (
             <div className="grid gap-3">
               <p className="text-sm text-muted-foreground">
@@ -485,11 +492,6 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
             </Label>
           ) : null}
           {canBuy ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}
-          {error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
         </CardContent>
         {sellsPaid || showsRefundPolicy ? (
           <>

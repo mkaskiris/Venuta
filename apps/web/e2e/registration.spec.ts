@@ -135,6 +135,7 @@ test('a Buyer sees the new quantity limit after another Person takes a place', a
   await register(first, slug)
   await page.getByRole('button', { name: 'Register' }).click()
   await expect(page.getByRole('alert')).toContainText(/General admission.*3 left/)
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 })
   await expect(quantity.getByRole('option')).toHaveText(['0', '1', '2', '3'])
   await expect(quantity).toHaveValue('3')
   await shot('updated-limit')

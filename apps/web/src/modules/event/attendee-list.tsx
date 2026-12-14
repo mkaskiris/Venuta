@@ -66,7 +66,9 @@ export function AttendeeList({
             <>
               {attendeeName(original)}
               {'buyer' in original && original.buyer ? (
-                <p className="text-sm text-muted-foreground">{m.attendees_buyer(original.buyer)}</p>
+                <p className="max-w-52 text-sm whitespace-normal text-muted-foreground wrap-anywhere">
+                  {m.attendees_buyer(original.buyer)}
+                </p>
               ) : null}
             </>
           ),
