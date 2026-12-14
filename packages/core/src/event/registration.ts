@@ -107,6 +107,9 @@ async function register(
   termsAgreement: (termsUrl: string) => string,
   releasing?: { paymentId: string; checkoutId: string | null },
 ): Promise<Registered | undefined> {
+  const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
+  if (!shown) throw new Error(`Person ${buyer.id} not found`)
+  const attendee = { id: buyer.id, name: shown.name, email: shown.email.toLowerCase() }
   const now = new Date()
   const key = { publicShortCode: shortCode }
   const taken = await events.withLockedEvent(db, key, async (tx, event) => {
@@ -115,7 +118,7 @@ async function register(
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
       await checkouts.release(tx, event, releasing.paymentId, ended)
     }
-    const state = await registrations.findRegisterState(tx, event, ticketTypeId, buyer.id)
+    const state = await registrations.findRegisterState(tx, event, ticketTypeId, attendee)
     if (state.registered) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
     const { ticketType } = state
@@ -142,7 +145,7 @@ async function register(
       tx,
       event,
       { id: ticketTypeId, priceCents, vatRateBp },
-      buyer.id,
+      attendee,
       ids,
       vatAmountCents(priceCents, vatRateBp),
       payment,
@@ -198,9 +201,9 @@ export async function cancelRegistration(
 /**
  * Cancels the Org's Registration `registrationId` at its Event with
  * `shortCode`, as the organizer `organizerId`, until the Event starts. Returns
- * the attendee's email, the Event and whether the Registration was paid, for the
- * email that tells them, or undefined when the Org's Event has no such
- * Registration. A paid one isn't refunded: the organizer does that in Stripe.
+ * email details for a claimed Registration, null for an unclaimed one,
+ * or undefined when the Org's Event has no such Registration.
+ * The organizer handles refunds in Stripe.
  * Callers check the Member may.
  */
 export async function cancelAttendeeRegistration(
@@ -210,7 +213,8 @@ export async function cancelAttendeeRegistration(
   registrationId: string,
   organizerId: string,
 ): Promise<
-  Result<CancelledRegistration, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'> | undefined
+  | Result<CancelledRegistration | null, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'>
+  | undefined
 > {
   const now = new Date()
   const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
@@ -236,6 +240,7 @@ export async function cancelAttendeeRegistration(
   })
   if (!cancelled?.ok) return cancelled
   const { personId, paid, event } = cancelled.value
+  if (personId === null) return ok(null)
   const attendee = (await findPersonsAsShown(db, [personId])).get(personId)
   if (!attendee) throw new Error(`Person ${personId} not found`)
   return ok({
@@ -310,11 +315,15 @@ export async function listRegistrationsOfEvent(
   )
   const persons = await findPersonsAsShown(
     db,
-    items.map((item) => item.personId),
+    items.map((item) => item.personId).filter((id) => id !== null),
   )
   return {
-    items: items.map(({ id, personId, status, priceCents, createdAt, payment }) => {
-      const shown = persons.get(personId)
+    items: items.map((item) => {
+      const { id, personId, status, priceCents, createdAt, payment } = item
+      const shown =
+        personId === null
+          ? { name: item.attendeeName, email: item.attendeeEmail, unclaimed: true as const }
+          : persons.get(personId)
       if (!shown) throw new Error(`Person ${personId} not found`)
       return {
         id,

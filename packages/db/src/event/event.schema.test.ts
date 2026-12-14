@@ -30,6 +30,9 @@ afterAll(async () => {
 })
 
 const registration = {
+  person_id: null as string | null,
+  attendee_name: null as string | null,
+  attendee_email: null as string | null,
   order_id: 'order' as string | null,
   status: 'active',
   price_cents: 0,
@@ -39,20 +42,24 @@ const registration = {
 
 let next = 0
 
-function insertRegistration(values: Partial<typeof registration>, personId = 'ada') {
+function insertRegistration(values: Partial<typeof registration>) {
   const row = { ...registration, ...values }
   return pool.query(
     `insert into registration
-      (id, org_id, event_id, ticket_type_id, person_id, order_id, status, price_cents, vat_rate_bp, vat_amount_cents)
-      values ($1, 'org', 'event', 'tt', $2, $3, $4, $5, $6, $7)`,
+      (id, org_id, event_id, ticket_type_id, person_id, order_id, status, price_cents, vat_rate_bp, vat_amount_cents,
+       attendee_name, attendee_email, cancelled_at)
+      values ($1, 'org', 'event', 'tt', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       `reg-${next++}`,
-      personId,
+      row.person_id,
       row.order_id,
       row.status,
       row.price_cents,
       row.vat_rate_bp,
       row.vat_amount_cents,
+      row.attendee_name,
+      row.attendee_email,
+      row.status === 'cancelled' ? new Date() : null,
     ],
   )
 }
@@ -67,6 +74,9 @@ function insertOrder(values: { id?: string; total_cents?: number; status?: strin
 
 describe('a Registration', () => {
   it.each<[string, Partial<typeof registration>, string]>([
+    ['with only an attendee name', { attendee_name: 'Bob' }, '23514'],
+    ['with only an attendee email', { attendee_email: 'bob@example.com' }, '23514'],
+    ['with a Person but no attendee details', { person_id: 'bob' }, '23514'],
     ['without an Order', { order_id: null }, '23502'],
     ['with a negative price', { price_cents: -1 }, '23514'],
     ['with a negative VAT rate', { vat_rate_bp: -1 }, '23514'],
@@ -74,18 +84,38 @@ describe('a Registration', () => {
     ['with a negative VAT amount', { vat_amount_cents: -1 }, '23514'],
     ['with an unknown status', { status: 'refunded' }, '23514'],
   ])('is refused %s', async (_case, values, code) => {
-    await expect(insertRegistration(values, 'bob')).rejects.toMatchObject({ code })
+    await expect(insertRegistration(values)).rejects.toMatchObject({ code })
+  })
+
+  it('allows two unnamed, unclaimed tickets for one Event', async () => {
+    await insertRegistration({})
+    await insertRegistration({})
+  })
+
+  it.each([
+    'pending',
+    'active',
+  ])('reserves the attendee email while %s, even before claim', async (status) => {
+    const attendee = { attendee_name: 'Bob', attendee_email: `${status}@example.com` }
+    await insertRegistration({ ...attendee, status: 'cancelled' })
+    await insertRegistration({ ...attendee, status })
+
+    await expect(insertRegistration(attendee)).rejects.toMatchObject({ code: '23505' })
   })
 
   it('may be pending, which counts as the Person’s one place at the Event', async () => {
+    const ada = { person_id: 'ada', attendee_name: 'Ada', attendee_email: 'ada@example.com' }
     await insertRegistration({
+      ...ada,
       status: 'pending',
       price_cents: 12100,
       vat_rate_bp: 2100,
       vat_amount_cents: 2100,
     })
 
-    await expect(insertRegistration({ status: 'active' })).rejects.toMatchObject({ code: '23505' })
+    await expect(
+      insertRegistration({ ...ada, attendee_email: 'other@example.com' }),
+    ).rejects.toMatchObject({ code: '23505' })
   })
 })
 
@@ -116,6 +146,14 @@ describe('a Ticket Type', () => {
 })
 
 describe('an Event', () => {
+  it('defaults Name every ticket to false and refuses null', async () => {
+    const { rows } = await pool.query(`select named_tickets from event where id = 'event'`)
+    expect(rows).toEqual([{ named_tickets: false }])
+    await expect(
+      pool.query(`update event set named_tickets = null where id = 'event'`),
+    ).rejects.toMatchObject({ code: '23502' })
+  })
+
   it.each([
     ['without a currency', null, '23502'],
     ['with a currency code longer than 3 letters', 'EURO', '22001'],

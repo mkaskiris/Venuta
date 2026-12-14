@@ -252,7 +252,7 @@ export async function attendeesOf(tx: EventTx, of: LockedEvent): Promise<string[
     .select({ personId: registration.personId })
     .from(registration)
     .where(and(underEvent(of, registration), eq(registration.status, 'active')))
-  return attendees.map((attendee) => attendee.personId)
+  return attendees.map((attendee) => attendee.personId).filter((id) => id !== null)
 }
 
 export async function updateStatus(
@@ -288,7 +288,7 @@ export async function cancel(
   if (!cancelled) return undefined
   const cancelAll = (
     status: 'pending' | 'active',
-  ): Promise<{ personId: string; priceCents: number }[]> =>
+  ): Promise<Pick<typeof registration.$inferSelect, 'personId' | 'priceCents'>[]> =>
     tx
       .update(registration)
       .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
@@ -304,7 +304,9 @@ export async function cancel(
   await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
   return {
     event: { ...cancelled, registeredCount: 0 },
-    attendees: attendees.map(({ personId, priceCents }) => ({ personId, paid: priceCents > 0 })),
+    attendees: attendees.flatMap(({ personId, priceCents }) =>
+      personId === null ? [] : [{ personId, paid: priceCents > 0 }],
+    ),
   }
 }
 

@@ -4,6 +4,7 @@ import { schema } from '@venuta/db'
 import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
+import { profile } from '#/modules/identity/profile.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
@@ -83,6 +84,14 @@ describe('event.register', () => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
 
+    await call(profile.update, { name: 'Ada King' }, { context: attendee })
+    const email = await emailOf(attendee)
+    await attendee
+      .getDb()
+      .update(schema.person)
+      .set({ email: email.toUpperCase() })
+      .where(eq(schema.person.email, email))
+
     await register(attendee, org.code)
 
     const [ticket] = await attendee
@@ -96,6 +105,8 @@ describe('event.register', () => {
         organizationId: org.orgId,
         ticketTypeId: ticket?.id,
         personId: session?.user.id,
+        attendeeName: 'Ada King',
+        attendeeEmail: email,
         status: 'active',
       }),
     ])
@@ -188,7 +199,10 @@ describe('event.register', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
-  it('refuses a Person with a pending Registration with ALREADY_REGISTERED', async () => {
+  it.each([
+    true,
+    false,
+  ])('refuses an email with a pending Registration with ALREADY_REGISTERED (claimed: %s)', async (claimed) => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
     const db = org.owner.getDb()
@@ -201,6 +215,9 @@ describe('event.register', () => {
       .values({ ...pending, id: orderId, totalCents: 0, currency: 'EUR', status: 'pending' })
     await db.insert(schema.registration).values({
       ...pending,
+      personId: claimed ? person.id : null,
+      attendeeName: person.name,
+      attendeeEmail: person.email,
       id: crypto.randomUUID(),
       ticketTypeId: org.ticketTypeId,
       orderId,
@@ -659,6 +676,32 @@ describe('event.cancelAttendeeRegistration', () => {
     await register(attendee, org.code)
 
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+  })
+
+  it.each([
+    { name: null, email: null },
+    { name: 'Guest', email: 'guest@example.com' },
+  ])('lists and cancels an unclaimed ticket without emailing it ($name)', async ({
+    name,
+    email,
+  }) => {
+    const { org, attendee, registrationId } = await withAttendee({ capacity: 1 })
+    await org.owner
+      .getDb()
+      .update(schema.registration)
+      .set({ personId: null, attendeeName: name, attendeeEmail: email })
+      .where(eq(schema.registration.id, registrationId))
+
+    const listed = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    expect(listed.items).toMatchObject([{ id: registrationId, name, email, unclaimed: true }])
+    expect((await viewOf(attendee, org.code)).viewer?.registered).toBe(false)
+    await cancelAttendee(org.owner, org, registrationId)
+    expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+    expect(org.mailer.sent).toEqual([])
   })
 
   it('frees the place for someone else', async () => {
@@ -1135,6 +1178,22 @@ describe('event.update with Registrations', () => {
   }
 
   const online = { kind: 'online', url: joinLink } as const
+
+  it('keeps an unclaimed ticket in the count until Event cancellation and sends no emails', async () => {
+    const org = await orgWithPublishedEvent()
+    await register(await signedInPerson('Ada'), org.code)
+    await org.owner
+      .getDb()
+      .update(schema.registration)
+      .set({ personId: null })
+      .where(eq(schema.registration.eventId, org.id))
+
+    const changed = await update(org.owner, org, { location: online })
+    expect(changed.registeredCount).toBe(1)
+    await cancelEvent(org.owner, org, changed.version)
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
+    expect(org.mailer.sent).toEqual([])
+  })
 
   it.each<[string, Partial<EventFormInput>]>([
     ['start', { startsAt: '2099-05-20T10:00' }],

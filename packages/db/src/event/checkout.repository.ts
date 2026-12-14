@@ -223,7 +223,7 @@ export async function complete(
   of: LockedEvent,
   paymentId: string,
   paid: { providerPaymentId: string; providerInvoiceId: string | null },
-): Promise<{ activated: { registrationId: string; personId: string } | null } | undefined> {
+): Promise<{ activated: { registrationId: string; personId: string | null } | null } | undefined> {
   const [succeeded] = await tx
     .update(payment)
     .set({

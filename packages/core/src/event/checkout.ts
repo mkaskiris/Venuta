@@ -78,7 +78,7 @@ async function createIfAccountCanPay(payments: Payments, request: CheckoutReques
  * Checkout on any other account changes nothing. Returns whom to send the
  * confirmation email to, with their Registration's id when Stripe issued an
  * invoice for it, or undefined when there is nobody: an unknown
- * Checkout, a repeat delivery, or a Registration cancelled meanwhile.
+ * Checkout, a repeat delivery, or an unclaimed or cancelled Registration.
  */
 export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
   const found = await checkouts.findByCheckout(db, completed.accountId, completed.checkoutId)
@@ -91,7 +91,7 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
     })
     return recorded?.activated && { ...recorded.activated, event }
   })
-  if (!done) return undefined
+  if (!done || done.personId === null) return undefined
   const buyer = (await findPersonsAsShown(db, [done.personId])).get(done.personId)
   if (!buyer) throw new Error(`Person ${done.personId} not found`)
   const event = toEvent<events.EventRow>(done.event)

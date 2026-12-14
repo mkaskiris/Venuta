@@ -81,20 +81,20 @@ type RegisterState = {
 
 /**
  * The Event's Ticket Type `ticketTypeId`, null when it has none, and whether
- * the Person has a pending or active Registration for the Event.
+ * the Person or their email already holds a place at the Event.
  */
 export async function findRegisterState(
   tx: EventTx,
   of: LockedEvent,
   ticketTypeId: string,
-  personId: string,
+  attendee: { id: string; email: string },
 ): Promise<RegisterState> {
   const [state] = await tx
     .select({
-      // Pending counts too, as in the unique index on (event_id, person_id).
+      // Match both partial unique indexes, including a named ticket awaiting claim.
       registered: sql<boolean>`exists (select 1 from ${registration} where ${and(
         underEvent(of, registration),
-        eq(registration.personId, personId),
+        or(eq(registration.personId, attendee.id), eq(registration.attendeeEmail, attendee.email)),
         inArray(registration.status, ['pending', 'active']),
       )})`,
       ticketType: {
@@ -127,7 +127,7 @@ export async function register(
   tx: EventTx,
   of: LockedEvent,
   ticket: { id: string; priceCents: number; vatRateBp: number },
-  personId: string,
+  attendee: { id: string; name: string; email: string },
   ids: { registrationId: string; orderId: string },
   vatAmountCents: number,
   paid?: { paymentId: string; accountId: string; acceptedTermsUrl: string | null },
@@ -144,7 +144,7 @@ export async function register(
     id: ids.orderId,
     organizationId,
     eventId,
-    personId,
+    personId: attendee.id,
     totalCents: ticket.priceCents,
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
@@ -156,7 +156,9 @@ export async function register(
     eventId,
     ticketTypeId: ticket.id,
     orderId: ids.orderId,
-    personId,
+    personId: attendee.id,
+    attendeeName: attendee.name,
+    attendeeEmail: attendee.email,
     status: paid ? 'pending' : 'active',
     priceCents: ticket.priceCents,
     vatRateBp: ticket.vatRateBp,
@@ -276,6 +278,8 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
 const attendeeFields = {
   id: registration.id,
   personId: registration.personId,
+  attendeeName: registration.attendeeName,
+  attendeeEmail: registration.attendeeEmail,
   status: registration.status,
   priceCents: registration.priceCents,
   createdAt: registration.createdAt,

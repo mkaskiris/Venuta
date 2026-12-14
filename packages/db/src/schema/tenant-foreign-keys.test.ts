@@ -52,8 +52,8 @@ describe('tenant foreign keys', () => {
     const registerOn = (id: string, ticketTypeId: string, orderId: string) =>
       pool.query(
         `insert into registration
-          (id, org_id, event_id, ticket_type_id, order_id, person_id, price_cents, vat_rate_bp, vat_amount_cents)
-          values ($1, 'org-c', 'event-c1', $2, $3, 'person-c', 0, 0, 0)`,
+          (id, org_id, event_id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
+          values ($1, 'org-c', 'event-c1', $2, $3, 0, 0, 0)`,
         [id, ticketTypeId, orderId],
       )
 
