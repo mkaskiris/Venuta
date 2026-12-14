@@ -2,7 +2,7 @@ import type { EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Auth, createAuth } from '#/auth/auth.server'
 import {
   authPost,
@@ -408,6 +408,15 @@ function requestCode(auth: Auth, email: string) {
 }
 
 describe('sign-in with an emailed code', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function advanceClock(ms: number) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + ms)
+  }
+
   it('verifies a claimed address without keeping an unverified password', async () => {
     const { auth, mailer } = createTestAuth()
     const input = newSignUp()
@@ -448,10 +457,7 @@ describe('sign-in with an emailed code', () => {
     await requestCode(auth, email)
     let otp = lastCodeSentTo(mailer, email)
     if (reason === 'expired') {
-      await db
-        .update(schema.verification)
-        .set({ expiresAt: new Date(Date.now() - 1000) })
-        .where(eq(schema.verification.identifier, `sign-in-otp-${email}`))
+      advanceClock(5 * 60_000 + 1)
     } else {
       otp = otp === '000000' ? '111111' : '000000'
     }
@@ -475,14 +481,9 @@ describe('sign-in with an emailed code', () => {
     const otp = lastCodeSentTo(mailer, email)
     expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(200)
 
-    vi.useFakeTimers({ toFake: ['Date'] })
-    try {
-      vi.setSystemTime(Date.now() + 61_000)
-      await requestCode(auth, email)
-      expect(sentTo(mailer, email)).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
-    }
+    advanceClock(61_000)
+    await requestCode(auth, email)
+    expect(sentTo(mailer, email)).toHaveLength(2)
   })
 
   it('allows another code immediately after delivery fails', async () => {
