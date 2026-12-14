@@ -79,6 +79,8 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
   await gotoHydrated(page, `/events/${slug}`)
   await shot('signed-out')
   await page.getByRole('link', { name: 'Use a password' }).click()
+  await expect(page).toHaveURL(/\/sign-in\?redirect=/)
+  await expect(page.getByLabel('Password')).toBeVisible()
   await signIn(page, email, 'correct horse battery staple')
 
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
