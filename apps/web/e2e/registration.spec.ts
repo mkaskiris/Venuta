@@ -119,3 +119,26 @@ test('a signed-in Person sees a full Event as sold out, with nothing to register
   await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')
 })
+
+test('a Buyer sees the new quantity limit after another Person takes a place', async ({
+  page,
+  request,
+}) => {
+  const slug = await summit(request, 4)
+  const first = await signedInPerson(request, 'First')
+  await signInPage(page, 'Ada')
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  const quantity = page.getByRole('combobox', { name: 'Quantity for General admission' })
+  await quantity.selectOption('4')
+  await shot('four-selected')
+  await register(first, slug)
+  await page.getByRole('button', { name: 'Register' }).click()
+  await expect(page.getByRole('alert')).toContainText(/General admission.*3 left/)
+  await expect(quantity.getByRole('option')).toHaveText(['0', '1', '2', '3'])
+  await expect(quantity).toHaveValue('3')
+  await shot('updated-limit')
+  await page.getByRole('button', { name: 'Register' }).click()
+  await expect(page.getByText('Unnamed', { exact: true })).toHaveCount(2)
+  await shot('three-tickets')
+})

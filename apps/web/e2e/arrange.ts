@@ -165,8 +165,21 @@ export async function createEvent(
   return created.slug
 }
 
+export async function eventWithFreeTicketTypes(request: APIRequestContext) {
+  const owner = await signedInPerson(request, 'Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await owner.rpc('event/addTicketType', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 0, capacity: 5 },
+  })
+  await publishEvent(owner, org, slug)
+  return slug
+}
+
 /** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type. */
-export async function register(person: ApiPerson, slug: string) {
+export async function register(person: ApiPerson, slug: string, quantity = 1) {
   const code = shortCodeOf(slug)
   const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
     'event/getPublished',
@@ -174,7 +187,7 @@ export async function register(person: ApiPerson, slug: string) {
   )
   const [ticket] = event.ticketTypes
   if (!ticket) throw new Error('No Ticket Type')
-  await person.rpc('event/register', { code, tickets: [{ ticketTypeId: ticket.id, quantity: 1 }] })
+  await person.rpc('event/register', { code, tickets: [{ ticketTypeId: ticket.id, quantity }] })
 }
 
 /** What `createEvent` sets on an Event unless told otherwise. */

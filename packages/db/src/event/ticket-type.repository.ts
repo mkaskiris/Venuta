@@ -4,7 +4,6 @@ import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import {
   type EventTx,
-  hasRoom,
   isPublic,
   type LockedEvent,
   type RowOf,
@@ -44,7 +43,8 @@ const publishedFields = {
   name: ticketType.name,
   description: ticketType.description,
   priceCents: ticketType.priceCents,
-  soldOut: sql<boolean>`not ${hasRoom}`,
+  capacity: ticketType.capacity,
+  registeredCount: ticketType.registeredCount,
 } as const
 
 /** A Ticket Type as the public Event page lists it. */

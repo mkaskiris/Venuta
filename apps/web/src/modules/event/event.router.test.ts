@@ -743,6 +743,7 @@ describe('event.getPublished', () => {
             description: '',
             priceCents: 0,
             soldOut: false,
+            maxQuantity: 10,
           },
         ],
       },

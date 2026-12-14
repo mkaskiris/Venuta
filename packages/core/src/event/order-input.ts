@@ -20,3 +20,15 @@ export const orderTickets = z
   )
 
 export type OrderTickets = z.infer<typeof orderTickets>
+
+export function quantityLimit({
+  capacity,
+  registeredCount,
+}: {
+  capacity: number | null
+  registeredCount: number
+}) {
+  return capacity === null
+    ? maxTicketsPerOrder
+    : Math.min(maxTicketsPerOrder, capacity - registeredCount)
+}

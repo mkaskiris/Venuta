@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
-import { shortCodeOf } from '@venuta/core/rules'
+import { maxTicketsPerOrder, shortCodeOf } from '@venuta/core/rules'
 import { type ReactNode, useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardPerforation, StubPanel } from '#/components/ui/card'
 import { Label } from '#/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
@@ -121,7 +122,7 @@ function PublicEvent() {
         </dl>
         {cancelled || ended ? null : (
           <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start">
-            <Registration page={data} />
+            <Registration key={event.shortCode} page={data} />
           </div>
         )}
         {event.description ? (
@@ -227,6 +228,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
+  const [selected, setSelected] = useState<Record<string, number>>({})
   const { termsUrl } = event.org
   const acceptedTerms = termsUrl !== null && acceptedTermsUrl === termsUrl
   const sellsPaid = event.ticketTypes.some((ticketType) => ticketType.priceCents > 0)
@@ -237,7 +239,13 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     if (checkoutUrl) window.location.assign(checkoutUrl)
   }
   const register = useMutation(
-    orpc.event.register.mutationOptions({ onSettled, onSuccess: toCheckout }),
+    orpc.event.register.mutationOptions({
+      onSettled,
+      onSuccess: (result) => {
+        setSelected({})
+        toCheckout(result)
+      },
+    }),
   )
   const startAgain = useMutation(
     orpc.event.startCheckoutAgain.mutationOptions({ onSettled, onSuccess: toCheckout }),
@@ -343,7 +351,18 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     return cancelled
   }
 
-  const open = viewer && !viewer.registered && !viewer.paymentPending && !started
+  const picking = !viewer?.paymentPending && !started
+  const free = event.ticketTypes.filter((type) => type.priceCents === 0 && !type.soldOut)
+  const defaultQuantity = free.length === 1 && !viewer?.registered ? 1 : 0
+  // Refetched limits also apply to a selection made before another Buyer took a place.
+  const quantities = Object.fromEntries(
+    free.map((type) => [type.id, Math.min(selected[type.id] ?? defaultQuantity, type.maxQuantity)]),
+  )
+  const tickets = free
+    .map(({ id }) => ({ ticketTypeId: id, quantity: quantities[id] ?? 0 }))
+    .filter((ticket) => ticket.quantity > 0)
+  const total = tickets.reduce((sum, ticket) => sum + ticket.quantity, 0)
+  const open = picking && viewer && !viewer.registered
   const canBuy =
     open && event.ticketTypes.some(({ priceCents, soldOut }) => priceCents > 0 && !soldOut)
   const asksTerms = Boolean(canBuy && termsUrl)
@@ -358,7 +377,8 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
           </h2>
         </CardHeader>
         <CardContent className="space-y-4">
-          {status()}
+          {viewer ? status() : null}
+          {viewer?.tickets.length ? <BuyerTickets tickets={viewer.tickets} /> : null}
           <ul className="divide-y border-y">
             {event.ticketTypes.map((ticketType) => (
               <li
@@ -381,36 +401,74 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                   event.soldOut ? null : (
                     <p className="col-span-2 text-sm font-semibold">{m.registration_sold_out()}</p>
                   )
-                ) : open ? (
+                ) : picking && ticketType.priceCents === 0 ? (
+                  <div className="col-span-2">
+                    <QuantityPicker
+                      ticketType={ticketType}
+                      value={quantities[ticketType.id] ?? 0}
+                      total={total}
+                      disabled={pending}
+                      onChange={(value) => setSelected({ ...quantities, [ticketType.id]: value })}
+                    />
+                  </div>
+                ) : open && ticketType.priceCents > 0 ? (
                   <div className="col-span-2 grid">
                     <Button
                       size="lg"
-                      disabled={
-                        pending || (ticketType.priceCents > 0 && asksTerms && !acceptedTerms)
-                      }
+                      disabled={pending || (asksTerms && !acceptedTerms)}
                       onClick={() => {
                         cancel.reset()
                         startAgain.reset()
                         register.mutate({
                           code: event.shortCode,
                           tickets: [{ ticketTypeId: ticketType.id, quantity: 1 }],
-                          acceptedTermsUrl:
-                            ticketType.priceCents > 0 && acceptedTerms ? termsUrl : null,
-                          needsInvoice: ticketType.priceCents > 0 && needsInvoice,
+                          acceptedTermsUrl: acceptedTerms ? termsUrl : null,
+                          needsInvoice,
                         })
                       }}
                     >
-                      {registerLabel(
-                        ticketType.priceCents > 0,
-                        register.isPending &&
-                          register.variables?.tickets[0]?.ticketTypeId === ticketType.id,
-                      )}
+                      {register.isPending &&
+                      register.variables?.tickets[0]?.ticketTypeId === ticketType.id
+                        ? m.registration_buying()
+                        : m.registration_buy()}
                     </Button>
                   </div>
                 ) : null}
               </li>
             ))}
           </ul>
+          {picking && free.length ? (
+            <div className="grid gap-3">
+              <p className="text-sm text-muted-foreground">
+                {viewer?.registered
+                  ? m.registration_additional_hint()
+                  : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
+              </p>
+              {viewer ? (
+                <Button
+                  size="lg"
+                  disabled={pending || total === 0}
+                  onClick={() => {
+                    cancel.reset()
+                    startAgain.reset()
+                    register.mutate({
+                      code: event.shortCode,
+                      tickets,
+                      additional: viewer.registered,
+                    })
+                  }}
+                >
+                  {register.isPending &&
+                  register.variables?.tickets[0]?.ticketTypeId === tickets[0]?.ticketTypeId
+                    ? m.registration_registering()
+                    : viewer.registered
+                      ? m.registration_more()
+                      : m.registration_register()}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {!viewer ? status() : null}
           {asksTerms ? (
             <Label>
               <input
@@ -444,6 +502,72 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         ) : null}
       </Card>
     </section>
+  )
+}
+
+function BuyerTickets({
+  tickets,
+}: {
+  tickets: NonNullable<PublishedEventPage['viewer']>['tickets']
+}) {
+  return (
+    <div className="space-y-2">
+      <h3 className="font-semibold">{m.registration_your_tickets()}</h3>
+      <ol className="space-y-1 text-sm">
+        {tickets.map((ticket, index) => (
+          <li
+            key={ticket.id}
+            className={
+              index > 0 && tickets[index - 1]?.orderId !== ticket.orderId
+                ? 'border-t border-dashed pt-2'
+                : undefined
+            }
+          >
+            <div className="flex justify-between gap-3">
+              <span className="wrap-anywhere">{ticket.ticketType}</span>
+              <span className="shrink-0 text-muted-foreground">
+                {ticket.own ? m.registration_yours() : m.attendees_unnamed()}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+const quantityOptions = Array.from({ length: maxTicketsPerOrder + 1 }, (_, quantity) => quantity)
+
+function QuantityPicker({
+  ticketType,
+  value,
+  total,
+  disabled,
+  onChange,
+}: {
+  ticketType: PublishedEventPage['event']['ticketTypes'][number]
+  value: number
+  total: number
+  disabled: boolean
+  onChange: (value: number) => void
+}) {
+  const limit = Math.min(ticketType.maxQuantity, maxTicketsPerOrder - total + value)
+  return (
+    <Label>
+      {m.registration_quantity()}
+      <NativeSelect
+        aria-label={m.registration_quantity_for({ name: ticketType.name })}
+        disabled={disabled}
+        value={value}
+        onChange={(change) => onChange(Number(change.target.value))}
+      >
+        {quantityOptions.slice(0, limit + 1).map((quantity) => (
+          <NativeSelectOption key={quantity} value={quantity}>
+            {quantity}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </Label>
   )
 }
 
@@ -493,11 +617,6 @@ function InvoiceOption({
       </p>
     </div>
   )
-}
-
-function registerLabel(paid: boolean, busy: boolean) {
-  if (paid) return busy ? m.registration_buying() : m.registration_buy()
-  return busy ? m.registration_registering() : m.registration_register()
 }
 
 /**
