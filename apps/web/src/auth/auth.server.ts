@@ -36,12 +36,15 @@ import { minPasswordLength } from './password'
  * Limits on emails to one recipient, so repeated requests can't flood a
  * mailbox: one existing-account email, and one password reset email, per
  * Person per 15 minutes; three invitation emails per address per hour, across
- * all Orgs.
+ * all Orgs. Sign-in codes allow one per minute and five per hour per address.
  */
 const onePer15Minutes = { max: 1, windowMs: 15 * 60 * 1000 }
 const invitationEmailLimit = { max: 3, windowMs: 60 * 60 * 1000 }
 
+const codeResendMs = 60_000
+const codeEmailLimit = { max: 5, windowMs: 60 * 60 * 1000 }
 const codeLimitKey = (email: string) => `sign-in-code-email:${email.toLowerCase()}`
+const codeHistoryKey = (email: string) => `sign-in-code-history:${email.toLowerCase()}`
 
 export interface CreateAuthOptions {
   db: Db
@@ -60,6 +63,26 @@ export interface CreateAuthOptions {
  * then has no Profile until `getOrCreateProfile` creates it on first read.
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
+  async function recentSends(identifier: string): Promise<number> {
+    const { adapter } = await auth.$context
+    return adapter.count({
+      model: 'verification',
+      where: [
+        { field: 'identifier', value: identifier },
+        { field: 'expiresAt', operator: 'gt', value: new Date() },
+      ],
+    })
+  }
+
+  async function recordSend(identifier: string, recipient: string, windowMs: number) {
+    const { internalAdapter } = await auth.$context
+    await internalAdapter.createVerificationValue({
+      identifier,
+      value: recipient,
+      expiresAt: new Date(Date.now() + windowMs),
+    })
+  }
+
   /**
    * Sends a `kind` of email to `recipient` (e.g. a Person id) only while fewer
    * than `limit.max` were sent to it in the last `limit.windowMs`. Each send is
@@ -72,22 +95,10 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
     limit: { max: number; windowMs: number },
     send: () => Promise<void>,
   ) {
-    const { adapter, internalAdapter } = await auth.$context
     const identifier = `${kind}:${recipient}`
-    const sent = await adapter.count({
-      model: 'verification',
-      where: [
-        { field: 'identifier', value: identifier },
-        { field: 'expiresAt', operator: 'gt', value: new Date() },
-      ],
-    })
-    if (sent >= limit.max) return
+    if ((await recentSends(identifier)) >= limit.max) return
     await send()
-    await internalAdapter.createVerificationValue({
-      identifier,
-      value: recipient,
-      expiresAt: new Date(Date.now() + limit.windowMs),
-    })
+    await recordSend(identifier, recipient, limit.windowMs)
   }
 
   const auth = betterAuth({
@@ -197,9 +208,15 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         if (ctx.body?.type !== 'sign-in') throw new APIError('BAD_REQUEST')
         const email = z.email().safeParse(ctx.body.email).data
         if (!email) throw new APIError('BAD_REQUEST')
+        // Refuse before the plugin rotates the code. A limited request must
+        // leave the existing code and its resend reservation alone.
+        if ((await recentSends(codeHistoryKey(email))) >= codeEmailLimit.max) {
+          throw APIError.from('TOO_MANY_REQUESTS', {
+            code: 'TOO_MANY_SIGN_IN_CODES',
+            message: "You've requested too many codes. Try again later.",
+          })
+        }
         const identifier = codeLimitKey(email)
-        // The plugin rotates the code before calling the Mailer. Reserve one send per
-        // minute here so even concurrent requests leave the delivered code usable.
         await ctx.context.adapter.deleteMany({
           model: 'verification',
           where: [
@@ -210,7 +227,8 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         const reserved = await ctx.context.internalAdapter.reserveVerificationValue({
           identifier,
           value: email,
-          expiresAt: new Date(Date.now() + 60_000),
+          // Hold the reservation through slow delivery, then shorten it to one minute.
+          expiresAt: new Date(Date.now() + codeEmailLimit.windowMs),
         })
         return reserved ? undefined : ctx.json({ success: true })
       }),
@@ -246,13 +264,17 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       emailOTP({
         sendVerificationOTP: async ({ email, otp, type }): Promise<void> => {
           if (type !== 'sign-in') return
+          const { internalAdapter } = await auth.$context
           try {
             await mailer.send(await signInCodeEmail({ to: email, otp }))
           } catch (error) {
-            const { internalAdapter } = await auth.$context
             await internalAdapter.deleteVerificationByIdentifier(codeLimitKey(email))
             throw error
           }
+          await recordSend(codeHistoryKey(email), email, codeEmailLimit.windowMs)
+          await internalAdapter.updateVerificationByIdentifier(codeLimitKey(email), {
+            expiresAt: new Date(Date.now() + codeResendMs),
+          })
         },
       }),
       // An Org and its Members. The URL slug, not the session's active Org,
@@ -364,6 +386,7 @@ export type Auth = ReturnType<typeof createAuth>
 
 /** The codes our hooks below throw, beside the plugin's own. */
 export type HookErrorCode =
+  | 'TOO_MANY_SIGN_IN_CODES'
   | 'INVALID_ORG_NAME'
   | 'INVALID_ORG_SLUG'
   | 'INVALID_ORG_LOGO'

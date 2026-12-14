@@ -15,6 +15,7 @@ export function CodeSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) 
       type: 'sign-in',
     })
     if (error?.status === 400) return m.auth_invalid_email()
+    if (authErrorCode(error) === 'TOO_MANY_SIGN_IN_CODES') return m.auth_too_many_codes()
     if (error) return error.status === 429 ? m.auth_too_many_attempts() : m.auth_something_wrong()
     setDelivery({ email: address, sent: true })
     return null
