@@ -2,11 +2,12 @@ import type { EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq, sql } from 'drizzle-orm'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Auth, createAuth } from '#/auth/auth.server'
 import {
   authPost,
   createTestAuth,
+  lastCodeSentTo,
   lastLinkSentTo,
   newClientIp,
   newSignUp,
@@ -391,6 +392,152 @@ describe('sign-in', () => {
   })
 })
 
+class FailsOnceMailer extends InMemoryMailer {
+  failNext = false
+  override async send(message: EmailMessage) {
+    if (this.failNext) {
+      this.failNext = false
+      throw new Error('Mailer unavailable')
+    }
+    await super.send(message)
+  }
+}
+
+function requestCode(auth: Auth, email: string) {
+  return authPost(auth, '/email-otp/send-verification-otp', { email, type: 'sign-in' })
+}
+
+describe('sign-in with an emailed code', () => {
+  it('verifies a claimed address without keeping an unverified password', async () => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp()
+    const { email, password } = input
+    await auth.api.signUpEmail({ body: input })
+    await requestCode(auth, email)
+    const otp = lastCodeSentTo(mailer, email)
+
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp })
+    expect(await response.json()).toMatchObject({ user: { emailVerified: true } })
+    expect((await authPost(auth, '/sign-in/email', { email, password })).status).toBe(401)
+  })
+
+  it('keeps a verified Person’s identity and password when signing in by code', async () => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp()
+    const { email, password, name } = input
+    const headers = await signUpVerifiedAndSignIn(auth, mailer, input)
+    const session = await auth.api.getSession({ headers })
+    await requestCode(auth, email)
+    const otp = lastCodeSentTo(mailer, email)
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp, name: 'Other' })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ user: { id: session?.user.id, name } })
+    await expect(auth.api.signInEmail({ body: { email, password } })).resolves.toMatchObject({
+      user: { id: session?.user.id },
+    })
+    expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(400)
+  })
+
+  it.each([
+    ['wrong', 'INVALID_OTP'],
+    ['expired', 'OTP_EXPIRED'],
+  ])('rejects a %s code without creating a Person', async (reason, code) => {
+    const { auth, db, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    await requestCode(auth, email)
+    let otp = lastCodeSentTo(mailer, email)
+    if (reason === 'expired') {
+      await db
+        .update(schema.verification)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(schema.verification.identifier, `sign-in-otp-${email}`))
+    } else {
+      otp = otp === '000000' ? '111111' : '000000'
+    }
+
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ code })
+    expect(response.headers.has('set-cookie')).toBe(false)
+    expect(await personByEmail(db, email)).toBeUndefined()
+  })
+
+  it('limits concurrent requests across IPs to one email per address per minute and keeps the code usable', async () => {
+    const { auth, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    const other = newSignUp().email
+    await Promise.all([requestCode(auth, email), requestCode(auth, email.toUpperCase())])
+    await requestCode(auth, email)
+    await requestCode(auth, other)
+    expect(sentTo(mailer, email)).toHaveLength(1)
+    expect(sentTo(mailer, other)).toHaveLength(1)
+    const otp = lastCodeSentTo(mailer, email)
+    expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(200)
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + 61_000)
+      await requestCode(auth, email)
+      expect(sentTo(mailer, email)).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('allows another code immediately after delivery fails', async () => {
+    const mailer = new FailsOnceMailer()
+    const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const { email } = newSignUp()
+    mailer.failNext = true
+    await requestCode(auth, email)
+    expect(mailer.sent).toHaveLength(0)
+
+    await requestCode(auth, email)
+    const otp = lastCodeSentTo(mailer, email)
+    expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(200)
+  })
+
+  it('only enables codes for sign-in', async () => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp()
+    const { email } = input
+    await auth.api.signUpEmail({ body: input })
+    mailer.clear()
+    const response = await authPost(auth, '/email-otp/send-verification-otp', {
+      email,
+      type: 'forget-password',
+    })
+    expect(response.status).toBe(400)
+    expect((await authPost(auth, '/email-otp/request-password-reset', { email })).status).toBe(404)
+    expect(sentTo(mailer, email)).toHaveLength(0)
+  })
+
+  it.each([
+    [undefined, 'ada'],
+    ['Grace Hopper', 'Grace Hopper'],
+  ])('creates a verified Person from name %s with Profile name %s', async (name, expected) => {
+    const { auth, db, mailer } = createTestAuth()
+    const email = name ? newSignUp().email : 'ada@example.com'
+
+    expect((await requestCode(auth, email)).status).toBe(200)
+    expect(await personByEmail(db, email)).toBeUndefined()
+    const otp = lastCodeSentTo(mailer, email)
+    expect(mailer.sent[0]?.html).toContain(otp)
+
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp, name })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('set-cookie')).toContain('session_token')
+    const person = await personByEmail(db, email)
+    expect(person).toMatchObject({ emailVerified: true })
+    const profiles = await db
+      .select()
+      .from(schema.profile)
+      .where(eq(schema.profile.personId, person?.id ?? ''))
+    expect(profiles).toMatchObject([{ name: expected }])
+  })
+})
+
 describe('password reset', () => {
   const requestReset = (auth: Auth, email: string) =>
     authPost(auth, '/request-password-reset', { email, redirectTo: '/reset-password' })
@@ -425,6 +572,22 @@ describe('password reset', () => {
     context.mailer.clear()
     return { ...context, input, headers }
   }
+
+  it('sets a first password for a Person created by code', async () => {
+    const { auth, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    await requestCode(auth, email)
+    const otp = lastCodeSentTo(mailer, email)
+    expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(200)
+
+    const token = await resetTokenFor(auth, mailer, email)
+    expect((await resetPassword(auth, token, newPassword)).status).toBe(200)
+    await expect(
+      auth.api.signInEmail({ body: { email, password: newPassword } }),
+    ).resolves.toMatchObject({
+      user: { email },
+    })
+  })
 
   it('sends one email whose link sets a new password; the old one stops working', async () => {
     const { auth, mailer, input } = await verifiedPerson()
@@ -461,16 +624,6 @@ describe('password reset', () => {
   })
 
   it('sends the email on a retry after the Mailer fails once', async () => {
-    class FailsOnceMailer extends InMemoryMailer {
-      failNext = false
-      override async send(message: EmailMessage) {
-        if (this.failNext) {
-          this.failNext = false
-          throw new Error('Mailer unavailable')
-        }
-        await super.send(message)
-      }
-    }
     const mailer = new FailsOnceMailer()
     const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
     const input = newSignUp()

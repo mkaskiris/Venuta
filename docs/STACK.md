@@ -20,7 +20,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | API | **oRPC** mounted under `/api` | Typed calls plus OpenAPI from the same router; that router is also the future public API. Server functions for web-only UI calls |
 | Validation | **Zod** | Shared by oRPC, forms and env |
 | ORM | **Drizzle** with the **`pg`** driver (`drizzle-orm/node-postgres`); migrations via `drizzle-kit` | One driver for local Postgres, CI and Neon (through Hyperdrive). `@neondatabase/serverless` speaks HTTP/WebSocket and cannot reach local Postgres |
-| Auth | **Better Auth** + organization plugin | Enterprise SSO later via its SSO plugin or WorkOS |
+| Auth | **Better Auth** + organization and email OTP plugins | Enterprise SSO later via its SSO plugin or WorkOS |
 | Payments | **Stripe Connect** (direct charges, Accounts v2) via the **`stripe`** SDK + manual Stripe Tax Rates | Each Org is the seller; VAT rate per Ticket Type, no Stripe Tax ([ADR 0006](adr/0006-orgs-sell-their-own-tickets.md)). Receipts and invoices come from Stripe |
 | Email | **`Mailer`** interface, templates in **React Email** | Adapters picked by env: `LocalMailer` → Mailpit (dev, preview), in-memory (tests), `ResendMailer` (production) |
 | Dates and time zones | **Temporal** via `temporal-polyfill` | [ADR 0003](adr/0003-temporal-for-dates-and-time-zones.md) |

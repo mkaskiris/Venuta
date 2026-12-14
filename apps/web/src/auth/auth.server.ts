@@ -16,15 +16,18 @@ import {
 import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { emailOTP } from 'better-auth/plugins/email-otp'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
+import { z } from 'zod'
 import { canEditOrgContact, invitableRoles, memberRoles } from '#/auth/roles'
 import { sameSitePath, verifyEmailPath } from '#/lib/redirect'
 import {
   existingAccountEmail,
   invitationEmail,
   passwordResetEmail,
+  signInCodeEmail,
   verificationEmail,
 } from './emails.server'
 import { minPasswordLength } from './password'
@@ -38,6 +41,8 @@ import { minPasswordLength } from './password'
 const onePer15Minutes = { max: 1, windowMs: 15 * 60 * 1000 }
 const invitationEmailLimit = { max: 3, windowMs: 60 * 60 * 1000 }
 
+const codeLimitKey = (email: string) => `sign-in-code-email:${email.toLowerCase()}`
+
 export interface CreateAuthOptions {
   db: Db
   mailer: Mailer
@@ -47,7 +52,7 @@ export interface CreateAuthOptions {
 }
 
 /**
- * Better Auth with email and password. Better Auth's user is our Person
+ * Better Auth with password and emailed code sign-in. Better Auth's user is our Person
  * (table `person`). Its Profile is created in `databaseHooks.user.create.after`,
  * which Better Auth runs after the Person is committed. If creating the Profile
  * fails, the error is logged and sign-up answers as usual (and still sends the
@@ -186,7 +191,39 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         await mailer.send(await verificationEmail({ to: user.email, url: link.toString() }))
       },
     },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/email-otp/send-verification-otp') return
+        if (ctx.body?.type !== 'sign-in') throw new APIError('BAD_REQUEST')
+        const email = z.email().safeParse(ctx.body.email).data
+        if (!email) throw new APIError('BAD_REQUEST')
+        const identifier = codeLimitKey(email)
+        // The plugin rotates the code before calling the Mailer. Reserve one send per
+        // minute here so even concurrent requests leave the delivered code usable.
+        await ctx.context.adapter.deleteMany({
+          model: 'verification',
+          where: [
+            { field: 'identifier', value: identifier },
+            { field: 'expiresAt', operator: 'lte', value: new Date() },
+          ],
+        })
+        const reserved = await ctx.context.internalAdapter.reserveVerificationValue({
+          identifier,
+          value: email,
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        return reserved ? undefined : ctx.json({ success: true })
+      }),
+    },
     disabledPaths: [
+      // Only sign-in uses codes. Password resets and verification still use links.
+      '/email-otp/check-verification-otp',
+      '/email-otp/verify-email',
+      '/email-otp/request-password-reset',
+      '/forget-password/email-otp',
+      '/email-otp/reset-password',
+      '/email-otp/request-email-change',
+      '/email-otp/change-email',
       // The anonymous resend would let anyone send a link that verifies someone
       // else's password. Resending is a sign-in instead (sendOnSignIn).
       '/send-verification-email',
@@ -206,6 +243,18 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
     plugins: [
+      emailOTP({
+        sendVerificationOTP: async ({ email, otp, type }): Promise<void> => {
+          if (type !== 'sign-in') return
+          try {
+            await mailer.send(await signInCodeEmail({ to: email, otp }))
+          } catch (error) {
+            const { internalAdapter } = await auth.$context
+            await internalAdapter.deleteVerificationByIdentifier(codeLimitKey(email))
+            throw error
+          }
+        },
+      }),
       // An Org and its Members. The URL slug, not the session's active Org,
       // says which Org a page is about; org-scoped oRPC procedures resolve it.
       organization({

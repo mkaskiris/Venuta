@@ -8,6 +8,17 @@ import { m } from '#/paraglide/messages'
 // up with someone else's address.
 // Emails are English-only until a Person has a stored locale.
 
+export function signInCodeEmail({ to, otp }: { to: string; otp: string }) {
+  return message(
+    to,
+    m.sign_in_code_email_subject(),
+    <AuthEmailFrame intro={m.sign_in_code_email_intro()}>
+      <Text style={{ fontSize: '24px', fontWeight: 'bold' }}>{otp}</Text>
+      <Text>{m.sign_in_code_email_expiry()}</Text>
+    </AuthEmailFrame>,
+  )
+}
+
 /** The email a new Person receives to verify their address. */
 export function verificationEmail({ to, url }: { to: string; url: string }) {
   return message(
