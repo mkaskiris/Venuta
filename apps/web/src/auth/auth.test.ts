@@ -486,15 +486,57 @@ describe('sign-in with an emailed code', () => {
     expect(sentTo(mailer, email)).toHaveLength(2)
   })
 
-  it('allows another code immediately after delivery fails', async () => {
+  it('limits an address across IPs and letter cases to five code emails in any hour', async () => {
+    const { auth, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const start = Date.now()
+    for (const minute of [0, 2, 4, 6, 8]) {
+      vi.setSystemTime(start + minute * 60_000)
+      await requestCode(auth, email)
+    }
+    expect(mailer.sent).toHaveLength(5)
+    const otp = lastCodeSentTo(mailer, email)
+
+    vi.setSystemTime(start + 9 * 60_000)
+    const refused = await Promise.all([
+      requestCode(auth, email.toUpperCase()),
+      requestCode(auth, email),
+    ])
+    for (const response of refused) {
+      expect(response.status).toBe(429)
+      expect(await response.json()).toMatchObject({ code: 'TOO_MANY_SIGN_IN_CODES' })
+    }
+    expect(mailer.sent).toHaveLength(5)
+    expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(200)
+
+    vi.setSystemTime(start + 60 * 60_000 - 1)
+    expect((await requestCode(auth, email)).status).toBe(429)
+    vi.setSystemTime(start + 60 * 60_000)
+    expect((await requestCode(auth, email)).status).toBe(200)
+    expect(mailer.sent).toHaveLength(6)
+    vi.setSystemTime(start + 61 * 60_000)
+    expect((await requestCode(auth, email)).status).toBe(429)
+  })
+
+  it('allows an immediate retry if delivery of the fifth code fails', async () => {
     const mailer = new FailsOnceMailer()
     const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
     const { email } = newSignUp()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (let i = 0; i < 4; i++) {
+      await requestCode(auth, email)
+      vi.setSystemTime(Date.now() + 60_000)
+    }
     mailer.failNext = true
     await requestCode(auth, email)
-    expect(mailer.sent).toHaveLength(0)
+    expect(mailer.sent).toHaveLength(4)
 
+    // Better Auth selects the latest code by createdAt, even for failed deliveries.
+    vi.setSystemTime(Date.now() + 1)
     await requestCode(auth, email)
+    expect(mailer.sent).toHaveLength(5)
+    expect((await requestCode(auth, email)).status).toBe(429)
     const otp = lastCodeSentTo(mailer, email)
     expect((await authPost(auth, '/sign-in/email-otp', { email, otp })).status).toBe(200)
   })
