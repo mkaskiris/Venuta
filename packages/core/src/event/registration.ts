@@ -16,7 +16,7 @@ import { vatAmountCents } from './vat.ts'
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
 type Buyer = { id: string; email: string; needsInvoice: boolean }
 
-/** A free Order completes at once. A single paid ticket holds a place until Checkout finishes. */
+/** A free Order completes at once. A paid Order holds all its places until Checkout finishes. */
 export function registerForEvent(
   db: Db,
   payments: Payments,
@@ -86,7 +86,6 @@ type Registered =
       | { checkoutUrl: null; event: RegisteredEvent; tickets: OrderTicket[] }
       | { checkoutUrl: string },
       | 'REGISTRATION_CLOSED'
-      | 'PAID_TICKET_ONLY'
       | 'EVENT_CONFLICT'
       | 'ALREADY_REGISTERED'
       | 'TERMS_NOT_ACCEPTED'
@@ -132,8 +131,6 @@ async function register(
     for (const { ticketTypeId, quantity } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
       if (!type) return undefined
-      if (type.priceCents > 0 && (buyer.additional || tickets.length > 1 || quantity > 1))
-        return fail('PAID_TICKET_ONLY')
       if (type.capacity !== null && type.capacity - type.registeredCount < quantity) {
         return {
           ok: false,
@@ -151,15 +148,21 @@ async function register(
         vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
       })
     }
-    const [ticketType] = lines
-    const first = ticketType?.registrations[0]
-    if (!ticketType || !first) return undefined
-    const { priceCents, vatRateBp } = ticketType
+    const items = lines.flatMap((line) =>
+      line.priceCents === 0
+        ? []
+        : line.registrations.map(() => ({
+            name: `${event.title}: ${line.name}`,
+            priceCents: line.priceCents,
+            vatRateBp: line.vatRateBp,
+          })),
+    )
     const orderId = crypto.randomUUID()
     let payment:
       | { paymentId: string; accountId: string; acceptedTermsUrl: string | null }
       | undefined
-    if (priceCents > 0) {
+    if (items.length) {
+      if (buyer.additional) return fail('EVENT_CONFLICT')
       const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
       // A paid Ticket Type can stay on sale after a disconnect that raced its pricing (VEN-58).
       if (!paymentAccountId) return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
@@ -175,11 +178,9 @@ async function register(
     await registrations.register(tx, event, lines, buyer.id, orderId, payment)
     const held = payment && {
       orderId,
-      registrationId: first.id,
       paymentId: payment.paymentId,
       accountId: payment.accountId,
-      ticketTypeId: ticketType.id,
-      item: { name: `${event.title}: ${ticketType.name}`, priceCents, vatRateBp },
+      items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
     const ordered = lines.flatMap((line) =>

@@ -45,7 +45,6 @@ const needsInvoice = z.boolean().default(false)
 const registeringErrors = errorsFor(
   'REGISTRATION_CLOSED',
   'EVENT_CONFLICT',
-  'PAID_TICKET_ONLY',
   'SOLD_OUT',
   'ALREADY_REGISTERED',
   'TERMS_NOT_ACCEPTED',
@@ -103,7 +102,7 @@ export const event = {
     }
   }),
 
-  /** Places a free Order or starts Checkout for a single paid ticket. */
+  /** Places a free Order or starts Checkout for a paid Order. */
   register: authed
     .input(
       z.object({

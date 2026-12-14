@@ -268,7 +268,6 @@
   "registration_sold_out": "Sold out",
   "registration_already": "You're already registered for this Event.",
   "registration_closed_error": "Registration for this Event is closed.",
-  "registration_paid_ticket_only": "Buy paid tickets one at a time in separate orders.",
   "registration_places_left": "{ticketType} has fewer tickets available than you requested ({remaining} left).",
   "registration_sold_out_error": "This Event is sold out.",
   "registration_terms_accept": "I accept the organizer's",

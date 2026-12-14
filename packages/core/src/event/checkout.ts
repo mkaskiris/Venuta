@@ -14,8 +14,10 @@ import { supportEmailOf, toEvent } from './event.ts'
 /** How long the buyer has to pay before Stripe expires the Checkout and their place can go. */
 const checkoutMinutes = 30
 
-/** A pending Order's rows, with the line Stripe charges for it. */
-type Held = checkouts.HeldOrder & Pick<CheckoutRequest, 'accountId' | 'item' | 'termsAgreement'>
+/** A pending Order's rows, with the lines Stripe charges for it. */
+type Held = Pick<CheckoutRequest, 'accountId' | 'orderId' | 'items' | 'termsAgreement'> & {
+  paymentId: string
+}
 
 /**
  * Creates the Stripe Checkout for a held Order and returns its URL. Outside the
@@ -40,7 +42,7 @@ export async function startCheckout(
   const created = await createIfAccountCanPay(payments, {
     accountId: held.accountId,
     orderId: held.orderId,
-    item: held.item,
+    items: held.items,
     currency: event.currency,
     expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
     buyerEmail: buyer.email,

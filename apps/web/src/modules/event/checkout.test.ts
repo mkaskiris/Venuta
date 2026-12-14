@@ -66,6 +66,13 @@ async function disconnectStripe(org: PaidOrg) {
     .where(eq(schema.organization.id, org.orgId))
 }
 
+function mixedTickets(org: PaidOrg) {
+  return [
+    { ticketTypeId: org.ticketTypeId, quantity: 1 },
+    { ticketTypeId: org.paidTicketTypeId, quantity: 2 },
+  ]
+}
+
 const terms = 'https://acme.example/terms'
 
 function viewOf(context: ORPCContext, code: string) {
@@ -84,7 +91,7 @@ describe('choosing a paid Ticket Type', () => {
 
     expect(checkout).toMatchObject({
       accountId: org.accountId,
-      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      items: [{ name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 }],
       currency: 'EUR',
       buyerEmail: email,
       returnUrl: `http://localhost:3000/events/${org.eventSlug}`,
@@ -145,6 +152,47 @@ describe('choosing a paid Ticket Type', () => {
       invoicedRegistrationId: null,
       joinLink: null,
       supportEmail: null,
+    })
+  })
+
+  it('holds a mixed Order with one payment and one Checkout line per paid Registration', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 3 })
+    const buyer = await signedInPerson('Buyer')
+    const checkout = await buy(buyer, org, { tickets: mixedTickets(org) })
+
+    expect(org.payments.checkouts).toHaveLength(1)
+    expect(checkout.items).toEqual([
+      { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+    ])
+    const sales = await salesOf(org)
+    expect(sales.orders).toMatchObject([
+      { id: checkout.orderId, totalCents: 24200, status: 'pending' },
+    ])
+    expect(sales.payments).toMatchObject([
+      { orderId: checkout.orderId, amountCents: 24200, status: 'pending' },
+    ])
+    expect(sales.registrations).toHaveLength(3)
+    for (const row of sales.registrations) {
+      expect(row).toMatchObject({ orderId: checkout.orderId, status: 'pending' })
+      if (row.ticketTypeId === org.ticketTypeId) {
+        expect(row).toMatchObject({ priceCents: 0, vatAmountCents: 0, attendeeName: 'Buyer' })
+      } else {
+        expect(row).toMatchObject({
+          priceCents: 12100,
+          vatRateBp: 2100,
+          vatAmountCents: 2100,
+          personId: null,
+        })
+      }
+    }
+    expect(await ticketTypesOf(buyer, org.id)).toMatchObject([
+      { registeredCount: 1 },
+      { registeredCount: 2 },
+    ])
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      paymentPending: true,
+      tickets: [],
     })
   })
 
@@ -1119,7 +1167,7 @@ describe('starting a paid Checkout again', () => {
       url: checkoutUrl,
       status: 'open',
       accountId: org.accountId,
-      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      items: [{ name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 }],
     })
     expect(again?.orderId).not.toBe(checkout.orderId)
     const sales = await salesOf(org)

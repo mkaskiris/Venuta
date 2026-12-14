@@ -74,8 +74,8 @@ export interface CheckoutRequest {
   accountId: string
   /** Venuta's Order, so the Org can find it from its Stripe Dashboard. */
   orderId: string
-  /** One line, quantity 1: the price includes VAT at `vatRateBp` basis points. */
-  item: { name: string; priceCents: number; vatRateBp: number }
+  /** One line per paid Registration, quantity 1. The price includes VAT at `vatRateBp` basis points. */
+  items: { name: string; priceCents: number; vatRateBp: number }[]
   /** An ISO 4217 code. */
   currency: string
   expiresAt: Date
