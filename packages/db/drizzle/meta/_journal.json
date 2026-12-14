@@ -127,6 +127,13 @@
       "when": 1797166160505,
       "tag": "0017_event_category_ticket_description",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797208714216,
+      "tag": "0018_registration_attendee",
+      "breakpoints": true
     }
   ]
 }

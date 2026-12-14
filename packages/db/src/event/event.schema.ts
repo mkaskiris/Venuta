@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import {
   bigint,
+  boolean,
   char,
   check,
   foreignKey,
@@ -30,6 +31,7 @@ export const event = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
+    namedTickets: boolean('named_tickets').notNull().default(false),
     category: text('category').notNull().default(''),
     description: text('description').notNull().default(''),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
@@ -155,8 +157,8 @@ export const order = pgTable(
 )
 
 /**
- * A Person's place at an Event, on one of its Ticket Types. Registering again
- * after a cancel adds a row, so a Person has at most one pending or active row per Event.
+ * A ticket on one of the Event's Ticket Types. A named ticket can wait for
+ * its Attendee to claim it before it is linked to a Person.
  */
 export const registration = pgTable(
   'registration',
@@ -168,9 +170,9 @@ export const registration = pgTable(
     eventId: text('event_id').notNull(),
     ticketTypeId: text('ticket_type_id').notNull(),
     orderId: text('order_id').notNull(),
-    personId: text('person_id')
-      .notNull()
-      .references(() => person.id, { onDelete: 'cascade' }),
+    personId: text('person_id').references(() => person.id, { onDelete: 'cascade' }),
+    attendeeName: text('attendee_name'),
+    attendeeEmail: text('attendee_email'),
     status: text('status', { enum: ['pending', 'active', 'cancelled'] })
       .notNull()
       .default('active'),
@@ -204,6 +206,9 @@ export const registration = pgTable(
     uniqueIndex('registration_event_id_person_id_active_unique')
       .on(table.eventId, table.personId)
       .where(sql`${table.status} in ('pending', 'active')`),
+    uniqueIndex('registration_event_id_attendee_email_active_unique')
+      .on(table.eventId, table.attendeeEmail)
+      .where(sql`${table.status} in ('pending', 'active')`),
     index('registration_event_id_created_at_idx').on(
       table.eventId,
       table.createdAt.desc(),
@@ -211,6 +216,14 @@ export const registration = pgTable(
     ),
     index('registration_person_id_idx').on(table.personId),
     index('registration_order_id_idx').on(table.orderId),
+    check(
+      'registration_attendee_details',
+      sql`(${table.attendeeName} is null) = (${table.attendeeEmail} is null)`,
+    ),
+    check(
+      'registration_claimed_is_named',
+      sql`${table.personId} is null or ${table.attendeeEmail} is not null`,
+    ),
     check('registration_status', sql`${table.status} in ('pending', 'active', 'cancelled')`),
     check('registration_price_cents', sql`${table.priceCents} >= 0`),
     check('registration_vat_rate_bp', sql`${table.vatRateBp} between 0 and 10000`),
