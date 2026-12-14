@@ -111,6 +111,8 @@ describe('choosing a paid Ticket Type', () => {
           orderId: checkout.orderId,
           ticketTypeId: org.paidTicketTypeId,
           personId: person?.id,
+          attendeeName: 'Buyer',
+          attendeeEmail: email,
           status: 'pending',
           priceCents: 12100,
           vatRateBp: 2100,

@@ -4,6 +4,7 @@ import { schema } from '@venuta/db'
 import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
+import { profile } from '#/modules/identity/profile.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
@@ -83,6 +84,14 @@ describe('event.register', () => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
 
+    await call(profile.update, { name: 'Ada King' }, { context: attendee })
+    const email = await emailOf(attendee)
+    await attendee
+      .getDb()
+      .update(schema.person)
+      .set({ email: email.toUpperCase() })
+      .where(eq(schema.person.email, email))
+
     await register(attendee, org.code)
 
     const [ticket] = await attendee
@@ -96,6 +105,8 @@ describe('event.register', () => {
         organizationId: org.orgId,
         ticketTypeId: ticket?.id,
         personId: session?.user.id,
+        attendeeName: 'Ada King',
+        attendeeEmail: email,
         status: 'active',
       }),
     ])
@@ -188,7 +199,10 @@ describe('event.register', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
-  it('refuses a Person with a pending Registration with ALREADY_REGISTERED', async () => {
+  it.each([
+    true,
+    false,
+  ])('refuses an email with a pending Registration with ALREADY_REGISTERED (claimed: %s)', async (claimed) => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
     const db = org.owner.getDb()
@@ -201,6 +215,9 @@ describe('event.register', () => {
       .values({ ...pending, id: orderId, totalCents: 0, currency: 'EUR', status: 'pending' })
     await db.insert(schema.registration).values({
       ...pending,
+      personId: claimed ? person.id : null,
+      attendeeName: person.name,
+      attendeeEmail: person.email,
       id: crypto.randomUUID(),
       ticketTypeId: org.ticketTypeId,
       orderId,

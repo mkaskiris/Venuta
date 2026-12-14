@@ -107,6 +107,9 @@ async function register(
   termsAgreement: (termsUrl: string) => string,
   releasing?: { paymentId: string; checkoutId: string | null },
 ): Promise<Registered | undefined> {
+  const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
+  if (!shown) throw new Error(`Person ${buyer.id} not found`)
+  const attendee = { id: buyer.id, name: shown.name, email: shown.email.toLowerCase() }
   const now = new Date()
   const key = { publicShortCode: shortCode }
   const taken = await events.withLockedEvent(db, key, async (tx, event) => {
@@ -115,7 +118,7 @@ async function register(
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
       await checkouts.release(tx, event, releasing.paymentId, ended)
     }
-    const state = await registrations.findRegisterState(tx, event, ticketTypeId, buyer.id)
+    const state = await registrations.findRegisterState(tx, event, ticketTypeId, attendee)
     if (state.registered) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
     const { ticketType } = state
@@ -142,7 +145,7 @@ async function register(
       tx,
       event,
       { id: ticketTypeId, priceCents, vatRateBp },
-      buyer.id,
+      attendee,
       ids,
       vatAmountCents(priceCents, vatRateBp),
       payment,
