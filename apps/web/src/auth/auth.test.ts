@@ -486,6 +486,25 @@ describe('sign-in with an emailed code', () => {
     expect(sentTo(mailer, email)).toHaveLength(2)
   })
 
+  it('waits a minute after a slow delivery before sending another code', async () => {
+    class SlowMailer extends InMemoryMailer {
+      override async send(message: EmailMessage) {
+        vi.setSystemTime(Date.now() + 61_000)
+        await super.send(message)
+      }
+    }
+    const mailer = new SlowMailer()
+    const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const { email } = newSignUp()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await requestCode(auth, email)
+    await requestCode(auth, email)
+    expect(mailer.sent).toHaveLength(1)
+    vi.setSystemTime(Date.now() + 60_000)
+    await requestCode(auth, email)
+    expect(mailer.sent).toHaveLength(2)
+  })
+
   it('limits an address across IPs and letter cases to five code emails in any hour', async () => {
     const { auth, mailer } = createTestAuth()
     const { email } = newSignUp()
@@ -499,10 +518,9 @@ describe('sign-in with an emailed code', () => {
     const otp = lastCodeSentTo(mailer, email)
 
     vi.setSystemTime(start + 9 * 60_000)
-    const refused = await Promise.all([
-      requestCode(auth, email.toUpperCase()),
-      requestCode(auth, email),
-    ])
+    const refused = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => requestCode(auth, i % 2 ? email.toUpperCase() : email)),
+    )
     for (const response of refused) {
       expect(response.status).toBe(429)
       expect(await response.json()).toMatchObject({ code: 'TOO_MANY_SIGN_IN_CODES' })
