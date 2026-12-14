@@ -5,6 +5,10 @@ import { getLocale } from '#/paraglide/runtime'
 
 type Status = Attendee['status']
 
+export function attendeeName({ name }: Pick<Attendee, 'name'>) {
+  return name ?? m.attendees_unnamed()
+}
+
 /** Which status text the attendee list shows for a Registration: an active one is Paid or Free by its price. */
 export function attendeeStatus({ status, priceCents }: Pick<Attendee, 'status' | 'priceCents'>) {
   switch (status) {

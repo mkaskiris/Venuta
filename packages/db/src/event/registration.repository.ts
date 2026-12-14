@@ -278,6 +278,8 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
 const attendeeFields = {
   id: registration.id,
   personId: registration.personId,
+  attendeeName: registration.attendeeName,
+  attendeeEmail: registration.attendeeEmail,
   status: registration.status,
   priceCents: registration.priceCents,
   createdAt: registration.createdAt,

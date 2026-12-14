@@ -201,9 +201,9 @@ export async function cancelRegistration(
 /**
  * Cancels the Org's Registration `registrationId` at its Event with
  * `shortCode`, as the organizer `organizerId`, until the Event starts. Returns
- * the attendee's email, the Event and whether the Registration was paid, for the
- * email that tells them, or undefined when the Org's Event has no such
- * Registration. A paid one isn't refunded: the organizer does that in Stripe.
+ * email details for a claimed Registration, null for an unclaimed one,
+ * or undefined when the Org's Event has no such Registration.
+ * The organizer handles refunds in Stripe.
  * Callers check the Member may.
  */
 export async function cancelAttendeeRegistration(
@@ -213,7 +213,8 @@ export async function cancelAttendeeRegistration(
   registrationId: string,
   organizerId: string,
 ): Promise<
-  Result<CancelledRegistration, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'> | undefined
+  | Result<CancelledRegistration | null, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'>
+  | undefined
 > {
   const now = new Date()
   const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
@@ -239,6 +240,7 @@ export async function cancelAttendeeRegistration(
   })
   if (!cancelled?.ok) return cancelled
   const { personId, paid, event } = cancelled.value
+  if (personId === null) return ok(null)
   const attendee = (await findPersonsAsShown(db, [personId])).get(personId)
   if (!attendee) throw new Error(`Person ${personId} not found`)
   return ok({
@@ -313,11 +315,15 @@ export async function listRegistrationsOfEvent(
   )
   const persons = await findPersonsAsShown(
     db,
-    items.map((item) => item.personId),
+    items.map((item) => item.personId).filter((id) => id !== null),
   )
   return {
-    items: items.map(({ id, personId, status, priceCents, createdAt, payment }) => {
-      const shown = persons.get(personId)
+    items: items.map((item) => {
+      const { id, personId, status, priceCents, createdAt, payment } = item
+      const shown =
+        personId === null
+          ? { name: item.attendeeName, email: item.attendeeEmail, unclaimed: true as const }
+          : persons.get(personId)
       if (!shown) throw new Error(`Person ${personId} not found`)
       return {
         id,

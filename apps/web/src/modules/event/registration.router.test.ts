@@ -678,6 +678,32 @@ describe('event.cancelAttendeeRegistration', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
+  it.each([
+    { name: null, email: null },
+    { name: 'Guest', email: 'guest@example.com' },
+  ])('lists and cancels an unclaimed ticket without emailing it ($name)', async ({
+    name,
+    email,
+  }) => {
+    const { org, attendee, registrationId } = await withAttendee({ capacity: 1 })
+    await org.owner
+      .getDb()
+      .update(schema.registration)
+      .set({ personId: null, attendeeName: name, attendeeEmail: email })
+      .where(eq(schema.registration.id, registrationId))
+
+    const listed = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    expect(listed.items).toMatchObject([{ id: registrationId, name, email, unclaimed: true }])
+    expect((await viewOf(attendee, org.code)).viewer?.registered).toBe(false)
+    await cancelAttendee(org.owner, org, registrationId)
+    expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+    expect(org.mailer.sent).toEqual([])
+  })
+
   it('frees the place for someone else', async () => {
     const { org, registrationId } = await withAttendee({ capacity: 1 })
 
@@ -1152,6 +1178,22 @@ describe('event.update with Registrations', () => {
   }
 
   const online = { kind: 'online', url: joinLink } as const
+
+  it('keeps an unclaimed ticket in the count until Event cancellation and sends no emails', async () => {
+    const org = await orgWithPublishedEvent()
+    await register(await signedInPerson('Ada'), org.code)
+    await org.owner
+      .getDb()
+      .update(schema.registration)
+      .set({ personId: null })
+      .where(eq(schema.registration.eventId, org.id))
+
+    const changed = await update(org.owner, org, { location: online })
+    expect(changed.registeredCount).toBe(1)
+    await cancelEvent(org.owner, org, changed.version)
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
+    expect(org.mailer.sent).toEqual([])
+  })
 
   it.each<[string, Partial<EventFormInput>]>([
     ['start', { startsAt: '2099-05-20T10:00' }],

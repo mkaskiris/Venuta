@@ -15,7 +15,12 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { attendeeStatus, canCancelAttendee, paymentLabel } from '#/modules/event/attendee-status'
+import {
+  attendeeName,
+  attendeeStatus,
+  canCancelAttendee,
+  paymentLabel,
+} from '#/modules/event/attendee-status'
 import {
   eventQuery,
   eventRegistrationsQuery,
@@ -55,7 +60,10 @@ export function AttendeeList({
   const columns = useMemo(
     () =>
       column.columns([
-        column.accessor('name', { header: () => m.attendees_name() }),
+        column.accessor('name', {
+          header: () => m.attendees_name(),
+          cell: ({ row }) => attendeeName(row.original),
+        }),
         column.accessor('email', { header: () => m.attendees_email() }),
         column.display({
           id: 'status',
@@ -70,7 +78,8 @@ export function AttendeeList({
           id: 'payment',
           header: () => m.attendees_payment(),
           cell: ({ row }) => {
-            const { name, payment, paymentUrl, invoiceUrl, checkCreditNote } = row.original
+            const name = attendeeName(row.original)
+            const { payment, paymentUrl, invoiceUrl, checkCreditNote } = row.original
             const label = paymentLabel(payment, currency)
             // Only owners and admins get `paymentUrl` and `invoiceUrl`.
             const refundLink = payment?.status === 'needs_refund' && paymentUrl
@@ -199,6 +208,7 @@ function CancelAttendee({
   code: string
   attendee: Attendee
 }) {
+  const name = attendeeName(attendee)
   const queryClient = useQueryClient()
   const cancel = useMutation(
     orpc.event.cancelAttendeeRegistration.mutationOptions({
@@ -217,18 +227,16 @@ function CancelAttendee({
   return (
     <ConfirmCancel
       trigger={
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={m.attendees_cancel_label({ name: attendee.name })}
-        >
+        <Button variant="outline" size="sm" aria-label={m.attendees_cancel_label({ name })}>
           {m.attendees_cancel()}
         </Button>
       }
-      title={m.attendees_cancel_title({ name: attendee.name })}
+      title={m.attendees_cancel_title({ name })}
       description={[
-        m.attendees_cancel_description({ name: attendee.name }),
-        ...(attendee.priceCents > 0 ? [m.attendees_cancel_refund({ name: attendee.name })] : []),
+        'unclaimed' in attendee
+          ? m.attendees_cancel_unclaimed()
+          : m.attendees_cancel_description({ name }),
+        ...(attendee.priceCents > 0 ? [m.attendees_cancel_refund({ name })] : []),
       ]}
       keepLabel={m.attendees_cancel_keep()}
       confirmLabel={m.attendees_cancel_confirm()}

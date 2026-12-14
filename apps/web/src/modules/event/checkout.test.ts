@@ -950,6 +950,28 @@ describe('the Stripe webhook', () => {
     })
   })
 
+  it('activates an unclaimed ticket without sending a Registration email', async () => {
+    const { org, checkout, mailer } = await bought()
+    await org.owner
+      .getDb()
+      .update(schema.registration)
+      .set({ personId: null })
+      .where(eq(schema.registration.orderId, checkout.orderId))
+
+    const result = await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, checkout.checkoutId),
+      mailer,
+    )
+
+    expect(result.status).toBe(200)
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'completed' }],
+      registrations: [{ status: 'active', personId: null }],
+      registeredCount: 1,
+    })
+    expect(mailer.sent).toEqual([])
+  })
+
   it('gives the seat back when the Checkout expires: Order and Registration cancelled, payment expired', async () => {
     const org = await orgWithPaidTicketType({ capacity: 1 })
     const buyer = await signedInPerson('Buyer')

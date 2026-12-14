@@ -207,6 +207,7 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       const cancelled = orThrow(result, errors)
+      if (!cancelled) return
       await sendAfterCommit(
         `Registration cancelled email for Event ${input.code}`,
         async (emails) => {
