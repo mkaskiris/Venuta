@@ -1,10 +1,15 @@
-import { inferOrgAdditionalFields, organizationClient } from 'better-auth/client/plugins'
+import {
+  emailOTPClient,
+  inferOrgAdditionalFields,
+  organizationClient,
+} from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
 import { ac, memberRoles } from '#/auth/roles'
 import type { Auth, HookErrorCode } from './auth.server'
 
 export const authClient = createAuthClient({
   plugins: [
+    emailOTPClient(),
     organizationClient({ ac, roles: memberRoles, schema: inferOrgAdditionalFields<Auth>() }),
   ],
 })

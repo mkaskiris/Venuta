@@ -103,7 +103,7 @@ export function isEmailNotVerified(error: AuthClientError | null) {
  * observer unmounting mid-fetch, as StrictMode does in dev) restores the old
  * data, and the router renders its cached matches while it reloads them.
  */
-function useResetSession() {
+export function useResetSession() {
   const router = useRouter()
   const queryClient = useQueryClient()
   return async () => {
@@ -182,11 +182,18 @@ export function ResendVerification({
   )
 }
 
-export function EmailField() {
+export function EmailField({ defaultValue }: { defaultValue?: string }) {
   return (
     <div className="space-y-2">
       <Label htmlFor="email">{m.auth_email()}</Label>
-      <Input id="email" name="email" type="email" autoComplete="email" required />
+      <Input
+        id="email"
+        name="email"
+        type="email"
+        autoComplete="email"
+        defaultValue={defaultValue}
+        required
+      />
     </div>
   )
 }

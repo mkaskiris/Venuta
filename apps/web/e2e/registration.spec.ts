@@ -78,7 +78,9 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
 
   await gotoHydrated(page, `/events/${slug}`)
   await shot('signed-out')
-  await page.getByRole('link', { name: 'Sign in to register' }).click()
+  await page.getByRole('link', { name: 'Use a password' }).click()
+  await expect(page).toHaveURL(/\/sign-in\?redirect=/)
+  await expect(page.getByLabel('Password')).toBeVisible()
   await signIn(page, email, 'correct horse battery staple')
 
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
@@ -96,7 +98,8 @@ test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   await gotoHydrated(page, `/events/${slug}`)
 
   await expect(page.getByText('Sold out')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Sign in to register' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Use a password' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')
 })
 
@@ -113,5 +116,6 @@ test('a signed-in Person sees a full Event as sold out, with nothing to register
 
   await expect(page.getByText('Sold out')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')
 })

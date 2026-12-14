@@ -85,6 +85,14 @@ export function sentTo(mailer: InMemoryMailer, email: string) {
   return mailer.sent.filter((m) => m.to.some((to) => to.email === email))
 }
 
+export function lastCodeSentTo(mailer: InMemoryMailer, email: string) {
+  const code = sentTo(mailer, email)
+    .at(-1)
+    ?.text?.match(/\b\d{6}\b/)?.[0]
+  if (!code) throw new Error(`No sign-in code sent to ${email}`)
+  return code
+}
+
 /** The link in the most recent email sent to `email`. */
 export function lastLinkSentTo(mailer: InMemoryMailer, email: string): string {
   const link = sentTo(mailer, email)
