@@ -30,14 +30,8 @@ export function registerForEvent(
 }
 
 /**
- * Starts the Person `buyer`'s paid Registration for the Event with `shortCode`
- * again, when they left its Stripe Checkout unpaid. Expires that Checkout
- * first, outside the Event's lock as it calls Stripe; if they paid it
- * meanwhile, fails with ALREADY_REGISTERED and changes nothing. Otherwise
- * cancels its Order, frees its place and registers them on the same Ticket
- * Type, as `registerForEvent` does, with the terms they accepted on that Order.
- * Whether they need an invoice is asked again, as it isn't stored.
- * Undefined when they have no pending Order.
+ * Expire the old Checkout outside the Event lock, then reserve the same tickets
+ * with the terms previously accepted. The Buyer chooses whether to invoice again.
  */
 export async function startCheckoutAgain(
   db: Db,
@@ -52,14 +46,14 @@ export async function startCheckoutAgain(
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
-    if (!expired.ok) return giveUpHeldPlace(db, shortCode, held.registrationId, buyer.id)
+    if (!expired.ok) return giveUpHeldPlaces(db, shortCode, held, buyer.id)
     if (expired.value.paid) return fail('ALREADY_REGISTERED')
   }
   return register(
     db,
     payments,
     shortCode,
-    [{ ticketTypeId: held.ticketTypeId, quantity: 1 }],
+    held.tickets,
     { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl },
     baseUrl,
     termsAgreement,
@@ -68,14 +62,20 @@ export async function startCheckoutAgain(
 }
 
 /**
- * Frees the place of a Checkout on an account out of reach. Stripe can't say whether it was
+ * Frees the places of a Checkout on an account out of reach. Stripe can't say whether it was
  * paid, so its Order and payment stay pending for a late webhook to record.
  */
-function giveUpHeldPlace(db: Db, shortCode: string, registrationId: string, personId: string) {
+function giveUpHeldPlaces(
+  db: Db,
+  shortCode: string,
+  held: { registrationId: string; orderId: string },
+  personId: string,
+) {
   return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
-    const found = await registrations.findById(tx, event, registrationId)
+    const found = await registrations.findById(tx, event, held.registrationId)
     if (found?.status === 'active') return fail('ALREADY_REGISTERED')
-    if (found?.status === 'pending') await registrations.cancel(tx, event, found, personId)
+    if (found?.status === 'pending')
+      await checkouts.releaseRegistrations(tx, event, held.orderId, personId)
     return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
   })
 }

@@ -210,12 +210,43 @@ describe('choosing a paid Ticket Type', () => {
     expect((await salesOf(org)).orders).toMatchObject([{ acceptedTermsUrl: terms }])
   })
 
-  it('asks Stripe for an invoice when the buyer needs one', async () => {
+  it('activates the mixed Order and sends the Buyer all three tickets with one invoice', async () => {
     const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const checkout = await buy(buyer, org, { tickets: mixedTickets(org), needsInvoice: true })
+    const invoiceId = org.payments.pay(org.accountId, checkout.checkoutId)
+    expect(invoiceId).toBeTruthy()
+    const delivery = checkoutCompleted(org.accountId, checkout.checkoutId, { invoiceId })
+    await deliverStripeWebhook(delivery, org.mailer)
+    await deliverStripeWebhook(delivery, org.mailer)
 
-    const checkout = await buy(await signedInPerson('Buyer'), org, { needsInvoice: true })
-
-    expect(checkout.needsInvoice).toBe(true)
+    const sales = await salesOf(org)
+    expect(sales.orders).toMatchObject([{ status: 'completed' }])
+    expect(sales.payments).toMatchObject([
+      { status: 'succeeded', amountCents: 24200, providerInvoiceId: invoiceId },
+    ])
+    expect(sales.registrations).toMatchObject([
+      { status: 'active' },
+      { status: 'active' },
+      { status: 'active' },
+    ])
+    const viewer = (await viewOf(buyer, org.code)).viewer
+    expect(viewer?.tickets).toMatchObject([
+      { ticketType: 'General admission', own: true },
+      { ticketType: 'VIP', own: false },
+      { ticketType: 'VIP', own: false },
+    ])
+    const registrationId = viewer?.invoicedRegistrationId
+    if (!registrationId) throw new Error('No invoice')
+    expect(await call(event.invoiceUrl, { registrationId }, { context: buyer })).toEqual({
+      url: `https://invoice.stripe.test/i/${invoiceId}`,
+    })
+    const messages = sentTo(org.mailer, await emailOf(buyer))
+    expect(messages).toHaveLength(1)
+    const text = messages[0]?.text
+    expect(text).toContain('General admission · Your ticket')
+    expect(text?.match(/VIP · Unnamed/g)).toHaveLength(2)
+    expect(text).toContain(`/registrations/${registrationId}/invoice`)
   })
 
   it.each([
@@ -722,6 +753,21 @@ describe('a paid Order after a cancel', () => {
     expect(needsRefundCount).toBe(1)
   })
 
+  it('counts a mixed Order only once for cancelled paid tickets and never for its free ticket', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Buyer')
+    const checkout = await buy(buyer, org, { tickets: mixedTickets(org) })
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), org.mailer)
+
+    await call(event.cancelRegistration, { code: org.code }, { context: buyer })
+    const afterFree = await listed(org, org.owner)
+    expect(afterFree.needsRefundCount).toBe(0)
+    expect(afterFree.items.find((row) => row.priceCents === 0)?.payment).toBeNull()
+
+    await cancelEvent(org.owner, org, org.current.version)
+    expect((await listed(org, org.owner)).needsRefundCount).toBe(1)
+  })
+
   it('counts every paid Order needing a refund, not only the ones on the first page', async () => {
     const org = await orgWithPaidTicketType()
     await buyAndPay(await signedInPerson('First'), org)
@@ -1021,10 +1067,10 @@ describe('the Stripe webhook', () => {
     expect(mailer.sent).toEqual([])
   })
 
-  it('gives the seat back when the Checkout expires: Order and Registration cancelled, payment expired', async () => {
-    const org = await orgWithPaidTicketType({ capacity: 1 })
+  it('releases every seat across Ticket Types exactly once when a mixed Checkout expires', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 2 })
     const buyer = await signedInPerson('Buyer')
-    const checkout = await buy(buyer, org)
+    const checkout = await buy(buyer, org, { tickets: mixedTickets(org) })
     const mailer = new InMemoryMailer()
     const delivery = checkoutExpired(org.accountId, checkout.checkoutId)
 
@@ -1034,13 +1080,17 @@ describe('the Stripe webhook', () => {
     expect([first.status, repeat.status]).toEqual([200, 200])
     expect(await salesOf(org)).toMatchObject({
       orders: [{ status: 'cancelled' }],
-      registrations: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }, { status: 'cancelled' }, { status: 'cancelled' }],
       payments: [{ status: 'expired', providerPaymentId: null }],
       registeredCount: 0,
     })
     expect(mailer.sent).toEqual([])
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
-    await buy(await signedInPerson('Next'), org)
+    expect(await ticketTypesOf(buyer, org.id)).toMatchObject([
+      { registeredCount: 0 },
+      { registeredCount: 0 },
+    ])
+    await buy(await signedInPerson('Next'), org, { tickets: mixedTickets(org) })
   })
 
   it.each([
@@ -1154,6 +1204,25 @@ describe('starting a paid Checkout again', () => {
     const startAgain = () => call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
     return { org, buyer, checkout, startAgain }
   }
+
+  it('restarts the whole mixed Order with the same ticket for the Buyer', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 2 })
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const first = await buy(buyer, org, { tickets: mixedTickets(org) })
+    await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+
+    expect(org.payments.checkouts).toMatchObject([
+      { status: 'expired' },
+      { status: 'open', items: first.items },
+    ])
+    const pending = (await salesOf(org)).registrations.filter((row) => row.status === 'pending')
+    expect(pending).toHaveLength(3)
+    expect(pending.find((row) => row.personId)?.ticketTypeId).toBe(org.ticketTypeId)
+    expect(await ticketTypesOf(buyer, org.id)).toMatchObject([
+      { registeredCount: 1 },
+      { registeredCount: 2 },
+    ])
+  })
 
   it('expires the old Checkout, cancels its Order and frees its place, then holds a new one on a new Checkout', async () => {
     const { org, checkout, startAgain } = await leftUnpaid({ capacity: 1 })
@@ -1352,7 +1421,10 @@ describe('starting a paid Checkout again', () => {
   })
 
   it('still records the payment when the old Checkout was paid before its Stripe account was gone', async () => {
-    const { org, checkout, startAgain } = await leftUnpaid()
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const checkout = await buy(buyer, org, { tickets: mixedTickets(org) })
+    const startAgain = () => call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
     org.payments.pay(org.accountId, checkout.checkoutId)
     org.payments.accounts.delete(org.accountId)
 
@@ -1365,7 +1437,7 @@ describe('starting a paid Checkout again', () => {
     expect(await salesOf(org)).toMatchObject({
       orders: [{ status: 'completed' }],
       payments: [{ status: 'succeeded' }],
-      registrations: [{ status: 'cancelled' }],
+      registrations: [{ status: 'cancelled' }, { status: 'cancelled' }, { status: 'cancelled' }],
       registeredCount: 0,
     })
   })

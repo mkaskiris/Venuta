@@ -74,14 +74,7 @@ async function createIfAccountCanPay(payments: Payments, request: CheckoutReques
   return created.ok ? created.value : undefined
 }
 
-/**
- * Records a paid Checkout: its payment succeeded, its Order completed and its
- * Registration active. The stored payment says which Org it belongs to, so a
- * Checkout on any other account changes nothing. Returns whom to send the
- * confirmation email to, with their Registration's id when Stripe issued an
- * invoice for it, or undefined when there is nobody: an unknown
- * Checkout, a repeat delivery, or an unclaimed or cancelled Registration.
- */
+/** One confirmation for the Buyer when their pending Order becomes active. */
 export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
   const found = await checkouts.findByCheckout(db, completed.accountId, completed.checkoutId)
   if (!found) return undefined
@@ -91,15 +84,18 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
       providerPaymentId: completed.paymentId,
       providerInvoiceId: completed.invoiceId,
     })
-    return recorded?.activated && { ...recorded.activated, event }
+    return recorded && { ...recorded, event }
   })
-  if (!done || done.personId === null) return undefined
-  const buyer = (await findPersonsAsShown(db, [done.personId])).get(done.personId)
-  if (!buyer) throw new Error(`Person ${done.personId} not found`)
+  if (!done) return undefined
+  const own = done.activated.find((ticket) => ticket.personId === done.buyerId)
+  if (!own) return undefined
+  const buyer = (await findPersonsAsShown(db, [done.buyerId])).get(done.buyerId)
+  if (!buyer) throw new Error(`Person ${done.buyerId} not found`)
   const event = toEvent<events.EventRow>(done.event)
   return {
     email: buyer.email,
-    invoicedRegistrationId: completed.invoiceId ? done.registrationId : null,
+    tickets: done.activated.map(({ id, ticketType }) => ({ id, ticketType, own: id === own.id })),
+    invoicedRegistrationId: completed.invoiceId ? own.id : null,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   }
 }
@@ -121,7 +117,7 @@ export async function findInvoiceUrl(
 
 /**
  * Records a Checkout that expired unpaid: its payment expired, its Order and
- * Registration cancelled and the place back on sale. Changes nothing once the
+ * Registrations cancelled and their places back on sale. Changes nothing once the
  * payment is no longer pending, so a repeat delivery, or one after the
  * Checkout completed, is harmless.
  */

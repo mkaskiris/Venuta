@@ -3,12 +3,12 @@ import type { Db } from '../index.ts'
 import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
 
-/** A paid Order waiting for its payment: the rows a checkout moves together. */
-export type HeldOrder = {
-  orderId: string
-  registrationId: string
-  paymentId: string
-  ticketTypeId: string
+function quantities(
+  rows: { ticketTypeId: string }[],
+): { ticketTypeId: string; quantity: number }[] {
+  const counts = new Map<string, number>()
+  for (const { ticketTypeId } of rows) counts.set(ticketTypeId, (counts.get(ticketTypeId) ?? 0) + 1)
+  return Array.from(counts, ([ticketTypeId, quantity]) => ({ ticketTypeId, quantity }))
 }
 
 /**
@@ -20,13 +20,19 @@ export async function findHeldOf(
   shortCode: string,
   personId: string,
 ): Promise<
-  | (HeldOrder & { accountId: string; checkoutId: string | null; acceptedTermsUrl: string | null })
+  | (PendingPayment & {
+      orderId: string
+      registrationId: string
+      acceptedTermsUrl: string | null
+      tickets: ReturnType<typeof quantities>
+    })
   | undefined
 > {
-  const [found] = await db
+  const rows = await db
     .select({
       orderId: order.id,
       registrationId: registration.id,
+      personId: registration.personId,
       paymentId: payment.id,
       ticketTypeId: registration.ticketTypeId,
       accountId: payment.providerAccountId,
@@ -56,13 +62,17 @@ export async function findHeldOf(
       and(
         eq(event.shortCode, shortCode),
         isPublic,
-        eq(registration.personId, personId),
+        eq(order.personId, personId),
         eq(registration.status, 'pending'),
         eq(order.status, 'pending'),
         eq(payment.status, 'pending'),
       ),
     )
-  return found
+    // On restart the first ticket is assigned to the Buyer again.
+    .orderBy(isNull(registration.personId), registration.ticketTypeId)
+  const first = rows[0]
+  if (first?.personId !== personId) return undefined
+  return { ...first, tickets: quantities(rows.filter((row) => row.orderId === first.orderId)) }
 }
 
 /**
@@ -132,13 +142,7 @@ export async function endPayments(
     )
 }
 
-/**
- * Ends the pending payment `paymentId` of the locked Event as `ended` (cancelled
- * when it has no checkout, expired when the buyer never paid its checkout), cancels
- * its Order and Registration if still pending, and frees the Registration's
- * place. Changes nothing when the payment isn't pending, as on a repeat delivery
- * or after it succeeded.
- */
+/** Releases the whole Order once, only while its payment is pending. */
 export async function release(
   tx: EventTx,
   of: LockedEvent,
@@ -161,22 +165,31 @@ export async function release(
     .update(order)
     .set({ status: 'cancelled' })
     .where(and(underEvent(of, order), eq(order.id, released.orderId), eq(order.status, 'pending')))
-  const [freed] = await tx
+  await releaseRegistrations(tx, of, released.orderId)
+}
+
+export async function releaseRegistrations(
+  tx: EventTx,
+  of: LockedEvent,
+  orderId: string,
+  cancelledBy: string | null = null,
+): Promise<void> {
+  const freed = await tx
     .update(registration)
-    .set({ status: 'cancelled', cancelledAt: sql`now()` })
+    .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
     .where(
       and(
         underEvent(of, registration),
-        eq(registration.orderId, released.orderId),
+        eq(registration.orderId, orderId),
         eq(registration.status, 'pending'),
       ),
     )
     .returning({ ticketTypeId: registration.ticketTypeId })
-  if (freed) {
+  for (const { ticketTypeId, quantity } of quantities(freed)) {
     await tx
       .update(ticketType)
-      .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
-      .where(and(underEvent(of, ticketType), eq(ticketType.id, freed.ticketTypeId)))
+      .set({ registeredCount: sql`${ticketType.registeredCount} - ${quantity}` })
+      .where(and(underEvent(of, ticketType), eq(ticketType.id, ticketTypeId)))
   }
 }
 
@@ -211,19 +224,16 @@ export async function findByCheckout(
   return found
 }
 
-/**
- * Records the pending payment `paymentId` of the locked Event as succeeded
- * with the provider's payment and invoice, completes its Order and makes its
- * Registration active. Cancelling the Event cancels an Order whose payment is still
- * pending, so a cancelled one completes too. Undefined when the payment isn't pending, as on a
- * repeat delivery; `activated` is null when its Registration was cancelled meanwhile.
- */
+/** A late payment still completes its Order, but never reactivates cancelled tickets. */
 export async function complete(
   tx: EventTx,
   of: LockedEvent,
   paymentId: string,
   paid: { providerPaymentId: string; providerInvoiceId: string | null },
-): Promise<{ activated: { registrationId: string; personId: string | null } | null } | undefined> {
+): Promise<
+  | { buyerId: string; activated: { id: string; personId: string | null; ticketType: string }[] }
+  | undefined
+> {
   const [succeeded] = await tx
     .update(payment)
     .set({
@@ -240,22 +250,31 @@ export async function complete(
     )
     .returning({ orderId: payment.orderId })
   if (!succeeded) return undefined
-  await tx
+  const [completed] = await tx
     .update(order)
     .set({ status: 'completed' })
     .where(and(underEvent(of, order), eq(order.id, succeeded.orderId)))
-  const [activated] = await tx
+    .returning({ buyerId: order.personId })
+  if (!completed) throw new Error(`Missing Order ${succeeded.orderId}`)
+  const activated = await tx
     .update(registration)
     .set({ status: 'active' })
+    .from(ticketType)
     .where(
       and(
         underEvent(of, registration),
+        underEvent(of, ticketType),
+        eq(ticketType.id, registration.ticketTypeId),
         eq(registration.orderId, succeeded.orderId),
         eq(registration.status, 'pending'),
       ),
     )
-    .returning({ registrationId: registration.id, personId: registration.personId })
-  return { activated: activated ?? null }
+    .returning({
+      id: registration.id,
+      personId: registration.personId,
+      ticketType: ticketType.name,
+    })
+  return { buyerId: completed.buyerId, activated }
 }
 
 /**

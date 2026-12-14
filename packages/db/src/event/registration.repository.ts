@@ -2,7 +2,7 @@ import {
   and,
   asc,
   type Column,
-  count,
+  countDistinct,
   desc,
   eq,
   gt,
@@ -340,7 +340,7 @@ const attendeeFields = {
 } as const
 
 /**
- * `payment` is null unless the provider took one for the Registration's Order.
+ * `payment` is null for a free Registration or an unpaid Order.
  * `refundedCents` sums its succeeded refunds and `refundFailed` says whether
  * one failed; both are null while it has no refunds.
  */
@@ -364,16 +364,12 @@ function succeededRefundCents(of: { organizationId: Column; id: Column }): SQL<n
   )})`.mapWith(Number)
 }
 
-/**
- * How many of the Org's cancelled Registrations for the Event in the same
- * query have a payment that succeeded and that succeeded refunds don't cover
- * yet; `paidOrderOf` in core calls each one "needs refund".
- */
+/** Count each paid Order once, even if several of its paid tickets were cancelled. */
 function needsRefundCount(db: Db, orgId: string): SQL<number> {
   const needing = alias(registration, 'needing')
   const needingPayment = alias(payment, 'needing_payment')
   const counted = db
-    .select({ count: count() })
+    .select({ count: countDistinct(needing.orderId) })
     .from(needing)
     .innerJoin(
       needingPayment,
@@ -388,6 +384,7 @@ function needsRefundCount(db: Db, orgId: string): SQL<number> {
         eq(needing.organizationId, orgId),
         eq(needing.eventId, event.id),
         eq(needing.status, 'cancelled'),
+        gt(needing.priceCents, 0),
         lt(sql`coalesce(${succeededRefundCents(needingPayment)}, 0)`, needingPayment.amountCents),
       ),
     )
@@ -447,6 +444,7 @@ export async function listOfEvent(
         eq(payment.organizationId, registration.organizationId),
         eq(payment.orderId, registration.orderId),
         eq(payment.status, 'succeeded'),
+        gt(registration.priceCents, 0),
       ),
     )
     .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
