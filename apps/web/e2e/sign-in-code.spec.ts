@@ -82,6 +82,33 @@ test('a Person with a password can correct a wrong code and return to their Prof
   await shot('signed-in')
 })
 
+for (const screen of ['sign-in', 'Event']) {
+  test(`the ${screen} page explains when too many codes were requested`, async ({
+    page,
+    request,
+  }) => {
+    const shot = screenshots(page)
+    await setOwnClientIp(page)
+    await page.route('/api/auth/email-otp/send-verification-otp', (route) =>
+      route.fulfill({ status: 429, json: { code: 'TOO_MANY_SIGN_IN_CODES' } }),
+    )
+    if (screen === 'Event') {
+      const slug = await publishedEvent(request, { title: 'Tech Summit' })
+      await gotoHydrated(page, `/events/${slug}`)
+    } else {
+      await gotoHydrated(page, '/sign-in')
+      await page.getByRole('button', { name: 'Use an email code' }).click()
+    }
+    await page.getByLabel('Email').fill(newEmail())
+    await shot('request-code')
+    await page.getByRole('button', { name: 'Email me a code' }).click()
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText("You've requested too many codes. Try again later.")
+    await alert.scrollIntoViewIfNeeded()
+    await shot('too-many-codes')
+  })
+}
+
 test('switching sign-in methods clears the previous password error', async ({ page }) => {
   const shot = screenshots(page)
   await setOwnClientIp(page)
