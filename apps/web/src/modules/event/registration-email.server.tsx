@@ -177,7 +177,9 @@ function RegistrationEmail({
           {m.registration_email_invoice()} <Link href={invoiceUrl}>{invoiceUrl}</Link>
         </Text>
       ) : null}
-      <Text>{paid ? m.registration_paid_cancel() : m.registration_email_cancel()}</Text>
+      {paid || tickets.some((ticket) => ticket.own) ? (
+        <Text>{paid ? m.registration_paid_cancel() : m.registration_email_cancel()}</Text>
+      ) : null}
       <Text>
         {m.registration_email_support()}{' '}
         <Link href={`mailto:${event.supportEmail}`}>{event.supportEmail}</Link>

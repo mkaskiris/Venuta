@@ -357,6 +357,21 @@ describe('event.register', () => {
         expect(body?.match(/VIP/g)).toHaveLength(2)
         expect(body?.match(/Unnamed/g)).toHaveLength(4)
       }
+      await call(
+        event.register,
+        {
+          code: org.code,
+          additional: true,
+          tickets: [{ ticketTypeId: vip.id, quantity: 1 }],
+        },
+        { context: buyer },
+      )
+      expect(buyer.mailer.sent).toHaveLength(2)
+      const additional = buyer.mailer.sent[1]
+      expect(additional?.text).toContain('VIP')
+      expect(additional?.text).toContain('Unnamed')
+      expect(additional?.text).not.toContain('General admission')
+      expect(additional?.text).not.toContain('Cancel your registration')
     })
 
     it('goes to the attendee with an .ics file and, for an online Event, the join link', async () => {

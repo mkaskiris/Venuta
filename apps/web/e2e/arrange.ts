@@ -169,11 +169,7 @@ export async function eventWithFreeTicketTypes(request: APIRequestContext) {
   const owner = await signedInPerson(request, 'Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await owner.rpc('event/addTicketType', {
-    orgSlug: org.slug,
-    code: shortCodeOf(slug),
-    ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 0, capacity: 5 },
-  })
+  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
   await publishEvent(owner, org, slug)
   return slug
 }
