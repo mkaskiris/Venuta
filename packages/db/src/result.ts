@@ -16,7 +16,6 @@ export type BusinessErrorCode =
   | 'EVENT_ENDED'
   /** The Event isn't Published or has started, so its Registrations can't change. */
   | 'REGISTRATION_CLOSED'
-  /** Paid Checkout supports a single ticket. */
   /** The Ticket Type has fewer places than requested. */
   | 'SOLD_OUT'
   /** The Person's Registration for the Event is already active. */

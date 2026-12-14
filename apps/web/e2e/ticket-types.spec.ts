@@ -142,6 +142,7 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
     general.getByRole('combobox', { name: 'Quantity for General admission' }),
   ).toBeVisible()
   await expect(vip).toContainText(price)
-  await expect(vip.getByRole('button', { name: 'Buy ticket' })).toBeVisible()
+  await vip.getByRole('combobox', { name: 'Quantity for VIP' }).selectOption('1')
+  await expect(page.getByRole('button', { name: `Buy tickets · ${price}` })).toBeEnabled()
   await shot('public-prices')
 })

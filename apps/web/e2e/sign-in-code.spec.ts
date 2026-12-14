@@ -1,15 +1,8 @@
 import { eventWithFreeTicketTypes, newEmail, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
-import { emailTo } from './mailpit'
+import { codeFor, emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
-
-async function codeFor(email: string) {
-  const { Text } = await emailTo(email, 'Your Venuta sign-in code')
-  const code = Text.match(/\b\d{6}\b/)?.[0]
-  if (!code) throw new Error('No six-digit code in the sign-in email')
-  return code
-}
 
 test('a new visitor signs in by code without leaving the Event and can register', async ({
   page,

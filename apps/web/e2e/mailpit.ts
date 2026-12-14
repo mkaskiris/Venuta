@@ -39,3 +39,10 @@ export async function linkInEmailTo(to: string, subject?: string): Promise<strin
   if (!link) throw new Error(`No link in email to ${to}`)
   return link
 }
+
+export async function codeFor(email: string) {
+  const { Text } = await emailTo(email, 'Your Venuta sign-in code')
+  const code = Text.match(/\b\d{6}\b/)?.[0]
+  if (!code) throw new Error('No six-digit code in the sign-in email')
+  return code
+}

@@ -38,7 +38,7 @@ export interface Payments {
   ): Promise<Result<{ url: string }, PaymentsFailure>>
   readAccount(accountId: string): Promise<Result<PaymentAccount, PaymentsFailure>>
   /**
-   * A hosted checkout for one Registration, charged directly on the Org's account
+   * A hosted checkout for one Order, charged directly on the Org's account
    * `accountId`, that expires at `expiresAt`. Sends the buyer back to `returnUrl`.
    */
   createCheckout(checkout: CheckoutRequest): Promise<Result<Checkout, PaymentsFailure>>

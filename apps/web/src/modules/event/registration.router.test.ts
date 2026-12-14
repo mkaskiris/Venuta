@@ -276,7 +276,13 @@ describe('event.register', () => {
         currency: 'EUR',
         ticketTypes: [
           { name: 'General admission', priceCents: 0, soldOut: false },
-          { id: org.paidTicketTypeId, name: 'VIP', priceCents: 12100, soldOut: false },
+          {
+            id: org.paidTicketTypeId,
+            name: 'VIP',
+            priceCents: 12100,
+            soldOut: false,
+            maxQuantity: 10,
+          },
         ],
       },
     })
