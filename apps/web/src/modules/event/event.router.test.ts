@@ -743,6 +743,7 @@ describe('event.getPublished', () => {
             description: '',
             priceCents: 0,
             soldOut: false,
+            maxQuantity: 10,
           },
         ],
       },
@@ -778,6 +779,7 @@ describe('event.getPublished', () => {
 
   const stranger = {
     member: false,
+    tickets: [],
     registered: false,
     paymentPending: false,
     cancelled: false,
@@ -793,6 +795,7 @@ describe('event.getPublished', () => {
       'owner',
       {
         member: true,
+        tickets: [],
         registered: false,
         paymentPending: false,
         cancelled: false,
@@ -807,6 +810,7 @@ describe('event.getPublished', () => {
       'staff',
       {
         member: true,
+        tickets: [],
         registered: false,
         paymentPending: false,
         cancelled: false,

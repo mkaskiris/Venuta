@@ -6,7 +6,9 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
+  isNull,
   lt,
   ne,
   or,
@@ -16,19 +18,19 @@ import {
 import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
-import {
-  type EventTx,
-  hasRoom,
-  type LockedEvent,
-  type RowOf,
-  underEvent,
-} from './event.repository.ts'
+import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import { event, order, payment, refund, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
 const joinItsEvent: SQL | undefined = and(
   eq(event.id, registration.eventId),
   eq(event.organizationId, registration.organizationId),
+)
+
+const joinItsOrder: SQL | undefined = and(
+  eq(order.organizationId, registration.organizationId),
+  eq(order.eventId, registration.eventId),
+  eq(order.id, registration.orderId),
 )
 
 const registrationFields = {
@@ -73,110 +75,120 @@ export async function findById(
   return found
 }
 
-/** What registering for an Event decides on. */
 type RegisterState = {
-  registered: boolean
-  ticketType: Pick<typeof ticketType.$inferSelect, 'name' | 'priceCents' | 'vatRateBp'> | null
+  existing: Pick<RegistrationRow, 'personId' | 'status'>[]
+  types: Pick<
+    typeof ticketType.$inferSelect,
+    'id' | 'name' | 'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
+  >[]
 }
 
-/**
- * The Event's Ticket Type `ticketTypeId`, null when it has none, and whether
- * the Person or their email already holds a place at the Event.
- */
 export async function findRegisterState(
   tx: EventTx,
   of: LockedEvent,
-  ticketTypeId: string,
+  ticketTypeIds: string[],
   attendee: { id: string; email: string },
 ): Promise<RegisterState> {
-  const [state] = await tx
-    .select({
-      // Match both partial unique indexes, including a named ticket awaiting claim.
-      registered: sql<boolean>`exists (select 1 from ${registration} where ${and(
+  // Match both partial unique indexes, including a named ticket awaiting claim.
+  const existing = await tx
+    .select({ personId: registration.personId, status: registration.status })
+    .from(registration)
+    .where(
+      and(
         underEvent(of, registration),
         or(eq(registration.personId, attendee.id), eq(registration.attendeeEmail, attendee.email)),
         inArray(registration.status, ['pending', 'active']),
-      )})`,
-      ticketType: {
-        name: ticketType.name,
-        priceCents: ticketType.priceCents,
-        vatRateBp: ticketType.vatRateBp,
-      },
-    })
-    .from(event)
-    .leftJoin(
-      ticketType,
-      and(
-        eq(ticketType.organizationId, event.organizationId),
-        eq(ticketType.eventId, event.id),
-        eq(ticketType.id, ticketTypeId),
       ),
     )
-    .where(underEvent(of, { organizationId: event.organizationId, eventId: event.id }))
-  if (!state) throw new Error(`Locked Event ${of.id} is missing`)
-  return state
+  const types = await tx
+    .select({
+      id: ticketType.id,
+      name: ticketType.name,
+      priceCents: ticketType.priceCents,
+      vatRateBp: ticketType.vatRateBp,
+      capacity: ticketType.capacity,
+      registeredCount: ticketType.registeredCount,
+    })
+    .from(ticketType)
+    .where(and(underEvent(of, ticketType), inArray(ticketType.id, ticketTypeIds)))
+  return { existing, types }
 }
 
-/**
- * Takes a place on the Ticket Type, if it has room, through a new Order: a
- * free one completed and its Registration active; a paid one pending, with a
- * pending `payment` on the Org's Stripe account, its Registration holding the
- * place until it is paid. False, writing nothing, when the Ticket Type is full.
- */
+/** All quantities have been checked together under the Event lock. A failed guard must roll back the transaction. */
 export async function register(
   tx: EventTx,
   of: LockedEvent,
-  ticket: { id: string; priceCents: number; vatRateBp: number },
-  attendee: { id: string; name: string; email: string },
-  ids: { registrationId: string; orderId: string },
-  vatAmountCents: number,
+  lines: {
+    id: string
+    registrations: { id: string; attendee: { id: string; name: string; email: string } | null }[]
+    priceCents: number
+    vatRateBp: number
+    vatAmountCents: number
+  }[],
+  buyerId: string,
+  orderId: string,
   paid?: { paymentId: string; accountId: string; acceptedTermsUrl: string | null },
-): Promise<boolean> {
+): Promise<void> {
   const { organizationId, id: eventId } = of
-  const counted = await tx
-    .update(ticketType)
-    .set({ registeredCount: sql`${ticketType.registeredCount} + 1` })
-    .where(and(underEvent(of, ticketType), eq(ticketType.id, ticket.id), hasRoom))
-    .returning({ id: ticketType.id })
-  if (!counted.length) return false
-  // Its one Registration's price is its total.
+  for (const line of lines) {
+    const next = sql`${ticketType.registeredCount} + ${line.registrations.length}`
+    const [counted] = await tx
+      .update(ticketType)
+      .set({ registeredCount: next })
+      .where(
+        and(
+          underEvent(of, ticketType),
+          eq(ticketType.id, line.id),
+          or(isNull(ticketType.capacity), gte(ticketType.capacity, next)),
+        ),
+      )
+      .returning({ id: ticketType.id })
+    if (!counted) throw new Error(`Ticket Type ${line.id} changed under the Event lock`)
+  }
+  const totalCents = lines.reduce(
+    (total, line) => total + line.registrations.length * line.priceCents,
+    0,
+  )
   await tx.insert(order).values({
-    id: ids.orderId,
+    id: orderId,
     organizationId,
     eventId,
-    personId: attendee.id,
-    totalCents: ticket.priceCents,
+    personId: buyerId,
+    totalCents,
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
     acceptedTermsUrl: paid?.acceptedTermsUrl ?? null,
   })
-  await tx.insert(registration).values({
-    id: ids.registrationId,
-    organizationId,
-    eventId,
-    ticketTypeId: ticket.id,
-    orderId: ids.orderId,
-    personId: attendee.id,
-    attendeeName: attendee.name,
-    attendeeEmail: attendee.email,
-    status: paid ? 'pending' : 'active',
-    priceCents: ticket.priceCents,
-    vatRateBp: ticket.vatRateBp,
-    vatAmountCents,
-  })
+  await tx.insert(registration).values(
+    lines.flatMap((line) =>
+      line.registrations.map(({ id, attendee }) => ({
+        id,
+        organizationId,
+        eventId,
+        ticketTypeId: line.id,
+        orderId,
+        personId: attendee?.id ?? null,
+        attendeeName: attendee?.name ?? null,
+        attendeeEmail: attendee?.email ?? null,
+        status: paid ? ('pending' as const) : ('active' as const),
+        priceCents: line.priceCents,
+        vatRateBp: line.vatRateBp,
+        vatAmountCents: line.vatAmountCents,
+      })),
+    ),
+  )
   if (paid) {
     await tx.insert(payment).values({
       id: paid.paymentId,
       organizationId,
-      orderId: ids.orderId,
+      orderId,
       provider: 'stripe',
       providerAccountId: paid.accountId,
-      amountCents: ticket.priceCents,
+      amountCents: totalCents,
       currency: of.currency,
       status: 'pending',
     })
   }
-  return true
 }
 
 /** Cancels the Registration and frees its place; throws when it is already cancelled, so a place is freed once. */
@@ -275,7 +287,49 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
     .orderBy(asc(event.startsAt), asc(event.id))
 }
 
+const buyerTicketFields = {
+  id: registration.id,
+  orderId: registration.orderId,
+  ticketType: ticketType.name,
+  own: sql<boolean>`${registration.personId} is not null and ${registration.personId} = ${order.personId}`,
+} as const
+
+export function listBuyerTickets(
+  db: Db,
+  shortCode: string,
+  buyerId: string,
+): Promise<RowOf<typeof buyerTicketFields>[]> {
+  return db
+    .select(buyerTicketFields)
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
+    .innerJoin(
+      ticketType,
+      and(
+        eq(ticketType.organizationId, registration.organizationId),
+        eq(ticketType.eventId, registration.eventId),
+        eq(ticketType.id, registration.ticketTypeId),
+      ),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(order.personId, buyerId),
+        eq(registration.status, 'active'),
+      ),
+    )
+    .orderBy(
+      asc(order.createdAt),
+      asc(order.id),
+      desc(buyerTicketFields.own),
+      asc(ticketType.name),
+      asc(registration.id),
+    )
+}
+
 const attendeeFields = {
+  buyerId: order.personId,
   id: registration.id,
   personId: registration.personId,
   attendeeName: registration.attendeeName,
@@ -386,6 +440,7 @@ export async function listOfEvent(
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
     .leftJoin(
       payment,
       and(

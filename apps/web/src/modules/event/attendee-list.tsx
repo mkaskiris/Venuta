@@ -62,7 +62,16 @@ export function AttendeeList({
       column.columns([
         column.accessor('name', {
           header: () => m.attendees_name(),
-          cell: ({ row }) => attendeeName(row.original),
+          cell: ({ row: { original } }) => (
+            <>
+              {attendeeName(original)}
+              {'buyer' in original && original.buyer ? (
+                <p className="max-w-52 text-sm whitespace-normal text-muted-foreground wrap-anywhere">
+                  {m.attendees_buyer(original.buyer)}
+                </p>
+              ) : null}
+            </>
+          ),
         }),
         column.accessor('email', { header: () => m.attendees_email() }),
         column.display({

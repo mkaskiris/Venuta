@@ -20,6 +20,7 @@ export {
   type StatusTarget,
   statusTargets,
 } from './event/event-status.ts'
+export { maxTicketsPerOrder, orderTickets } from './event/order-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
 export {
   type TicketTypeInput,

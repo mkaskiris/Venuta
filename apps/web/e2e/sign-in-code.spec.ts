@@ -1,4 +1,4 @@
-import { newEmail, publishedEvent, signedInPerson } from './arrange'
+import { eventWithFreeTicketTypes, newEmail, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
@@ -15,7 +15,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   page,
   request,
 }) => {
-  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  const slug = await eventWithFreeTicketTypes(request)
   const email = newEmail()
   const shot = screenshots(page)
   await setOwnClientIp(page)
@@ -23,6 +23,11 @@ test('a new visitor signs in by code without leaving the Event and can register'
   const tickets = page.getByRole('region', { name: 'Tickets' })
   const address = tickets.getByLabel('Email')
   await expect(address).toBeVisible()
+  const general = tickets.getByRole('combobox', { name: 'Quantity for General admission' })
+  const vip = tickets.getByRole('combobox', { name: 'Quantity for VIP' })
+  await general.selectOption('3')
+  await vip.selectOption('2')
+  await expect(general.getByRole('option')).toHaveCount(9)
   await shot('signed-out')
 
   await address.fill(email)
@@ -45,10 +50,22 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await expect(
     page.getByRole('banner').getByRole('button', { name: email.slice(0, email.indexOf('@')) }),
   ).toBeVisible()
+  await expect(general).toHaveValue('3')
+  await expect(vip).toHaveValue('2')
+  await tickets.scrollIntoViewIfNeeded()
   await shot('signed-in')
   await register.click()
   await expect(tickets.getByText("You're registered")).toBeVisible()
+  await expect(tickets.getByText('Unnamed', { exact: true })).toHaveCount(4)
+  await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
   await shot('registered')
+  const confirmation = await emailTo(email, "You're registered for Tech Summit")
+  expect(confirmation.Text.match(/General admission/g)).toHaveLength(3)
+  expect(confirmation.Text.match(/VIP/g)).toHaveLength(2)
+  await vip.selectOption('1')
+  await tickets.getByRole('button', { name: 'Get more tickets' }).click()
+  await expect(tickets.getByText('Unnamed', { exact: true })).toHaveCount(5)
+  await shot('another-order')
 })
 
 test('a Person with a password can correct a wrong code and return to their Profile', async ({

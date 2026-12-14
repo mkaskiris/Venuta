@@ -49,7 +49,7 @@ export type RowOf<TFields extends Record<string, Column | SQL>> = {
 const eventColumn = (column: Column): SQL => qualified(event, column)
 
 /** Whether a Ticket Type has a place left: no limit, or fewer Registrations than capacity. */
-export const hasRoom: SQL = sql`(${ticketType.capacity} is null
+const hasRoom: SQL = sql`(${ticketType.capacity} is null
   or ${ticketType.registeredCount} < ${ticketType.capacity})`
 
 /** The Event's Ticket Types, as a subquery's FROM and WHERE. */

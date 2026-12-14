@@ -4,7 +4,7 @@ import { attendeeName, attendeeStatus, canCancelAttendee, paymentLabel } from '.
 describe('a Registration in the attendee list', () => {
   it.each([
     ['Ada', 'Ada'],
-    [null, 'Unnamed attendee'],
+    [null, 'Unnamed'],
   ] as const)('labels the attendee %s as %s', (name, label) => {
     expect(attendeeName({ name })).toBe(label)
   })

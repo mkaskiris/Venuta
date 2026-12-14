@@ -137,6 +137,7 @@ describe('choosing a paid Ticket Type', () => {
     expect(buyer.mailer.sent).toEqual([])
     expect((await viewOf(buyer, org.code)).viewer).toEqual({
       member: false,
+      tickets: [],
       registered: false,
       paymentPending: true,
       cancelled: false,
@@ -1200,7 +1201,7 @@ describe('starting a paid Checkout again', () => {
     await expect(
       call(
         event.register,
-        { code: org.code, ticketTypeId: org.paidTicketTypeId },
+        { code: org.code, tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }] },
         { context: buyer },
       ),
     ).rejects.toThrow()

@@ -1,4 +1,4 @@
-import { ORPCError } from '@orpc/server'
+import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
   addTicketType,
   cancelAttendeeRegistration,
@@ -12,13 +12,14 @@ import {
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
+  listBuyerTickets,
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
   listTicketTypes,
   type Mailer,
+  orderTickets,
   pageInput,
-  type RegisteredEvent,
   registerForEvent,
   startCheckoutAgain,
   statusTargets,
@@ -43,6 +44,8 @@ const needsInvoice = z.boolean().default(false)
 
 const registeringErrors = errorsFor(
   'REGISTRATION_CLOSED',
+  'EVENT_CONFLICT',
+  'PAID_TICKET_ONLY',
   'SOLD_OUT',
   'ALREADY_REGISTERED',
   'TERMS_NOT_ACCEPTED',
@@ -77,15 +80,17 @@ export const event = {
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
     if (!context.person) return { event: published, viewer: null }
-    const [membership, registration] = await Promise.all([
+    const [membership, registration, tickets] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
       findRegistration(db, input.code, context.person.id),
+      listBuyerTickets(db, input.code, context.person.id),
     ])
     const managed = membership && (await findEvent(db, membership.org.id, input.code))
     const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
     return {
       event: published,
       viewer: {
+        tickets,
         member: Boolean(membership),
         registered: registration?.status === 'active',
         paymentPending: registration?.status === 'pending',
@@ -98,17 +103,13 @@ export const event = {
     }
   }),
 
-  /**
-   * Registers the signed-in Person for the Published Event with short code
-   * `code` on its Ticket Type `ticketTypeId`. A free one registers them and
-   * emails them; a paid one holds their place and answers the Stripe Checkout
-   * to pay on, and the webhook completes it.
-   */
+  /** Places a free Order or starts Checkout for a single paid ticket. */
   register: authed
     .input(
       z.object({
         code,
-        ticketTypeId,
+        tickets: orderTickets,
+        additional: z.boolean().default(false),
         acceptedTermsUrl: z.string().nullable().default(null),
         needsInvoice,
       }),
@@ -119,17 +120,17 @@ export const event = {
         context.getDb(),
         context.payments,
         input.code,
-        input.ticketTypeId,
+        input.tickets,
         {
           ...context.person,
+          additional: input.additional,
           acceptedTermsUrl: input.acceptedTermsUrl,
           needsInvoice: input.needsInvoice,
         },
         context.baseUrl,
         (url) => m.checkout_terms_agreement({ url }),
       )
-      if (!result) throw new ORPCError('NOT_FOUND')
-      return answerRegistration(context, input.code, orThrow(result, errors))
+      return answerRegistration(context, input.code, result, errors)
     }),
 
   /**
@@ -150,8 +151,7 @@ export const event = {
         context.baseUrl,
         (url) => m.checkout_terms_agreement({ url }),
       )
-      if (!result) throw new ORPCError('NOT_FOUND')
-      return answerRegistration(context, input.code, orThrow(result, errors))
+      return answerRegistration(context, input.code, result, errors)
     }),
 
   /** Stripe's hosted page for the invoice of the signed-in Person's Registration. */
@@ -393,14 +393,21 @@ export const event = {
 async function answerRegistration(
   context: { person: { email: string }; mailer: Mailer; baseUrl: string },
   code: string,
-  registered: { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
+  result: Awaited<ReturnType<typeof registerForEvent>>,
+  errors: ORPCErrorConstructorMap<typeof registeringErrors>,
 ) {
+  if (!result) throw new ORPCError('NOT_FOUND')
+  if (!result.ok && result.reason === 'SOLD_OUT') {
+    throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
+  }
+  const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
   await sendAfterCommit(`Registration email for Event ${code}`, async (emails) => {
     await context.mailer.send(
       await emails.registrationEmail({
         to: context.person.email,
         event: registered.event,
+        tickets: registered.tickets,
         paid: false,
         invoicedRegistrationId: null,
         baseUrl: context.baseUrl,

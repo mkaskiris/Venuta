@@ -10,6 +10,7 @@ import { currency } from './currency.ts'
 import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
+import { quantityLimit } from './order-input.ts'
 import { canTakePayments } from './payment-account.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 
@@ -311,7 +312,14 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
     location,
     slug: eventSlug(event.title, event.shortCode),
     org: { name: org.name, slug: org.slug, logo: org.logo, termsUrl: org.termsUrl },
-    ticketTypes,
+    ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
+      const limit = quantityLimit({ capacity, registeredCount })
+      return {
+        ...ticket,
+        soldOut: limit === 0,
+        maxQuantity: ticket.priceCents > 0 ? Math.min(1, limit) : limit,
+      }
+    }),
   }
 }
 
