@@ -114,6 +114,7 @@ describe('event.register', () => {
     expect(ticket?.registeredCount).toBe(1)
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
+      tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
       registered: true,
       paymentPending: false,
       cancelled: false,
@@ -338,6 +339,24 @@ describe('event.register', () => {
   describe('the confirmation email', () => {
     afterEach(() => {
       vi.restoreAllMocks()
+    })
+
+    it('sends one confirmation to the Buyer listing each ticket in this Order', async () => {
+      const org = await orgWithPublishedEvent()
+      const vip = await addFreeTicketType(org)
+      const buyer = { ...(await signedInPerson('Ada')), mailer: new InMemoryMailer() }
+      const tickets = [
+        { ticketTypeId: org.ticketTypeId, quantity: 3 },
+        { ticketTypeId: vip.id, quantity: 2 },
+      ]
+      await call(event.register, { code: org.code, tickets }, { context: buyer })
+      expect(buyer.mailer.sent).toHaveLength(1)
+      const [sent] = sentTo(buyer.mailer, await emailOf(buyer))
+      for (const body of [sent?.html, sent?.text]) {
+        expect(body?.match(/General admission/g)).toHaveLength(3)
+        expect(body?.match(/VIP/g)).toHaveLength(2)
+        expect(body?.match(/Unnamed/g)).toHaveLength(4)
+      }
     })
 
     it('goes to the attendee with an .ics file and, for an online Event, the join link', async () => {
@@ -598,10 +617,22 @@ describe('event.listRegistrations', () => {
     expect(got).toMatchObject({ registeredCount: 2, capacity: 10 })
   })
 
-  it("shows another Org nothing of the Event's Registrations", async () => {
+  it('shows Members each unnamed ticket with its Buyer, scoped to the host Org', async () => {
     const org = await orgWithPublishedEvent()
     const other = await ownedOrg()
-    await register(await signedInPerson('Ada'), org.code)
+    const buyer = await signedInPerson('Ada')
+    await call(
+      event.register,
+      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3 }] },
+      { context: buyer },
+    )
+    const { items } = await listRegistrations(await signedInMember(org.orgId, 'staff'), org)
+    expect(items).toHaveLength(3)
+    const unnamed = items.filter((item) => item.name === null)
+    expect(unnamed).toHaveLength(2)
+    const email = await emailOf(buyer)
+    for (const item of unnamed)
+      expect(item).toMatchObject({ email: null, unclaimed: true, buyer: { name: 'Ada', email } })
 
     await expect(
       listRegistrations(other.owner, { slug: other.slug, code: org.code }),
@@ -806,6 +837,7 @@ describe('event.getPublished for an attendee', () => {
 
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
+      tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
       registered: true,
       paymentPending: false,
       cancelled: false,
@@ -816,6 +848,7 @@ describe('event.getPublished for an attendee', () => {
     })
     expect((await viewOf(other, org.code)).viewer).toEqual({
       member: false,
+      tickets: [],
       registered: false,
       paymentPending: false,
       cancelled: false,
@@ -840,6 +873,24 @@ describe('event.getPublished for an attendee', () => {
       cancelled: false,
       joinLink,
     })
+  })
+
+  it('shows active Order tickets only to their Buyer, even after cancelling their own ticket', async () => {
+    const org = await orgWithPublishedEvent()
+    const buyer = await signedInPerson('Ada')
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    const own = { ticketType: 'General admission', own: true }
+    const unnamed = { ticketType: 'General admission', own: false }
+    expect((await viewOf(buyer, org.code)).viewer?.tickets).toMatchObject([own, unnamed])
+    expect((await viewOf(org.owner, org.code)).viewer?.tickets).toEqual([])
+    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+    await cancelRegistration(buyer, org.code)
+    expect((await viewOf(buyer, org.code)).viewer?.tickets).toMatchObject([
+      unnamed,
+      unnamed,
+      unnamed,
+    ])
   })
 
   it('shows a full Event as sold out until a place is freed', async () => {

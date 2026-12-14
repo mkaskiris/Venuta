@@ -12,6 +12,7 @@ import {
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
+  listBuyerTickets,
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
@@ -79,15 +80,17 @@ export const event = {
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
     if (!context.person) return { event: published, viewer: null }
-    const [membership, registration] = await Promise.all([
+    const [membership, registration, tickets] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
       findRegistration(db, input.code, context.person.id),
+      listBuyerTickets(db, input.code, context.person.id),
     ])
     const managed = membership && (await findEvent(db, membership.org.id, input.code))
     const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
     return {
       event: published,
       viewer: {
+        tickets,
         member: Boolean(membership),
         registered: registration?.status === 'active',
         paymentPending: registration?.status === 'pending',
@@ -404,6 +407,7 @@ async function answerRegistration(
       await emails.registrationEmail({
         to: context.person.email,
         event: registered.event,
+        tickets: registered.tickets,
         paid: false,
         invoicedRegistrationId: null,
         baseUrl: context.baseUrl,

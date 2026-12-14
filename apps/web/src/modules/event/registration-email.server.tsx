@@ -5,6 +5,7 @@ import {
   type EventChange,
   icsCalendar,
   type MessageToEach,
+  type OrderTicket,
   type RegisteredEvent,
 } from '@venuta/core'
 import type { ReactNode } from 'react'
@@ -96,12 +97,14 @@ function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) 
 export async function registrationEmail({
   to,
   event,
+  tickets = [],
   paid,
   invoicedRegistrationId,
   baseUrl,
 }: {
   to: string
   event: RegisteredEvent
+  tickets?: OrderTicket[]
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
@@ -111,6 +114,7 @@ export async function registrationEmail({
     <RegistrationEmail
       event={event}
       paid={paid}
+      tickets={tickets}
       place={placeOf(event.location)}
       url={url}
       invoiceUrl={
@@ -132,12 +136,14 @@ export async function registrationEmail({
 function RegistrationEmail({
   event,
   paid,
+  tickets,
   place,
   url,
   invoiceUrl,
 }: {
   event: RegisteredEvent
   paid: boolean
+  tickets: OrderTicket[]
   place: string
   url: string
   invoiceUrl: string | null
@@ -146,6 +152,15 @@ function RegistrationEmail({
   const intro = m.registration_email_intro({ title: event.title })
   return (
     <EventEmailFrame event={event} intro={intro}>
+      {tickets.length ? (
+        <ol>
+          {tickets.map((ticket) => (
+            <li key={ticket.id}>
+              {ticket.ticketType} · {ticket.own ? m.registration_yours() : m.attendees_unnamed()}
+            </li>
+          ))}
+        </ol>
+      ) : null}
       <EventStart event={event} />
       {location.kind === 'online' ? (
         <Text>

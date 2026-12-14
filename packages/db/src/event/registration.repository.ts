@@ -27,6 +27,12 @@ const joinItsEvent: SQL | undefined = and(
   eq(event.organizationId, registration.organizationId),
 )
 
+const joinItsOrder: SQL | undefined = and(
+  eq(order.organizationId, registration.organizationId),
+  eq(order.eventId, registration.eventId),
+  eq(order.id, registration.orderId),
+)
+
 const registrationFields = {
   id: registration.id,
   personId: registration.personId,
@@ -114,18 +120,18 @@ export async function register(
   of: LockedEvent,
   lines: {
     id: string
-    quantity: number
+    registrations: { id: string; attendee: { id: string; name: string; email: string } | null }[]
     priceCents: number
     vatRateBp: number
     vatAmountCents: number
   }[],
-  buyer: { id: string; name: string; email: string; additional: boolean },
-  ids: { registrationId: string; orderId: string },
+  buyerId: string,
+  orderId: string,
   paid?: { paymentId: string; accountId: string; acceptedTermsUrl: string | null },
 ): Promise<void> {
   const { organizationId, id: eventId } = of
   for (const line of lines) {
-    const next = sql`${ticketType.registeredCount} + ${line.quantity}`
+    const next = sql`${ticketType.registeredCount} + ${line.registrations.length}`
     const [counted] = await tx
       .update(ticketType)
       .set({ registeredCount: next })
@@ -139,42 +145,43 @@ export async function register(
       .returning({ id: ticketType.id })
     if (!counted) throw new Error(`Ticket Type ${line.id} changed under the Event lock`)
   }
-  const totalCents = lines.reduce((total, line) => total + line.quantity * line.priceCents, 0)
+  const totalCents = lines.reduce(
+    (total, line) => total + line.registrations.length * line.priceCents,
+    0,
+  )
   await tx.insert(order).values({
-    id: ids.orderId,
+    id: orderId,
     organizationId,
     eventId,
-    personId: buyer.id,
+    personId: buyerId,
     totalCents,
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
     acceptedTermsUrl: paid?.acceptedTermsUrl ?? null,
   })
-  const tickets = lines.flatMap((line) => Array.from({ length: line.quantity }, () => line))
   await tx.insert(registration).values(
-    tickets.map((ticket, index) => {
-      const attendee = index === 0 && !buyer.additional ? buyer : null
-      return {
-        id: index === 0 ? ids.registrationId : crypto.randomUUID(),
+    lines.flatMap((line) =>
+      line.registrations.map(({ id, attendee }) => ({
+        id,
         organizationId,
         eventId,
-        ticketTypeId: ticket.id,
-        orderId: ids.orderId,
+        ticketTypeId: line.id,
+        orderId,
         personId: attendee?.id ?? null,
         attendeeName: attendee?.name ?? null,
         attendeeEmail: attendee?.email ?? null,
         status: paid ? ('pending' as const) : ('active' as const),
-        priceCents: ticket.priceCents,
-        vatRateBp: ticket.vatRateBp,
-        vatAmountCents: ticket.vatAmountCents,
-      }
-    }),
+        priceCents: line.priceCents,
+        vatRateBp: line.vatRateBp,
+        vatAmountCents: line.vatAmountCents,
+      })),
+    ),
   )
   if (paid) {
     await tx.insert(payment).values({
       id: paid.paymentId,
       organizationId,
-      orderId: ids.orderId,
+      orderId,
       provider: 'stripe',
       providerAccountId: paid.accountId,
       amountCents: totalCents,
@@ -280,7 +287,49 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
     .orderBy(asc(event.startsAt), asc(event.id))
 }
 
+const buyerTicketFields = {
+  id: registration.id,
+  orderId: registration.orderId,
+  ticketType: ticketType.name,
+  own: sql<boolean>`${registration.personId} is not null and ${registration.personId} = ${order.personId}`,
+} as const
+
+export function listBuyerTickets(
+  db: Db,
+  shortCode: string,
+  buyerId: string,
+): Promise<RowOf<typeof buyerTicketFields>[]> {
+  return db
+    .select(buyerTicketFields)
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
+    .innerJoin(
+      ticketType,
+      and(
+        eq(ticketType.organizationId, registration.organizationId),
+        eq(ticketType.eventId, registration.eventId),
+        eq(ticketType.id, registration.ticketTypeId),
+      ),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(order.personId, buyerId),
+        eq(registration.status, 'active'),
+      ),
+    )
+    .orderBy(
+      asc(order.createdAt),
+      asc(order.id),
+      desc(buyerTicketFields.own),
+      asc(ticketType.name),
+      asc(registration.id),
+    )
+}
+
 const attendeeFields = {
+  buyerId: order.personId,
   id: registration.id,
   personId: registration.personId,
   attendeeName: registration.attendeeName,
@@ -391,6 +440,7 @@ export async function listOfEvent(
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
     .leftJoin(
       payment,
       and(

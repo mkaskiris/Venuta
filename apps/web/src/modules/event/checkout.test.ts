@@ -137,6 +137,7 @@ describe('choosing a paid Ticket Type', () => {
     expect(buyer.mailer.sent).toEqual([])
     expect((await viewOf(buyer, org.code)).viewer).toEqual({
       member: false,
+      tickets: [],
       registered: false,
       paymentPending: true,
       cancelled: false,

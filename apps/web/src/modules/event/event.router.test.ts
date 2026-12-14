@@ -778,6 +778,7 @@ describe('event.getPublished', () => {
 
   const stranger = {
     member: false,
+    tickets: [],
     registered: false,
     paymentPending: false,
     cancelled: false,
@@ -793,6 +794,7 @@ describe('event.getPublished', () => {
       'owner',
       {
         member: true,
+        tickets: [],
         registered: false,
         paymentPending: false,
         cancelled: false,
@@ -807,6 +809,7 @@ describe('event.getPublished', () => {
       'staff',
       {
         member: true,
+        tickets: [],
         registered: false,
         paymentPending: false,
         cancelled: false,

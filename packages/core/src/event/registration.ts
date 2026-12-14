@@ -83,7 +83,8 @@ function giveUpHeldPlace(db: Db, shortCode: string, registrationId: string, pers
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */
 type Registered =
   | Result<
-      { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
+      | { checkoutUrl: null; event: RegisteredEvent; tickets: OrderTicket[] }
+      | { checkoutUrl: string },
       | 'REGISTRATION_CLOSED'
       | 'PAID_TICKET_ONLY'
       | 'EVENT_CONFLICT'
@@ -143,14 +144,18 @@ async function register(
       }
       lines.push({
         ...type,
-        quantity,
+        registrations: Array.from({ length: quantity }, (_, index) => ({
+          id: crypto.randomUUID(),
+          attendee: !buyer.additional && lines.length === 0 && index === 0 ? attendee : null,
+        })),
         vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
       })
     }
     const [ticketType] = lines
-    if (!ticketType) return undefined
+    const first = ticketType?.registrations[0]
+    if (!ticketType || !first) return undefined
     const { priceCents, vatRateBp } = ticketType
-    const ids = { registrationId: crypto.randomUUID(), orderId: crypto.randomUUID() }
+    const orderId = crypto.randomUUID()
     let payment:
       | { paymentId: string; accountId: string; acceptedTermsUrl: string | null }
       | undefined
@@ -167,23 +172,24 @@ async function register(
         acceptedTermsUrl: termsUrl,
       }
     }
-    await registrations.register(
-      tx,
-      event,
-      lines,
-      { ...attendee, additional: buyer.additional },
-      ids,
-      payment,
-    )
+    await registrations.register(tx, event, lines, buyer.id, orderId, payment)
     const held = payment && {
-      ...ids,
+      orderId,
+      registrationId: first.id,
       paymentId: payment.paymentId,
       accountId: payment.accountId,
       ticketTypeId: ticketType.id,
       item: { name: `${event.title}: ${ticketType.name}`, priceCents, vatRateBp },
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
-    return ok({ event: toEvent<events.EventRow>(event), held })
+    const ordered = lines.flatMap((line) =>
+      line.registrations.map((ticket) => ({
+        id: ticket.id,
+        ticketType: line.name,
+        own: ticket.attendee !== null,
+      })),
+    )
+    return ok({ event: toEvent<events.EventRow>(event), held, ordered })
   })
   if (!taken?.ok) return taken
   const { event, held } = taken.value
@@ -193,9 +199,12 @@ async function register(
   }
   return ok({
     checkoutUrl: null,
+    tickets: taken.value.ordered,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   })
 }
+
+export type OrderTicket = { id: string; ticketType: string; own: boolean }
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
   supportEmail: string
@@ -310,6 +319,10 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
   }
 }
 
+export function listBuyerTickets(db: Db, shortCode: string, buyerId: string) {
+  return registrations.listBuyerTickets(db, shortCode, buyerId)
+}
+
 /** The Events the Person is registered for that haven't ended, soonest first. */
 export async function listRegisteredEvents(db: Db, personId: string) {
   const events = await registrations.listActiveOfPerson(db, personId)
@@ -339,14 +352,19 @@ export async function listRegistrationsOfEvent(
   )
   const persons = await findPersonsAsShown(
     db,
-    items.map((item) => item.personId).filter((id) => id !== null),
+    items.map((item) => item.personId ?? item.buyerId),
   )
   return {
     items: items.map((item) => {
       const { id, personId, status, priceCents, createdAt, payment } = item
       const shown =
         personId === null
-          ? { name: item.attendeeName, email: item.attendeeEmail, unclaimed: true as const }
+          ? {
+              name: item.attendeeName,
+              email: item.attendeeEmail,
+              unclaimed: true as const,
+              buyer: item.attendeeName === null ? persons.get(item.buyerId) : undefined,
+            }
           : persons.get(personId)
       if (!shown) throw new Error(`Person ${personId} not found`)
       return {
