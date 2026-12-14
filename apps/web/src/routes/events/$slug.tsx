@@ -12,6 +12,8 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
+import { useResetSession } from '#/modules/identity/auth-card'
+import { CodeSignIn } from '#/modules/identity/code-sign-in'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -216,10 +218,11 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 /**
  * The ticket panel: the Event's Ticket Types with their prices, and registering on a
  * free one, buying a paid one, paying again for an unpaid Checkout, cancelling a free
- * one, or why none is possible. A signed-out visitor signs in first and comes back here.
+ * one, or why none is possible. A signed-out visitor signs in before registering.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
+  const resetSession = useResetSession()
   const headingId = useId()
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
@@ -326,10 +329,12 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     }
     if (!viewer) {
       return (
-        <div className="grid">
-          <Button asChild size="lg">
+        <div className="grid gap-3">
+          <p className="font-semibold">{m.registration_sign_in_to_register()}</p>
+          <CodeSignIn onSignedIn={resetSession} />
+          <Button asChild variant="outline">
             <Link to="/sign-in" search={{ redirect: `/events/${event.slug}` }}>
-              {m.registration_sign_in_to_register()}
+              {m.auth_use_password()}
             </Link>
           </Button>
         </div>

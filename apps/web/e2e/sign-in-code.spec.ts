@@ -1,0 +1,99 @@
+import { newEmail, publishedEvent, signedInPerson } from './arrange'
+import { expect, test } from './fixtures'
+import { emailTo } from './mailpit'
+import { gotoHydrated, setOwnClientIp } from './session'
+import { screenshots } from './shots'
+
+async function codeFor(email: string) {
+  const { Text } = await emailTo(email, 'Your Venuta sign-in code')
+  const code = Text.match(/\b\d{6}\b/)?.[0]
+  if (!code) throw new Error('No six-digit code in the sign-in email')
+  return code
+}
+
+test('a new visitor signs in by code without leaving the Event and can register', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  const email = newEmail()
+  const shot = screenshots(page)
+  await setOwnClientIp(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  const address = tickets.getByLabel('Email')
+  await expect(address).toBeVisible()
+  await shot('signed-out')
+
+  await address.fill(email)
+  await tickets.getByRole('button', { name: 'Email me a code' }).click()
+  const field = tickets.getByLabel('6-digit code')
+  await expect(field).toBeVisible()
+  await expect(page).toHaveURL(`/events/${slug}`)
+  await tickets.scrollIntoViewIfNeeded()
+  await shot('enter-code')
+
+  const code = await codeFor(email)
+  await tickets.getByRole('button', { name: 'Change email or request a new code' }).click()
+  await expect(address).toHaveValue(email)
+  await tickets.getByRole('button', { name: 'Email me a code' }).click()
+  await field.fill(code)
+  await tickets.getByRole('button', { name: 'Sign in' }).click()
+  const register = tickets.getByRole('button', { name: 'Register' })
+  await expect(register).toBeVisible()
+  await expect(page).toHaveURL(`/events/${slug}`)
+  await expect(
+    page.getByRole('banner').getByRole('button', { name: email.slice(0, email.indexOf('@')) }),
+  ).toBeVisible()
+  await shot('signed-in')
+  await register.click()
+  await expect(tickets.getByText("You're registered")).toBeVisible()
+  await shot('registered')
+})
+
+test('a Person with a password can correct a wrong code and return to their Profile', async ({
+  page,
+  request,
+}) => {
+  const { email } = await signedInPerson(request, 'Grace Hopper')
+  const shot = screenshots(page)
+  await setOwnClientIp(page)
+  await gotoHydrated(page, '/profile')
+  const useCode = page.getByRole('button', { name: 'Use an email code' })
+  await expect(useCode).toBeVisible()
+  await shot('choose-code')
+
+  await useCode.click()
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: 'Email me a code' }).click()
+  const field = page.getByLabel('6-digit code')
+  await expect(field).toBeVisible()
+  const code = await codeFor(email)
+  await field.fill(code === '000000' ? '111111' : '000000')
+  const submit = page.getByRole('button', { name: 'Sign in', exact: true })
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('That code is incorrect or has expired.')
+  await shot('wrong-code')
+
+  await field.fill(code)
+  await submit.click()
+  await expect(page).toHaveURL('/profile')
+  await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper')
+  await shot('signed-in')
+})
+
+test('switching sign-in methods clears the previous password error', async ({ page }) => {
+  const shot = screenshots(page)
+  await setOwnClientIp(page)
+  await gotoHydrated(page, '/sign-in')
+  await page.getByLabel('Email').fill(newEmail())
+  await page.getByLabel('Password').fill('wrong password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Incorrect email or password.')
+  await shot('password-error')
+  await page.getByRole('button', { name: 'Use an email code' }).click()
+  await page.getByRole('button', { name: 'Use a password' }).click()
+  await expect(page.getByLabel('Password')).toHaveValue('')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await shot('password-form')
+})
