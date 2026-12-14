@@ -393,7 +393,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                         startAgain.reset()
                         register.mutate({
                           code: event.shortCode,
-                          ticketTypeId: ticketType.id,
+                          tickets: [{ ticketTypeId: ticketType.id, quantity: 1 }],
                           acceptedTermsUrl:
                             ticketType.priceCents > 0 && acceptedTerms ? termsUrl : null,
                           needsInvoice: ticketType.priceCents > 0 && needsInvoice,
@@ -402,7 +402,8 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                     >
                       {registerLabel(
                         ticketType.priceCents > 0,
-                        register.isPending && register.variables?.ticketTypeId === ticketType.id,
+                        register.isPending &&
+                          register.variables?.tickets[0]?.ticketTypeId === ticketType.id,
                       )}
                     </Button>
                   </div>

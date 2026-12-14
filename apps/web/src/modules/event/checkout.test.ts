@@ -1200,7 +1200,7 @@ describe('starting a paid Checkout again', () => {
     await expect(
       call(
         event.register,
-        { code: org.code, ticketTypeId: org.paidTicketTypeId },
+        { code: org.code, tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }] },
         { context: buyer },
       ),
     ).rejects.toThrow()

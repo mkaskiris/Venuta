@@ -22,6 +22,7 @@ export const businessErrors = {
   EVENT_CANCELLED: { status: 409, message: m.events_cancelled_error() },
   EVENT_ENDED: { status: 409, message: m.events_ended_error() },
   REGISTRATION_CLOSED: { status: 409, message: m.registration_closed_error() },
+  PAID_TICKET_ONLY: { status: 422, message: m.registration_paid_ticket_only() },
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   TERMS_NOT_ACCEPTED: { status: 409, message: m.registration_terms_not_accepted_error() },

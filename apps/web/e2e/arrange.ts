@@ -174,7 +174,7 @@ export async function register(person: ApiPerson, slug: string) {
   )
   const [ticket] = event.ticketTypes
   if (!ticket) throw new Error('No Ticket Type')
-  await person.rpc('event/register', { code, ticketTypeId: ticket.id })
+  await person.rpc('event/register', { code, tickets: [{ ticketTypeId: ticket.id, quantity: 1 }] })
 }
 
 /** What `createEvent` sets on an Event unless told otherwise. */

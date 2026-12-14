@@ -73,6 +73,18 @@ export async function orgWithPublishedEvent(
   }
 }
 
+export function addFreeTicketType(org: PublishedOrg, capacity: number | null = null) {
+  return call(
+    event.addTicketType,
+    {
+      code: org.code,
+      orgSlug: org.slug,
+      ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 2000, capacity },
+    },
+    { context: org.owner },
+  )
+}
+
 /** The first Ticket Type of the Event with short code `code`, in any Org, as registering on it needs. */
 export async function firstTicketTypeOf(context: ORPCContext, code: string) {
   const [first] = await context
@@ -104,7 +116,9 @@ export async function register(
     event.register,
     {
       code,
-      ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
+      tickets: [
+        { ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)), quantity: 1 },
+      ],
       acceptedTermsUrl,
       needsInvoice,
     },

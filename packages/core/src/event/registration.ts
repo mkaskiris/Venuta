@@ -8,6 +8,7 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, supportEmailOf, toEvent } from './event.ts'
+import type { OrderTickets } from './order-input.ts'
 import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
@@ -15,24 +16,17 @@ import { vatAmountCents } from './vat.ts'
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
 type Buyer = { id: string; email: string; needsInvoice: boolean }
 
-/**
- * Registers the Person `buyer` for the Published Event with `shortCode` on its
- * Ticket Type `ticketTypeId`, or registers them again after they cancelled. A
- * free one registers them at once, through a completed free Order, and returns
- * the Event and its Org's support email for the confirmation email. A paid one
- * holds their place through a pending Order and returns the Stripe Checkout
- * they pay it on. Undefined when there is no such Event or Ticket Type.
- */
+/** A free Order completes at once. A single paid ticket holds a place until Checkout finishes. */
 export function registerForEvent(
   db: Db,
   payments: Payments,
   shortCode: string,
-  ticketTypeId: string,
-  buyer: Buyer & { acceptedTermsUrl: string | null },
+  tickets: OrderTickets,
+  buyer: Buyer & { acceptedTermsUrl: string | null; additional: boolean },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
-  return register(db, payments, shortCode, ticketTypeId, buyer, baseUrl, termsAgreement)
+  return register(db, payments, shortCode, tickets, buyer, baseUrl, termsAgreement)
 }
 
 /**
@@ -65,8 +59,8 @@ export async function startCheckoutAgain(
     db,
     payments,
     shortCode,
-    held.ticketTypeId,
-    { ...buyer, acceptedTermsUrl: held.acceptedTermsUrl },
+    [{ ticketTypeId: held.ticketTypeId, quantity: 1 }],
+    { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl },
     baseUrl,
     termsAgreement,
     held,
@@ -87,22 +81,25 @@ function giveUpHeldPlace(db: Db, shortCode: string, registrationId: string, pers
 }
 
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */
-type Registered = Result<
-  { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
-  | 'REGISTRATION_CLOSED'
-  | 'SOLD_OUT'
-  | 'ALREADY_REGISTERED'
-  | 'TERMS_NOT_ACCEPTED'
-  | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
->
+type Registered =
+  | Result<
+      { checkoutUrl: null; event: RegisteredEvent } | { checkoutUrl: string },
+      | 'REGISTRATION_CLOSED'
+      | 'PAID_TICKET_ONLY'
+      | 'EVENT_CONFLICT'
+      | 'ALREADY_REGISTERED'
+      | 'TERMS_NOT_ACCEPTED'
+      | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
+    >
+  | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
 
 /** `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. */
 async function register(
   db: Db,
   payments: Payments,
   shortCode: string,
-  ticketTypeId: string,
-  buyer: Buyer & { acceptedTermsUrl: string | null },
+  tickets: OrderTickets,
+  buyer: Buyer & { acceptedTermsUrl: string | null; additional: boolean },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
   releasing?: { paymentId: string; checkoutId: string | null },
@@ -118,10 +115,39 @@ async function register(
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
       await checkouts.release(tx, event, releasing.paymentId, ended)
     }
-    const state = await registrations.findRegisterState(tx, event, ticketTypeId, attendee)
-    if (state.registered) return fail('ALREADY_REGISTERED')
+    const { existing, types } = await registrations.findRegisterState(
+      tx,
+      event,
+      tickets.map((ticket) => ticket.ticketTypeId),
+      attendee,
+    )
+    // A second submit of the original Order must not silently buy unnamed tickets.
+    if (buyer.additional) {
+      if (!existing.some((row) => row.personId === buyer.id && row.status === 'active'))
+        return fail('EVENT_CONFLICT')
+    } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
-    const { ticketType } = state
+    const lines = []
+    for (const { ticketTypeId, quantity } of tickets) {
+      const type = types.find((type) => type.id === ticketTypeId)
+      if (!type) return undefined
+      if (type.priceCents > 0 && (buyer.additional || tickets.length > 1 || quantity > 1))
+        return fail('PAID_TICKET_ONLY')
+      if (type.capacity !== null && type.capacity - type.registeredCount < quantity) {
+        return {
+          ok: false,
+          reason: 'SOLD_OUT',
+          ticketType: type.name,
+          remaining: type.capacity - type.registeredCount,
+        } as const
+      }
+      lines.push({
+        ...type,
+        quantity,
+        vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
+      })
+    }
+    const [ticketType] = lines
     if (!ticketType) return undefined
     const { priceCents, vatRateBp } = ticketType
     const ids = { registrationId: crypto.randomUUID(), orderId: crypto.randomUUID() }
@@ -141,21 +167,19 @@ async function register(
         acceptedTermsUrl: termsUrl,
       }
     }
-    const counted = await registrations.register(
+    await registrations.register(
       tx,
       event,
-      { id: ticketTypeId, priceCents, vatRateBp },
-      attendee,
+      lines,
+      { ...attendee, additional: buyer.additional },
       ids,
-      vatAmountCents(priceCents, vatRateBp),
       payment,
     )
-    if (!counted) return fail('SOLD_OUT')
     const held = payment && {
       ...ids,
       paymentId: payment.paymentId,
       accountId: payment.accountId,
-      ticketTypeId,
+      ticketTypeId: ticketType.id,
       item: { name: `${event.title}: ${ticketType.name}`, priceCents, vatRateBp },
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
