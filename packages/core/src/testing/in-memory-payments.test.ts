@@ -46,7 +46,7 @@ describe('InMemoryPayments', () => {
       await payments.createCheckout({
         accountId: 'acct_unknown',
         orderId: 'order-1',
-        item: { name: 'VIP', priceCents: 12100, vatRateBp: 2100 },
+        items: [{ name: 'VIP', priceCents: 12100, vatRateBp: 2100 }],
         currency: 'EUR',
         expiresAt: new Date(),
         buyerEmail: 'ada@example.com',
@@ -66,7 +66,7 @@ describe('InMemoryPayments', () => {
       const result = await payments.createCheckout({
         accountId,
         orderId: 'order-1',
-        item: { name: 'VIP', priceCents: 12100, vatRateBp: 2100 },
+        items: [{ name: 'VIP', priceCents: 12100, vatRateBp: 2100 }],
         currency: 'EUR',
         expiresAt: new Date(),
         buyerEmail: 'ada@example.com',

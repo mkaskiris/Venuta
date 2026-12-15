@@ -38,7 +38,7 @@ export interface Payments {
   ): Promise<Result<{ url: string }, PaymentsFailure>>
   readAccount(accountId: string): Promise<Result<PaymentAccount, PaymentsFailure>>
   /**
-   * A hosted checkout for one Registration, charged directly on the Org's account
+   * A hosted checkout for one Order, charged directly on the Org's account
    * `accountId`, that expires at `expiresAt`. Sends the buyer back to `returnUrl`.
    */
   createCheckout(checkout: CheckoutRequest): Promise<Result<Checkout, PaymentsFailure>>
@@ -74,8 +74,8 @@ export interface CheckoutRequest {
   accountId: string
   /** Venuta's Order, so the Org can find it from its Stripe Dashboard. */
   orderId: string
-  /** One line, quantity 1: the price includes VAT at `vatRateBp` basis points. */
-  item: { name: string; priceCents: number; vatRateBp: number }
+  /** One line per paid Registration, quantity 1. The price includes VAT at `vatRateBp` basis points. */
+  items: { name: string; priceCents: number; vatRateBp: number }[]
   /** An ISO 4217 code. */
   currency: string
   expiresAt: Date

@@ -97,14 +97,14 @@ function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) 
 export async function registrationEmail({
   to,
   event,
-  tickets = [],
+  tickets,
   paid,
   invoicedRegistrationId,
   baseUrl,
 }: {
   to: string
   event: RegisteredEvent
-  tickets?: OrderTicket[]
+  tickets: OrderTicket[]
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
@@ -152,15 +152,13 @@ function RegistrationEmail({
   const intro = m.registration_email_intro({ title: event.title })
   return (
     <EventEmailFrame event={event} intro={intro}>
-      {tickets.length ? (
-        <ol>
-          {tickets.map((ticket) => (
-            <li key={ticket.id}>
-              {ticket.ticketType} · {ticket.own ? m.registration_yours() : m.attendees_unnamed()}
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      <ol>
+        {tickets.map((ticket) => (
+          <li key={ticket.id}>
+            {ticket.ticketType} · {ticket.own ? m.registration_yours() : m.attendees_unnamed()}
+          </li>
+        ))}
+      </ol>
       <EventStart event={event} />
       {location.kind === 'online' ? (
         <Text>

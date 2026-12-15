@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { OrderTickets } from '@venuta/core'
 import type { InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
@@ -209,13 +210,15 @@ export async function orgWithPaidTicketType({
 export async function buy(
   buyer: ORPCContext,
   org: { code: string; paidTicketTypeId: string; payments: InMemoryPayments },
-  buying: BuyingInput = {},
+  {
+    tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }],
+    ...buying
+  }: BuyingInput & { tickets?: OrderTickets } = {},
 ) {
-  const { checkoutUrl } = await register(
-    { ...buyer, payments: org.payments },
-    org.code,
-    org.paidTicketTypeId,
-    buying,
+  const { checkoutUrl } = await call(
+    event.register,
+    { code: org.code, tickets, ...buying },
+    { context: { ...buyer, payments: org.payments } },
   )
   const checkout = org.payments.checkouts.at(-1)
   if (!checkoutUrl || checkout?.url !== checkoutUrl) throw new Error('No Checkout')

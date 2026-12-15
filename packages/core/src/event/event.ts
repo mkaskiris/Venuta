@@ -317,7 +317,7 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
       return {
         ...ticket,
         soldOut: limit === 0,
-        maxQuantity: ticket.priceCents > 0 ? Math.min(1, limit) : limit,
+        maxQuantity: limit,
       }
     }),
   }

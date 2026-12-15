@@ -276,7 +276,13 @@ describe('event.register', () => {
         currency: 'EUR',
         ticketTypes: [
           { name: 'General admission', priceCents: 0, soldOut: false },
-          { id: org.paidTicketTypeId, name: 'VIP', priceCents: 12100, soldOut: false },
+          {
+            id: org.paidTicketTypeId,
+            name: 'VIP',
+            priceCents: 12100,
+            soldOut: false,
+            maxQuantity: 10,
+          },
         ],
       },
     })
@@ -1415,21 +1421,21 @@ describe('the Order a Registration is made through', () => {
     expect(await ordersOf(org.owner, org.id)).toHaveLength(0)
   })
 
-  it.each([
-    true,
-    false,
-  ])('requires a paid ticket to be the only ticket (mixed: %s)', async (mixed) => {
+  it('refuses an additional free Order if the Ticket Type now costs money', async () => {
     const org = await orgWithPaidTicketType()
-    const tickets = mixed
-      ? [
-          { ticketTypeId: org.ticketTypeId, quantity: 1 },
-          { ticketTypeId: org.paidTicketTypeId, quantity: 1 },
-        ]
-      : [{ ticketTypeId: org.paidTicketTypeId, quantity: 2 }]
+    await register(org.owner, org.code, org.ticketTypeId)
     await expect(
-      call(event.register, { code: org.code, tickets }, { context: org.owner }),
-    ).rejects.toMatchObject({ code: 'PAID_TICKET_ONLY' })
-    expect(await ordersOf(org.owner, org.id)).toHaveLength(0)
+      call(
+        event.register,
+        {
+          code: org.code,
+          additional: true,
+          tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }],
+        },
+        { context: org.owner },
+      ),
+    ).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    expect(await ordersOf(org.owner, org.id)).toHaveLength(1)
     expect(org.payments.checkouts).toHaveLength(0)
   })
 

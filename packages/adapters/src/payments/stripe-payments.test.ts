@@ -165,7 +165,11 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     const result = await payments.createCheckout({
       accountId,
       orderId: 'order-adapter-test',
-      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      items: [
+        { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+        { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+        { name: 'Tech Summit: Student', priceCents: 1090, vatRateBp: 900 },
+      ],
       currency: 'EUR',
       expiresAt,
       buyerEmail: 'ada@example.com',
@@ -186,8 +190,8 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     expect(session).toMatchObject({
       mode: 'payment',
       currency: 'eur',
-      amount_total: 12100,
-      total_details: { amount_tax: 2100 },
+      amount_total: 25290,
+      total_details: { amount_tax: 4290 },
       expires_at: Math.floor(expiresAt.getTime() / 1000),
       allowed_payment_method_types: ['card'],
       wallet_options: { link: { display: 'never' } },
@@ -204,18 +208,21 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     })
     expect(session.name_collection?.business?.enabled ?? false).toBe(false)
     expect(session.tax_id_collection?.enabled ?? false).toBe(false)
+    const vip = expect.objectContaining({
+      quantity: 1,
+      amount_total: 12100,
+      amount_tax: 2100,
+      taxes: [
+        expect.objectContaining({
+          amount: 2100,
+          rate: expect.objectContaining({ percentage: 21, inclusive: true, display_name: 'VAT' }),
+        }),
+      ],
+    })
     expect(session.line_items?.data).toEqual([
-      expect.objectContaining({
-        quantity: 1,
-        amount_total: 12100,
-        amount_tax: 2100,
-        taxes: [
-          expect.objectContaining({
-            amount: 2100,
-            rate: expect.objectContaining({ percentage: 21, inclusive: true, display_name: 'VAT' }),
-          }),
-        ],
-      }),
+      vip,
+      vip,
+      expect.objectContaining({ quantity: 1, amount_total: 1090, amount_tax: 90 }),
     ])
   })
 
@@ -225,7 +232,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     const result = await payments.createCheckout({
       accountId,
       orderId: 'order-adapter-invoice',
-      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      items: [{ name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 }],
       currency: 'EUR',
       expiresAt: new Date(Date.now() + 30 * 60_000),
       buyerEmail: 'ada@example.com',
@@ -269,7 +276,7 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
     const result = await payments.createCheckout({
       accountId,
       orderId: 'order-adapter-expire',
-      item: { name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 },
+      items: [{ name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 }],
       currency: 'EUR',
       expiresAt: new Date(Date.now() + 30 * 60_000),
       buyerEmail: 'ada@example.com',

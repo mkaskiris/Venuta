@@ -81,23 +81,27 @@ export class StripePayments implements Payments {
    */
   async createCheckout(checkout: CheckoutRequest): ReturnType<Payments['createCheckout']> {
     const onAccount = { stripeAccount: checkout.accountId }
-    const { item } = checkout
     try {
-      const taxRate = await this.#vatRate(item.vatRateBp, onAccount)
+      const rates = new Map<number, string>()
+      const lineItems = []
+      for (const item of checkout.items) {
+        const taxRate =
+          rates.get(item.vatRateBp) ?? (await this.#vatRate(item.vatRateBp, onAccount))
+        rates.set(item.vatRateBp, taxRate)
+        lineItems.push({
+          quantity: 1,
+          price_data: {
+            currency: checkout.currency.toLowerCase(),
+            unit_amount: item.priceCents,
+            product_data: { name: item.name },
+          },
+          tax_rates: [taxRate],
+        })
+      }
       const session = await this.#stripe.checkout.sessions.create(
         {
           mode: 'payment',
-          line_items: [
-            {
-              quantity: 1,
-              price_data: {
-                currency: checkout.currency.toLowerCase(),
-                unit_amount: item.priceCents,
-                product_data: { name: item.name },
-              },
-              tax_rates: [taxRate],
-            },
-          ],
+          line_items: lineItems,
           allowed_payment_method_types: ['card'],
           wallet_options: { link: { display: 'never' } },
           // Charged in the Event's currency, so Stripe's VAT matches the Registration's.

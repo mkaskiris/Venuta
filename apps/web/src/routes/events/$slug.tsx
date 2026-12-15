@@ -352,21 +352,38 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   }
 
   const picking = !viewer?.paymentPending && !started
-  const free = event.ticketTypes.filter((type) => type.priceCents === 0 && !type.soldOut)
-  const defaultQuantity = free.length === 1 && !viewer?.registered ? 1 : 0
+  const available = event.ticketTypes.filter(
+    (type) => !type.soldOut && (!viewer?.registered || type.priceCents === 0),
+  )
+  const defaultQuantity = available.length === 1 && !viewer?.registered ? 1 : 0
   // Refetched limits also apply to a selection made before another Buyer took a place.
   const quantities = Object.fromEntries(
-    free.map((type) => [type.id, Math.min(selected[type.id] ?? defaultQuantity, type.maxQuantity)]),
+    available.map((type) => [
+      type.id,
+      Math.min(selected[type.id] ?? defaultQuantity, type.maxQuantity),
+    ]),
   )
-  const tickets = free
+  const tickets = available
     .map(({ id }) => ({ ticketTypeId: id, quantity: quantities[id] ?? 0 }))
     .filter((ticket) => ticket.quantity > 0)
   const total = tickets.reduce((sum, ticket) => sum + ticket.quantity, 0)
-  const open = picking && viewer && !viewer.registered
-  const canBuy =
-    open && event.ticketTypes.some(({ priceCents, soldOut }) => priceCents > 0 && !soldOut)
-  const asksTerms = Boolean(canBuy && termsUrl)
+  const totalCents = available.reduce(
+    (sum, type) => sum + type.priceCents * (quantities[type.id] ?? 0),
+    0,
+  )
+  const paid = totalCents > 0
+  const asksTerms = paid && termsUrl !== null
   const showsRefundPolicy = viewer?.registered ? viewer.paid : sellsPaid
+
+  function submitLabel() {
+    if (paid) {
+      return register.isPending
+        ? m.registration_buying()
+        : m.registration_buy({ total: priceLabel(totalCents, event.currency) })
+    }
+    if (register.isPending) return m.registration_registering()
+    return viewer?.registered ? m.registration_more() : m.registration_register()
+  }
 
   return (
     <section aria-labelledby={headingId}>
@@ -401,7 +418,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                   event.soldOut ? null : (
                     <p className="col-span-2 text-sm font-semibold">{m.registration_sold_out()}</p>
                   )
-                ) : picking && ticketType.priceCents === 0 ? (
+                ) : picking && quantities[ticketType.id] !== undefined ? (
                   <div className="col-span-2">
                     <QuantityPicker
                       ticketType={ticketType}
@@ -410,28 +427,6 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                       disabled={pending}
                       onChange={(value) => setSelected({ ...quantities, [ticketType.id]: value })}
                     />
-                  </div>
-                ) : open && ticketType.priceCents > 0 ? (
-                  <div className="col-span-2 grid">
-                    <Button
-                      size="lg"
-                      disabled={pending || (asksTerms && !acceptedTerms)}
-                      onClick={() => {
-                        cancel.reset()
-                        startAgain.reset()
-                        register.mutate({
-                          code: event.shortCode,
-                          tickets: [{ ticketTypeId: ticketType.id, quantity: 1 }],
-                          acceptedTermsUrl: acceptedTerms ? termsUrl : null,
-                          needsInvoice,
-                        })
-                      }}
-                    >
-                      {register.isPending &&
-                      register.variables?.tickets[0]?.ticketTypeId === ticketType.id
-                        ? m.registration_buying()
-                        : m.registration_buy()}
-                    </Button>
                   </div>
                 ) : null}
               </li>
@@ -444,17 +439,37 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               </AlertDescription>
             </Alert>
           ) : null}
-          {picking && free.length ? (
+          {picking && available.length ? (
             <div className="grid gap-3">
               <p className="text-sm text-muted-foreground">
                 {viewer?.registered
                   ? m.registration_additional_hint()
                   : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
               </p>
+              {viewer && asksTerms ? (
+                <Label>
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(change) =>
+                      setAcceptedTermsUrl(change.target.checked ? termsUrl : null)
+                    }
+                  />
+                  <span>
+                    {m.registration_terms_accept()}{' '}
+                    <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer">
+                      {m.registration_terms_link()}
+                    </a>
+                  </span>
+                </Label>
+              ) : null}
+              {viewer && paid ? (
+                <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />
+              ) : null}
               {viewer ? (
                 <Button
                   size="lg"
-                  disabled={pending || total === 0}
+                  disabled={pending || total === 0 || (asksTerms && !acceptedTerms)}
                   onClick={() => {
                     cancel.reset()
                     startAgain.reset()
@@ -462,36 +477,17 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                       code: event.shortCode,
                       tickets,
                       additional: viewer.registered,
+                      acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
+                      needsInvoice: paid && needsInvoice,
                     })
                   }}
                 >
-                  {register.isPending &&
-                  register.variables?.tickets[0]?.ticketTypeId === tickets[0]?.ticketTypeId
-                    ? m.registration_registering()
-                    : viewer.registered
-                      ? m.registration_more()
-                      : m.registration_register()}
+                  {submitLabel()}
                 </Button>
               ) : null}
             </div>
           ) : null}
           {!viewer ? status() : null}
-          {asksTerms ? (
-            <Label>
-              <input
-                type="checkbox"
-                checked={acceptedTerms}
-                onChange={(change) => setAcceptedTermsUrl(change.target.checked ? termsUrl : null)}
-              />
-              <span>
-                {m.registration_terms_accept()}{' '}
-                <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer">
-                  {m.registration_terms_link()}
-                </a>
-              </span>
-            </Label>
-          ) : null}
-          {canBuy ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}
         </CardContent>
         {sellsPaid || showsRefundPolicy ? (
           <>

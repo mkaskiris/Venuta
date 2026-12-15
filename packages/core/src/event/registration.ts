@@ -16,7 +16,7 @@ import { vatAmountCents } from './vat.ts'
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
 type Buyer = { id: string; email: string; needsInvoice: boolean }
 
-/** A free Order completes at once. A single paid ticket holds a place until Checkout finishes. */
+/** A free Order completes at once. A paid Order holds all its places until Checkout finishes. */
 export function registerForEvent(
   db: Db,
   payments: Payments,
@@ -30,14 +30,8 @@ export function registerForEvent(
 }
 
 /**
- * Starts the Person `buyer`'s paid Registration for the Event with `shortCode`
- * again, when they left its Stripe Checkout unpaid. Expires that Checkout
- * first, outside the Event's lock as it calls Stripe; if they paid it
- * meanwhile, fails with ALREADY_REGISTERED and changes nothing. Otherwise
- * cancels its Order, frees its place and registers them on the same Ticket
- * Type, as `registerForEvent` does, with the terms they accepted on that Order.
- * Whether they need an invoice is asked again, as it isn't stored.
- * Undefined when they have no pending Order.
+ * Expire the old Checkout outside the Event lock, then reserve the same tickets
+ * with the terms previously accepted. The Buyer chooses whether to invoice again.
  */
 export async function startCheckoutAgain(
   db: Db,
@@ -52,14 +46,14 @@ export async function startCheckoutAgain(
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
-    if (!expired.ok) return giveUpHeldPlace(db, shortCode, held.registrationId, buyer.id)
+    if (!expired.ok) return giveUpHeldPlaces(db, shortCode, held, buyer.id)
     if (expired.value.paid) return fail('ALREADY_REGISTERED')
   }
   return register(
     db,
     payments,
     shortCode,
-    [{ ticketTypeId: held.ticketTypeId, quantity: 1 }],
+    held.tickets,
     { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl },
     baseUrl,
     termsAgreement,
@@ -68,14 +62,20 @@ export async function startCheckoutAgain(
 }
 
 /**
- * Frees the place of a Checkout on an account out of reach. Stripe can't say whether it was
+ * Frees the places of a Checkout on an account out of reach. Stripe can't say whether it was
  * paid, so its Order and payment stay pending for a late webhook to record.
  */
-function giveUpHeldPlace(db: Db, shortCode: string, registrationId: string, personId: string) {
+function giveUpHeldPlaces(
+  db: Db,
+  shortCode: string,
+  held: { registrationId: string; orderId: string },
+  personId: string,
+) {
   return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
-    const found = await registrations.findById(tx, event, registrationId)
+    const found = await registrations.findById(tx, event, held.registrationId)
     if (found?.status === 'active') return fail('ALREADY_REGISTERED')
-    if (found?.status === 'pending') await registrations.cancel(tx, event, found, personId)
+    if (found?.status === 'pending')
+      await checkouts.releaseRegistrations(tx, event, held.orderId, personId)
     return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
   })
 }
@@ -86,7 +86,6 @@ type Registered =
       | { checkoutUrl: null; event: RegisteredEvent; tickets: OrderTicket[] }
       | { checkoutUrl: string },
       | 'REGISTRATION_CLOSED'
-      | 'PAID_TICKET_ONLY'
       | 'EVENT_CONFLICT'
       | 'ALREADY_REGISTERED'
       | 'TERMS_NOT_ACCEPTED'
@@ -132,8 +131,6 @@ async function register(
     for (const { ticketTypeId, quantity } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
       if (!type) return undefined
-      if (type.priceCents > 0 && (buyer.additional || tickets.length > 1 || quantity > 1))
-        return fail('PAID_TICKET_ONLY')
       if (type.capacity !== null && type.capacity - type.registeredCount < quantity) {
         return {
           ok: false,
@@ -151,15 +148,21 @@ async function register(
         vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
       })
     }
-    const [ticketType] = lines
-    const first = ticketType?.registrations[0]
-    if (!ticketType || !first) return undefined
-    const { priceCents, vatRateBp } = ticketType
+    const items = lines.flatMap((line) =>
+      line.priceCents === 0
+        ? []
+        : line.registrations.map(() => ({
+            name: `${event.title}: ${line.name}`,
+            priceCents: line.priceCents,
+            vatRateBp: line.vatRateBp,
+          })),
+    )
     const orderId = crypto.randomUUID()
     let payment:
       | { paymentId: string; accountId: string; acceptedTermsUrl: string | null }
       | undefined
-    if (priceCents > 0) {
+    if (items.length) {
+      if (buyer.additional) return fail('EVENT_CONFLICT')
       const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
       // A paid Ticket Type can stay on sale after a disconnect that raced its pricing (VEN-58).
       if (!paymentAccountId) return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
@@ -175,11 +178,9 @@ async function register(
     await registrations.register(tx, event, lines, buyer.id, orderId, payment)
     const held = payment && {
       orderId,
-      registrationId: first.id,
       paymentId: payment.paymentId,
       accountId: payment.accountId,
-      ticketTypeId: ticketType.id,
-      item: { name: `${event.title}: ${ticketType.name}`, priceCents, vatRateBp },
+      items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
     const ordered = lines.flatMap((line) =>
