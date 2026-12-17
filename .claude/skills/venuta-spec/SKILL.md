@@ -29,7 +29,7 @@ Modules touched, interfaces, API contracts, notable interactions. No file paths 
 Every new or changed table: its columns with type, nullability and default, keys and foreign keys, `org_id`, and unique constraints. Settled here, so builders never decide a column. "None" when no table changes.
 
 ## Risk
-Tenancy (`org_id`), migrations, auth, payments, time zones: which apply and how. Any of them adds the Correctness review ([gates.md](../venuta-mode/gates.md)).
+Tenancy (`org_id`), migrations, auth, payments: which apply and how. Any of them adds the Correctness review ([gates.md](../venuta-mode/gates.md)). Note any time-zone handling too; it adds no review by itself.
 
 ## Testing
 Seams under test with their pyramid level, and prior art to copy.

@@ -11,25 +11,25 @@ Lessons this codebase learned about loaders, the query cache and mutations. For 
 
 Put the saved value into the query cache with `queryClient.setQueryData`, then navigate. Prior art: `apps/web/src/routes/profile.tsx` and `apps/web/src/routes/orgs/$orgSlug_/settings.tsx`.
 
-**Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. VEN-19 shipped this as an intermittent "old Org name after save" that only an e2e test caught.
+**Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. The bug is intermittent, and only an e2e test catches it.
 
 ## Cross-cutting procedure behaviour goes in middleware on `base`
 
 A procedure has three callers: `/api/rpc` (the app's client), `/api` (REST) and, during server rendering, an in-process client (`apps/web/src/orpc/client.ts`) that bypasses both HTTP handlers. Logging, auth and anything else every call needs goes in middleware on `base` in `apps/web/src/orpc/procedures.ts`, which all three pass through.
 
-**Why:** VEN-26 first logged bugs in the two HTTP handlers, so every bug in a server-rendered loader went unlogged until review caught it.
+**Why:** code placed in the two HTTP handlers never runs for a server-rendered loader, so a bug logged there goes unlogged when the page renders on the server.
 
 ## Lists are paged and filtered on the server
 
 A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`, with a stable order and a "Load more". Prior art: `invitation.listOfOrg` in `apps/web/src/modules/organization/invitation.router.ts`, `packages/db/src/organization/invitation.repository.ts`.
 
-**Why:** a library's list endpoint returns every row it holds and stops silently at its default limit (Better Auth: 100), so a client-side filter on top hides live rows once history grows. VEN-14's Members page shipped this before review caught it.
+**Why:** a library's list endpoint returns every row it holds and stops silently at its default limit (Better Auth: 100), so a client-side filter on top hides live rows once history grows.
 
 ## A state change with its own side effects gets its own procedure
 
 A transition that cascades or emails (cancelling an Event cancels its Registrations and emails attendees) gets its own core function and oRPC procedure. The generic status procedure stays for moves that only change the status. Prior art: `event.cancel` beside `event.changeStatus` in `apps/web/src/modules/event/event.router.ts`.
 
-**Why:** VEN-41 first added cancel as a branch inside `changeStatus`. Every caller then received an always-empty `cancelledEmails`, the Result type widened for every move, and the generic procedure took on cancel's emails.
+**Why:** as a branch inside `changeStatus`, cancel would widen the Result type for every move, return its fields empty to every other caller, and put its emails in the generic procedure.
 
 ## A failed mutation shows an inline Alert
 
@@ -41,4 +41,4 @@ Each mutation shows its own inline destructive `Alert`: a business error's messa
 
 Each page route sets `ssr` explicitly. Ask "is there any point in server rendering it?": `true` for public, shareable pages (first paint, link previews, SEO), `'data-only'` for signed-in and form pages, which is the default answer. `pnpm check:ssr` fails on a page without it.
 
-**Why:** runtime `Intl` data, such as the time-zone list, differs between Node and the browser, so a server-rendered form mismatches on hydration; VEN-37 hit this on the Event form.
+**Why:** runtime `Intl` data, such as the time-zone list, differs between Node and the browser, so a server-rendered form mismatches on hydration.

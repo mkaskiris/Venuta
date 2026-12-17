@@ -13,7 +13,7 @@ Gotchas Better Auth's docs don't show, read from its source in `node_modules/bet
 
 ## Email callbacks swallow errors
 
-The plugin runs `sendInvitationEmail` through `runInBackgroundOrAwait` (`context/create-context.mjs`), which catches and logs. A throwing `Mailer` never fails the request, so the UI can't learn the send failed. VEN-14 accepted this; anything that must report a failed send needs its own procedure.
+The plugin runs `sendInvitationEmail` through `runInBackgroundOrAwait` (`context/create-context.mjs`), which catches and logs. A throwing `Mailer` never fails the request, so the UI can't learn the send failed. Venuta accepts this for invitations; anything that must report a failed send needs its own procedure.
 
 ## Hooks run after the plugin's own side effects
 
