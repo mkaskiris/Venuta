@@ -10,7 +10,7 @@ This app is in active development locally. There are no users and its not even d
 - **Agent workflow:** start each task with [venuta-mode](.claude/skills/venuta-mode/SKILL.md) (`$venuta-mode` in Codex, `/venuta-mode` in Claude). Tools that read `.agents/skills` share the same files through a link to `.claude/skills`.
 - **Factory jobs** (`MACHINIST_DIR` is set; nobody can answer): follow `.machinist/implement.md` instead of `venuta-mode`; the ticket's Decisions are settled. There is no Docker: `.machinist/setup.sh` already installed, migrated and wrote the root `.env.local`, and tests use `TEST_DATABASE_URL`.
 
-Load `diagnosing-bugs` and `codebase-design` when a playbook calls for them. The Matt Pocock plugin prefixes their names with `mattpocock-skills:`. The factory installs them by short name under `~/.agents/skills/`.
+Load `diagnosing-bugs` and `codebase-design` when a playbook calls for them. The Matt Pocock plugin prefixes their names with `mattpocock-skills:`. The factory installs them by short name under `~/.agents/skills/`. Where a `venuta-*` skill covers the same work, use it instead of the plugin's: `venuta-tdd` for `tdd`, `venuta-review` for `code-review`, `venuta-domain` for `domain-modeling`, and the shipping playbook for `pr`.
 
 For interactive delegation use [model assignments](.claude/skills/venuta-mode/models.json) and the role briefs in `.claude/agents/`. Follow the [dispatch instructions](.claude/skills/venuta-mode/SKILL.md#2-delegate) even when your tool lists a native agent with the same name. Follow the release rules below in every tool.
 

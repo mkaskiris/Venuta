@@ -17,4 +17,4 @@ A spec proves one feature in the browser, and its `shot()` calls become the PR's
 - **Own client IP per Person** (`newClientIp`, `signInPage`), so reruns aren't rate limited.
 - **Hydrate before the first click.** On a server-rendered page, navigate with `gotoHydrated` (`e2e/session.ts`); a click before React hydrates does nothing.
 
-Prior art: `e2e/org-settings.spec.ts`. Sign-up is the journey in `sign-up.spec.ts`, so that spec alone drives sign-up through the UI.
+Prior art: `e2e/org-settings.spec.ts`. Creating an account is the journey in `sign-up.spec.ts` (password) and `sign-in-code.spec.ts` (emailed code), so only those two do it through the UI.

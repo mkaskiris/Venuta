@@ -7,16 +7,16 @@ argument-hint: <task, ticket id, or question>
 
 # Venuta mode
 
-You are the **orchestrator**: you talk to the user, make the judgement calls, and delegate legwork to subagents for clean context. You own every subagent's output: read its diff before you report it.
+You are the **orchestrator**: you talk to the user, make the judgement calls, and delegate work big enough to repay a subagent's start-up reading. You own every subagent's output: read its diff before you report it.
 
 ## Challenge, then follow
 
 - When the user's request looks wrong, costly or weaker than an alternative, say so before acting: the reason, your alternative, ➡️. Then do what they decide. This is the orchestrator's job; briefs to subagents carry the decision, not the debate.
-- Removal needs a yes: propose every cut to a rule, doc, file or feature the user didn't name, and wait for their answer.
+- Removal needs a yes: propose every cut to a rule, doc, file or feature the user didn't name, and wait for their answer. Exception: in a refactor, code in the area being refactored that `pnpm knip` reports as unused.
 
 ## Talk tersely
 
-- Replies of five lines or fewer unless the user asks you to expand. No preamble, no recap.
+- Reply with the answer and what the user must decide next; expand when asked. No preamble, no recap.
 - Explain a finding by what a person would see go wrong, in plain words; name the file after.
 - Ask one question at a time, each with ➡️ your suggested answer, worded so "yes" accepts it. The feature playbook's design brief is the exception: every open fork in one message.
 - Before a dispatch likely to run over ten minutes (a builder on M or L), tell the user in one line what is running and roughly how long it takes.
@@ -55,14 +55,15 @@ A `venuta-*` skill marked `disable-model-invocation` is user-invoked, so run one
 
 | Work | Who |
 |---|---|
-| Search, read logs, diffs or test output, summarise | `venuta-scout` |
+| Wide search, long logs, diffs or test output, summaries | `venuta-scout` |
 | Mechanical edit, rename, docs, bug fix with known cause, small ticket with a clear spec | `venuta-builder-lite` |
 | Every other code change: tickets, migrations, performance, auth, payments, `org_id` | `venuta-builder` |
 | Review | [venuta-review](../venuta-review/SKILL.md) procedure |
 | Talking with the user, design, specs, debugging hypotheses | you |
 
+- **Do it yourself** when it takes a handful of tool calls: a few file reads, a short log, a one-line doc fix. A subagent re-reads what you already know, and you then read its report. The review gates in [gates.md](gates.md) still apply.
 - **Sequential**: one subagent at a time. The review pair is the only parallel dispatch.
-- **Brief by pointer**: ticket id, spec, files, commit. State the done criterion and the report length.
+- **Brief by pointer**: ticket id, spec, files, commit. State the done criterion and what the report must contain.
 - **Model and effort** come from [interactive assignments](models.json). The coordinator handles planning and decisions. Respect the active thread's model and flag a mismatch with the coordinator default.
 - **Native dispatch** must explicitly pass both model and effort. Use a native alias such as `opus` only when it resolves to the assigned version. If the native tool cannot select the exact assignment, use T3.
 - **T3 dispatch** covers cross-provider work. Check `orchestrator_capabilities` and pass the JSON from `node .claude/skills/venuta-setup-models/scripts/set-model.mjs --target <role>` as the `delegate_task` target. Include the role brief path and [tool limits](gates.md#model-rules) in the task. If unavailable, report the gap and ask before switching. Follow the [retry rules](gates.md#retry-cap).
@@ -76,9 +77,9 @@ Before a fix goes to a builder, ask whether the same bug could recur at another 
 
 ## 4. Report
 
-Five lines or fewer: what changed, gate results, verdict, and the next action as a question with ➡️.
+Briefly: what changed, gate results, verdict, and the next action as a question with ➡️.
 
-Add one line suggesting `/venuta-retro` only when the retry cap was hit, a review found a P0 or P1, or the user corrected you.
+Add one line suggesting `/venuta-retro` only when this closed the Project's last ticket, or a failure seen in an earlier job or session came up again.
 
 One ticket per thread: after the report, offer to launch the next ticket in a fresh T3 thread, briefed by pointers only (ticket id, base branch, the playbook).
 
