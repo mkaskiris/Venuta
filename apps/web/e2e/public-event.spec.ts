@@ -108,7 +108,7 @@ const states = [
   {
     state: 'registered (free)',
     arrange: async (page: Page, slug: string) => register(await signInPage(page, 'Ada'), slug),
-    shows: ["You're registered", 'Free', 'Cancel registration'],
+    shows: ["You're registered", 'Free', 'Cancel'],
   },
   {
     state: 'registered (paid)',

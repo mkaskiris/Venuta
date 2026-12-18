@@ -60,7 +60,12 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await shot('your-events')
   await page.getByRole('link', { name: 'Tech Summit' }).click()
 
-  await page.getByRole('button', { name: 'Cancel registration' }).click()
+  await page
+    .getByRole('button', { name: 'Cancel this General admission ticket (Your ticket)' })
+    .click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText("This can't be undone.")
+  await dialog.getByRole('button', { name: 'Cancel ticket' }).click()
   await expect(page.getByRole('button', { name: 'Register' })).toBeVisible()
   await expect(page.getByText(joinLink)).toHaveCount(0)
   await shot('cancelled')
@@ -294,4 +299,39 @@ test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads af
   await expect(reloaded.getByLabel('Name')).toHaveValue('Grace B. Hopper')
   await expect(reloaded.getByRole('alert')).toHaveCount(0)
   await shot('reloaded')
+})
+
+test('a Buyer cancels one ticket of their Order, which emails its Attendee, and keeps the rest', async ({
+  page,
+}) => {
+  const buyer = await signInPage(page, 'Ada King')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(buyer, org, slug)
+  const guest = newEmail()
+  await register(buyer, slug, [
+    { name: 'Ada King', email: buyer.email },
+    { name: 'Grace Hopper', email: guest },
+  ])
+  const shot = screenshots(page)
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  const grace = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  await gotoHydrated(page, `/events/${slug}`)
+  await grace.scrollIntoViewIfNeeded()
+  await shot('order')
+
+  await grace.getByRole('button', { name: /Cancel this General admission ticket/ }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText("We'll email Grace Hopper that their ticket was cancelled.")
+  await expect(dialog).toContainText("This can't be undone.")
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('confirm-cancel')
+  await dialog.getByRole('button', { name: 'Cancel ticket' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(grace).toHaveCount(0)
+  await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
+  await shot('cancelled')
+  const email = await emailTo(guest, 'Your registration for Tech Summit was cancelled')
+  expect(email.Text).toContain('Ada King cancelled your ticket for Tech Summit.')
 })

@@ -606,7 +606,7 @@ function YourTickets({
                     {m.registration_ticket_edit()}
                   </Button>
                 ) : null}
-                {canEdit && ticket.priceCents === 0 ? (
+                {canEdit && ticket.priceCents === 0 && editing !== ticket.id ? (
                   <CancelTicket code={code} ticket={ticket} />
                 ) : null}
               </span>
