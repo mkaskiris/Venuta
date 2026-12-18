@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
 import {
   createEvent,
   createOrg,
@@ -241,4 +242,56 @@ test('a Person whose ticket arrived after sign-in sees how to claim it when regi
   await expect(alert).toContainText('Sign in again to claim it.')
   await alert.scrollIntoViewIfNeeded()
   await shot('sign-in-to-claim')
+})
+
+test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads after a newer change', async ({
+  page,
+}) => {
+  const buyer = await signInPage(page, 'Ada King')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit' })
+  await publishEvent(buyer, org, slug)
+  await register(buyer, slug, 2)
+  const shot = screenshots(page)
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  const unnamed = tickets.getByRole('listitem').filter({ hasText: 'Unnamed' })
+  await gotoHydrated(page, `/events/${slug}`)
+  await unnamed.scrollIntoViewIfNeeded()
+  await shot('unnamed-ticket')
+  await unnamed.getByRole('button', { name: /Edit the attendee/ }).click()
+  const guest = newEmail()
+  await unnamed.getByLabel('Name').fill('Grace Hopper')
+  await unnamed.getByLabel('Email').fill(guest)
+  await shot('naming')
+  await unnamed.getByRole('button', { name: 'Save' }).click()
+  const named = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  await expect(named.getByRole('button', { name: /Edit the attendee/ })).toBeVisible()
+  await shot('named')
+  const email = await emailTo(guest, 'You have a ticket for Tech Summit')
+  expect(email.Text).toContain('Ada King')
+
+  await named.getByRole('button', { name: /Edit the attendee/ }).click()
+  const code = shortCodeOf(slug)
+  const { viewer } = await buyer.rpc<{
+    viewer: { tickets: { id: string; edit: { version: number; email: string } | null }[] }
+  }>('event/getPublished', { code })
+  const ticket = viewer.tickets.find((each) => each.edit)
+  if (!ticket?.edit) throw new Error('No editable ticket')
+  await buyer.rpc('event/editAttendee', {
+    code,
+    registrationId: ticket.id,
+    version: ticket.edit.version,
+    attendee: { name: 'Grace B. Hopper', email: ticket.edit.email },
+  })
+  await named.getByLabel('Name').fill('Grace M. Hopper')
+  await named.getByRole('button', { name: 'Save' }).click()
+  const alert = named.getByRole('alert')
+  await expect(alert).toContainText('This ticket changed since you opened it.')
+  await alert.scrollIntoViewIfNeeded()
+  await shot('conflict')
+  await alert.getByRole('button', { name: 'Reload' }).click()
+  const reloaded = tickets.getByRole('listitem').filter({ hasText: 'Grace B. Hopper' })
+  await expect(reloaded.getByLabel('Name')).toHaveValue('Grace B. Hopper')
+  await expect(reloaded.getByRole('alert')).toHaveCount(0)
+  await shot('reloaded')
 })

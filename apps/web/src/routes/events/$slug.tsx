@@ -1,3 +1,4 @@
+import { isDefinedError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { maxTicketsPerOrder, shortCodeOf } from '@venuta/core/rules'
@@ -419,7 +420,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         </CardHeader>
         <CardContent className="space-y-4">
           {viewer ? status() : null}
-          {viewer?.tickets.length ? <YourTickets tickets={viewer.tickets} /> : null}
+          {viewer?.tickets.length ? (
+            <YourTickets tickets={viewer.tickets} code={event.shortCode} canEdit={!started} />
+          ) : null}
           <ul className="divide-y border-y">
             {event.ticketTypes.map((ticketType) => (
               <li
@@ -570,11 +573,21 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   )
 }
 
+type YourTicket = NonNullable<PublishedEventPage['viewer']>['tickets'][number]
+
+/** The viewer's tickets; until the Event starts, the Buyer names or renames an unclaimed one. */
 function YourTickets({
   tickets,
+  code,
+  canEdit,
 }: {
-  tickets: NonNullable<PublishedEventPage['viewer']>['tickets']
+  tickets: YourTicket[]
+  code: string
+  canEdit: boolean
 }) {
+  const [editing, setEditing] = useState<string | null>(null)
+  // A Reload remounts the form with the refetched ticket and its version.
+  const [loads, setLoads] = useState(0)
   return (
     <div className="space-y-2">
       <h3 className="font-semibold">{m.registration_your_tickets()}</h3>
@@ -588,18 +601,142 @@ function YourTickets({
                 : undefined
             }
           >
-            <div className="flex justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <span className="wrap-anywhere">{ticket.ticketType}</span>
-              <span className="text-right text-muted-foreground wrap-anywhere">
-                {ticket.own
-                  ? m.registration_yours()
-                  : (ticket.attendeeName ?? m.attendees_unnamed())}
+              <span className="flex items-center gap-2">
+                <span className="text-right text-muted-foreground wrap-anywhere">
+                  {ticket.own
+                    ? m.registration_yours()
+                    : (ticket.attendeeName ?? m.attendees_unnamed())}
+                </span>
+                {canEdit && ticket.edit && editing !== ticket.id ? (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    aria-label={m.registration_ticket_edit_label({ type: ticket.ticketType })}
+                    onClick={() => setEditing(ticket.id)}
+                  >
+                    {m.registration_ticket_edit()}
+                  </Button>
+                ) : null}
               </span>
             </div>
+            {canEdit && ticket.edit && editing === ticket.id ? (
+              <AttendeeForm
+                key={loads}
+                code={code}
+                ticket={ticket}
+                edit={ticket.edit}
+                onReload={() => setLoads(loads + 1)}
+                onClose={() => setEditing(null)}
+              />
+            ) : null}
           </li>
         ))}
       </ol>
     </div>
+  )
+}
+
+/** Names or renames the Attendee of an unclaimed ticket, from the version it opened with. */
+function AttendeeForm({
+  code,
+  ticket,
+  edit,
+  onReload,
+  onClose,
+}: {
+  code: string
+  ticket: YourTicket
+  edit: NonNullable<YourTicket['edit']>
+  onReload: () => void
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const id = useId()
+  // A background refetch must not change the version this edit started from (ADR 0005).
+  const [version] = useState(edit.version)
+  const [attendee, setAttendee] = useState({
+    name: ticket.attendeeName ?? '',
+    email: edit.email ?? '',
+  })
+  const save = useMutation(
+    orpc.event.editAttendee.mutationOptions({
+      onSuccess: async () => {
+        await invalidateRegistration(queryClient, code)
+        onClose()
+      },
+    }),
+  )
+  const conflict = isDefinedError(save.error) && save.error.code === 'REGISTRATION_CONFLICT'
+  const reload = useMutation({
+    mutationFn: () => queryClient.fetchQuery({ ...publishedEventQuery(code), staleTime: 0 }),
+    onSuccess: onReload,
+  })
+  const error = conflict ? null : errorMessage(save.error)
+  return (
+    <form
+      className="grid gap-2 py-2"
+      onSubmit={(submit) => {
+        submit.preventDefault()
+        if (save.isPending) return
+        save.mutate({ code, registrationId: ticket.id, version, attendee })
+      }}
+    >
+      <fieldset disabled={save.isPending} className="grid min-w-0 gap-2">
+        <Label htmlFor={`${id}-name`}>{m.attendees_name()}</Label>
+        <Input
+          id={`${id}-name`}
+          required
+          pattern=".*\S.*"
+          maxLength={100}
+          autoComplete="off"
+          value={attendee.name}
+          onChange={(change) => setAttendee({ ...attendee, name: change.target.value })}
+        />
+        <Label htmlFor={`${id}-email`}>{m.attendees_email()}</Label>
+        <Input
+          id={`${id}-email`}
+          required
+          type="email"
+          maxLength={254}
+          autoComplete="off"
+          value={attendee.email}
+          onChange={(change) => setAttendee({ ...attendee, email: change.target.value })}
+        />
+        <p className="text-muted-foreground">{m.registration_ticket_edit_hint()}</p>
+      </fieldset>
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            <span className="wrap-anywhere">{error}</span>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {conflict ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            <p>{reload.isError ? m.auth_something_wrong() : m.registration_conflict()}</p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={reload.isPending}
+              onClick={() => reload.mutate()}
+            >
+              {m.events_reload()}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={save.isPending || conflict}>
+          {save.isPending ? m.registration_ticket_saving() : m.registration_ticket_save()}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={onClose}>
+          {m.registration_ticket_edit_cancel()}
+        </Button>
+      </div>
+    </form>
   )
 }
 
