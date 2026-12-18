@@ -1594,20 +1594,51 @@ describe('event.update with Registrations', () => {
 
   const online = { kind: 'online', url: joinLink } as const
 
-  it('keeps an unclaimed ticket in the count until Event cancellation and sends no emails', async () => {
-    const org = await orgWithPublishedEvent()
-    await register(await signedInPerson('Ada'), org.code)
-    await org.owner
-      .getDb()
-      .update(schema.registration)
-      .set({ personId: null })
-      .where(eq(schema.registration.eventId, org.id))
+  it('emails each live ticket holder once when the Event moves and again when it is cancelled', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const { code, ticketTypeId } = org
+    const guest = { name: 'Grace', email: 'grace@example.com' }
+    await call(
+      event.register,
+      { code, tickets: [{ ticketTypeId, quantity: 1, attendees: [guest] }] },
+      { context: await signedInPerson('Grace’s Buyer') },
+    )
+    const current = await update(org.owner, org, { namedTickets: false })
+    const claimed = await signedInPerson('Ada')
+    const buyer = await signedInPerson('Buyer')
+    const tickets = [{ ticketTypeId, quantity: 3 }]
+    await call(event.register, { code, tickets }, { context: claimed })
+    await call(event.register, { code, tickets }, { context: buyer })
+    await cancelRegistration(buyer, code)
+    await buy(await signedInPerson('Pending'), org)
+    const other = await orgWithPublishedEvent()
+    await register(await signedInPerson('Elsewhere'), other.code)
 
-    const changed = await update(org.owner, org, { location: online })
-    expect(changed.registeredCount).toBe(1)
+    const expected = [await emailOf(claimed), guest.email, await emailOf(buyer)].sort()
+    const recipients = () => org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()
+    const changed = await update(
+      org.owner,
+      { ...org, current },
+      {
+        startsAt: '2099-05-20T10:00',
+        location: online,
+      },
+    )
+
+    expect(changed.registeredCount).toBe(7)
+    expect(recipients()).toEqual(expected)
+    for (const sent of org.mailer.sent) {
+      expect(sent.to).toHaveLength(1)
+      expect(sent.text).toContain(joinLink)
+      expect(sent.attachments?.[0]?.content).toContain(`LOCATION:${joinLink}`)
+    }
+
+    org.mailer.clear()
     await cancelEvent(org.owner, org, changed.version)
-    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'cancelled' }])
-    expect(org.mailer.sent).toEqual([])
+    expect(recipients()).toEqual(expected)
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject(
+      Array(8).fill({ status: 'cancelled' }),
+    )
   })
 
   it.each<[string, Partial<EventFormInput>]>([

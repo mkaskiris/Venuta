@@ -829,14 +829,25 @@ describe('a paid Order after a cancel', () => {
     await register(free, org.code)
     const paidBuyer = await signedInPerson('Paid')
     await buyAndPay(paidBuyer, org)
+    const mixedBuyer = await signedInPerson('Mixed')
+    const mixedAddress = await emailOf(mixedBuyer)
+    const { checkoutId } = await buy(mixedBuyer, org, { tickets: mixedTickets(org) })
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+    await mixedBuyer
+      .getDb()
+      .update(schema.person)
+      .set({ email: mixedAddress.toUpperCase() })
+      .where(eq(schema.person.email, mixedAddress))
 
     await cancelEvent(org.owner, org, org.current.version)
 
-    const [paidEmail, ...morePaid] = sentTo(org.mailer, await emailOf(paidBuyer))
-    const [freeEmail, ...moreFree] = sentTo(org.mailer, await emailOf(free))
-    expect([...morePaid, ...moreFree]).toEqual([])
+    const [paidEmail] = sentTo(org.mailer, await emailOf(paidBuyer))
+    const [freeEmail] = sentTo(org.mailer, await emailOf(free))
+    const [mixedEmail] = sentTo(org.mailer, mixedAddress)
+    expect(org.mailer.sent).toHaveLength(3)
     for (const [sent, mentionsRefunds] of [
       [paidEmail, true],
+      [mixedEmail, true],
       [freeEmail, false],
     ] as const) {
       expect(sent?.subject).toBe('Tech Summit was cancelled')
