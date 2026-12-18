@@ -136,6 +136,84 @@ export async function claim(
     .where(and(underEvent(of, registration), eq(registration.id, id)))
 }
 
+const attendeeEditFields = {
+  id: registration.id,
+  personId: registration.personId,
+  status: registration.status,
+  attendeeEmail: registration.attendeeEmail,
+  attendeeEmailChanges: registration.attendeeEmailChanges,
+  version: registration.version,
+} as const
+
+/** The Event's Registration `id` from an Order `buyerId` placed, or undefined. */
+export async function findOfBuyer(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  buyerId: string,
+): Promise<RowOf<typeof attendeeEditFields> | undefined> {
+  const [found] = await tx
+    .select(attendeeEditFields)
+    .from(registration)
+    .innerJoin(order, joinItsOrder)
+    .where(and(underEvent(of, registration), eq(registration.id, id), eq(order.personId, buyerId)))
+  return found
+}
+
+/** The Event's other live tickets that name `email` or are claimed by `personId`. */
+export function findLiveOthers(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  email: string,
+  personId: string,
+): Promise<{ personId: string | null; attendeeEmail: string | null }[]> {
+  return tx
+    .select({ personId: registration.personId, attendeeEmail: registration.attendeeEmail })
+    .from(registration)
+    .where(
+      and(
+        underEvent(of, registration),
+        ne(registration.id, id),
+        live,
+        or(eq(registration.attendeeEmail, email), eq(registration.personId, personId)),
+      ),
+    )
+}
+
+/**
+ * Names the Registration's Attendee from its `version`, linking it to `personId` when set,
+ * and counts an email change when `emailChanged`. Throws when the version moved under the lock.
+ */
+export async function editAttendee(
+  tx: EventTx,
+  of: LockedEvent,
+  which: { id: string; version: number },
+  attendee: { name: string; email: string; personId: string | null; emailChanged: boolean },
+): Promise<number> {
+  const [edited] = await tx
+    .update(registration)
+    .set({
+      attendeeName: attendee.name,
+      attendeeEmail: attendee.email,
+      personId: attendee.personId,
+      attendeeEmailChanges: attendee.emailChanged
+        ? sql`${registration.attendeeEmailChanges} + 1`
+        : undefined,
+      version: sql`${registration.version} + 1`,
+    })
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.id, which.id),
+        eq(registration.version, which.version),
+      ),
+    )
+    .returning({ version: registration.version })
+  if (!edited) throw new Error(`Registration ${which.id} changed under the Event lock`)
+  return edited.version
+}
+
 const pendingOrderOf = (buyerId: string): SQL | undefined =>
   and(eq(order.personId, buyerId), eq(registration.status, 'pending'))
 
@@ -378,20 +456,32 @@ const ticketFields = {
   ticketType: ticketType.name,
 } as const
 
-/** Buyers see their whole Orders. Other Attendees see only their own ticket. */
-export function listVisibleTickets(
+/**
+ * Buyers see their whole Orders. Other Attendees see only their own ticket.
+ * `edit` is set on a Buyer's unclaimed ticket, with the email they typed for it.
+ */
+export async function listVisibleTickets(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<(RowOf<typeof ticketFields> & { orderId: string | null; own: boolean })[]> {
+): Promise<
+  (RowOf<typeof ticketFields> & {
+    orderId: string | null
+    own: boolean
+    edit: { version: number; email: string | null } | null
+  })[]
+> {
   const bought = eq(order.personId, personId)
   const claimed = eq(registration.personId, personId)
   const own = sql<boolean>`coalesce(${claimed}, false)`
-  return db
+  const rows = await db
     .select({
       ...ticketFields,
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
+      editable: sql<boolean>`${bought} and ${registration.personId} is null`,
+      attendeeEmail: registration.attendeeEmail,
+      version: registration.version,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -414,6 +504,10 @@ export function listVisibleTickets(
       asc(ticketType.name),
       asc(registration.id),
     )
+  return rows.map(({ editable, attendeeEmail, version, ...ticket }) => ({
+    ...ticket,
+    edit: editable ? { version, email: attendeeEmail } : null,
+  }))
 }
 
 const attendeeFields = {

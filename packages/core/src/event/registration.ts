@@ -8,7 +8,12 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, supportEmailOf, toEvent } from './event.ts'
-import { type AttendeeIssue, attendeeIssue, type OrderTickets } from './order-input.ts'
+import {
+  type AttendeeIssue,
+  attendeeIssue,
+  type OrderTickets,
+  type TicketAttendee,
+} from './order-input.ts'
 import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
@@ -260,6 +265,98 @@ export type OrderTicket = {
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
   supportEmail: string
+}
+
+/** Each email change can email an address the Buyer typed, so a ticket allows only a few. */
+const maxAttendeeEmailChanges = 5
+
+/**
+ * Names the Attendee of the active, unclaimed ticket `registrationId` from the Order of
+ * `buyer`, until the Event starts, from the ticket's `version`. Naming the Buyer's own email
+ * links the ticket to them unless they hold a live ticket for the Event already. `invite` is
+ * whom to send the named-ticket email, set when the email changed to someone else's.
+ * Undefined when the Event has no such ticket from the Buyer's Order.
+ */
+export async function editAttendee(
+  db: Db,
+  shortCode: string,
+  registrationId: string,
+  buyer: { id: string; email: string },
+  version: number,
+  attendee: TicketAttendee,
+): Promise<
+  | Result<
+      { version: number; invite: NamedTicketInvite | null },
+      | 'TICKET_NOT_EDITABLE'
+      | 'REGISTRATION_CLOSED'
+      | 'REGISTRATION_CONFLICT'
+      | 'ATTENDEE_EMAIL_LIMIT'
+      | 'ATTENDEE_DUPLICATE'
+    >
+  | undefined
+> {
+  const now = new Date()
+  const buyerEmail = buyer.email.toLowerCase()
+  const edited = await events.withLockedEvent(
+    db,
+    { publicShortCode: shortCode },
+    async (tx, event) => {
+      const found = await registrations.findOfBuyer(tx, event, registrationId, buyer.id)
+      if (!found) return undefined
+      if (found.status !== 'active' || found.personId !== null) return fail('TICKET_NOT_EDITABLE')
+      if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+      if (found.version !== version) return fail('REGISTRATION_CONFLICT')
+      const emailChanged = attendee.email !== found.attendeeEmail
+      let personId: string | null = null
+      if (emailChanged) {
+        if (found.attendeeEmailChanges >= maxAttendeeEmailChanges)
+          return fail('ATTENDEE_EMAIL_LIMIT')
+        const others = await registrations.findLiveOthers(
+          tx,
+          event,
+          found.id,
+          attendee.email,
+          buyer.id,
+        )
+        if (others.some((other) => other.attendeeEmail === attendee.email))
+          return fail('ATTENDEE_DUPLICATE')
+        const holdsOne = others.some((other) => other.personId === buyer.id)
+        if (attendee.email === buyerEmail && !holdsOne) personId = buyer.id
+      }
+      const saved = await registrations.editAttendee(tx, event, found, {
+        ...attendee,
+        personId,
+        emailChanged,
+      })
+      const { title, startsAt, timeZone } = event
+      const invited = emailChanged && attendee.email !== buyerEmail
+      return ok({
+        version: saved,
+        event: { title, startsAt, timeZone, shortCode: event.shortCode },
+        invited,
+      })
+    },
+  )
+  if (!edited?.ok) return edited
+  const { version: saved, event, invited } = edited.value
+  if (!invited) return ok({ version: saved, invite: null })
+  const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
+  if (!shown) throw new Error(`Person ${buyer.id} not found`)
+  return ok({
+    version: saved,
+    invite: {
+      email: attendee.email,
+      buyer: shown.name,
+      event: { ...event, slug: eventSlug(event.title, event.shortCode) },
+    },
+  })
+}
+
+/** Whom to send the named-ticket email for an edited ticket, from which Buyer, about which Event. */
+type NamedTicketInvite = {
+  email: string
+  buyer: string
+  event: Pick<RegisteredEvent, 'title' | 'startsAt' | 'timeZone' | 'slug'>
 }
 
 /**
