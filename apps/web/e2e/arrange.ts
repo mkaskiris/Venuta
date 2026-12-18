@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core'
+import { type OrderTickets, shortCodeOf } from '@venuta/core'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import { linkInEmailTo } from './mailpit'
@@ -179,7 +179,7 @@ export async function eventWithFreeTicketTypes(request: APIRequestContext) {
 export async function register(
   person: ApiPerson,
   slug: string,
-  tickets: number | { name: string; email: string }[] = 1,
+  tickets: number | NonNullable<OrderTickets[number]['attendees']> = 1,
 ) {
   const code = shortCodeOf(slug)
   const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(

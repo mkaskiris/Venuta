@@ -563,9 +563,9 @@ describe('event.register', () => {
   ])('asks a signed-in Attendee ordering for %s to claim a ticket named since sign-in', async (forWhom) => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const context = await signedInPerson('Grace')
-    const attendees = [{ name: 'Grace', email: await emailOf(context) }]
-    await orderNamedTickets(org, attendees)
-    if (forWhom === 'guest') attendees[0] = { name: 'Guest', email: 'guest@example.com' }
+    const grace = { name: 'Grace', email: await emailOf(context) }
+    await orderNamedTickets(org, [grace])
+    const attendees = [forWhom === 'self' ? grace : { name: 'Guest', email: 'guest@example.com' }]
 
     await expect(
       call(
