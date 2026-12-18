@@ -77,7 +77,14 @@ export function AttendeeList({
         column.display({
           id: 'status',
           header: () => m.attendees_status(),
-          cell: ({ row }) => <StatusText variant={attendeeStatus(row.original)} />,
+          cell: ({ row: { original } }) => (
+            <>
+              <StatusText variant={attendeeStatus(original)} />
+              <p className="text-sm text-muted-foreground">
+                {'unclaimed' in original ? m.attendees_unclaimed() : m.attendees_claimed()}
+              </p>
+            </>
+          ),
         }),
         column.accessor('priceCents', {
           header: () => m.attendees_price(),

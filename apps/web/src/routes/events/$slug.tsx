@@ -310,13 +310,14 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
       )
     }
     if (viewer?.paymentPending) {
+      const canPay = viewer.canResumeCheckout && !started
       return (
         <div className="space-y-3">
           <StatusLine
             title={m.registration_payment_pending()}
             status={<StatusText variant="paymentPending" />}
             action={
-              started ? null : (
+              !canPay ? null : (
                 <Button
                   disabled={pending}
                   onClick={() => {
@@ -331,7 +332,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               )
             }
           />
-          {started ? null : <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />}
+          {canPay ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}
         </div>
       )
     }
@@ -418,7 +419,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         </CardHeader>
         <CardContent className="space-y-4">
           {viewer ? status() : null}
-          {viewer?.tickets.length ? <BuyerTickets tickets={viewer.tickets} /> : null}
+          {viewer?.tickets.length ? <YourTickets tickets={viewer.tickets} /> : null}
           <ul className="divide-y border-y">
             {event.ticketTypes.map((ticketType) => (
               <li
@@ -569,7 +570,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   )
 }
 
-function BuyerTickets({
+function YourTickets({
   tickets,
 }: {
   tickets: NonNullable<PublishedEventPage['viewer']>['tickets']

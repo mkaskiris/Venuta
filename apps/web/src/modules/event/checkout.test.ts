@@ -6,12 +6,16 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
+  createTestAuth,
   emailOf,
+  newSignUp,
   ownedOrg,
   personByEmail,
   refusals,
   sentTo,
   signedInPerson,
+  signUpVerifiedAndSignIn,
+  testContext,
 } from '#/testing/auth'
 import {
   buy,
@@ -147,6 +151,7 @@ describe('choosing a paid Ticket Type', () => {
       tickets: [],
       registered: false,
       paymentPending: true,
+      canResumeCheckout: true,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
@@ -886,12 +891,20 @@ describe('the invoice of a paid Registration', () => {
   it('lets the Buyer open their invoice from the confirmation when all tickets are for others', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
-    const guest = await signedInPerson('Grace')
-    const attendees = [{ name: 'Grace', email: await emailOf(guest) }]
+    const services = createTestAuth()
+    const input = newSignUp('Grace')
+    const attendees = [{ name: 'Grace', email: input.email }]
     const checkout = await buy(buyer, org, {
       needsInvoice: true,
       tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
     })
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const guest = testContext(services, headers)
+    expect((await viewOf(guest, org.code)).viewer).toMatchObject({
+      paymentPending: true,
+      canResumeCheckout: false,
+    })
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ canResumeCheckout: true })
     const invoiceId = org.payments.pay(org.accountId, checkout.checkoutId)
     const mailer = new InMemoryMailer()
     await deliverStripeWebhook(
@@ -903,11 +916,17 @@ describe('the invoice of a paid Registration', () => {
     expect(sentTo(mailer, await emailOf(buyer))[0]?.text).toContain(
       `/registrations/${ticket.id}/invoice`,
     )
-    const input = { registrationId: ticket.id }
-    await expect(call(event.invoiceUrl, input, { context: buyer })).resolves.toEqual({
+    expect((await viewOf(guest, org.code)).viewer).toMatchObject({
+      paid: true,
+      registered: true,
+      invoicedRegistrationId: null,
+      tickets: [{ id: ticket.id, own: true }],
+    })
+    const invoice = { registrationId: ticket.id }
+    await expect(call(event.invoiceUrl, invoice, { context: buyer })).resolves.toEqual({
       url: `https://invoice.stripe.test/i/${invoiceId}`,
     })
-    await expect(call(event.invoiceUrl, input, { context: guest })).rejects.toMatchObject({
+    await expect(call(event.invoiceUrl, invoice, { context: guest })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     })
   })
@@ -1071,6 +1090,7 @@ describe('the Stripe webhook', () => {
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       registered: true,
       paymentPending: false,
+      canResumeCheckout: false,
     })
   })
 

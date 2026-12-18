@@ -317,6 +317,8 @@
   "registration_yours": "Your ticket",
   "attendees_email": "Email",
   "attendees_status": "Status",
+  "attendees_claimed": "Claimed",
+  "attendees_unclaimed": "Unclaimed",
   "attendees_price": "Price",
   "attendees_registered_at": "Registered on",
   "attendees_actions": "Actions",

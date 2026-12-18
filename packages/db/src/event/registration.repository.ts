@@ -296,6 +296,7 @@ export async function findCurrentRegistration(
   personId: string,
 ): Promise<
   | (Pick<RegistrationRow, 'id' | 'status' | 'priceCents'> & {
+      buyerId: string
       invoiceId: string | null
       onlineUrl: string | null
       orgId: string
@@ -306,6 +307,7 @@ export async function findCurrentRegistration(
     .select({
       id: registration.id,
       status: registration.status,
+      buyerId: order.personId,
       invoiceId: payment.providerInvoiceId,
       onlineUrl: event.onlineUrl,
       orgId: event.organizationId,
@@ -352,21 +354,27 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
     .orderBy(asc(event.startsAt), asc(event.id))
 }
 
-const buyerTicketFields = {
+const ticketFields = {
   attendeeName: registration.attendeeName,
   id: registration.id,
-  orderId: registration.orderId,
   ticketType: ticketType.name,
-  own: sql<boolean>`${registration.personId} is not null and ${registration.personId} = ${order.personId}`,
 } as const
 
-export function listBuyerTickets(
+/** Buyers see their whole Orders. Other Attendees see only their own ticket. */
+export function listVisibleTickets(
   db: Db,
   shortCode: string,
-  buyerId: string,
-): Promise<RowOf<typeof buyerTicketFields>[]> {
+  personId: string,
+): Promise<(RowOf<typeof ticketFields> & { orderId: string | null; own: boolean })[]> {
+  const bought = eq(order.personId, personId)
+  const claimed = eq(registration.personId, personId)
+  const own = sql<boolean>`coalesce(${claimed}, false)`
   return db
-    .select(buyerTicketFields)
+    .select({
+      ...ticketFields,
+      orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
+      own,
+    })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
@@ -379,16 +387,12 @@ export function listBuyerTickets(
       ),
     )
     .where(
-      and(
-        eq(event.shortCode, shortCode),
-        eq(order.personId, buyerId),
-        eq(registration.status, 'active'),
-      ),
+      and(eq(event.shortCode, shortCode), or(bought, claimed), eq(registration.status, 'active')),
     )
     .orderBy(
       asc(order.createdAt),
       asc(order.id),
-      desc(buyerTicketFields.own),
+      desc(own),
       asc(ticketType.name),
       asc(registration.id),
     )

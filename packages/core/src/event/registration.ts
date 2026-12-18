@@ -353,6 +353,7 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     case 'pending':
       return {
         status: found.status,
+        canResumeCheckout: found.status === 'pending' && found.buyerId === personId,
         paid: false,
         invoicedRegistrationId: null,
         joinLink: null,
@@ -361,8 +362,9 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     case 'active':
       return {
         status: found.status,
+        canResumeCheckout: false,
         paid: found.priceCents > 0,
-        invoicedRegistrationId: found.invoiceId ? found.id : null,
+        invoicedRegistrationId: found.buyerId === personId && found.invoiceId ? found.id : null,
         joinLink: found.onlineUrl,
         supportEmail: await supportEmailOf(db, found.orgId),
       }
@@ -371,8 +373,8 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
   }
 }
 
-export function listBuyerTickets(db: Db, shortCode: string, buyerId: string) {
-  return registrations.listBuyerTickets(db, shortCode, buyerId)
+export function listVisibleTickets(db: Db, shortCode: string, personId: string) {
+  return registrations.listVisibleTickets(db, shortCode, personId)
 }
 
 /** The Events the Person is registered for that haven't ended, soonest first. */

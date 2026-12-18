@@ -357,6 +357,24 @@ describe('claiming tickets at sign-in', () => {
     expect(await call(event.listMine, undefined, { context: attendee })).toMatchObject([
       { shortCode: active.code },
     ])
+    const viewer = (await viewOf(attendee, active.code)).viewer
+    expect(viewer).toMatchObject({
+      registered: true,
+      tickets: [{ own: true, attendeeName: named.name, orderId: null }],
+    })
+    const buyer = (await viewOf(active.owner, active.code)).viewer
+    expect(buyer?.tickets).toHaveLength(2)
+    expect(buyer?.tickets).toContainEqual(
+      expect.objectContaining({
+        id: viewer?.tickets[0]?.id,
+        own: false,
+        attendeeName: named.name,
+      }),
+    )
+    await cancelRegistration(attendee, active.code)
+    expect((await viewOf(active.owner, active.code)).viewer?.tickets).toMatchObject([
+      { attendeeName: 'Other' },
+    ])
   })
 })
 
@@ -397,6 +415,7 @@ describe('event.register', () => {
       tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
       registered: true,
       paymentPending: false,
+      canResumeCheckout: false,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
@@ -1168,6 +1187,7 @@ describe('event.getPublished for an attendee', () => {
       tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
       registered: true,
       paymentPending: false,
+      canResumeCheckout: false,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
@@ -1179,6 +1199,7 @@ describe('event.getPublished for an attendee', () => {
       tickets: [],
       registered: false,
       paymentPending: false,
+      canResumeCheckout: false,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
