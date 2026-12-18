@@ -121,7 +121,9 @@ async function register(
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
       await checkouts.release(tx, event, releasing.paymentId, ended)
     }
-    const named = releasing ? tickets.every((ticket) => ticket.attendees) : event.namedTickets
+    const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
+    if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
+    const named = releasing ? supplied : event.namedTickets
     const emails = named
       ? tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? [])
       : [attendee.email]

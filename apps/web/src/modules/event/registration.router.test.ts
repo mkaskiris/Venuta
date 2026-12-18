@@ -104,6 +104,68 @@ describe('Name every ticket', () => {
     expect(await registeredCountOf(buyer, org.id)).toBe(0)
   })
 
+  it.each([
+    { name: '', email: guest.email },
+    { name: guest.name, email: '' },
+  ])('rejects an incomplete Attendee %j', async (attendee) => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [attendee] }]
+    await expect(
+      call(event.register, { code: org.code, tickets }, { context: org.owner }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    expect(await registrationsOf(org.owner, org.id)).toEqual([])
+  })
+
+  it('refuses a stale checkout instead of discarding names when the switch turns off', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [guest] }]
+    await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, namedTickets: false },
+      },
+      { context: org.owner },
+    )
+    await expect(
+      call(event.register, { code: org.code, tickets }, { context: org.owner }),
+    ).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    expect(await registrationsOf(org.owner, org.id)).toEqual([])
+  })
+
+  it('preserves unnamed tickets and requires names on additional tickets once enabled', async () => {
+    const org = await orgWithPublishedEvent()
+    const buyer = await signedInPerson('Ada')
+    const line = { ticketTypeId: org.ticketTypeId, quantity: 2 }
+    await call(event.register, { code: org.code, tickets: [line] }, { context: buyer })
+    await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, namedTickets: true },
+      },
+      { context: org.owner },
+    )
+    const additional = { code: org.code, additional: true }
+    await expect(
+      call(event.register, { ...additional, tickets: [line] }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'ATTENDEE_REQUIRED' })
+    await call(
+      event.register,
+      { ...additional, tickets: [{ ...line, quantity: 1, attendees: [guest] }] },
+      { context: buyer },
+    )
+    expect((await registrationsOf(buyer, org.id)).map((row) => row.attendeeName).sort()).toEqual([
+      'Ada',
+      'Grace',
+      null,
+    ])
+  })
+
   it('emails each other Attendee privately with the public Event link and the Buyer’s Profile name', async () => {
     const org = await orgWithPublishedEvent({
       namedTickets: true,
