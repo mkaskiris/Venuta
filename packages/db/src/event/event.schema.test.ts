@@ -73,6 +73,21 @@ function insertOrder(values: { id?: string; total_cents?: number; status?: strin
 }
 
 describe('a Registration', () => {
+  it('indexes unclaimed live tickets by Attendee email across Events', async () => {
+    const { rows } = await pool.query(`
+      select indexdef from pg_indexes
+      where schemaname = 'public' and tablename = 'registration'
+        and indexname = 'registration_attendee_email_unclaimed_idx'
+    `)
+    expect(rows).toEqual([
+      {
+        indexdef: expect.stringContaining(
+          "USING btree (attendee_email) WHERE ((person_id IS NULL) AND (status = ANY (ARRAY['pending'::text, 'active'::text])))",
+        ),
+      },
+    ])
+  })
+
   it.each<[string, Partial<typeof registration>, string]>([
     ['with only an attendee name', { attendee_name: 'Bob' }, '23514'],
     ['with only an attendee email', { attendee_email: 'bob@example.com' }, '23514'],

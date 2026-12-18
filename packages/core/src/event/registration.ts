@@ -13,6 +13,18 @@ import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
+export async function claimTickets(db: Db, personId: string, verifiedEmail: string) {
+  const email = verifiedEmail.toLowerCase()
+  for (const key of await registrations.listUnclaimedEvents(db, email)) {
+    await events.withLockedEvent(db, key, async (tx, event) => {
+      const live = await registrations.findClaimState(tx, event, personId, email)
+      if (live.some((ticket) => ticket.personId === personId)) return
+      const ticket = live.find((ticket) => ticket.personId === null)
+      if (ticket) await registrations.claim(tx, event, ticket.id, personId)
+    })
+  }
+}
+
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
 type Buyer = { id: string; email: string; needsInvoice: boolean }
 
@@ -93,6 +105,7 @@ type Registered =
       | 'REGISTRATION_CLOSED'
       | 'EVENT_CONFLICT'
       | 'ALREADY_REGISTERED'
+      | 'TICKET_UNCLAIMED'
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
@@ -124,9 +137,10 @@ async function register(
     const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
     if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
     const named = releasing ? supplied : event.namedTickets
-    const emails = named
-      ? tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? [])
-      : [attendee.email]
+    const emails = [
+      attendee.email,
+      ...tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? []),
+    ]
     const { existing, types } = await registrations.findRegisterState(
       tx,
       event,
@@ -134,6 +148,8 @@ async function register(
       buyer.id,
       emails,
     )
+    if (existing.some((row) => row.personId === null && row.attendeeEmail === attendee.email))
+      return fail('TICKET_UNCLAIMED')
     if (named) {
       const taken = existing.flatMap((row) => (row.attendeeEmail ? [row.attendeeEmail] : []))
       const issue = attendeeIssue(tickets, taken)
@@ -337,6 +353,7 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     case 'pending':
       return {
         status: found.status,
+        canResumeCheckout: found.status === 'pending' && found.buyerId === personId,
         paid: false,
         invoicedRegistrationId: null,
         joinLink: null,
@@ -345,8 +362,9 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     case 'active':
       return {
         status: found.status,
+        canResumeCheckout: false,
         paid: found.priceCents > 0,
-        invoicedRegistrationId: found.invoiceId ? found.id : null,
+        invoicedRegistrationId: found.buyerId === personId && found.invoiceId ? found.id : null,
         joinLink: found.onlineUrl,
         supportEmail: await supportEmailOf(db, found.orgId),
       }
@@ -355,8 +373,8 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
   }
 }
 
-export function listBuyerTickets(db: Db, shortCode: string, buyerId: string) {
-  return registrations.listBuyerTickets(db, shortCode, buyerId)
+export function listVisibleTickets(db: Db, shortCode: string, personId: string) {
+  return registrations.listVisibleTickets(db, shortCode, personId)
 }
 
 /** The Events the Person is registered for that haven't ended, soonest first. */

@@ -11,7 +11,7 @@ import {
   supportEmail,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { emailTo } from './mailpit'
+import { codeFor, emailTo, linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
@@ -180,7 +180,65 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const row = page.getByRole('row', { name: /Grace Hopper/ })
   await expect(row).toContainText(guest)
-  await expect(page.getByRole('row', { name: /Ada King/ })).toContainText(buyer.email)
+  await expect(row.getByText('Unclaimed', { exact: true })).toBeVisible()
+  const own = page.getByRole('row', { name: /Ada King/ })
+  await expect(own).toContainText(buyer.email)
+  await expect(own.getByText('Claimed', { exact: true })).toBeVisible()
   await row.scrollIntoViewIfNeeded()
   await shot('attendees')
+})
+
+test('a named Attendee opens their email and claims their ticket by signing in with a code', async ({
+  page,
+  request,
+}) => {
+  const buyer = await signedInPerson(request, 'Ada King')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(buyer, org, slug)
+  const email = newEmail()
+  await register(buyer, slug, [
+    { name: 'Ada King', email: buyer.email },
+    { name: 'Grace Hopper', email },
+  ])
+  await setOwnClientIp(page)
+  const shot = screenshots(page)
+  await gotoHydrated(page, await linkInEmailTo(email, 'You have a ticket for Tech Summit'))
+  await expect(page).toHaveURL(`/events/${slug}`)
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  await tickets.getByLabel('Email').fill(email)
+  await tickets.getByRole('button', { name: 'Email me a code' }).click()
+  const field = tickets.getByLabel('6-digit code')
+  await field.fill(await codeFor(email))
+  await tickets.scrollIntoViewIfNeeded()
+  await shot('sign-in-code')
+  await tickets.getByRole('button', { name: 'Sign in' }).click()
+  await expect(tickets.getByText("You're registered")).toBeVisible()
+  await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
+  await expect(tickets.getByRole('listitem').filter({ hasText: 'Ada King' })).toHaveCount(0)
+  await tickets.scrollIntoViewIfNeeded()
+  await shot('claimed-ticket')
+  await gotoHydrated(page, '/')
+  await expect(page.getByRole('link', { name: 'Tech Summit' })).toBeVisible()
+  await shot('your-events')
+})
+
+test('a Person whose ticket arrived after sign-in sees how to claim it when registering', async ({
+  page,
+  request,
+}) => {
+  const buyer = await signedInPerson(request, 'Buyer')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(buyer, org, slug)
+  const { email } = await signInPage(page, 'Grace')
+  await register(buyer, slug, [{ name: 'Grace', email }])
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.getByRole('group', { name: /Ticket 1/ }).getByLabel('Email')).toHaveValue(email)
+  await page.getByRole('button', { name: 'Register', exact: true }).click()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('Sign in again to claim it.')
+  await alert.scrollIntoViewIfNeeded()
+  await shot('sign-in-to-claim')
 })

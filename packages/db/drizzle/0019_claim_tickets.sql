@@ -1,0 +1,1 @@
+CREATE INDEX "registration_attendee_email_unclaimed_idx" ON "registration" USING btree ("attendee_email") WHERE "registration"."person_id" is null and "registration"."status" in ('pending', 'active');

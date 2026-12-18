@@ -209,6 +209,9 @@ export const registration = pgTable(
     uniqueIndex('registration_event_id_attendee_email_active_unique')
       .on(table.eventId, table.attendeeEmail)
       .where(sql`${table.status} in ('pending', 'active')`),
+    index('registration_attendee_email_unclaimed_idx')
+      .on(table.attendeeEmail)
+      .where(sql`${table.personId} is null and ${table.status} in ('pending', 'active')`),
     index('registration_event_id_created_at_idx').on(
       table.eventId,
       table.createdAt.desc(),

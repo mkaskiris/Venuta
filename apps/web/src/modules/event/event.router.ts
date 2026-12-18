@@ -12,11 +12,11 @@ import {
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
-  listBuyerTickets,
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
   listTicketTypes,
+  listVisibleTickets,
   type Mailer,
   orderTickets,
   pageInput,
@@ -47,6 +47,7 @@ const registeringErrors = errorsFor(
   'EVENT_CONFLICT',
   'SOLD_OUT',
   'ALREADY_REGISTERED',
+  'TICKET_UNCLAIMED',
   'ATTENDEE_REQUIRED',
   'ATTENDEE_DUPLICATE',
   'TERMS_NOT_ACCEPTED',
@@ -74,7 +75,7 @@ export const event = {
    * The Published Event with short code `code`, for anyone. `viewer` is set for
    * a signed-in Person, with whether their Registration is active, pending
    * or cancelled; only a Member of its Org or a registered attendee gets the join
-   * link, and only a registered attendee the Org's support email and the id to open their invoice with.
+   * link. Only the Buyer can resume Checkout or open their invoice.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
@@ -84,7 +85,7 @@ export const event = {
     const [membership, registration, tickets] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
       findRegistration(db, input.code, context.person.id),
-      listBuyerTickets(db, input.code, context.person.id),
+      listVisibleTickets(db, input.code, context.person.id),
     ])
     const managed = membership && (await findEvent(db, membership.org.id, input.code))
     const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
@@ -95,6 +96,7 @@ export const event = {
         member: Boolean(membership),
         registered: registration?.status === 'active',
         paymentPending: registration?.status === 'pending',
+        canResumeCheckout: registration?.canResumeCheckout ?? false,
         cancelled: registration?.status === 'cancelled',
         paid: registration?.paid ?? false,
         invoicedRegistrationId: registration?.invoicedRegistrationId ?? null,

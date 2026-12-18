@@ -93,6 +93,49 @@ export async function findById(
   return found
 }
 
+const live: SQL = inArray(registration.status, ['pending', 'active'])
+
+export function listUnclaimedEvents(
+  db: Db,
+  verifiedEmail: string,
+): Promise<{ orgId: string; shortCode: string }[]> {
+  return db
+    .select({ orgId: registration.organizationId, shortCode: event.shortCode })
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .where(and(eq(registration.attendeeEmail, verifiedEmail), isNull(registration.personId), live))
+}
+
+export function findClaimState(
+  tx: EventTx,
+  of: LockedEvent,
+  personId: string,
+  email: string,
+): Promise<Pick<RegistrationRow, 'id' | 'personId'>[]> {
+  return tx
+    .select({ id: registration.id, personId: registration.personId })
+    .from(registration)
+    .where(
+      and(
+        underEvent(of, registration),
+        live,
+        or(eq(registration.personId, personId), eq(registration.attendeeEmail, email)),
+      ),
+    )
+}
+
+export async function claim(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  personId: string,
+): Promise<void> {
+  await tx
+    .update(registration)
+    .set({ personId })
+    .where(and(underEvent(of, registration), eq(registration.id, id)))
+}
+
 const pendingOrderOf = (buyerId: string): SQL | undefined =>
   and(eq(order.personId, buyerId), eq(registration.status, 'pending'))
 
@@ -128,7 +171,7 @@ export async function findRegisterState(
           pendingOrderOf(buyerId),
           inArray(registration.attendeeEmail, emails),
         ),
-        inArray(registration.status, ['pending', 'active']),
+        live,
       ),
     )
   const types = await tx
@@ -262,8 +305,8 @@ const listedFields = {
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /**
- * The Person's pending or active Registration, falling back to a cancelled one
- * only to distinguish a cancellation from never registering.
+ * An active ticket takes precedence over a pending Order for other Attendees.
+ * Fall back to a cancelled ticket to distinguish cancellation from never registering.
  */
 export async function findCurrentRegistration(
   db: Db,
@@ -271,6 +314,7 @@ export async function findCurrentRegistration(
   personId: string,
 ): Promise<
   | (Pick<RegistrationRow, 'id' | 'status' | 'priceCents'> & {
+      buyerId: string
       invoiceId: string | null
       onlineUrl: string | null
       orgId: string
@@ -281,6 +325,7 @@ export async function findCurrentRegistration(
     .select({
       id: registration.id,
       status: registration.status,
+      buyerId: order.personId,
       invoiceId: payment.providerInvoiceId,
       onlineUrl: event.onlineUrl,
       orgId: event.organizationId,
@@ -302,7 +347,7 @@ export async function findCurrentRegistration(
         or(eq(registration.personId, personId), pendingOrderOf(personId)),
       ),
     )
-    .orderBy(asc(eq(registration.status, 'cancelled')))
+    .orderBy(desc(eq(registration.status, 'active')), asc(eq(registration.status, 'cancelled')))
     .limit(1)
   return found
 }
@@ -327,21 +372,27 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
     .orderBy(asc(event.startsAt), asc(event.id))
 }
 
-const buyerTicketFields = {
+const ticketFields = {
   attendeeName: registration.attendeeName,
   id: registration.id,
-  orderId: registration.orderId,
   ticketType: ticketType.name,
-  own: sql<boolean>`${registration.personId} is not null and ${registration.personId} = ${order.personId}`,
 } as const
 
-export function listBuyerTickets(
+/** Buyers see their whole Orders. Other Attendees see only their own ticket. */
+export function listVisibleTickets(
   db: Db,
   shortCode: string,
-  buyerId: string,
-): Promise<RowOf<typeof buyerTicketFields>[]> {
+  personId: string,
+): Promise<(RowOf<typeof ticketFields> & { orderId: string | null; own: boolean })[]> {
+  const bought = eq(order.personId, personId)
+  const claimed = eq(registration.personId, personId)
+  const own = sql<boolean>`coalesce(${claimed}, false)`
   return db
-    .select(buyerTicketFields)
+    .select({
+      ...ticketFields,
+      orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
+      own,
+    })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
@@ -354,16 +405,12 @@ export function listBuyerTickets(
       ),
     )
     .where(
-      and(
-        eq(event.shortCode, shortCode),
-        eq(order.personId, buyerId),
-        eq(registration.status, 'active'),
-      ),
+      and(eq(event.shortCode, shortCode), or(bought, claimed), eq(registration.status, 'active')),
     )
     .orderBy(
       asc(order.createdAt),
       asc(order.id),
-      desc(buyerTicketFields.own),
+      desc(own),
       asc(ticketType.name),
       asc(registration.id),
     )

@@ -127,6 +127,22 @@ export async function register(
   )
 }
 
+/** The host orders named tickets for the given Attendees. */
+export function orderNamedTickets(
+  org: PublishedOrg,
+  attendees: NonNullable<OrderTickets[number]['attendees']>,
+  ticketTypeId = org.ticketTypeId,
+) {
+  return call(
+    event.register,
+    {
+      code: org.code,
+      tickets: [{ ticketTypeId, quantity: attendees.length, attendees }],
+    },
+    { context: org.owner },
+  )
+}
+
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */
 export function publish(
   context: ORPCContext,

@@ -10,6 +10,7 @@ import {
   contextOf,
   createTestAuth,
   emailOf,
+  newSignUp,
   onOwnConnection,
   ownedOrg,
   personByEmail,
@@ -17,6 +18,7 @@ import {
   sentTo,
   signedInMember,
   signedInPerson,
+  signUpVerifiedAndSignIn,
   testContext,
 } from '#/testing/auth'
 import {
@@ -24,6 +26,7 @@ import {
   buy,
   cancelEvent,
   moveEvent,
+  orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedEventInput,
@@ -276,6 +279,127 @@ describe('Name every ticket', () => {
   })
 })
 
+describe('claiming tickets at sign-in', () => {
+  it('does not claim for an unverified session', async () => {
+    const { auth, db } = createTestAuth()
+    const input = newSignUp()
+    const { user } = await auth.api.signUpEmail({ body: input })
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [{ name: input.name, email: input.email }])
+
+    const { internalAdapter } = await auth.$context
+    await internalAdapter.createSession(user.id)
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ personId: null }])
+    expect((await personByEmail(db, input.email))?.emailVerified).toBe(false)
+  })
+
+  it.each([
+    'active',
+    'pending',
+  ])('leaves the ticket unclaimed if the Person already has a %s ticket', async (status) => {
+    const services = createTestAuth()
+    const input = newSignUp()
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const session = await services.auth.api.getSession({ headers })
+    if (!session) throw new Error('Not signed in')
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const attendees = [
+      { name: input.name, email: 'earlier@example.com' },
+      { name: input.name, email: input.email },
+    ]
+    const ticketTypeId = status === 'pending' ? org.paidTicketTypeId : org.ticketTypeId
+    await orderNamedTickets(org, attendees, ticketTypeId)
+    // Their existing ticket names an earlier address.
+    await services.db
+      .update(schema.registration)
+      .set({ personId: session.user.id })
+      .where(
+        and(
+          eq(schema.registration.eventId, org.id),
+          eq(schema.registration.attendeeEmail, 'earlier@example.com'),
+        ),
+      )
+
+    const { token } = await services.auth.api.signInEmail({ body: input })
+    expect(token).toBeTruthy()
+    expect(await registrationsOf(org.owner, org.id)).toContainEqual(
+      expect.objectContaining({ attendeeEmail: input.email, personId: null }),
+    )
+  })
+
+  it('shows a claimed active ticket even when its Attendee has a pending Order for someone else', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const services = createTestAuth()
+    const input = newSignUp()
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const attendee = testContext(services, headers)
+    await buy(attendee, org, {
+      tickets: [
+        {
+          ticketTypeId: org.paidTicketTypeId,
+          quantity: 1,
+          attendees: [{ name: 'Guest', email: 'guest@example.com' }],
+        },
+      ],
+    })
+    await orderNamedTickets(org, [{ name: input.name, email: input.email }])
+
+    await services.auth.api.signInEmail({ body: input })
+    expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: true })
+  })
+
+  it('claims active and pending tickets across Orgs, skipping cancelled and other addresses', async () => {
+    const services = createTestAuth()
+    const input = newSignUp('Grace')
+    const named = { name: 'Grace on badge', email: input.email.toUpperCase() }
+    const active = await orgWithPublishedEvent({ namedTickets: true })
+    const pending = await orgWithPaidTicketType({ namedTickets: true })
+    const cancelled = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(active, [named, { name: 'Other', email: 'other@example.com' }])
+    await orderNamedTickets(pending, [named], pending.paidTicketTypeId)
+    await orderNamedTickets(cancelled, [named])
+    await cancelEvent(cancelled.owner, cancelled, cancelled.current.version)
+
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const attendee = testContext(services, headers)
+    const person = await personByEmail(services.db, input.email)
+    const claimed = { personId: person?.id, attendeeEmail: input.email, attendeeName: named.name }
+    expect(await registrationsOf(active.owner, active.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ...claimed, status: 'active' }),
+        expect.objectContaining({ personId: null, attendeeName: 'Other' }),
+      ]),
+    )
+    expect(await registrationsOf(pending.owner, pending.id)).toMatchObject([
+      { ...claimed, status: 'pending' },
+    ])
+    expect(await registrationsOf(cancelled.owner, cancelled.id)).toMatchObject([
+      { personId: null, status: 'cancelled' },
+    ])
+    expect(await call(event.listMine, undefined, { context: attendee })).toMatchObject([
+      { shortCode: active.code },
+    ])
+    const viewer = (await viewOf(attendee, active.code)).viewer
+    expect(viewer).toMatchObject({
+      registered: true,
+      tickets: [{ own: true, attendeeName: named.name, orderId: null }],
+    })
+    const buyer = (await viewOf(active.owner, active.code)).viewer
+    expect(buyer?.tickets).toHaveLength(2)
+    expect(buyer?.tickets).toContainEqual(
+      expect.objectContaining({
+        id: viewer?.tickets[0]?.id,
+        own: false,
+        attendeeName: named.name,
+      }),
+    )
+    await cancelRegistration(attendee, active.code)
+    expect((await viewOf(active.owner, active.code)).viewer?.tickets).toMatchObject([
+      { attendeeName: 'Other' },
+    ])
+  })
+})
+
 describe('event.register', () => {
   it('registers a signed-in Person on the Event’s Ticket Type, and the page shows it', async () => {
     const org = await orgWithPublishedEvent()
@@ -313,6 +437,7 @@ describe('event.register', () => {
       tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
       registered: true,
       paymentPending: false,
+      canResumeCheckout: false,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
@@ -400,7 +525,7 @@ describe('event.register', () => {
   it.each([
     true,
     false,
-  ])('refuses an email with a pending Registration with ALREADY_REGISTERED (claimed: %s)', async (claimed) => {
+  ])('refuses a pending Registration with the reason for its claim state (claimed: %s)', async (claimed) => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
     const db = org.owner.getDb()
@@ -426,10 +551,37 @@ describe('event.register', () => {
     })
 
     await expect(register(attendee, org.code)).rejects.toMatchObject({
-      code: 'ALREADY_REGISTERED',
+      code: claimed ? 'ALREADY_REGISTERED' : 'TICKET_UNCLAIMED',
       defined: true,
     })
     expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+  })
+
+  it.each([
+    'self',
+    'guest',
+  ])('asks a signed-in Attendee ordering for %s to claim a ticket named since sign-in', async (forWhom) => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const context = await signedInPerson('Grace')
+    const grace = { name: 'Grace', email: await emailOf(context) }
+    await orderNamedTickets(org, [grace])
+    const attendees = [forWhom === 'self' ? grace : { name: 'Guest', email: 'guest@example.com' }]
+
+    await expect(
+      call(
+        event.register,
+        {
+          code: org.code,
+          tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }],
+        },
+        { context },
+      ),
+    ).rejects.toMatchObject({
+      code: 'TICKET_UNCLAIMED',
+      defined: true,
+      message: expect.stringMatching(/sign in.*claim/i),
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
   it('takes the place on the Ticket Type it names, keeping its VAT rate in an Order in the Event’s currency', async () => {
@@ -1057,6 +1209,7 @@ describe('event.getPublished for an attendee', () => {
       tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
       registered: true,
       paymentPending: false,
+      canResumeCheckout: false,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
@@ -1068,6 +1221,7 @@ describe('event.getPublished for an attendee', () => {
       tickets: [],
       registered: false,
       paymentPending: false,
+      canResumeCheckout: false,
       cancelled: false,
       paid: false,
       invoicedRegistrationId: null,
