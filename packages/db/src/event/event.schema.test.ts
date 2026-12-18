@@ -73,6 +73,20 @@ function insertOrder(values: { id?: string; total_cents?: number; status?: strin
 }
 
 describe('a Registration', () => {
+  it('starts at version zero with no Attendee email changes', async () => {
+    const { rows } = await pool.query(`
+      select column_name, data_type, is_nullable, column_default from information_schema.columns
+      where table_schema = 'public' and table_name = 'registration'
+        and column_name in ('version', 'attendee_email_changes')
+      order by column_name
+    `)
+    const defaults = { data_type: 'integer', is_nullable: 'NO', column_default: '0' }
+    expect(rows).toEqual([
+      { column_name: 'attendee_email_changes', ...defaults },
+      { column_name: 'version', ...defaults },
+    ])
+  })
+
   it('indexes unclaimed live tickets by Attendee email across Events', async () => {
     const { rows } = await pool.query(`
       select indexdef from pg_indexes
