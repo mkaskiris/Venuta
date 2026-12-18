@@ -142,14 +142,14 @@ test('a Member sees pending, active and cancelled Registrations, each with the p
       name: 'Pia Pending',
       status: 'pending',
       priceCents: 12100,
-      shown: ['Payment pending', '€121.00'],
+      shown: ['Payment pending Claimed', '€121.00'],
     },
-    { name: 'Ada Active', status: 'active', priceCents: 4950, shown: ['Paid', '€49.50'] },
+    { name: 'Ada Active', status: 'active', priceCents: 4950, shown: ['Paid Claimed', '€49.50'] },
     {
       name: 'Cas Cancelled',
       status: 'cancelled',
       priceCents: 1005,
-      shown: ['Cancelled', '€10.05'],
+      shown: ['Cancelled Claimed', '€10.05'],
     },
   ] as const
   for (const { name, status, priceCents } of sales) {
