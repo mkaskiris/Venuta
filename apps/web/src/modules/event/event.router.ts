@@ -155,7 +155,7 @@ export const event = {
       return answerRegistration(context, input.code, result, errors)
     }),
 
-  /** Stripe's hosted page for the invoice of the signed-in Person's Registration. */
+  /** Stripe's hosted invoice for the signed-in Buyer's Order. */
   invoiceUrl: authed
     .input(z.object({ registrationId: z.string() }))
     .errors(errorsFor('PAYMENTS_NOT_CONFIGURED', 'PAYMENT_ACCOUNT_UNREACHABLE'))

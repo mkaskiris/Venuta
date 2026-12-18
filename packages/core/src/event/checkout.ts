@@ -86,28 +86,24 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
     })
     return recorded && { ...recorded, event }
   })
-  if (!done) return undefined
-  const own = done.activated.find((ticket) => ticket.personId === done.buyerId)
-  const first = done.activated[0]
-  if (!first) return undefined
+  if (!done?.activated.length) return undefined
   const buyer = (await findPersonsAsShown(db, [done.buyerId])).get(done.buyerId)
   if (!buyer) throw new Error(`Person ${done.buyerId} not found`)
   const tickets = done.activated.map(({ personId, ...ticket }) => ({
     ...ticket,
     own: personId === done.buyerId,
   }))
-  if (
-    !own &&
-    !tickets.some(
+  const confirmed =
+    tickets.find((ticket) => ticket.own) ??
+    tickets.find(
       ({ attendeeEmail }) => attendeeEmail && attendeeEmail !== buyer.email.toLowerCase(),
     )
-  )
-    return undefined
+  if (!confirmed) return undefined
   const event = toEvent<events.EventRow>(done.event)
   return {
     buyer,
     tickets,
-    payment: { invoicedRegistrationId: completed.invoiceId ? (own ?? first).id : null },
+    payment: { invoicedRegistrationId: completed.invoiceId ? confirmed.id : null },
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   }
 }

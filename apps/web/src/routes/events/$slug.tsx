@@ -370,31 +370,26 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
       Math.min(selected[type.id] ?? defaultQuantity, type.maxQuantity),
     ]),
   )
-  const tickets = available
-    .map(({ id }) => ({ ticketTypeId: id, quantity: quantities[id] ?? 0 }))
-    .filter((ticket) => ticket.quantity > 0)
-  const total = tickets.reduce((sum, ticket) => sum + ticket.quantity, 0)
-  const places =
-    event.namedTickets && viewer
-      ? tickets
-          .flatMap(({ ticketTypeId, quantity }) =>
-            Array.from({ length: quantity }, (_, index) => ({
-              ticketTypeId,
-              key: `${ticketTypeId}-${index}`,
-              type: available.find((type) => type.id === ticketTypeId)?.name ?? '',
-            })),
-          )
-          .map((place, index) => {
-            const prefill = index === 0 && !viewer.registered ? buyer : null
-            return {
-              ...place,
-              attendee: details[place.key] ?? {
+  const selection = available
+    .filter(({ id }) => (quantities[id] ?? 0) > 0)
+    .map(({ id, name }, line) => {
+      const quantity = quantities[id] ?? 0
+      const places =
+        event.namedTickets && viewer
+          ? Array.from({ length: quantity }, (_, index) => {
+              const key = `${id}-${index}`
+              const prefill = line === 0 && index === 0 && !viewer.registered ? buyer : null
+              const attendee = details[key] ?? {
                 name: prefill?.name ?? '',
                 email: prefill?.email ?? '',
-              },
-            }
-          })
-      : []
+              }
+              return { key, type: name, attendee }
+            })
+          : []
+      return { ticketTypeId: id, quantity, places }
+    })
+  const total = selection.reduce((sum, ticket) => sum + ticket.quantity, 0)
+  const places = selection.flatMap((line) => line.places)
   const totalCents = available.reduce(
     (sum, type) => sum + type.priceCents * (quantities[type.id] ?? 0),
     0,
@@ -477,14 +472,12 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                 startAgain.reset()
                 register.mutate({
                   code: event.shortCode,
-                  tickets: event.namedTickets
-                    ? tickets.map((ticket) => ({
-                        ...ticket,
-                        attendees: places
-                          .filter((place) => place.ticketTypeId === ticket.ticketTypeId)
-                          .map((place) => place.attendee),
-                      }))
-                    : tickets,
+                  tickets: selection.map(({ places, ...ticket }) => ({
+                    ...ticket,
+                    attendees: event.namedTickets
+                      ? places.map((place) => place.attendee)
+                      : undefined,
+                  })),
                   additional: viewer.registered,
                   acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
                   needsInvoice: paid && needsInvoice,
