@@ -61,6 +61,7 @@ export const eventInput = z
     timeZone,
     location: eventLocation,
     currency,
+    namedTickets: z.boolean().optional(),
   })
   .refine((event) => event.endsAt > event.startsAt, { path: ['endsAt'] })
   // A past start is fine; a past end would make a Published Event uneditable from the start.

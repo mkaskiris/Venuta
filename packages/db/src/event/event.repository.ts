@@ -29,6 +29,7 @@ export type EventValues = Pick<
   | 'venueAddress'
   | 'onlineUrl'
   | 'currency'
+  | 'namedTickets'
 >
 
 /** What an owner or admin sets on a Ticket Type, as stored. */
@@ -81,6 +82,7 @@ const eventDetailFields = {
   onlineUrl: event.onlineUrl,
   shortCode: event.shortCode,
   currency: event.currency,
+  namedTickets: event.namedTickets,
   version: event.version,
   /** Its Ticket Types' pending and active Registrations. */
   registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
@@ -124,6 +126,7 @@ const publishedFields = {
   shortCode: event.shortCode,
   status: event.status,
   currency: event.currency,
+  namedTickets: event.namedTickets,
   organizationId: event.organizationId,
   soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes} and ${hasRoom})`,
 } as const

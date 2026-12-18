@@ -39,6 +39,10 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   ).toBeVisible()
   await shot('end-before-start')
 
+  const named = page.getByLabel('Name every ticket')
+  await expect(named).not.toBeChecked()
+  await named.check()
+  await shot('name-every-ticket')
   await page.getByLabel('Ends').fill('2099-05-20T17:00')
   await page.getByRole('button', { name: 'Create Event' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events/tech-summit-[a-z2-9]{8}$`))
@@ -47,7 +51,9 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByLabel('Starts')).toHaveValue('2099-05-20T09:00')
   await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
   await expect(page.getByLabel('Category')).toHaveValue('Conference')
+  await expect(named).toBeChecked()
   await shot('created')
+  await named.uncheck()
   await page.getByLabel('Category').clear()
 
   await page.getByLabel('Title').fill('Tech Summit 2027')
@@ -64,6 +70,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByLabel('Join link')).toHaveValue('https://meet.example.com/summit')
   await expect(page.getByLabel('Currency')).toHaveValue('GBP')
   await expect(page.getByLabel('Category')).toHaveValue('')
+  await expect(named).not.toBeChecked()
   await shot('edited')
 
   await page.getByRole('link', { name: 'Back to Events' }).click()

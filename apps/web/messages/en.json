@@ -374,6 +374,7 @@
   "payments_paid_tickets_on_sale": "A published Event sells paid tickets. Make them free, or move the Event to Draft, before disconnecting Stripe.",
   "payments_organizer_cannot_take_payments": "This organizer can't take payments right now.",
   "events_currency_locked": "The currency can't change once the Event has orders.",
+  "events_named_tickets": "Name every ticket",
   "events_field_currency": "Currency",
   "events_currency_locked_hint": "Fixed once the Event has orders.",
   "events_currency_fee_warning": "Your Stripe account's default currency is {account}. Stripe may charge a currency conversion fee (about 2%) unless your Stripe account settles in {currency}.",
