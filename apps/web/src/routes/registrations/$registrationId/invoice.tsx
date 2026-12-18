@@ -4,8 +4,8 @@ import { toSignIn } from '#/lib/redirect'
 import { client } from '#/orpc/client'
 
 /**
- * Sends the Person whose Registration it is to Stripe's hosted page for its
- * invoice. Asks Stripe on every visit, as Stripe's links expire.
+ * Sends the Buyer to the Order's hosted invoice. Asks Stripe on every visit,
+ * as Stripe's links expire.
  */
 export const Route = createFileRoute('/registrations/$registrationId/invoice')({
   ssr: 'data-only',

@@ -60,6 +60,7 @@ describe('event.create', () => {
       status: 'draft',
       location: { kind: 'in_person', venueName: 'Megaron', address: 'Vasilissis Sofias, Athens' },
       currency: 'EUR',
+      namedTickets: false,
       capacity: null,
       registeredCount: 0,
       hasOrders: false,
@@ -220,6 +221,7 @@ describe('event.update', () => {
     endsAt: '2099-10-25T12:00',
     location: { kind: 'online', url: 'https://meet.example.com/summit' },
     currency: 'GBP',
+    namedTickets: true,
   } as const
 
   it('changes the Event and its currency, keeping its short code', async () => {
@@ -286,6 +288,20 @@ describe('event.update', () => {
     else await expect(updated).resolves.toMatchObject({ title: changed.title })
     const [stored] = await eventsOfOrg(org.owner, org.orgId)
     expect(stored?.title).toBe(refusal ? summit.title : changed.title)
+    expect(stored?.namedTickets).toBe(!refusal)
+    if (!refusal) {
+      const reverted = await call(
+        event.update,
+        {
+          orgSlug: org.slug,
+          code: org.created.shortCode,
+          version: 1,
+          event: { ...summit, namedTickets: false },
+        },
+        { context },
+      )
+      expect(reverted.namedTickets).toBe(false)
+    }
   })
 
   it('refuses a second save from the same version with EVENT_CONFLICT, writing nothing', async () => {
@@ -441,6 +457,7 @@ describe('event.update', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     const [stored] = await eventsOfOrg(acme.owner, acme.orgId)
     expect(stored?.title).toBe(summit.title)
+    expect(stored?.namedTickets).toBe(false)
   })
 })
 
@@ -735,6 +752,7 @@ describe('event.getPublished', () => {
         org: { name: 'Acme', slug, logo: null, termsUrl: null },
         status: 'published',
         soldOut: false,
+        namedTickets: false,
         currency: 'EUR',
         ticketTypes: [
           {

@@ -7,11 +7,11 @@ import {
   recordRefund,
 } from '@venuta/core'
 import type { Db } from '@venuta/db'
-import { sendAfterCommit } from '#/modules/event/send-after-commit'
+import { sendOrderEmails } from '#/modules/event/send-after-commit'
 
 /**
  * Handles a delivery to Stripe's Connect webhook endpoint: a paid Checkout
- * activates the Order’s tickets and emails the Buyer; an expired one gives
+ * activates the Order’s tickets and emails the Buyer and named Attendees; an expired one gives
  * all places back; a refund is fetched from Stripe and recorded. Answers 200 to
  * any verified delivery, so Stripe stops retrying, and 400 to a bad signature.
  */
@@ -37,20 +37,10 @@ export async function handleStripeWebhook(
   const registered =
     checkout?.type === 'completed' && (await completeCheckout(services.db, checkout))
   if (registered) {
-    await sendAfterCommit(
+    await sendOrderEmails(
+      services,
       `Registration email for Checkout ${checkout.checkoutId}`,
-      async (emails) => {
-        await services.mailer.send(
-          await emails.registrationEmail({
-            to: registered.email,
-            event: registered.event,
-            tickets: registered.tickets,
-            paid: true,
-            invoicedRegistrationId: registered.invoicedRegistrationId,
-            baseUrl: services.baseUrl,
-          }),
-        )
-      },
+      registered,
     )
   }
   return new Response(null, { status: 200 })

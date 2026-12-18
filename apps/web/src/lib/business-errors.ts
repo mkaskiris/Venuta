@@ -23,6 +23,8 @@ export const businessErrors = {
   EVENT_ENDED: { status: 409, message: m.events_ended_error() },
   REGISTRATION_CLOSED: { status: 409, message: m.registration_closed_error() },
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
+  ATTENDEE_REQUIRED: { status: 422, message: m.registration_attendee_required() },
+  ATTENDEE_DUPLICATE: { status: 409, message: m.registration_attendee_duplicate() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   TERMS_NOT_ACCEPTED: { status: 409, message: m.registration_terms_not_accepted_error() },
   REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },

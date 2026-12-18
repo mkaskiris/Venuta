@@ -132,6 +132,7 @@ export async function createEvent(
     description?: string
     capacity?: number | null
     ticketDescription?: string
+    namedTickets?: boolean
     startsAt?: string
     endsAt?: string
     location?: { kind: 'online'; url: string }

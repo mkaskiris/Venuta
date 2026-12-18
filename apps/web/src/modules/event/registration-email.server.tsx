@@ -110,8 +110,14 @@ export async function registrationEmail({
   baseUrl: string
 }): Promise<EmailMessage> {
   const url = eventUrl(event.slug, baseUrl)
+  const guestsOnly =
+    !tickets.some((ticket) => ticket.own) && tickets.some((ticket) => ticket.attendeeEmail)
+  const subject = guestsOnly
+    ? m.registration_order_subject({ title: event.title })
+    : m.registration_email_subject({ title: event.title })
   const email = (
     <RegistrationEmail
+      guestsOnly={guestsOnly}
       event={event}
       paid={paid}
       tickets={tickets}
@@ -126,14 +132,15 @@ export async function registrationEmail({
   return {
     from: sender,
     to: [{ email: to }],
-    subject: m.registration_email_subject({ title: event.title }),
+    subject,
     html: await render(email),
     text: await render(email, { plainText: true }),
-    attachments: [calendarFile(event, baseUrl)],
+    ...(guestsOnly ? {} : { attachments: [calendarFile(event, baseUrl)] }),
   }
 }
 
 function RegistrationEmail({
+  guestsOnly,
   event,
   paid,
   tickets,
@@ -147,20 +154,24 @@ function RegistrationEmail({
   place: string
   url: string
   invoiceUrl: string | null
+  guestsOnly: boolean
 }) {
   const { location } = event
-  const intro = m.registration_email_intro({ title: event.title })
+  const intro = guestsOnly
+    ? m.registration_order_subject({ title: event.title })
+    : m.registration_email_intro({ title: event.title })
   return (
     <EventEmailFrame event={event} intro={intro}>
       <ol>
         {tickets.map((ticket) => (
           <li key={ticket.id}>
-            {ticket.ticketType} · {ticket.own ? m.registration_yours() : m.attendees_unnamed()}
+            {ticket.ticketType} ·{' '}
+            {ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed())}
           </li>
         ))}
       </ol>
       <EventStart event={event} />
-      {location.kind === 'online' ? (
+      {guestsOnly ? null : location.kind === 'online' ? (
         <Text>
           {m.registration_email_join()} <Link href={location.url}>{location.url}</Link>
         </Text>
@@ -169,7 +180,7 @@ function RegistrationEmail({
       )}
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
-      <Text>{m.registration_email_calendar()}</Text>
+      {guestsOnly ? null : <Text>{m.registration_email_calendar()}</Text>}
       {invoiceUrl ? (
         <Text>
           {m.registration_email_invoice()} <Link href={invoiceUrl}>{invoiceUrl}</Link>
@@ -184,6 +195,27 @@ function RegistrationEmail({
       </Text>
     </EventEmailFrame>
   )
+}
+
+export async function namedTicketEmail(
+  event: Pick<RegisteredEvent, 'slug' | 'title' | 'startsAt' | 'timeZone'>,
+  buyer: string,
+  baseUrl: string,
+): Promise<MessageToEach> {
+  const url = eventUrl(event.slug, baseUrl)
+  const email = (
+    <EventEmailFrame event={event} intro={m.named_ticket_intro({ buyer, title: event.title })}>
+      <EventStart event={event} />
+      <Button href={url}>{m.registration_email_view()}</Button>
+      <Text>{url}</Text>
+    </EventEmailFrame>
+  )
+  return {
+    from: sender,
+    subject: m.named_ticket_subject({ title: event.title }),
+    html: await render(email),
+    text: await render(email, { plainText: true }),
+  }
 }
 
 /**

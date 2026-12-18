@@ -8,7 +8,7 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, supportEmailOf, toEvent } from './event.ts'
-import type { OrderTickets } from './order-input.ts'
+import { type AttendeeIssue, attendeeIssue, type OrderTickets } from './order-input.ts'
 import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
@@ -83,7 +83,12 @@ function giveUpHeldPlaces(
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */
 type Registered =
   | Result<
-      | { checkoutUrl: null; event: RegisteredEvent; tickets: OrderTicket[] }
+      | {
+          checkoutUrl: null
+          buyer: { name: string; email: string }
+          event: RegisteredEvent
+          tickets: OrderTicket[]
+        }
       | { checkoutUrl: string },
       | 'REGISTRATION_CLOSED'
       | 'EVENT_CONFLICT'
@@ -91,6 +96,7 @@ type Registered =
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
+  | AttendeeIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
 
 /** `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. */
@@ -115,12 +121,24 @@ async function register(
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
       await checkouts.release(tx, event, releasing.paymentId, ended)
     }
+    const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
+    if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
+    const named = releasing ? supplied : event.namedTickets
+    const emails = named
+      ? tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? [])
+      : [attendee.email]
     const { existing, types } = await registrations.findRegisterState(
       tx,
       event,
       tickets.map((ticket) => ticket.ticketTypeId),
-      attendee,
+      buyer.id,
+      emails,
     )
+    if (named) {
+      const taken = existing.flatMap((row) => (row.attendeeEmail ? [row.attendeeEmail] : []))
+      const issue = attendeeIssue(tickets, taken)
+      if (issue) return issue
+    }
     // A second submit of the original Order must not silently buy unnamed tickets.
     if (buyer.additional) {
       if (!existing.some((row) => row.personId === buyer.id && row.status === 'active'))
@@ -128,7 +146,7 @@ async function register(
     } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
     const lines = []
-    for (const { ticketTypeId, quantity } of tickets) {
+    for (const { ticketTypeId, quantity, attendees } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
       if (!type) return undefined
       if (type.capacity !== null && type.capacity - type.registeredCount < quantity) {
@@ -141,10 +159,18 @@ async function register(
       }
       lines.push({
         ...type,
-        registrations: Array.from({ length: quantity }, (_, index) => ({
-          id: crypto.randomUUID(),
-          attendee: !buyer.additional && lines.length === 0 && index === 0 ? attendee : null,
-        })),
+        registrations: Array.from({ length: quantity }, (_, index) => {
+          const details = named ? attendees?.[index] : undefined
+          const first = !buyer.additional && lines.length === 0 && index === 0
+          return {
+            id: crypto.randomUUID(),
+            attendee: details
+              ? { ...details, id: details.email === attendee.email ? buyer.id : null }
+              : first
+                ? attendee
+                : null,
+          }
+        }),
         vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
       })
     }
@@ -187,7 +213,9 @@ async function register(
       line.registrations.map((ticket) => ({
         id: ticket.id,
         ticketType: line.name,
-        own: ticket.attendee !== null,
+        own: ticket.attendee?.id === buyer.id,
+        attendeeName: ticket.attendee?.name ?? null,
+        attendeeEmail: ticket.attendee?.email ?? null,
       })),
     )
     return ok({ event: toEvent<events.EventRow>(event), held, ordered })
@@ -200,12 +228,19 @@ async function register(
   }
   return ok({
     checkoutUrl: null,
+    buyer: shown,
     tickets: taken.value.ordered,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   })
 }
 
-export type OrderTicket = { id: string; ticketType: string; own: boolean }
+export type OrderTicket = {
+  id: string
+  ticketType: string
+  own: boolean
+  attendeeName: string | null
+  attendeeEmail: string | null
+}
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
   supportEmail: string
@@ -353,24 +388,21 @@ export async function listRegistrationsOfEvent(
   )
   const persons = await findPersonsAsShown(
     db,
-    items.map((item) => item.personId ?? item.buyerId),
+    items.flatMap((item) => (item.attendeeName === null ? [item.buyerId] : [])),
   )
   return {
     items: items.map((item) => {
       const { id, personId, status, priceCents, createdAt, payment } = item
-      const shown =
-        personId === null
+      return {
+        id,
+        name: item.attendeeName,
+        email: item.attendeeEmail,
+        ...(personId === null
           ? {
-              name: item.attendeeName,
-              email: item.attendeeEmail,
               unclaimed: true as const,
               buyer: item.attendeeName === null ? persons.get(item.buyerId) : undefined,
             }
-          : persons.get(personId)
-      if (!shown) throw new Error(`Person ${personId} not found`)
-      return {
-        id,
-        ...shown,
+          : {}),
         registeredAt: createdAt,
         status,
         priceCents,

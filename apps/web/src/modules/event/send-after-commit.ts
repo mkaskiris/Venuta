@@ -1,4 +1,4 @@
-import type { Recipient } from '@venuta/core'
+import type { Mailer, OrderTicket, Recipient, RegisteredEvent } from '@venuta/core'
 import type * as registrationEmails from '#/modules/event/registration-email.server'
 
 /**
@@ -22,5 +22,44 @@ export async function sendAfterCommit(
     }
   } catch (error) {
     console.error(`${what} failed`, error)
+  }
+}
+
+export async function sendOrderEmails(
+  { mailer, baseUrl }: { mailer: Mailer; baseUrl: string },
+  what: string,
+  {
+    buyer,
+    event,
+    tickets,
+    payment,
+  }: {
+    buyer: { name: string; email: string }
+    event: RegisteredEvent
+    tickets: OrderTicket[]
+    payment?: { invoicedRegistrationId: string | null }
+  },
+) {
+  await sendAfterCommit(what, async (emails) => {
+    await mailer.send(
+      await emails.registrationEmail({
+        to: buyer.email,
+        event,
+        tickets,
+        paid: !!payment,
+        invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
+        baseUrl,
+      }),
+    )
+  })
+  const guests = tickets.flatMap(({ id, own, attendeeEmail }) =>
+    !own && attendeeEmail && attendeeEmail !== buyer.email.toLowerCase()
+      ? [{ id, email: attendeeEmail }]
+      : [],
+  )
+  if (guests.length) {
+    await sendAfterCommit(what, async (emails) =>
+      mailer.sendToEach(await emails.namedTicketEmail(event, buyer.name, baseUrl), guests),
+    )
   }
 }

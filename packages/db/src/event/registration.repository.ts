@@ -75,8 +75,11 @@ export async function findById(
   return found
 }
 
+const pendingOrderOf = (buyerId: string): SQL | undefined =>
+  and(eq(order.personId, buyerId), eq(registration.status, 'pending'))
+
 type RegisterState = {
-  existing: Pick<RegistrationRow, 'personId' | 'status'>[]
+  existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
   types: Pick<
     typeof ticketType.$inferSelect,
     'id' | 'name' | 'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
@@ -87,16 +90,26 @@ export async function findRegisterState(
   tx: EventTx,
   of: LockedEvent,
   ticketTypeIds: string[],
-  attendee: { id: string; email: string },
+  buyerId: string,
+  emails: string[],
 ): Promise<RegisterState> {
   // Match both partial unique indexes, including a named ticket awaiting claim.
   const existing = await tx
-    .select({ personId: registration.personId, status: registration.status })
+    .select({
+      personId: registration.personId,
+      status: registration.status,
+      attendeeEmail: registration.attendeeEmail,
+    })
     .from(registration)
+    .innerJoin(order, joinItsOrder)
     .where(
       and(
         underEvent(of, registration),
-        or(eq(registration.personId, attendee.id), eq(registration.attendeeEmail, attendee.email)),
+        or(
+          eq(registration.personId, buyerId),
+          pendingOrderOf(buyerId),
+          inArray(registration.attendeeEmail, emails),
+        ),
         inArray(registration.status, ['pending', 'active']),
       ),
     )
@@ -120,7 +133,10 @@ export async function register(
   of: LockedEvent,
   lines: {
     id: string
-    registrations: { id: string; attendee: { id: string; name: string; email: string } | null }[]
+    registrations: {
+      id: string
+      attendee: { id: string | null; name: string; email: string } | null
+    }[]
     priceCents: number
     vatRateBp: number
     vatAmountCents: number
@@ -254,6 +270,7 @@ export async function findCurrentRegistration(
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
     .leftJoin(
       payment,
       and(
@@ -261,7 +278,12 @@ export async function findCurrentRegistration(
         eq(payment.orderId, registration.orderId),
       ),
     )
-    .where(and(eq(event.shortCode, shortCode), eq(registration.personId, personId)))
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        or(eq(registration.personId, personId), pendingOrderOf(personId)),
+      ),
+    )
     .orderBy(asc(eq(registration.status, 'cancelled')))
     .limit(1)
   return found
@@ -288,6 +310,7 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
 }
 
 const buyerTicketFields = {
+  attendeeName: registration.attendeeName,
   id: registration.id,
   orderId: registration.orderId,
   ticketType: ticketType.name,

@@ -14,6 +14,7 @@ import { toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 const blankValues = {
+  namedTickets: false,
   title: '',
   category: '',
   description: '',
@@ -28,7 +29,7 @@ const blankValues = {
   currency: '' as Currency | '',
 }
 
-/** One string per input, as the inputs hold them; `toInput` turns them into the server's input. */
+/** One value per input, as the inputs hold them; `toInput` turns them into the server's input. */
 export type EventFormValues = typeof blankValues
 
 type FieldName = keyof EventFormValues
@@ -42,6 +43,7 @@ export function newEventValues(timeZone: string): EventFormValues {
 export function eventValues(event: Event): EventFormValues {
   const { location } = event
   return {
+    namedTickets: event.namedTickets,
     title: event.title,
     category: event.category,
     description: event.description,
@@ -98,6 +100,7 @@ const invalidMessage: Record<FieldName, () => string> = {
   address: m.events_address_invalid,
   url: m.events_url_invalid,
   currency: m.events_invalid,
+  namedTickets: m.events_invalid,
 }
 
 /** The field that shows an issue at each path of the server's input. */
@@ -114,6 +117,7 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   'location.address': 'address',
   'location.url': 'url',
   currency: 'currency',
+  namedTickets: 'namedTickets',
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
@@ -355,6 +359,18 @@ export function EventForm({
           }
         </form.Subscribe>
       ) : null}
+      <form.Field name="namedTickets">
+        {(field) => (
+          <Label>
+            <input
+              type="checkbox"
+              checked={field.state.value}
+              onChange={(change) => field.handleChange(change.target.checked)}
+            />
+            {m.events_named_tickets()}
+          </Label>
+        )}
+      </form.Field>
       {registeredCount > 0 ? (
         <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
           {(changed) =>

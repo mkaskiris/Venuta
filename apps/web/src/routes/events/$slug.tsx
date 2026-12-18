@@ -1,10 +1,11 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { maxTicketsPerOrder, shortCodeOf } from '@venuta/core/rules'
 import { type ReactNode, useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardPerforation, StubPanel } from '#/components/ui/card'
+import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { PosterHeadline } from '#/components/ui/poster-headline'
@@ -229,6 +230,11 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
   const [selected, setSelected] = useState<Record<string, number>>({})
+  const [details, setDetails] = useState<Record<string, { name: string; email: string }>>({})
+  const { data: buyer } = useQuery({
+    ...orpc.me.queryOptions(),
+    enabled: !!viewer && event.namedTickets,
+  })
   const { termsUrl } = event.org
   const acceptedTerms = termsUrl !== null && acceptedTermsUrl === termsUrl
   const sellsPaid = event.ticketTypes.some((ticketType) => ticketType.priceCents > 0)
@@ -243,6 +249,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
       onSettled,
       onSuccess: (result) => {
         setSelected({})
+        setDetails({})
         toCheckout(result)
       },
     }),
@@ -363,10 +370,26 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
       Math.min(selected[type.id] ?? defaultQuantity, type.maxQuantity),
     ]),
   )
-  const tickets = available
-    .map(({ id }) => ({ ticketTypeId: id, quantity: quantities[id] ?? 0 }))
-    .filter((ticket) => ticket.quantity > 0)
-  const total = tickets.reduce((sum, ticket) => sum + ticket.quantity, 0)
+  const selection = available
+    .filter(({ id }) => (quantities[id] ?? 0) > 0)
+    .map(({ id, name }, line) => {
+      const quantity = quantities[id] ?? 0
+      const places =
+        event.namedTickets && viewer
+          ? Array.from({ length: quantity }, (_, index) => {
+              const key = `${id}-${index}`
+              const prefill = line === 0 && index === 0 && !viewer.registered ? buyer : null
+              const attendee = details[key] ?? {
+                name: prefill?.name ?? '',
+                email: prefill?.email ?? '',
+              }
+              return { key, type: name, attendee }
+            })
+          : []
+      return { ticketTypeId: id, quantity, places }
+    })
+  const total = selection.reduce((sum, ticket) => sum + ticket.quantity, 0)
+  const places = selection.flatMap((line) => line.places)
   const totalCents = available.reduce(
     (sum, type) => sum + type.priceCents * (quantities[type.id] ?? 0),
     0,
@@ -440,12 +463,65 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
             </Alert>
           ) : null}
           {picking && available.length ? (
-            <div className="grid gap-3">
+            <form
+              className="grid gap-3"
+              onSubmit={(submit) => {
+                submit.preventDefault()
+                if (!viewer || pending) return
+                cancel.reset()
+                startAgain.reset()
+                register.mutate({
+                  code: event.shortCode,
+                  tickets: selection.map(({ places, ...ticket }) => ({
+                    ...ticket,
+                    attendees: event.namedTickets
+                      ? places.map((place) => place.attendee)
+                      : undefined,
+                  })),
+                  additional: viewer.registered,
+                  acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
+                  needsInvoice: paid && needsInvoice,
+                })
+              }}
+            >
               <p className="text-sm text-muted-foreground">
-                {viewer?.registered
-                  ? m.registration_additional_hint()
-                  : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
+                {event.namedTickets
+                  ? m.registration_named_hint({ limit: maxTicketsPerOrder })
+                  : viewer?.registered
+                    ? m.registration_additional_hint()
+                    : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
               </p>
+              {places.map(({ key, type, attendee }, index) => (
+                <fieldset key={key} disabled={pending} className="grid min-w-0 gap-2 border-t py-2">
+                  <legend className="pr-2 text-sm font-semibold wrap-anywhere">
+                    {m.registration_ticket_heading({ ticket: index + 1, type })}
+                  </legend>
+                  <Label htmlFor={`${key}-name`}>{m.attendees_name()}</Label>
+                  <Input
+                    id={`${key}-name`}
+                    required
+                    pattern=".*\S.*"
+                    maxLength={100}
+                    autoComplete="off"
+                    value={attendee.name}
+                    onChange={(change) =>
+                      setDetails({ ...details, [key]: { ...attendee, name: change.target.value } })
+                    }
+                  />
+                  <Label htmlFor={`${key}-email`}>{m.attendees_email()}</Label>
+                  <Input
+                    id={`${key}-email`}
+                    required
+                    type="email"
+                    maxLength={254}
+                    autoComplete="off"
+                    value={attendee.email}
+                    onChange={(change) =>
+                      setDetails({ ...details, [key]: { ...attendee, email: change.target.value } })
+                    }
+                  />
+                </fieldset>
+              ))}
               {viewer && asksTerms ? (
                 <Label>
                   <input
@@ -470,22 +546,12 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                 <Button
                   size="lg"
                   disabled={pending || total === 0 || (asksTerms && !acceptedTerms)}
-                  onClick={() => {
-                    cancel.reset()
-                    startAgain.reset()
-                    register.mutate({
-                      code: event.shortCode,
-                      tickets,
-                      additional: viewer.registered,
-                      acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
-                      needsInvoice: paid && needsInvoice,
-                    })
-                  }}
+                  type="submit"
                 >
                   {submitLabel()}
                 </Button>
               ) : null}
-            </div>
+            </form>
           ) : null}
           {!viewer ? status() : null}
         </CardContent>
@@ -523,8 +589,10 @@ function BuyerTickets({
           >
             <div className="flex justify-between gap-3">
               <span className="wrap-anywhere">{ticket.ticketType}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {ticket.own ? m.registration_yours() : m.attendees_unnamed()}
+              <span className="text-right text-muted-foreground wrap-anywhere">
+                {ticket.own
+                  ? m.registration_yours()
+                  : (ticket.attendeeName ?? m.attendees_unnamed())}
               </span>
             </div>
           </li>

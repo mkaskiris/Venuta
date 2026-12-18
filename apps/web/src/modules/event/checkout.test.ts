@@ -883,6 +883,35 @@ describe('the invoice of a paid Registration', () => {
     }
   })
 
+  it('lets the Buyer open their invoice from the confirmation when all tickets are for others', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const guest = await signedInPerson('Grace')
+    const attendees = [{ name: 'Grace', email: await emailOf(guest) }]
+    const checkout = await buy(buyer, org, {
+      needsInvoice: true,
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+    })
+    const invoiceId = org.payments.pay(org.accountId, checkout.checkoutId)
+    const mailer = new InMemoryMailer()
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, checkout.checkoutId, { invoiceId }),
+      mailer,
+    )
+    const [ticket] = (await salesOf(org)).registrations
+    if (!ticket) throw new Error('No ticket')
+    expect(sentTo(mailer, await emailOf(buyer))[0]?.text).toContain(
+      `/registrations/${ticket.id}/invoice`,
+    )
+    const input = { registrationId: ticket.id }
+    await expect(call(event.invoiceUrl, input, { context: buyer })).resolves.toEqual({
+      url: `https://invoice.stripe.test/i/${invoiceId}`,
+    })
+    await expect(call(event.invoiceUrl, input, { context: guest })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+  })
+
   it('still opens from the email once an organizer cancelled the Registration', async () => {
     const org = await orgWithPaidTicketType()
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
@@ -1045,6 +1074,38 @@ describe('the Stripe webhook', () => {
     })
   })
 
+  it.each([
+    true,
+    false,
+  ])('emails named Attendees once on payment (Buyer attending: %s)', async (attending) => {
+    const org = await orgWithPaidTicketType({
+      namedTickets: true,
+      location: { kind: 'online', url: 'https://meet.example.com/private' },
+    })
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada King')), mailer }
+    const email = await emailOf(buyer)
+    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    if (attending) attendees.push({ name: 'Ada', email })
+    const checkout = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }],
+    })
+    expect(mailer.sent).toEqual([])
+    const delivery = checkoutCompleted(org.accountId, checkout.checkoutId)
+    await deliverStripeWebhook(delivery, mailer)
+    await deliverStripeWebhook(delivery, mailer)
+    expect(mailer.sent).toHaveLength(2)
+    const [message] = sentTo(mailer, 'grace@example.com')
+    expect(message?.text).toContain('Ada King')
+    expect(message?.text).toContain('Tech Summit')
+    const [confirmation] = sentTo(mailer, email)
+    expect(confirmation?.text).toContain('Grace')
+    if (!attending) {
+      expect(confirmation?.text).not.toContain('https://meet.example.com/private')
+      expect(confirmation?.attachments).toBeUndefined()
+    }
+  })
+
   it('activates an unclaimed ticket without sending a Registration email', async () => {
     const { org, checkout, mailer } = await bought()
     await org.owner
@@ -1204,6 +1265,36 @@ describe('starting a paid Checkout again', () => {
     const startAgain = () => call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
     return { org, buyer, checkout, startAgain }
   }
+
+  it.each([
+    true,
+    false,
+  ])('restarts a named Checkout with the original Attendees after turning off the switch (Buyer attending: %s)', async (attending) => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
+    const email = await emailOf(buyer)
+    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    if (attending) attendees.push({ name: 'Ada', email })
+    const tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }]
+    await buy(buyer, org, { tickets })
+    expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(true)
+    await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, namedTickets: false },
+      },
+      { context: org.owner },
+    )
+    await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+    const pending = (await salesOf(org)).registrations.filter((row) => row.status === 'pending')
+    expect(pending.map((row) => row.attendeeEmail).sort()).toEqual(
+      attendees.map((a) => a.email).sort(),
+    )
+    expect(pending.find((row) => row.attendeeName === 'Grace')?.personId).toBeNull()
+  })
 
   it('restarts the whole mixed Order with the same ticket for the Buyer', async () => {
     const org = await orgWithPaidTicketType({ capacity: 2 })

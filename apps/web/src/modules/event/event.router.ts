@@ -31,7 +31,7 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
-import { sendAfterCommit } from '#/modules/event/send-after-commit'
+import { sendAfterCommit, sendOrderEmails } from '#/modules/event/send-after-commit'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
@@ -47,6 +47,8 @@ const registeringErrors = errorsFor(
   'EVENT_CONFLICT',
   'SOLD_OUT',
   'ALREADY_REGISTERED',
+  'ATTENDEE_REQUIRED',
+  'ATTENDEE_DUPLICATE',
   'TERMS_NOT_ACCEPTED',
   'ORGANIZER_CANNOT_TAKE_PAYMENTS',
 )
@@ -153,7 +155,7 @@ export const event = {
       return answerRegistration(context, input.code, result, errors)
     }),
 
-  /** Stripe's hosted page for the invoice of the signed-in Person's Registration. */
+  /** Stripe's hosted invoice for the signed-in Buyer's Order. */
   invoiceUrl: authed
     .input(z.object({ registrationId: z.string() }))
     .errors(errorsFor('PAYMENTS_NOT_CONFIGURED', 'PAYMENT_ACCOUNT_UNREACHABLE'))
@@ -390,7 +392,7 @@ export const event = {
 
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
 async function answerRegistration(
-  context: { person: { email: string }; mailer: Mailer; baseUrl: string },
+  context: { mailer: Mailer; baseUrl: string },
   code: string,
   result: Awaited<ReturnType<typeof registerForEvent>>,
   errors: ORPCErrorConstructorMap<typeof registeringErrors>,
@@ -399,19 +401,14 @@ async function answerRegistration(
   if (!result.ok && result.reason === 'SOLD_OUT') {
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
   }
+  if (!result.ok && result.reason === 'ATTENDEE_REQUIRED') {
+    throw errors.ATTENDEE_REQUIRED({ message: m.registration_ticket_required(result) })
+  }
+  if (!result.ok && result.reason === 'ATTENDEE_DUPLICATE') {
+    throw errors.ATTENDEE_DUPLICATE({ message: m.registration_ticket_duplicate(result) })
+  }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
-  await sendAfterCommit(`Registration email for Event ${code}`, async (emails) => {
-    await context.mailer.send(
-      await emails.registrationEmail({
-        to: context.person.email,
-        event: registered.event,
-        tickets: registered.tickets,
-        paid: false,
-        invoicedRegistrationId: null,
-        baseUrl: context.baseUrl,
-      }),
-    )
-  })
+  await sendOrderEmails(context, `Registration email for Event ${code}`, registered)
   return { checkoutUrl: null }
 }
