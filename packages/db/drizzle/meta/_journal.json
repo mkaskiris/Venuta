@@ -134,6 +134,13 @@
       "when": 1797208714216,
       "tag": "0018_registration_attendee",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797614809853,
+      "tag": "0019_claim_tickets",
+      "breakpoints": true
     }
   ]
 }
