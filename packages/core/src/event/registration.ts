@@ -13,6 +13,18 @@ import { checksCreditNote, paidOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
+export async function claimTickets(db: Db, personId: string, verifiedEmail: string) {
+  const email = verifiedEmail.toLowerCase()
+  for (const key of await registrations.listUnclaimedEvents(db, email)) {
+    await events.withLockedEvent(db, key, async (tx, event) => {
+      const live = await registrations.findClaimState(tx, event, personId, email)
+      if (live.some((ticket) => ticket.personId === personId)) return
+      const ticket = live.find((ticket) => ticket.personId === null)
+      if (ticket) await registrations.claim(tx, event, ticket.id, personId)
+    })
+  }
+}
+
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
 type Buyer = { id: string; email: string; needsInvoice: boolean }
 

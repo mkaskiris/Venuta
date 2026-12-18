@@ -10,6 +10,7 @@ import {
   contextOf,
   createTestAuth,
   emailOf,
+  newSignUp,
   onOwnConnection,
   ownedOrg,
   personByEmail,
@@ -17,12 +18,14 @@ import {
   sentTo,
   signedInMember,
   signedInPerson,
+  signUpVerifiedAndSignIn,
   testContext,
 } from '#/testing/auth'
 import {
   addFreeTicketType,
   cancelEvent,
   moveEvent,
+  orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedEventInput,
@@ -272,6 +275,88 @@ describe('Name every ticket', () => {
     await expect(order(await orgWithPublishedEvent({ namedTickets: true }))).resolves.toEqual({
       checkoutUrl: null,
     })
+  })
+})
+
+describe('claiming tickets at sign-in', () => {
+  it('does not claim for an unverified session', async () => {
+    const { auth, db } = createTestAuth()
+    const input = newSignUp()
+    const { user } = await auth.api.signUpEmail({ body: input })
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [{ name: input.name, email: input.email }])
+
+    const { internalAdapter } = await auth.$context
+    await internalAdapter.createSession(user.id)
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ personId: null }])
+    expect((await personByEmail(db, input.email))?.emailVerified).toBe(false)
+  })
+
+  it.each([
+    'active',
+    'pending',
+  ])('leaves the ticket unclaimed if the Person already has a %s ticket', async (status) => {
+    const services = createTestAuth()
+    const input = newSignUp()
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const session = await services.auth.api.getSession({ headers })
+    if (!session) throw new Error('Not signed in')
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const attendees = [
+      { name: input.name, email: 'earlier@example.com' },
+      { name: input.name, email: input.email },
+    ]
+    const ticketTypeId = status === 'pending' ? org.paidTicketTypeId : org.ticketTypeId
+    await orderNamedTickets(org, attendees, ticketTypeId)
+    // Their existing ticket names an earlier address.
+    await services.db
+      .update(schema.registration)
+      .set({ personId: session.user.id })
+      .where(
+        and(
+          eq(schema.registration.eventId, org.id),
+          eq(schema.registration.attendeeEmail, 'earlier@example.com'),
+        ),
+      )
+
+    const { token } = await services.auth.api.signInEmail({ body: input })
+    expect(token).toBeTruthy()
+    expect(await registrationsOf(org.owner, org.id)).toContainEqual(
+      expect.objectContaining({ attendeeEmail: input.email, personId: null }),
+    )
+  })
+
+  it('claims active and pending tickets across Orgs, skipping cancelled and other addresses', async () => {
+    const services = createTestAuth()
+    const input = newSignUp('Grace')
+    const named = { name: 'Grace on badge', email: input.email.toUpperCase() }
+    const active = await orgWithPublishedEvent({ namedTickets: true })
+    const pending = await orgWithPaidTicketType({ namedTickets: true })
+    const cancelled = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(active, [named, { name: 'Other', email: 'other@example.com' }])
+    await orderNamedTickets(pending, [named], pending.paidTicketTypeId)
+    await orderNamedTickets(cancelled, [named])
+    await cancelEvent(cancelled.owner, cancelled, cancelled.current.version)
+
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const attendee = testContext(services, headers)
+    const person = await personByEmail(services.db, input.email)
+    const claimed = { personId: person?.id, attendeeEmail: input.email, attendeeName: named.name }
+    expect(await registrationsOf(active.owner, active.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ...claimed, status: 'active' }),
+        expect.objectContaining({ personId: null, attendeeName: 'Other' }),
+      ]),
+    )
+    expect(await registrationsOf(pending.owner, pending.id)).toMatchObject([
+      { ...claimed, status: 'pending' },
+    ])
+    expect(await registrationsOf(cancelled.owner, cancelled.id)).toMatchObject([
+      { personId: null, status: 'cancelled' },
+    ])
+    expect(await call(event.listMine, undefined, { context: attendee })).toMatchObject([
+      { shortCode: active.code },
+    ])
   })
 })
 

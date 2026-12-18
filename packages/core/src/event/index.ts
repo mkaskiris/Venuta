@@ -21,6 +21,7 @@ export {
   type CancelledRegistration,
   cancelAttendeeRegistration,
   cancelRegistration,
+  claimTickets,
   findRegistration,
   listBuyerTickets,
   listRegisteredEvents,

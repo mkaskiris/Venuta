@@ -3,6 +3,7 @@
 // databaseHooks); app code reads its tables but never writes them (ADR 0001).
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
 import {
+  claimTickets,
   createProfile,
   imageUrl,
   imageUrlLimits,
@@ -119,6 +120,15 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       },
     }),
     databaseHooks: {
+      session: {
+        create: {
+          after: async (session) => {
+            const { internalAdapter } = await auth.$context
+            const person = await internalAdapter.findUserById(session.userId)
+            if (person?.emailVerified) await claimTickets(db, person.id, person.email)
+          },
+        },
+      },
       user: {
         create: {
           // The Profile is what the app shows. It starts from the name and

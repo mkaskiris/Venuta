@@ -75,6 +75,49 @@ export async function findById(
   return found
 }
 
+const live: SQL = inArray(registration.status, ['pending', 'active'])
+
+export function listUnclaimedEvents(
+  db: Db,
+  verifiedEmail: string,
+): Promise<{ orgId: string; shortCode: string }[]> {
+  return db
+    .select({ orgId: registration.organizationId, shortCode: event.shortCode })
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .where(and(eq(registration.attendeeEmail, verifiedEmail), isNull(registration.personId), live))
+}
+
+export function findClaimState(
+  tx: EventTx,
+  of: LockedEvent,
+  personId: string,
+  email: string,
+): Promise<Pick<RegistrationRow, 'id' | 'personId'>[]> {
+  return tx
+    .select({ id: registration.id, personId: registration.personId })
+    .from(registration)
+    .where(
+      and(
+        underEvent(of, registration),
+        live,
+        or(eq(registration.personId, personId), eq(registration.attendeeEmail, email)),
+      ),
+    )
+}
+
+export async function claim(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  personId: string,
+): Promise<void> {
+  await tx
+    .update(registration)
+    .set({ personId })
+    .where(and(underEvent(of, registration), eq(registration.id, id)))
+}
+
 const pendingOrderOf = (buyerId: string): SQL | undefined =>
   and(eq(order.personId, buyerId), eq(registration.status, 'pending'))
 
@@ -110,7 +153,7 @@ export async function findRegisterState(
           pendingOrderOf(buyerId),
           inArray(registration.attendeeEmail, emails),
         ),
-        inArray(registration.status, ['pending', 'active']),
+        live,
       ),
     )
   const types = await tx
