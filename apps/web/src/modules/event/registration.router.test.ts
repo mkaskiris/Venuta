@@ -23,6 +23,7 @@ import {
 } from '#/testing/auth'
 import {
   addFreeTicketType,
+  buy,
   cancelEvent,
   moveEvent,
   orderNamedTickets,
@@ -324,6 +325,27 @@ describe('claiming tickets at sign-in', () => {
     expect(await registrationsOf(org.owner, org.id)).toContainEqual(
       expect.objectContaining({ attendeeEmail: input.email, personId: null }),
     )
+  })
+
+  it('shows a claimed active ticket even when its Attendee has a pending Order for someone else', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const services = createTestAuth()
+    const input = newSignUp()
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const attendee = testContext(services, headers)
+    await buy(attendee, org, {
+      tickets: [
+        {
+          ticketTypeId: org.paidTicketTypeId,
+          quantity: 1,
+          attendees: [{ name: 'Guest', email: 'guest@example.com' }],
+        },
+      ],
+    })
+    await orderNamedTickets(org, [{ name: input.name, email: input.email }])
+
+    await services.auth.api.signInEmail({ body: input })
+    expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: true })
   })
 
   it('claims active and pending tickets across Orgs, skipping cancelled and other addresses', async () => {

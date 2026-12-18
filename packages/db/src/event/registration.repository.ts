@@ -287,8 +287,8 @@ const listedFields = {
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /**
- * The Person's pending or active Registration, falling back to a cancelled one
- * only to distinguish a cancellation from never registering.
+ * An active ticket takes precedence over a pending Order for other Attendees.
+ * Fall back to a cancelled ticket to distinguish cancellation from never registering.
  */
 export async function findCurrentRegistration(
   db: Db,
@@ -329,7 +329,7 @@ export async function findCurrentRegistration(
         or(eq(registration.personId, personId), pendingOrderOf(personId)),
       ),
     )
-    .orderBy(asc(eq(registration.status, 'cancelled')))
+    .orderBy(desc(eq(registration.status, 'active')), asc(eq(registration.status, 'cancelled')))
     .limit(1)
   return found
 }
