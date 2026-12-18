@@ -105,6 +105,7 @@ type Registered =
       | 'REGISTRATION_CLOSED'
       | 'EVENT_CONFLICT'
       | 'ALREADY_REGISTERED'
+      | 'TICKET_UNCLAIMED'
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
@@ -136,9 +137,10 @@ async function register(
     const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
     if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
     const named = releasing ? supplied : event.namedTickets
-    const emails = named
-      ? tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? [])
-      : [attendee.email]
+    const emails = [
+      attendee.email,
+      ...tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? []),
+    ]
     const { existing, types } = await registrations.findRegisterState(
       tx,
       event,
@@ -146,6 +148,8 @@ async function register(
       buyer.id,
       emails,
     )
+    if (existing.some((row) => row.personId === null && row.attendeeEmail === attendee.email))
+      return fail('TICKET_UNCLAIMED')
     if (named) {
       const taken = existing.flatMap((row) => (row.attendeeEmail ? [row.attendeeEmail] : []))
       const issue = attendeeIssue(tickets, taken)

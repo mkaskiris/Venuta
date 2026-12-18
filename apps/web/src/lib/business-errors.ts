@@ -26,6 +26,7 @@ export const businessErrors = {
   ATTENDEE_REQUIRED: { status: 422, message: m.registration_attendee_required() },
   ATTENDEE_DUPLICATE: { status: 409, message: m.registration_attendee_duplicate() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
+  TICKET_UNCLAIMED: { status: 409, message: m.registration_unclaimed() },
   TERMS_NOT_ACCEPTED: { status: 409, message: m.registration_terms_not_accepted_error() },
   REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },
   REGISTRATION_PAID: { status: 409, message: m.registration_paid_error() },

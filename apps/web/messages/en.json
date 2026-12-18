@@ -273,6 +273,7 @@
   "registration_ticket_required": "Ticket {ticket} needs a name and email.",
   "registration_ticket_duplicate": "Ticket {ticket} uses an email already on another ticket for this Event.",
   "registration_already": "You're already registered for this Event.",
+  "registration_unclaimed": "A ticket for this Event already names your email. Sign in again to claim it.",
   "registration_closed_error": "Registration for this Event is closed.",
   "registration_places_left": "{ticketType} has fewer tickets available than you requested ({remaining} left).",
   "registration_sold_out_error": "This Event is sold out.",

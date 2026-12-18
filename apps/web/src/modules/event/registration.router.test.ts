@@ -484,7 +484,7 @@ describe('event.register', () => {
   it.each([
     true,
     false,
-  ])('refuses an email with a pending Registration with ALREADY_REGISTERED (claimed: %s)', async (claimed) => {
+  ])('refuses a pending Registration with the reason for its claim state (claimed: %s)', async (claimed) => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
     const db = org.owner.getDb()
@@ -510,10 +510,37 @@ describe('event.register', () => {
     })
 
     await expect(register(attendee, org.code)).rejects.toMatchObject({
-      code: 'ALREADY_REGISTERED',
+      code: claimed ? 'ALREADY_REGISTERED' : 'TICKET_UNCLAIMED',
       defined: true,
     })
     expect(await registeredCountOf(org.owner, org.id)).toBe(0)
+  })
+
+  it.each([
+    'self',
+    'guest',
+  ])('asks a signed-in Attendee ordering for %s to claim a ticket named since sign-in', async (forWhom) => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const context = await signedInPerson('Grace')
+    const attendees = [{ name: 'Grace', email: await emailOf(context) }]
+    await orderNamedTickets(org, attendees)
+    if (forWhom === 'guest') attendees[0] = { name: 'Guest', email: 'guest@example.com' }
+
+    await expect(
+      call(
+        event.register,
+        {
+          code: org.code,
+          tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }],
+        },
+        { context },
+      ),
+    ).rejects.toMatchObject({
+      code: 'TICKET_UNCLAIMED',
+      defined: true,
+      message: expect.stringMatching(/sign in.*claim/i),
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
   it('takes the place on the Ticket Type it names, keeping its VAT rate in an Order in the Event’s currency', async () => {
