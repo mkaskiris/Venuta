@@ -1,6 +1,12 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
+import {
+  type EventTx,
+  isPublic,
+  type LockedEvent,
+  type RowOf,
+  underEvent,
+} from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
 
 function quantities(
@@ -24,7 +30,11 @@ export async function findHeldOf(
       orderId: string
       registrationId: string
       acceptedTermsUrl: string | null
-      tickets: ReturnType<typeof quantities>
+      tickets: {
+        ticketTypeId: string
+        quantity: number
+        attendees?: { name: string; email: string }[]
+      }[]
     })
   | undefined
 > {
@@ -32,7 +42,8 @@ export async function findHeldOf(
     .select({
       orderId: order.id,
       registrationId: registration.id,
-      personId: registration.personId,
+      attendeeName: registration.attendeeName,
+      attendeeEmail: registration.attendeeEmail,
       paymentId: payment.id,
       ticketTypeId: registration.ticketTypeId,
       accountId: payment.providerAccountId,
@@ -68,11 +79,22 @@ export async function findHeldOf(
         eq(payment.status, 'pending'),
       ),
     )
-    // On restart the first ticket is assigned to the Buyer again.
     .orderBy(isNull(registration.personId), registration.ticketTypeId)
   const first = rows[0]
-  if (first?.personId !== personId) return undefined
-  return { ...first, tickets: quantities(rows.filter((row) => row.orderId === first.orderId)) }
+  if (!first) return undefined
+  const held = rows.filter((row) => row.orderId === first.orderId)
+  const named = held.every((row) => row.attendeeEmail !== null)
+  const tickets = quantities(held).map((line) => ({
+    ...line,
+    attendees: named
+      ? held.flatMap(({ ticketTypeId, attendeeName, attendeeEmail }) =>
+          ticketTypeId === line.ticketTypeId && attendeeName && attendeeEmail
+            ? [{ name: attendeeName, email: attendeeEmail }]
+            : [],
+        )
+      : undefined,
+  }))
+  return { ...first, tickets }
 }
 
 /**
@@ -224,16 +246,21 @@ export async function findByCheckout(
   return found
 }
 
+const activatedFields = {
+  id: registration.id,
+  personId: registration.personId,
+  attendeeName: registration.attendeeName,
+  attendeeEmail: registration.attendeeEmail,
+  ticketType: ticketType.name,
+} as const
+
 /** A late payment still completes its Order, but never reactivates cancelled tickets. */
 export async function complete(
   tx: EventTx,
   of: LockedEvent,
   paymentId: string,
   paid: { providerPaymentId: string; providerInvoiceId: string | null },
-): Promise<
-  | { buyerId: string; activated: { id: string; personId: string | null; ticketType: string }[] }
-  | undefined
-> {
+): Promise<{ buyerId: string; activated: RowOf<typeof activatedFields>[] } | undefined> {
   const [succeeded] = await tx
     .update(payment)
     .set({
@@ -269,16 +296,12 @@ export async function complete(
         eq(registration.status, 'pending'),
       ),
     )
-    .returning({
-      id: registration.id,
-      personId: registration.personId,
-      ticketType: ticketType.name,
-    })
+    .returning(activatedFields)
   return { buyerId: completed.buyerId, activated }
 }
 
 /**
- * The Stripe account and invoice of the Person's Registration `registrationId`,
+ * The Stripe account and invoice for the Buyer's Order containing `registrationId`,
  * whatever its status, or undefined when it has no invoice or isn't theirs.
  */
 export async function findInvoiceOf(
@@ -294,6 +317,14 @@ export async function findInvoiceOf(
     })
     .from(registration)
     .innerJoin(
+      order,
+      and(
+        eq(order.organizationId, registration.organizationId),
+        eq(order.eventId, registration.eventId),
+        eq(order.id, registration.orderId),
+      ),
+    )
+    .innerJoin(
       payment,
       and(
         eq(payment.organizationId, registration.organizationId),
@@ -303,7 +334,7 @@ export async function findInvoiceOf(
     .where(
       and(
         eq(registration.id, registrationId),
-        eq(registration.personId, personId),
+        eq(order.personId, personId),
         isNotNull(payment.providerInvoiceId),
       ),
     )

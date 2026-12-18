@@ -31,7 +31,7 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
-import { sendAfterCommit } from '#/modules/event/send-after-commit'
+import { sendAfterCommit, sendOrderEmails } from '#/modules/event/send-after-commit'
 import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
@@ -392,7 +392,7 @@ export const event = {
 
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
 async function answerRegistration(
-  context: { person: { email: string }; mailer: Mailer; baseUrl: string },
+  context: { mailer: Mailer; baseUrl: string },
   code: string,
   result: Awaited<ReturnType<typeof registerForEvent>>,
   errors: ORPCErrorConstructorMap<typeof registeringErrors>,
@@ -409,17 +409,6 @@ async function answerRegistration(
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
-  await sendAfterCommit(`Registration email for Event ${code}`, async (emails) => {
-    await context.mailer.send(
-      await emails.registrationEmail({
-        to: context.person.email,
-        event: registered.event,
-        tickets: registered.tickets,
-        paid: false,
-        invoicedRegistrationId: null,
-        baseUrl: context.baseUrl,
-      }),
-    )
-  })
+  await sendOrderEmails(context, `Registration email for Event ${code}`, registered)
   return { checkoutUrl: null }
 }

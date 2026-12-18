@@ -75,6 +75,9 @@ export async function findById(
   return found
 }
 
+const pendingOrderOf = (buyerId: string): SQL | undefined =>
+  and(eq(order.personId, buyerId), eq(registration.status, 'pending'))
+
 type RegisterState = {
   existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
   types: Pick<
@@ -98,10 +101,15 @@ export async function findRegisterState(
       attendeeEmail: registration.attendeeEmail,
     })
     .from(registration)
+    .innerJoin(order, joinItsOrder)
     .where(
       and(
         underEvent(of, registration),
-        or(eq(registration.personId, buyerId), inArray(registration.attendeeEmail, emails)),
+        or(
+          eq(registration.personId, buyerId),
+          pendingOrderOf(buyerId),
+          inArray(registration.attendeeEmail, emails),
+        ),
         inArray(registration.status, ['pending', 'active']),
       ),
     )
@@ -262,6 +270,7 @@ export async function findCurrentRegistration(
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
     .leftJoin(
       payment,
       and(
@@ -269,7 +278,12 @@ export async function findCurrentRegistration(
         eq(payment.orderId, registration.orderId),
       ),
     )
-    .where(and(eq(event.shortCode, shortCode), eq(registration.personId, personId)))
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        or(eq(registration.personId, personId), pendingOrderOf(personId)),
+      ),
+    )
     .orderBy(asc(eq(registration.status, 'cancelled')))
     .limit(1)
   return found

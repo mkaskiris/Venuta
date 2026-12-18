@@ -104,6 +104,38 @@ describe('Name every ticket', () => {
     expect(await registeredCountOf(buyer, org.id)).toBe(0)
   })
 
+  it('emails each other Attendee privately with the public Event link and the Buyer’s Profile name', async () => {
+    const org = await orgWithPublishedEvent({
+      namedTickets: true,
+      location: { kind: 'online', url: joinLink },
+    })
+    const buyer = await signedInPerson('Ada')
+    await call(profile.update, { name: 'Ada King' }, { context: buyer })
+    const email = await emailOf(buyer)
+    const attendees = [
+      guest,
+      { name: 'Ada', email: email.toUpperCase() },
+      { name: 'Lin', email: 'LIN@example.com' },
+    ]
+    const mailer = new InMemoryMailer()
+    await call(
+      event.register,
+      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }] },
+      { context: { ...buyer, mailer } },
+    )
+    expect(mailer.sent).toHaveLength(3)
+    expect(sentTo(mailer, email)[0]?.text).toContain('Grace')
+    for (const to of [guest.email, 'lin@example.com']) {
+      const [message] = sentTo(mailer, to)
+      expect(message?.to).toEqual([{ email: to }])
+      expect(message?.subject).toContain('Tech Summit')
+      expect(message?.text).toContain('Ada King')
+      expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}`)
+      expect(message?.html).not.toContain(joinLink)
+      expect(message?.attachments).toBeUndefined()
+    }
+  })
+
   it('links only the Buyer by email and keeps every name after the switch turns off', async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const buyer = await signedInPerson('Buyer')

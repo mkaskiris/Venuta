@@ -74,7 +74,7 @@ async function createIfAccountCanPay(payments: Payments, request: CheckoutReques
   return created.ok ? created.value : undefined
 }
 
-/** One confirmation for the Buyer when their pending Order becomes active. */
+/** Only the delivery that activates the tickets returns an Order to email. */
 export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
   const found = await checkouts.findByCheckout(db, completed.accountId, completed.checkoutId)
   if (!found) return undefined
@@ -88,22 +88,34 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
   })
   if (!done) return undefined
   const own = done.activated.find((ticket) => ticket.personId === done.buyerId)
-  if (!own) return undefined
+  const first = done.activated[0]
+  if (!first) return undefined
   const buyer = (await findPersonsAsShown(db, [done.buyerId])).get(done.buyerId)
   if (!buyer) throw new Error(`Person ${done.buyerId} not found`)
+  const tickets = done.activated.map(({ personId, ...ticket }) => ({
+    ...ticket,
+    own: personId === done.buyerId,
+  }))
+  if (
+    !own &&
+    !tickets.some(
+      ({ attendeeEmail }) => attendeeEmail && attendeeEmail !== buyer.email.toLowerCase(),
+    )
+  )
+    return undefined
   const event = toEvent<events.EventRow>(done.event)
   return {
-    email: buyer.email,
-    tickets: done.activated.map(({ id, ticketType }) => ({ id, ticketType, own: id === own.id })),
-    invoicedRegistrationId: completed.invoiceId ? own.id : null,
+    buyer,
+    tickets,
+    payment: { invoicedRegistrationId: completed.invoiceId ? (own ?? first).id : null },
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   }
 }
 
 /**
- * Stripe's hosted page for the invoice of the Person's Registration
+ * Stripe's hosted page for the invoice of the Buyer's Order containing Registration
  * `registrationId`, read from Stripe on every call. A cancelled Registration
- * keeps its invoice. Undefined when they have no such Registration with one.
+ * keeps its invoice. Undefined when they have no such Order with one.
  */
 export async function findInvoiceUrl(
   db: Db,

@@ -83,7 +83,12 @@ function giveUpHeldPlaces(
 /** A registration made: a free one at once, a paid one with the Checkout to pay it on. */
 type Registered =
   | Result<
-      | { checkoutUrl: null; event: RegisteredEvent; tickets: OrderTicket[] }
+      | {
+          checkoutUrl: null
+          buyer: { name: string; email: string }
+          event: RegisteredEvent
+          tickets: OrderTicket[]
+        }
       | { checkoutUrl: string },
       | 'REGISTRATION_CLOSED'
       | 'EVENT_CONFLICT'
@@ -116,7 +121,7 @@ async function register(
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
       await checkouts.release(tx, event, releasing.paymentId, ended)
     }
-    const named = event.namedTickets
+    const named = releasing ? tickets.every((ticket) => ticket.attendees) : event.namedTickets
     const emails = named
       ? tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? [])
       : [attendee.email]
@@ -207,6 +212,8 @@ async function register(
         id: ticket.id,
         ticketType: line.name,
         own: ticket.attendee?.id === buyer.id,
+        attendeeName: ticket.attendee?.name ?? null,
+        attendeeEmail: ticket.attendee?.email ?? null,
       })),
     )
     return ok({ event: toEvent<events.EventRow>(event), held, ordered })
@@ -219,12 +226,19 @@ async function register(
   }
   return ok({
     checkoutUrl: null,
+    buyer: shown,
     tickets: taken.value.ordered,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   })
 }
 
-export type OrderTicket = { id: string; ticketType: string; own: boolean }
+export type OrderTicket = {
+  id: string
+  ticketType: string
+  own: boolean
+  attendeeName: string | null
+  attendeeEmail: string | null
+}
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
   supportEmail: string
