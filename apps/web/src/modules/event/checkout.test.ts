@@ -773,6 +773,36 @@ describe('a paid Order after a cancel', () => {
     expect((await listed(org, org.owner)).needsRefundCount).toBe(1)
   })
 
+  it.each([
+    ['no refund', 'needs_refund', 1, []],
+    ['a succeeded refund smaller than its price', 'needs_refund', 1, [[12099, 'succeeded']]],
+    ['a pending refund of its price', 'needs_refund', 1, [[12100, 'pending']]],
+    ['a succeeded refund of its price', 'partly_refunded', 0, [[12100, 'succeeded']]],
+  ] as const)('with 1 of 3 tickets cancelled and %s, shows only that ticket as %s, counting the Order %i times', async (_, cancelledStatus, needsRefundCount, made) => {
+    const org = await orgWithPaidTicketType()
+    const { registrationIds, refund } = await buyAndPay(await signedInPerson('Buyer'), org, 3)
+    const [cancelled] = registrationIds
+    await call(
+      event.cancelAttendeeRegistration,
+      { orgSlug: org.slug, code: org.code, registrationId: cancelled ?? '' },
+      { context: org.owner },
+    )
+    for (const [amountCents, refundStatus] of made) await refund(amountCents, refundStatus)
+
+    const { items, needsRefundCount: counted } = await listed(org, org.owner)
+
+    const statusOf = (id: string | undefined) =>
+      items.find((item) => item.id === id)?.payment?.status
+    const active = registrationIds.slice(1).map(statusOf)
+    expect({ cancelled: statusOf(cancelled), active, counted }).toEqual({
+      cancelled: cancelledStatus,
+      active: made.some(([, status]) => status === 'succeeded')
+        ? ['partly_refunded', 'partly_refunded']
+        : ['paid', 'paid'],
+      counted: needsRefundCount,
+    })
+  })
+
   it('counts every paid Order needing a refund, not only the ones on the first page', async () => {
     const org = await orgWithPaidTicketType()
     await buyAndPay(await signedInPerson('First'), org)

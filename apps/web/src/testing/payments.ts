@@ -117,23 +117,34 @@ export async function buyInvoiced(
 }
 
 /**
- * Buys the Org's paid Ticket Type, pays it and delivers Stripe's webhook.
- * Returns its Registration's id, its Stripe payment's id, and `refund`, which
- * makes a refund of it in Stripe with `status` and delivers its webhook.
+ * Buys `quantity` of the Org's paid Ticket Type in one Order, pays it and delivers Stripe's
+ * webhook. Returns its Registrations' ids (the first as `registrationId`), its Stripe
+ * payment's id, and `refund`, which makes a refund of it in Stripe with `status` and
+ * delivers its webhook.
  */
 export async function buyAndPay(
   buyer: ORPCContext,
   org: { accountId: string; code: string; paidTicketTypeId: string; payments: InMemoryPayments },
+  quantity = 1,
 ) {
-  const { checkoutId, orderId } = await buy(buyer, org)
+  const { checkoutId, orderId } = await buy(buyer, org, {
+    tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity }],
+  })
   await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
   const paymentId = `pi_${checkoutId}`
-  const [registration] = await testDb()
+  const registrations = await testDb()
     .select({ id: schema.registration.id })
     .from(schema.registration)
     .where(eq(schema.registration.orderId, orderId))
-  if (!registration) throw new Error('No paid Registration')
-  return { registrationId: registration.id, paymentId, refund: refundIn(org, paymentId) }
+    .orderBy(schema.registration.id)
+  const [first] = registrations
+  if (!first) throw new Error('No paid Registration')
+  return {
+    registrationId: first.id,
+    registrationIds: registrations.map(({ id }) => id),
+    paymentId,
+    refund: refundIn(org, paymentId),
+  }
 }
 
 /** Makes a refund of the Org's Stripe payment `paymentId` with `status` and delivers its webhook. */
