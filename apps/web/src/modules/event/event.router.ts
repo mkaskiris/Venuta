@@ -1,6 +1,7 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
   addTicketType,
+  type CancelledRegistration,
   cancelAttendeeRegistration,
   cancelEvent,
   cancelRegistration,
@@ -211,14 +212,22 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Cancels the signed-in Person's free Registration for the Event with short code `code`. */
+  /**
+   * Cancels the free ticket `registrationId` for the Event with short code `code`, which the
+   * signed-in Person bought or claimed, and emails its holder unless that is them.
+   */
   cancelRegistration: authed
-    .input(z.object({ code }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_PAID'))
+    .input(z.object({ code, registrationId: z.string() }))
+    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_PAID', 'REGISTRATION_NOT_ACTIVE'))
     .handler(async ({ context, input, errors }) => {
-      const result = await cancelRegistration(context.getDb(), input.code, context.person.id)
+      const result = await cancelRegistration(
+        context.getDb(),
+        input.code,
+        input.registrationId,
+        context.person,
+      )
       if (!result) throw new ORPCError('NOT_FOUND')
-      orThrow(result, errors)
+      await sendCancelledEmail(context, input.code, orThrow(result, errors))
     }),
 
   /**
@@ -235,7 +244,10 @@ export const event = {
     ),
   ),
 
-  /** Cancels an attendee's Registration for the Org's Event with short code `code`, and emails them. */
+  /**
+   * Cancels a ticket of the Org's Event with short code `code`, and emails its holder unless
+   * that is the organizer.
+   */
   cancelAttendeeRegistration: orgScopedWith({ code, registrationId: z.string() })
     .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_NOT_ACTIVE'))
     .handler(async ({ context, input, errors }) => {
@@ -245,24 +257,10 @@ export const event = {
         context.org.id,
         input.code,
         input.registrationId,
-        context.person.id,
+        context.person,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      const cancelled = orThrow(result, errors)
-      if (!cancelled) return
-      await sendAfterCommit(
-        `Registration cancelled email for Event ${input.code}`,
-        async (emails) => {
-          await context.mailer.send(
-            await emails.registrationCancelledEmail({
-              to: cancelled.email,
-              event: cancelled.event,
-              paid: cancelled.paid,
-              baseUrl: context.baseUrl,
-            }),
-          )
-        },
-      )
+      await sendCancelledEmail(context, input.code, orThrow(result, errors))
     }),
 
   /** The Events the signed-in Person is registered for that haven't ended, soonest first. */
@@ -429,6 +427,20 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
     }),
+}
+
+/** Tells the holder of a cancelled ticket, when someone else cancelled it. */
+async function sendCancelledEmail(
+  context: { mailer: Mailer; baseUrl: string },
+  code: string,
+  cancelled: CancelledRegistration | null,
+) {
+  if (!cancelled) return
+  await sendAfterCommit(`Registration cancelled email for Event ${code}`, async (emails) => {
+    await context.mailer.send(
+      await emails.registrationCancelledEmail({ ...cancelled, baseUrl: context.baseUrl }),
+    )
+  })
 }
 
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */

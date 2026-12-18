@@ -20,6 +20,7 @@ import {
 import {
   buy,
   cancelEvent,
+  cancelOwnTicket,
   moveEvent,
   orgWithPaidTicketType,
   type PublishedEventInput,
@@ -409,9 +410,10 @@ describe('a paid Registration', () => {
     )
 
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ registered: true, paid: true })
-    await expect(
-      call(event.cancelRegistration, { code: org.code }, { context: buyer }),
-    ).rejects.toMatchObject({ code: 'REGISTRATION_PAID', defined: true })
+    await expect(cancelOwnTicket(buyer, org.code)).rejects.toMatchObject({
+      code: 'REGISTRATION_PAID',
+      defined: true,
+    })
     expect(await salesOf(org)).toMatchObject({
       registrations: [{ status: 'active' }],
       registeredCount: 1,
@@ -735,7 +737,7 @@ describe('a paid Order after a cancel', () => {
     const org = await orgWithPaidTicketType()
     const free = await signedInPerson('Free')
     await register(free, org.code)
-    await call(event.cancelRegistration, { code: org.code }, { context: free })
+    await cancelOwnTicket(free, org.code)
     await buyAndPay(await signedInPerson('Active'), org)
     const { registrationId } = await buyAndPay(await signedInPerson('Cancelled'), org)
     await call(
@@ -764,7 +766,7 @@ describe('a paid Order after a cancel', () => {
     const checkout = await buy(buyer, org, { tickets: mixedTickets(org) })
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), org.mailer)
 
-    await call(event.cancelRegistration, { code: org.code }, { context: buyer })
+    await cancelOwnTicket(buyer, org.code)
     const afterFree = await listed(org, org.owner)
     expect(afterFree.needsRefundCount).toBe(0)
     expect(afterFree.items.find((row) => row.priceCents === 0)?.payment).toBeNull()

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tansta
 import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { maxTicketsPerOrder, shortCodeOf } from '@venuta/core/rules'
 import { type ReactNode, useId, useState } from 'react'
+import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardPerforation, StubPanel } from '#/components/ui/card'
@@ -220,8 +221,8 @@ type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
  * The ticket panel: the Event's Ticket Types with their prices, and registering on a
- * free one, buying a paid one, paying again for an unpaid Checkout, cancelling a free
- * one, or why none is possible. A signed-out visitor signs in before registering.
+ * free one, buying a paid one, paying again for an unpaid Checkout, or why none is possible,
+ * above the viewer's tickets. A signed-out visitor signs in before registering.
  */
 function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
   const queryClient = useQueryClient()
@@ -258,11 +259,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
   const startAgain = useMutation(
     orpc.event.startCheckoutAgain.mutationOptions({ onSettled, onSuccess: toCheckout }),
   )
-  const cancel = useMutation(orpc.event.cancelRegistration.mutationOptions({ onSettled }))
   const started = hasPassed(event.startsAt)
-  const pending = register.isPending || startAgain.isPending || cancel.isPending
-  const error =
-    errorMessage(register.error) ?? errorMessage(startAgain.error) ?? errorMessage(cancel.error)
+  const pending = register.isPending || startAgain.isPending
+  const error = errorMessage(register.error) ?? errorMessage(startAgain.error)
 
   function status() {
     if (viewer?.registered) {
@@ -271,20 +270,6 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
           <StatusLine
             title={m.registration_registered()}
             status={<StatusText variant={viewer.paid ? 'paid' : 'free'} />}
-            action={
-              started || viewer.paid ? null : (
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => {
-                    register.reset()
-                    cancel.mutate({ code: event.shortCode })
-                  }}
-                >
-                  {cancel.isPending ? m.registration_cancelling() : m.registration_cancel()}
-                </Button>
-              )
-            }
           />
           {viewer.invoicedRegistrationId ? (
             // Each visit asks Stripe for the link, so hovering must not preload it.
@@ -472,7 +457,6 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               onSubmit={(submit) => {
                 submit.preventDefault()
                 if (!viewer || pending) return
-                cancel.reset()
                 startAgain.reset()
                 register.mutate({
                   code: event.shortCode,
@@ -575,7 +559,10 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
 
 type YourTicket = NonNullable<PublishedEventPage['viewer']>['tickets'][number]
 
-/** The viewer's tickets; until the Event starts, the Buyer names or renames an unclaimed one. */
+/**
+ * The viewer's tickets. Until the Event starts, the Buyer names or renames an unclaimed one,
+ * and cancels any free one; an attendee cancels their own free one.
+ */
 function YourTickets({
   tickets,
   code,
@@ -619,6 +606,9 @@ function YourTickets({
                     {m.registration_ticket_edit()}
                   </Button>
                 ) : null}
+                {canEdit && ticket.priceCents === 0 ? (
+                  <CancelTicket code={code} ticket={ticket} />
+                ) : null}
               </span>
             </div>
             {canEdit && ticket.edit && editing === ticket.id ? (
@@ -635,6 +625,47 @@ function YourTickets({
         ))}
       </ol>
     </div>
+  )
+}
+
+/** Cancels one free ticket once the viewer confirms, saying who will be emailed. */
+function CancelTicket({ code, ticket }: { code: string; ticket: YourTicket }) {
+  const queryClient = useQueryClient()
+  const holder = ticket.own
+    ? m.registration_yours()
+    : (ticket.attendeeName ?? m.attendees_unnamed())
+  const cancel = useMutation(
+    orpc.event.cancelRegistration.mutationOptions({
+      // On failure too: the page may be out of date, e.g. an organizer already cancelled it.
+      onSettled: () => invalidateRegistration(queryClient, code),
+    }),
+  )
+  return (
+    <ConfirmCancel
+      trigger={
+        <Button
+          variant="outline"
+          size="xs"
+          aria-label={m.registration_ticket_cancel_label({ type: ticket.ticketType, holder })}
+        >
+          {m.registration_ticket_cancel()}
+        </Button>
+      }
+      title={m.registration_ticket_cancel_title({ type: ticket.ticketType })}
+      description={[
+        ...(!ticket.own && ticket.attendeeName
+          ? [m.registration_ticket_cancel_email({ name: ticket.attendeeName })]
+          : []),
+        m.registration_ticket_cancel_final(),
+      ]}
+      keepLabel={m.registration_ticket_cancel_keep()}
+      confirmLabel={m.registration_ticket_cancel_confirm()}
+      pendingLabel={m.registration_cancelling()}
+      mutation={cancel}
+      onConfirm={(close) =>
+        cancel.mutate({ code, registrationId: ticket.id }, { onSuccess: close })
+      }
+    />
   )
 }
 

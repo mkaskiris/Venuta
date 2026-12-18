@@ -18,6 +18,7 @@ import {
 } from '#/testing/auth'
 import {
   cancelEvent,
+  cancelOwnTicket,
   moveEvent,
   orgWithEvent,
   orgWithPublishedEvent,
@@ -256,7 +257,7 @@ describe('event.update', () => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Ada')
     await register(attendee, org.code)
-    if (cancelled) await call(event.cancelRegistration, { code: org.code }, { context: attendee })
+    if (cancelled) await cancelOwnTicket(attendee, org.code)
     const version = await versionOf(org)
     const edit = (currency: 'EUR' | 'GBP') =>
       call(

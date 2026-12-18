@@ -61,22 +61,21 @@ export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<Ticke
     .where(and(underEvent(of, registration), eq(registration.status, 'active')))
 }
 
-const activeRegistrationOf = (of: LockedEvent, personId: string): SQL | undefined =>
-  and(
-    underEvent(of, registration),
-    eq(registration.personId, personId),
-    eq(registration.status, 'active'),
-  )
-
-export async function findActive(
+/** The Event's Registration `id`, active or not, with its Order's Buyer, or undefined. */
+export async function findTicket(
   tx: EventTx,
   of: LockedEvent,
-  personId: string,
-): Promise<RegistrationRow | undefined> {
+  id: string,
+): Promise<(TicketHolder & Pick<RegistrationRow, 'status' | 'ticketTypeId'>) | undefined> {
   const [found] = await tx
-    .select(registrationFields)
+    .select({
+      ...holderFields,
+      status: registration.status,
+      ticketTypeId: registration.ticketTypeId,
+    })
     .from(registration)
-    .where(activeRegistrationOf(of, personId))
+    .innerJoin(order, joinItsOrder)
+    .where(and(underEvent(of, registration), eq(registration.id, id)))
   return found
 }
 
@@ -454,6 +453,7 @@ const ticketFields = {
   attendeeName: registration.attendeeName,
   id: registration.id,
   ticketType: ticketType.name,
+  priceCents: registration.priceCents,
 } as const
 
 /**

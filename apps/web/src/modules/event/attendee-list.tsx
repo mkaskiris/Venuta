@@ -212,8 +212,9 @@ export function AttendeeList({
 }
 
 /**
- * Cancels one attendee's Registration once the organizer confirms. For a paid
- * one the confirm says to refund in Stripe and links to the payment there.
+ * Cancels one attendee's Registration once the organizer confirms, saying whom it emails:
+ * the Attendee of a named ticket, else its Buyer. For a paid one the confirm says to refund
+ * in Stripe and links to the payment there.
  */
 function CancelAttendee({
   orgSlug,
@@ -249,11 +250,13 @@ function CancelAttendee({
       }
       title={m.attendees_cancel_title({ name })}
       description={[
-        'unclaimed' in attendee
-          ? m.attendees_cancel_unclaimed()
-          : m.attendees_cancel_description({ name }),
-        ...(attendee.priceCents > 0 ? [m.attendees_cancel_refund({ name })] : []),
-      ]}
+        attendee.email
+          ? m.attendees_cancel_description({ name, email: attendee.email })
+          : 'buyer' in attendee && attendee.buyer
+            ? m.attendees_cancel_buyer(attendee.buyer)
+            : null,
+        attendee.priceCents > 0 ? m.attendees_cancel_refund({ name }) : m.attendees_cancel_free(),
+      ].filter((paragraph) => paragraph !== null)}
       keepLabel={m.attendees_cancel_keep()}
       confirmLabel={m.attendees_cancel_confirm()}
       pendingLabel={m.attendees_cancelling()}
