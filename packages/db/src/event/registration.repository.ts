@@ -76,7 +76,7 @@ export async function findById(
 }
 
 type RegisterState = {
-  existing: Pick<RegistrationRow, 'personId' | 'status'>[]
+  existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
   types: Pick<
     typeof ticketType.$inferSelect,
     'id' | 'name' | 'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
@@ -87,16 +87,21 @@ export async function findRegisterState(
   tx: EventTx,
   of: LockedEvent,
   ticketTypeIds: string[],
-  attendee: { id: string; email: string },
+  buyerId: string,
+  emails: string[],
 ): Promise<RegisterState> {
   // Match both partial unique indexes, including a named ticket awaiting claim.
   const existing = await tx
-    .select({ personId: registration.personId, status: registration.status })
+    .select({
+      personId: registration.personId,
+      status: registration.status,
+      attendeeEmail: registration.attendeeEmail,
+    })
     .from(registration)
     .where(
       and(
         underEvent(of, registration),
-        or(eq(registration.personId, attendee.id), eq(registration.attendeeEmail, attendee.email)),
+        or(eq(registration.personId, buyerId), inArray(registration.attendeeEmail, emails)),
         inArray(registration.status, ['pending', 'active']),
       ),
     )
@@ -120,7 +125,10 @@ export async function register(
   of: LockedEvent,
   lines: {
     id: string
-    registrations: { id: string; attendee: { id: string; name: string; email: string } | null }[]
+    registrations: {
+      id: string
+      attendee: { id: string | null; name: string; email: string } | null
+    }[]
     priceCents: number
     vatRateBp: number
     vatAmountCents: number

@@ -47,6 +47,8 @@ const registeringErrors = errorsFor(
   'EVENT_CONFLICT',
   'SOLD_OUT',
   'ALREADY_REGISTERED',
+  'ATTENDEE_REQUIRED',
+  'ATTENDEE_DUPLICATE',
   'TERMS_NOT_ACCEPTED',
   'ORGANIZER_CANNOT_TAKE_PAYMENTS',
 )
@@ -398,6 +400,12 @@ async function answerRegistration(
   if (!result) throw new ORPCError('NOT_FOUND')
   if (!result.ok && result.reason === 'SOLD_OUT') {
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
+  }
+  if (!result.ok && result.reason === 'ATTENDEE_REQUIRED') {
+    throw errors.ATTENDEE_REQUIRED({ message: m.registration_ticket_required(result) })
+  }
+  if (!result.ok && result.reason === 'ATTENDEE_DUPLICATE') {
+    throw errors.ATTENDEE_DUPLICATE({ message: m.registration_ticket_duplicate(result) })
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }

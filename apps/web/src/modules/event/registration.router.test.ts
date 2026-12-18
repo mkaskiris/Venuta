@@ -80,6 +80,107 @@ function signedOut() {
   return testContext(createTestAuth())
 }
 
+describe('Name every ticket', () => {
+  const guest = { name: 'Grace', email: 'grace@example.com' }
+
+  it.each([
+    [undefined, 'ATTENDEE_REQUIRED', 1],
+    [[guest], 'ATTENDEE_REQUIRED', 2],
+    [[guest, { ...guest, email: 'GRACE@example.com' }], 'ATTENDEE_DUPLICATE', 2],
+  ] as const)('refuses invalid attendees %j without taking seats', async (attendees, code, ticket) => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const buyer = await signedInPerson('Buyer')
+    const tickets = [
+      { ticketTypeId: org.ticketTypeId, quantity: 2, attendees: attendees && [...attendees] },
+    ]
+    await expect(
+      call(event.register, { code: org.code, tickets }, { context: buyer }),
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+      message: expect.stringContaining(`Ticket ${ticket}`),
+    })
+    expect(await registrationsOf(buyer, org.id)).toEqual([])
+    expect(await registeredCountOf(buyer, org.id)).toBe(0)
+  })
+
+  it('links only the Buyer by email and keeps every name after the switch turns off', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const buyer = await signedInPerson('Buyer')
+    const email = await emailOf(buyer)
+    const person = await personByEmail(buyer.getDb(), email)
+    const other = await signedInPerson('Grace')
+    const grace = { ...guest, email: await emailOf(other) }
+    const attendees = [grace, { name: 'Buyer on badge', email: email.toUpperCase() }]
+    await call(
+      event.register,
+      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 2, attendees }] },
+      { context: buyer },
+    )
+    expect(await registrationsOf(buyer, org.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personId: null,
+          attendeeName: 'Grace',
+          attendeeEmail: grace.email,
+        }),
+        expect.objectContaining({
+          personId: person?.id,
+          attendeeName: 'Buyer on badge',
+          attendeeEmail: email,
+        }),
+      ]),
+    )
+    const key = { orgSlug: org.slug, code: org.code }
+    await call(
+      event.update,
+      { ...key, version: org.current.version, event: { ...summit, namedTickets: false } },
+      { context: org.owner },
+    )
+    const listed = await call(event.listRegistrations, key, { context: org.owner })
+    expect(listed.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ...grace, unclaimed: true }),
+        expect.objectContaining({ name: 'Buyer on badge', email }),
+      ]),
+    )
+    expect((await viewOf(other, org.code)).viewer?.registered).toBe(false)
+  })
+
+  it.each([
+    'active',
+    'pending',
+  ] as const)('points to an address on a ticket marked %s in this Event only', async (status) => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = await signedInPerson('Buyer')
+    const id = status === 'pending' ? org.paidTicketTypeId : org.ticketTypeId
+    await call(
+      event.register,
+      { code: org.code, tickets: [{ ticketTypeId: id, quantity: 1, attendees: [guest] }] },
+      { context: { ...buyer, payments: org.payments } },
+    )
+    const context = await signedInPerson('Second')
+    const attendees = [
+      { name: 'Second', email: await emailOf(context) },
+      { ...guest, email: 'Grace@example.com' },
+    ]
+    const order = (host: PublishedOrg) =>
+      call(
+        event.register,
+        { code: host.code, tickets: [{ ticketTypeId: host.ticketTypeId, quantity: 2, attendees }] },
+        { context },
+      )
+    await expect(order(org)).rejects.toMatchObject({
+      code: 'ATTENDEE_DUPLICATE',
+      defined: true,
+      message: expect.stringContaining('Ticket 2'),
+    })
+    await expect(order(await orgWithPublishedEvent({ namedTickets: true }))).resolves.toEqual({
+      checkoutUrl: null,
+    })
+  })
+})
+
 describe('event.register', () => {
   it('registers a signed-in Person on the Event’s Ticket Type, and the page shows it', async () => {
     const org = await orgWithPublishedEvent()

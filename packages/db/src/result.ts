@@ -20,6 +20,8 @@ export type BusinessErrorCode =
   | 'SOLD_OUT'
   /** The Person's Registration for the Event is already active. */
   | 'ALREADY_REGISTERED'
+  | 'ATTENDEE_REQUIRED'
+  | 'ATTENDEE_DUPLICATE'
   /** The buyer didn't accept the Org's current terms URL before paying. */
   | 'TERMS_NOT_ACCEPTED'
   /** The Registration was cancelled already. */
