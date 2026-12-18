@@ -135,7 +135,7 @@ export async function registrationEmail({
     subject,
     html: await render(email),
     text: await render(email, { plainText: true }),
-    attachments: guestsOnly ? undefined : [calendarFile(event, baseUrl)],
+    ...(guestsOnly ? {} : { attachments: [calendarFile(event, baseUrl)] }),
   }
 }
 
@@ -337,6 +337,6 @@ export async function eventUpdatedEmail({
     subject: m.event_updated_email_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
-    attachments: guestsOnly ? undefined : [calendarFile(event, baseUrl)],
+    attachments: [calendarFile(event, baseUrl)],
   }
 }

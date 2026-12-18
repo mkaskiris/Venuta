@@ -33,7 +33,7 @@ export async function findHeldOf(
       tickets: {
         ticketTypeId: string
         quantity: number
-        attendees?: { name: string; email: string }[]
+        attendees: { name: string; email: string }[] | undefined
       }[]
     })
   | undefined

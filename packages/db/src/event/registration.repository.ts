@@ -310,6 +310,7 @@ export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEven
 }
 
 const buyerTicketFields = {
+  attendeeName: registration.attendeeName,
   id: registration.id,
   orderId: registration.orderId,
   ticketType: ticketType.name,

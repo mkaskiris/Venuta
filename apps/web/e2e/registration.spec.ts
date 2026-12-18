@@ -1,6 +1,9 @@
 import type { APIRequestContext } from '@playwright/test'
 import {
+  createEvent,
+  createOrg,
   newEmail,
+  publishEvent,
   publishedEvent,
   register,
   signedInPerson,
@@ -142,4 +145,42 @@ test('a Buyer sees the new quantity limit after another Person takes a place', a
   await page.getByRole('button', { name: 'Register' }).click()
   await expect(page.getByText('Unnamed', { exact: true })).toHaveCount(2)
   await shot('three-tickets')
+})
+
+test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as owner', async ({
+  page,
+}) => {
+  const buyer = await signInPage(page, 'Ada King')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(buyer, org, slug)
+  const shot = screenshots(page)
+  const guest = newEmail()
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('combobox', { name: 'Quantity for General admission' }).selectOption('2')
+  const first = page.getByRole('group', { name: /Ticket 1/ })
+  const second = page.getByRole('group', { name: /Ticket 2/ })
+  await expect(first.getByLabel('Name')).toHaveValue('Ada King')
+  await expect(first.getByLabel('Email')).toHaveValue(buyer.email)
+  await second.getByLabel('Name').fill('Grace Hopper')
+  await second.getByLabel('Email').fill(buyer.email)
+  await shot('prefilled')
+  const submit = page.getByRole('button', { name: 'Register', exact: true })
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('Ticket 2')
+  await shot('duplicate')
+  await second.getByLabel('Email').fill(guest)
+  await submit.click()
+  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible()
+  await shot('named-tickets')
+  const email = await emailTo(guest, 'You have a ticket for Tech Summit')
+  expect(email.Text).toContain('Ada King')
+  expect(email.Text).toContain(`/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  const row = page.getByRole('row', { name: /Grace Hopper/ })
+  await expect(row).toContainText(guest)
+  await expect(page.getByRole('row', { name: /Ada King/ })).toContainText(buyer.email)
+  await row.scrollIntoViewIfNeeded()
+  await shot('attendees')
 })

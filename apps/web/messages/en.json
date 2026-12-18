@@ -247,6 +247,8 @@
   "event_email_time_range": "{starts} to {ends} ({zone})",
   "registration_quantity": "Quantity",
   "registration_quantity_for": "Quantity for {name}",
+  "registration_named_hint": "Enter a name and email for each ticket. We'll email each attendee when your order is complete. Limit of {limit} tickets per order.",
+  "registration_ticket_heading": "Ticket {ticket} · {type}",
   "registration_quantity_hint": "Limit of {limit} tickets per order. The first is yours. The rest stay unnamed.",
   "registration_additional_hint": "You already have a ticket. All additional tickets will be unnamed.",
   "registration_more": "Get more tickets",
