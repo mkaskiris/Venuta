@@ -7,6 +7,7 @@ import {
   changeEventStatus,
   createEvent,
   deleteTicketType,
+  editAttendee,
   findEvent,
   findInvoiceUrl,
   findOrgMembership,
@@ -23,6 +24,7 @@ import {
   registerForEvent,
   startCheckoutAgain,
   statusTargets,
+  ticketAttendee,
   ticketTypeInput,
   updateEvent,
   updateTicketType,
@@ -155,6 +157,43 @@ export const event = {
         (url) => m.checkout_terms_agreement({ url }),
       )
       return answerRegistration(context, input.code, result, errors)
+    }),
+
+  /**
+   * Names or renames the Attendee of the signed-in Buyer's unclaimed ticket `registrationId`
+   * for the Event with short code `code`, and emails a new address that isn't the Buyer's.
+   */
+  editAttendee: authed
+    .input(z.object({ code, registrationId: z.string(), version, attendee: ticketAttendee }))
+    .errors(
+      errorsFor(
+        'TICKET_NOT_EDITABLE',
+        'REGISTRATION_CLOSED',
+        'REGISTRATION_CONFLICT',
+        'ATTENDEE_EMAIL_LIMIT',
+        'ATTENDEE_DUPLICATE',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      const result = await editAttendee(
+        context.getDb(),
+        input.code,
+        input.registrationId,
+        context.person,
+        input.version,
+        input.attendee,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const { version, invite } = orThrow(result, errors)
+      if (invite) {
+        await sendAfterCommit(`Named ticket email for Event ${input.code}`, async (emails) =>
+          context.mailer.sendToEach(
+            await emails.namedTicketEmail(invite.event, invite.buyer, context.baseUrl),
+            [{ id: input.registrationId, email: invite.email }],
+          ),
+        )
+      }
+      return { version }
     }),
 
   /** Stripe's hosted invoice for the signed-in Buyer's Order. */

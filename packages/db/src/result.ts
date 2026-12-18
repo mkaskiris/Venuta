@@ -23,6 +23,12 @@ export type BusinessErrorCode =
   | 'TICKET_UNCLAIMED'
   | 'ATTENDEE_REQUIRED'
   | 'ATTENDEE_DUPLICATE'
+  /** Only an active ticket nobody has claimed can have its Attendee changed. */
+  | 'TICKET_NOT_EDITABLE'
+  /** The ticket changed since the write's copy (docs/adr/0005). */
+  | 'REGISTRATION_CONFLICT'
+  /** The ticket's Attendee email has been changed as often as it may be. */
+  | 'ATTENDEE_EMAIL_LIMIT'
   /** The buyer didn't accept the Org's current terms URL before paying. */
   | 'TERMS_NOT_ACCEPTED'
   /** The Registration was cancelled already. */

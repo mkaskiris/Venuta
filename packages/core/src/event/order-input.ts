@@ -2,7 +2,8 @@ import { z } from 'zod'
 
 export const maxTicketsPerOrder = 10
 
-const attendee = z.object({
+/** A named ticket's Attendee, as the Buyer types them. */
+export const ticketAttendee = z.object({
   name: z.string().trim().min(1).max(100),
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
 })
@@ -10,7 +11,7 @@ const attendee = z.object({
 export const orderTickets = z
   .array(
     z.object({
-      attendees: z.array(attendee).max(maxTicketsPerOrder).optional(),
+      attendees: z.array(ticketAttendee).max(maxTicketsPerOrder).optional(),
       ticketTypeId: z.string(),
       quantity: z.int().positive().max(maxTicketsPerOrder),
     }),
@@ -26,6 +27,8 @@ export const orderTickets = z
   )
 
 export type OrderTickets = z.infer<typeof orderTickets>
+
+export type TicketAttendee = z.infer<typeof ticketAttendee>
 
 export type AttendeeIssue = {
   ok: false

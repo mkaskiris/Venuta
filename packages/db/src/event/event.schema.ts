@@ -173,6 +173,8 @@ export const registration = pgTable(
     personId: text('person_id').references(() => person.id, { onDelete: 'cascade' }),
     attendeeName: text('attendee_name'),
     attendeeEmail: text('attendee_email'),
+    attendeeEmailChanges: integer('attendee_email_changes').notNull().default(0),
+    version: integer('version').notNull().default(0),
     status: text('status', { enum: ['pending', 'active', 'cancelled'] })
       .notNull()
       .default('active'),

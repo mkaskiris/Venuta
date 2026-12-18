@@ -22,6 +22,7 @@ export {
   cancelAttendeeRegistration,
   cancelRegistration,
   claimTickets,
+  editAttendee,
   findRegistration,
   listRegisteredEvents,
   listRegistrationsOfEvent,

@@ -279,6 +279,293 @@ describe('Name every ticket', () => {
   })
 })
 
+describe('editing an unclaimed ticket', () => {
+  const guest = { name: 'Grace', email: 'grace@example.com' }
+  const lin = { name: 'Lin', email: 'lin@example.com' }
+
+  type Attendee = { name: string; email: string }
+
+  function editAttendee(
+    context: ORPCContext,
+    code: string,
+    ticket: { id: string; version: number },
+    attendee: Attendee,
+  ) {
+    return call(
+      event.editAttendee,
+      { code, registrationId: ticket.id, version: ticket.version, attendee },
+      { context },
+    )
+  }
+
+  /** The owner's Order of named tickets for `attendees`, with the mail it sent cleared. */
+  async function orderedFor(attendees: Attendee[]) {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, attendees)
+    org.mailer.clear()
+    const rows = await registrationsOf(org.owner, org.id)
+    const ticketOf = (email: string) => {
+      const found = rows.find((row) => row.attendeeEmail === email)
+      if (!found) throw new Error(`No ticket for ${email}`)
+      return found
+    }
+    return { org, ticketOf }
+  }
+
+  async function rowOf(context: ORPCContext, id: string) {
+    const [row] = await context
+      .getDb()
+      .select()
+      .from(schema.registration)
+      .where(eq(schema.registration.id, id))
+    return row
+  }
+
+  it('lets the Buyer name an unnamed ticket and emails only its Attendee', async () => {
+    const org = await orgWithPublishedEvent()
+    const buyer = await signedInPerson('Ada')
+    await call(profile.update, { name: 'Ada King' }, { context: buyer })
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    const listed = (await viewOf(buyer, org.code)).viewer?.tickets
+    expect(listed).toMatchObject([
+      { own: true, edit: null },
+      { own: false, attendeeName: null, edit: { version: 0, email: null } },
+    ])
+    const unnamed = listed?.[1]
+    if (!unnamed?.edit) throw new Error('No editable ticket')
+    const mailer = new InMemoryMailer()
+
+    const saved = await editAttendee(
+      { ...buyer, mailer },
+      org.code,
+      { id: unnamed.id, version: unnamed.edit.version },
+      { name: ' Grace ', email: ' GRACE@example.com ' },
+    )
+
+    expect(saved).toEqual({ version: 1 })
+    expect((await viewOf(buyer, org.code)).viewer?.tickets[1]).toMatchObject({
+      attendeeName: guest.name,
+      edit: { version: 1, email: guest.email },
+    })
+    expect(await rowOf(buyer, unnamed.id)).toMatchObject({
+      personId: null,
+      attendeeEmailChanges: 1,
+    })
+    expect(mailer.sent).toHaveLength(1)
+    const [message] = sentTo(mailer, guest.email)
+    expect(message?.subject).toBe('You have a ticket for Tech Summit')
+    expect(message?.text).toContain('Ada King')
+    expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}`)
+  })
+
+  it('moves a named ticket to a new address, which alone can claim it', async () => {
+    const services = createTestAuth()
+    const old = newSignUp('Grace')
+    const renamed = newSignUp('Lin')
+    const { org, ticketOf } = await orderedFor([{ name: old.name, email: old.email }])
+    const ticket = ticketOf(old.email)
+
+    await editAttendee(org.owner, org.code, ticket, { name: renamed.name, email: renamed.email })
+
+    expect(org.mailer.sent.map((message) => message.to)).toEqual([[{ email: renamed.email }]])
+    await signUpVerifiedAndSignIn(services.auth, services.mailer, old)
+    expect(await rowOf(org.owner, ticket.id)).toMatchObject({
+      personId: null,
+      attendeeName: renamed.name,
+      attendeeEmail: renamed.email,
+      version: 1,
+      attendeeEmailChanges: 1,
+    })
+    await signUpVerifiedAndSignIn(services.auth, services.mailer, renamed)
+    const person = await personByEmail(services.db, renamed.email)
+    expect(await rowOf(org.owner, ticket.id)).toMatchObject({ personId: person?.id })
+  })
+
+  it('changes only the name without emailing or counting an email change', async () => {
+    const { org, ticketOf } = await orderedFor([guest])
+    const ticket = ticketOf(guest.email)
+
+    await editAttendee(org.owner, org.code, ticket, { name: 'Grace Hopper', email: guest.email })
+
+    expect(await rowOf(org.owner, ticket.id)).toMatchObject({
+      attendeeName: 'Grace Hopper',
+      version: 1,
+      attendeeEmailChanges: 0,
+    })
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it.each([
+    ['claimed', 'TICKET_NOT_EDITABLE'],
+    ['pending', 'TICKET_NOT_EDITABLE'],
+    ['cancelled', 'TICKET_NOT_EDITABLE'],
+    ['started', 'REGISTRATION_CLOSED'],
+  ] as const)('refuses an edit to a %s ticket', async (state, code) => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const context = org.owner
+    const email = state === 'claimed' ? await emailOf(context) : guest.email
+    const ticketTypeId = state === 'pending' ? org.paidTicketTypeId : org.ticketTypeId
+    await orderNamedTickets(org, [{ ...guest, email }], ticketTypeId)
+    const [ticket] = await registrationsOf(context, org.id)
+    if (!ticket) throw new Error('No ticket')
+    if (state === 'cancelled') {
+      await call(
+        event.cancelAttendeeRegistration,
+        { orgSlug: org.slug, code: org.code, registrationId: ticket.id },
+        { context },
+      )
+    }
+    if (state === 'started') {
+      await moveEvent(context, org.id, { startsAt: past.startsAt, endsAt: org.current.endsAt })
+    }
+    org.mailer.clear()
+
+    await expect(editAttendee(context, org.code, ticket, lin)).rejects.toMatchObject({
+      code,
+      defined: true,
+    })
+    expect(await rowOf(context, ticket.id)).toMatchObject({ version: 0, attendeeEmail: email })
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('refuses an edit from an older version without changing the ticket', async () => {
+    const { org, ticketOf } = await orderedFor([guest])
+    const ticket = ticketOf(guest.email)
+    await editAttendee(org.owner, org.code, ticket, lin)
+    org.mailer.clear()
+
+    await expect(
+      editAttendee(org.owner, org.code, ticket, { ...guest, email: 'other@example.com' }),
+    ).rejects.toMatchObject({ code: 'REGISTRATION_CONFLICT', defined: true })
+    expect(await rowOf(org.owner, ticket.id)).toMatchObject({
+      ...{ attendeeName: lin.name, attendeeEmail: lin.email },
+      version: 1,
+      attendeeEmailChanges: 1,
+    })
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('refuses a sixth email change, but still changes the name', async () => {
+    const { org, ticketOf } = await orderedFor([guest])
+    const { id } = ticketOf(guest.email)
+    for (let version = 0; version < 5; version++) {
+      const email = `change-${version}@example.com`
+      await editAttendee(org.owner, org.code, { id, version }, { ...guest, email })
+    }
+    org.mailer.clear()
+    const fifth = { ...guest, email: 'change-4@example.com' }
+
+    await expect(editAttendee(org.owner, org.code, { id, version: 5 }, lin)).rejects.toMatchObject({
+      code: 'ATTENDEE_EMAIL_LIMIT',
+      defined: true,
+      message: "This ticket's email can't be changed again. You can still change the name.",
+    })
+    expect(org.mailer.sent).toEqual([])
+    await editAttendee(org.owner, org.code, { id, version: 5 }, { ...fifth, name: lin.name })
+    expect(await rowOf(org.owner, id)).toMatchObject({
+      attendeeName: lin.name,
+      attendeeEmail: fifth.email,
+      version: 6,
+      attendeeEmailChanges: 5,
+    })
+  })
+
+  it('refuses an email already on another live ticket for the Event', async () => {
+    const { org, ticketOf } = await orderedFor([guest, lin])
+    const ticket = ticketOf(guest.email)
+
+    await expect(
+      editAttendee(org.owner, org.code, ticket, { ...guest, email: lin.email.toUpperCase() }),
+    ).rejects.toMatchObject({ code: 'ATTENDEE_DUPLICATE', defined: true })
+    expect(await rowOf(org.owner, ticket.id)).toMatchObject({
+      version: 0,
+      attendeeEmail: guest.email,
+    })
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  describe('naming the Buyer’s own email', () => {
+    it('links the ticket to the Buyer without emailing them', async () => {
+      const { org, ticketOf } = await orderedFor([guest, lin])
+      const email = await emailOf(org.owner)
+      const owner = await personByEmail(org.owner.getDb(), email)
+      const ticket = ticketOf(guest.email)
+
+      await editAttendee(org.owner, org.code, ticket, { name: 'Me', email: email.toUpperCase() })
+
+      expect(await rowOf(org.owner, ticket.id)).toMatchObject({
+        personId: owner?.id,
+        attendeeEmail: email,
+      })
+      expect(org.mailer.sent).toEqual([])
+      expect((await viewOf(org.owner, org.code)).viewer).toMatchObject({ registered: true })
+    })
+
+    it('leaves it unclaimed while the Buyer holds a live ticket under another email', async () => {
+      const { org, ticketOf } = await orderedFor([guest, lin])
+      const email = await emailOf(org.owner)
+      const owner = await personByEmail(org.owner.getDb(), email)
+      await org.owner
+        .getDb()
+        .update(schema.registration)
+        .set({ personId: owner?.id })
+        .where(eq(schema.registration.id, ticketOf(lin.email).id))
+      const ticket = ticketOf(guest.email)
+
+      await editAttendee(org.owner, org.code, ticket, { name: 'Me', email })
+
+      expect(await rowOf(org.owner, ticket.id)).toMatchObject({
+        personId: null,
+        attendeeEmail: email,
+      })
+      expect(org.mailer.sent).toEqual([])
+    })
+
+    it('refuses it while the Buyer’s own ticket carries that email', async () => {
+      const org = await orgWithPublishedEvent()
+      const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+      await call(event.register, { code: org.code, tickets }, { context: org.owner })
+      const unnamed = (await registrationsOf(org.owner, org.id)).find((row) => !row.personId)
+      if (!unnamed) throw new Error('No unnamed ticket')
+      const email = await emailOf(org.owner)
+
+      await expect(
+        editAttendee(org.owner, org.code, unnamed, { name: 'Me', email }),
+      ).rejects.toMatchObject({ code: 'ATTENDEE_DUPLICATE', defined: true })
+    })
+  })
+
+  it.each([
+    'another Person',
+    'its Attendee',
+    'the Org’s owner',
+    'an admin',
+  ] as const)('lets only the Buyer edit, not %s', async (caller) => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const buyer = await signedInPerson('Buyer')
+    const attendee = await signedInPerson('Attendee')
+    const email = await emailOf(attendee)
+    const tickets = [
+      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [{ name: 'Attendee', email }] },
+    ]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    const [ticket] = await registrationsOf(buyer, org.id)
+    if (!ticket) throw new Error('No ticket')
+    const context = {
+      'another Person': () => signedInPerson('Stranger'),
+      'its Attendee': async () => attendee,
+      'the Org’s owner': async () => org.owner,
+      'an admin': () => signedInMember(org.orgId, 'admin'),
+    }[caller]
+
+    await expect(editAttendee(await context(), org.code, ticket, lin)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    expect(await rowOf(buyer, ticket.id)).toMatchObject({ version: 0, attendeeEmail: email })
+  })
+})
+
 describe('claiming tickets at sign-in', () => {
   it('does not claim for an unverified session', async () => {
     const { auth, db } = createTestAuth()
