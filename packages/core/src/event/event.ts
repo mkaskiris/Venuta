@@ -1,6 +1,7 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
+import { activeTicketHolders, type TicketHolder } from '@venuta/db/event/registration.repository'
 import { hasPaid, listOfPublished } from '@venuta/db/event/ticket-type.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
@@ -124,8 +125,7 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
  * Cancelled and isn't a Published Event that has ended, or returns undefined
  * when the Org has none. Its currency changes only while it has no Orders.
  * When its times or location changed, returns what they were and the
- * attendees with an active Registration, as email recipients. Callers check
- * the Member may.
+ * recipients for the active Registrations. Callers check the Member may.
  */
 export async function updateEvent(
   db: Db,
@@ -155,20 +155,27 @@ export async function updateEvent(
     const { startsAt, endsAt, timeZone } = before
     const change = changeOf({ startsAt, endsAt, timeZone, location: locationOf(before) }, event)
     const told = change.timesBefore || change.locationBefore
-    const personIds = told ? await events.attendeesOf(tx, before) : []
-    return ok({ event, change, personIds })
+    const holders = told ? await activeTicketHolders(tx, before) : []
+    return ok({ event, change, holders })
   })
   if (!updated?.ok) return updated
-  const { personIds, ...rest } = updated.value
-  return ok({ ...rest, attendees: await recipients(db, personIds) })
+  const { holders, ...rest } = updated.value
+  return ok({ ...rest, attendees: await ticketRecipients(db, holders) })
 }
 
-/** An email recipient: the Person's id, for logs, and address. */
-type Addressee = { id: string; email: string }
+type Addressee = { id: string; email: string; paid: boolean }
 
-async function recipients(db: Db, personIds: string[]): Promise<Addressee[]> {
-  const shown = await findPersonsAsShown(db, personIds)
-  return [...shown].map(([id, { email }]) => ({ id, email }))
+async function ticketRecipients(db: Db, holders: TicketHolder[]) {
+  const buyerIds = new Set(holders.filter((row) => !row.attendeeEmail).map((row) => row.buyerId))
+  const buyers = await findPersonsAsShown(db, [...buyerIds])
+  const recipients = new Map<string, Addressee>()
+  for (const { id, personId, attendeeEmail, buyerId, priceCents } of holders) {
+    const email = (attendeeEmail ?? buyers.get(buyerId)?.email)?.toLowerCase()
+    if (!email) continue
+    const paid = priceCents > 0 || recipients.get(email)?.paid === true
+    recipients.set(email, { id: attendeeEmail ? (personId ?? id) : buyerId, email, paid })
+  }
+  return [...recipients.values()]
 }
 
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */
@@ -220,8 +227,7 @@ export async function changeEventStatus(
  * still at `version` and hasn't started, with every pending Order and every
  * pending and active Registration for it. Expires its open Checkouts first,
  * between locks as it calls Stripe. Cancelled is final. Returns the Event and
- * the attendees whose active Registrations it cancelled, as email recipients
- * with whether theirs was paid,
+ * one recipient per address with whether any of their active tickets was paid,
  * or undefined when the Org has no such Event. Callers check the Member may.
  */
 export async function cancelEvent(
@@ -232,11 +238,7 @@ export async function cancelEvent(
   version: number,
   personId: string,
 ): Promise<
-  | Result<
-      { event: Event; attendees: (Addressee & { paid: boolean })[] },
-      'EVENT_CONFLICT' | 'EVENT_STARTED'
-    >
-  | undefined
+  Result<{ event: Event; attendees: Addressee[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'> | undefined
 > {
   /** What Stripe said of each Checkout asked to expire, by payment id. */
   const asked = new Map<string, 'expired' | 'maybe_paid'>()
@@ -256,20 +258,16 @@ export async function cancelEvent(
       const expired = pending.filter((payment) => asked.get(payment.paymentId) === 'expired')
       await checkouts.endPayments(tx, event, idsOf(unstarted), 'cancelled')
       await checkouts.endPayments(tx, event, idsOf(expired), 'expired')
+      const holders = await activeTicketHolders(tx, event)
       const cancelled = await events.cancel(tx, event, version, personId)
-      return cancelled && ok({ cancelled })
+      return cancelled && ok({ cancelled, holders })
     })
     if (!result?.ok) return result
     if ('cancelled' in result.value) {
-      const { event, attendees } = result.value.cancelled
-      const paid = new Set(attendees.flatMap((row) => (row.paid ? [row.personId] : [])))
-      const addressees = await recipients(
-        db,
-        attendees.map((row) => row.personId),
-      )
+      const { cancelled, holders } = result.value
       return ok({
-        event: toManagedEvent(event),
-        attendees: addressees.map((addressee) => ({ ...addressee, paid: paid.has(addressee.id) })),
+        event: toManagedEvent(cancelled),
+        attendees: await ticketRecipients(db, holders),
       })
     }
     const { open } = result.value

@@ -250,14 +250,6 @@ export async function hasRegistrations(tx: EventTx, of: LockedEvent): Promise<bo
   return Boolean(found)
 }
 
-export async function attendeesOf(tx: EventTx, of: LockedEvent): Promise<string[]> {
-  const attendees = await tx
-    .select({ personId: registration.personId })
-    .from(registration)
-    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
-  return attendees.map((attendee) => attendee.personId).filter((id) => id !== null)
-}
-
 export async function updateStatus(
   tx: EventTx,
   of: LockedEvent,
@@ -274,43 +266,31 @@ export async function updateStatus(
 
 /**
  * Cancels the Event at `version` with its pending Orders and its pending and active
- * Registrations, zeroing its registered counts. Returns the Persons whose active Registrations it cancelled,
- * and whether each one's was paid.
+ * Registrations, zeroing its registered counts.
  */
 export async function cancel(
   tx: EventTx,
   of: LockedEvent,
   version: number,
   cancelledBy: string,
-): Promise<{ event: EventDetails; attendees: { personId: string; paid: boolean }[] } | undefined> {
+): Promise<EventDetails | undefined> {
   const [cancelled] = await tx
     .update(event)
     .set({ status: 'cancelled' })
     .where(and(theEvent(of), eq(event.version, version)))
     .returning(eventDetailFields)
   if (!cancelled) return undefined
-  const cancelAll = (
-    status: 'pending' | 'active',
-  ): Promise<Pick<typeof registration.$inferSelect, 'personId' | 'priceCents'>[]> =>
-    tx
-      .update(registration)
-      .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
-      .where(and(underEvent(of, registration), eq(registration.status, status)))
-      .returning({ personId: registration.personId, priceCents: registration.priceCents })
   await tx
     .update(order)
     .set({ status: 'cancelled' })
     .where(and(underEvent(of, order), eq(order.status, 'pending')))
   // Pending ones too, as their places are counted; a later payment for one leaves it cancelled.
-  await cancelAll('pending')
-  const attendees = await cancelAll('active')
+  await tx
+    .update(registration)
+    .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
+    .where(and(underEvent(of, registration), ne(registration.status, 'cancelled')))
   await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
-  return {
-    event: { ...cancelled, registeredCount: 0 },
-    attendees: attendees.flatMap(({ personId, priceCents }) =>
-      personId === null ? [] : [{ personId, paid: priceCents > 0 }],
-    ),
-  }
+  return { ...cancelled, registeredCount: 0 }
 }
 
 export async function update(

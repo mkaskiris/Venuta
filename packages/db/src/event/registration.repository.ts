@@ -43,6 +43,24 @@ const registrationFields = {
 
 type RegistrationRow = RowOf<typeof registrationFields>
 
+const holderFields = {
+  id: registration.id,
+  personId: registration.personId,
+  attendeeEmail: registration.attendeeEmail,
+  buyerId: order.personId,
+  priceCents: registration.priceCents,
+} as const
+
+export type TicketHolder = RowOf<typeof holderFields>
+
+export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<TicketHolder[]> {
+  return tx
+    .select(holderFields)
+    .from(registration)
+    .innerJoin(order, joinItsOrder)
+    .where(and(underEvent(of, registration), eq(registration.status, 'active')))
+}
+
 const activeRegistrationOf = (of: LockedEvent, personId: string): SQL | undefined =>
   and(
     underEvent(of, registration),
@@ -352,13 +370,9 @@ export function listBuyerTickets(
 }
 
 const attendeeFields = {
-  buyerId: order.personId,
-  id: registration.id,
-  personId: registration.personId,
+  ...holderFields,
   attendeeName: registration.attendeeName,
-  attendeeEmail: registration.attendeeEmail,
   status: registration.status,
-  priceCents: registration.priceCents,
   createdAt: registration.createdAt,
 } as const
 
