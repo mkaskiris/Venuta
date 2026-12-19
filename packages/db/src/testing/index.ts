@@ -4,13 +4,13 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 
-const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url))
+export const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url))
 
 /** Local docker-compose Postgres (`pnpm db:up`). Override with TEST_DATABASE_URL. */
 const defaultAdminUrl = 'postgres://venuta:venuta@localhost:5432/venuta'
 
 export interface TestDatabase {
-  /** Connection string of a fresh, fully migrated database. */
+  /** Connection string of a fresh database. */
   url: string
   /** Drops the database. */
   drop(): Promise<void>
@@ -21,7 +21,19 @@ export interface TestDatabase {
  * migration. Use it from a Vitest `globalSetup` (one database per run) and
  * `provide` the URL to tests. Never point this at Neon.
  */
-export async function createTestDatabase(
+export async function createTestDatabase(adminUrl?: string): Promise<TestDatabase> {
+  const database = await createEmptyTestDatabase(adminUrl)
+  const pool = new pg.Pool({ connectionString: database.url, max: 1 })
+  try {
+    await migrate(drizzle(pool), { migrationsFolder })
+    return database
+  } finally {
+    await pool.end()
+  }
+}
+
+/** For migration tests that need to seed rows in an earlier schema. */
+export async function createEmptyTestDatabase(
   adminUrl = process.env.TEST_DATABASE_URL ?? defaultAdminUrl,
 ): Promise<TestDatabase> {
   const name = `venuta_test_${randomBytes(6).toString('hex')}`
@@ -29,13 +41,6 @@ export async function createTestDatabase(
 
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
-
-  const pool = new pg.Pool({ connectionString: url.toString(), max: 1 })
-  try {
-    await migrate(drizzle(pool), { migrationsFolder })
-  } finally {
-    await pool.end()
-  }
 
   return {
     url: url.toString(),
