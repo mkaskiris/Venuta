@@ -238,7 +238,8 @@ export const registration = pgTable(
     check('registration_vat_amount_cents', sql`${table.vatAmountCents} >= 0`),
     check(
       'registration_checked_in_at',
-      sql`${table.checkedInAt} is null or ${table.status} = 'active'`,
+      // A cancelled Event's Registrations keep the Check-ins they had.
+      sql`${table.checkedInAt} is null or ${table.status} in ('active', 'cancelled')`,
     ),
     check(
       'registration_cancelled_at',

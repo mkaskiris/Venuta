@@ -284,7 +284,15 @@ export const event = {
 
   /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
   update: orgScopedWith({ code, version, event: eventFormInput })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED', 'CURRENCY_LOCKED'))
+    .errors(
+      errorsFor(
+        'EVENT_CONFLICT',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+        'CURRENCY_LOCKED',
+        'EVENT_HAS_CHECK_INS',
+      ),
+    )
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await updateEvent(

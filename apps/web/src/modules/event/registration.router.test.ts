@@ -58,6 +58,7 @@ function registrationsOf(context: ORPCContext, eventId: string) {
     .select()
     .from(schema.registration)
     .where(eq(schema.registration.eventId, eventId))
+    .orderBy(schema.registration.id)
 }
 
 async function registeredCountOf(context: ORPCContext, eventId: string) {
@@ -2496,6 +2497,139 @@ describe('event.update with Registrations', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(org.mailer.sent).toEqual([])
     expect(other.mailer.sent).toEqual([])
+  })
+})
+
+describe('an Event with a checked-in ticket', () => {
+  const online = { kind: 'online', url: joinLink } as const
+
+  /** `withAttendees`, with one of its active tickets checked in. */
+  async function withCheckIn() {
+    const arranged = await withAttendees()
+    const { org } = arranged
+    const ticket = (await registrationsOf(org.owner, org.id)).find((row) => row.status === 'active')
+    if (!ticket) throw new Error('No active ticket')
+    const checkedInAt = new Date('2099-05-01T09:30:00Z')
+    await markCheckedIn(org.owner, ticket.id, checkedInAt)
+    return { ...arranged, ticket, checkedInAt }
+  }
+
+  function update(context: ORPCContext, org: PublishedOrg, input: Partial<EventFormInput>) {
+    return call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, ...input },
+      },
+      { context },
+    )
+  }
+
+  function get(context: ORPCContext, org: { slug: string; code: string }) {
+    return call(event.get, { orgSlug: org.slug, code: org.code }, { context })
+  }
+
+  it.each(
+    refusals('FORBIDDEN').map(([caller, refusal]) => [caller, refusal ?? 'EVENT_HAS_CHECK_INS']),
+  )('refuses moving it online as %s with %s, changing nothing and emailing nobody', async (caller, code) => {
+    const { org, emails } = await withCheckIn()
+    const before = await registrationsOf(org.owner, org.id)
+    // On the owner's mailer, so it sees anything the call sends.
+    const context = { ...(await contextOf(caller, org)), mailer: org.mailer }
+
+    await expect(update(context, org, { location: online })).rejects.toMatchObject({
+      code,
+      defined: code === 'EVENT_HAS_CHECK_INS',
+    })
+
+    expect(await get(org.owner, org)).toMatchObject({
+      status: 'published',
+      version: org.current.version,
+      location: summit.location,
+      registeredCount: 2,
+    })
+    expect(await registrationsOf(org.owner, org.id)).toEqual(before)
+    expect(emails.flatMap((email) => sentTo(org.mailer, email))).toEqual([])
+  })
+
+  it('still takes edits that keep it in person', async () => {
+    const { org, emails } = await withCheckIn()
+
+    const updated = await update(org.owner, org, {
+      title: 'Tech Summit 2099',
+      startsAt: '2099-05-20T10:00',
+      location: { kind: 'in_person', venueName: 'Onassis Stegi', address: 'Syngrou 107, Athens' },
+    })
+
+    expect(updated).toMatchObject({
+      title: 'Tech Summit 2099',
+      location: { kind: 'in_person', venueName: 'Onassis Stegi' },
+    })
+    expect(org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()).toEqual(
+      emails.slice(0, 2).sort(),
+    )
+  })
+
+  it.each([
+    [
+      'once its Check-in is undone',
+      async ({ org, ticket }: Awaited<ReturnType<typeof withCheckIn>>) => {
+        await markCheckedIn(org.owner, ticket.id, null)
+        return org
+      },
+    ],
+    [
+      "when only another Org's Event has one",
+      async ({ org }: Awaited<ReturnType<typeof withCheckIn>>) => {
+        const { org: clean } = await withAttendees()
+        expect(clean.orgId).not.toBe(org.orgId)
+        return clean
+      },
+    ],
+  ])('moves it online %s', async (_, arrange) => {
+    const org = await arrange(await withCheckIn())
+
+    const moved = await update(org.owner, org, { location: online })
+
+    expect(moved.location).toEqual(online)
+  })
+
+  it.each([
+    'owner',
+    'admin',
+  ] as const)('is cancelled by its %s, its tickets keeping their Check-in', async (caller) => {
+    const { org, emails, ticket, checkedInAt } = await withCheckIn()
+    const context = { ...(await contextOf(caller, org)), mailer: org.mailer }
+
+    const cancelled = await cancelEvent(context, org, org.current.version)
+
+    expect(cancelled).toMatchObject({ status: 'cancelled', registeredCount: 0, checkedInCount: 0 })
+    const rows = await registrationsOf(org.owner, org.id)
+    expect(rows.map((row) => row.status)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+    expect(rows.find((row) => row.id === ticket.id)?.checkedInAt).toEqual(checkedInAt)
+    expect(org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()).toEqual(
+      emails.slice(0, 2).sort(),
+    )
+  })
+
+  it("counts only this Event's active checked-in tickets", async () => {
+    const { org } = await withCheckIn()
+    const { org: other } = await withAttendees()
+    const sibling = await call(
+      event.create,
+      { orgSlug: org.slug, event: summit },
+      { context: org.owner },
+    )
+
+    expect(await get(org.owner, org)).toMatchObject({ checkedInCount: 1 })
+    expect(await get(org.owner, { slug: org.slug, code: sibling.shortCode })).toMatchObject({
+      checkedInCount: 0,
+    })
+    expect(await get(other.owner, other)).toMatchObject({ checkedInCount: 0 })
+    await cancelEvent(org.owner, org, org.current.version)
+    expect(await get(org.owner, org)).toMatchObject({ checkedInCount: 0 })
   })
 })
 

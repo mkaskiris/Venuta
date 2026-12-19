@@ -151,8 +151,8 @@ describe('a Registration', () => {
     ).rejects.toMatchObject({ code: '23505' })
   })
 
-  it.each(['pending', 'cancelled'])('refuses Check-in while %s', async (status) => {
-    const id = await insertRegistration({ status })
+  it('refuses Check-in while pending', async () => {
+    const id = await insertRegistration({ status: 'pending' })
     await expect(
       pool.query(`update registration set checked_in_at = now() where org_id = 'org' and id = $1`, [
         id,
@@ -160,8 +160,8 @@ describe('a Registration', () => {
     ).rejects.toMatchObject({ code: '23514', constraint: 'registration_checked_in_at' })
   })
 
-  it('can be checked in and cleared while active', async () => {
-    const id = await insertRegistration({})
+  it.each(['active', 'cancelled'])('can be checked in and cleared while %s', async (status) => {
+    const id = await insertRegistration({ status })
     const checkIn = (time: string | null) =>
       pool.query(
         `update registration set checked_in_at = $2 where org_id = 'org' and id = $1 returning checked_in_at`,

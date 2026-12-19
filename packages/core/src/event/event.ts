@@ -1,7 +1,11 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
-import { activeTicketHolders, type TicketHolder } from '@venuta/db/event/registration.repository'
+import {
+  activeTicketHolders,
+  hasCheckIns,
+  type TicketHolder,
+} from '@venuta/db/event/registration.repository'
 import { hasPaid, listOfPublished } from '@venuta/db/event/ticket-type.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
@@ -123,7 +127,8 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
 /**
  * Changes the Org's Event with `shortCode`, if it is still at `version`, isn't
  * Cancelled and isn't a Published Event that has ended, or returns undefined
- * when the Org has none. Its currency changes only while it has no Orders.
+ * when the Org has none. Its currency changes only while it has no Orders, and
+ * an in-person Event moves online only while none of its tickets is checked in.
  * When its times or location changed, returns what they were and the
  * recipients for the active Registrations. Callers check the Member may.
  */
@@ -136,7 +141,11 @@ export async function updateEvent(
 ): Promise<
   | Result<
       { event: Event; change: EventChange; attendees: Addressee[] },
-      'EVENT_CONFLICT' | 'EVENT_CANCELLED' | 'EVENT_ENDED' | 'CURRENCY_LOCKED'
+      | 'EVENT_CONFLICT'
+      | 'EVENT_CANCELLED'
+      | 'EVENT_ENDED'
+      | 'CURRENCY_LOCKED'
+      | 'EVENT_HAS_CHECK_INS'
     >
   | undefined
 > {
@@ -149,6 +158,8 @@ export async function updateEvent(
     if (before.currency !== values.currency && (await events.hasOrder(tx, before))) {
       return fail('CURRENCY_LOCKED')
     }
+    const movesOnline = locationOf(before).kind === 'in_person' && input.location.kind === 'online'
+    if (movesOnline && (await hasCheckIns(tx, before))) return fail('EVENT_HAS_CHECK_INS')
     const after = await events.update(tx, before, version, values)
     if (!after) return undefined
     const event = toManagedEvent(after)

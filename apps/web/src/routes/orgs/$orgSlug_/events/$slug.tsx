@@ -321,6 +321,9 @@ function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }
         ...(event.registeredCount > 0
           ? [m.events_attendees_notified({ count: event.registeredCount })]
           : []),
+        ...(event.checkedInCount > 0
+          ? [m.events_cancel_checked_in({ count: event.checkedInCount })]
+          : []),
         ...(event.hasPaidOrders ? [m.events_cancel_refund()] : []),
       ]}
       keepLabel={m.events_cancel_keep()}
