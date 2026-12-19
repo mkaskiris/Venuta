@@ -54,4 +54,7 @@ export interface Mailer {
 }
 
 /** A message for `Mailer.sendToEach`, which addresses each copy; inline images go only through `send`. */
-export type MessageToEach = Omit<EmailMessage, 'to' | 'inlineImages'>
+export type MessageToEach = Omit<EmailMessage, 'to' | 'inlineImages'> & {
+  // `never`, not just omitted: a prebuilt message's extra properties pass `Omit` and reach every copy.
+  inlineImages?: never
+}

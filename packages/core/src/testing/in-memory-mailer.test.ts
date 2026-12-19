@@ -63,6 +63,14 @@ describe('InMemoryMailer', () => {
     ).rejects.toThrow()
   })
 
+  it('refuses inline images in a message for every recipient, even a prebuilt one', async () => {
+    const mailer = new InMemoryMailer()
+    const { to: _, ...forEveryone } = messageWithInlineImages
+
+    // @ts-expect-error Inline images are recipient-specific, so only `send` takes them.
+    await mailer.sendToEach(forEveryone, [{ email: 'ada@example.com' }])
+  })
+
   it('clears recorded messages', async () => {
     const mailer = new InMemoryMailer()
     await mailer.send({
