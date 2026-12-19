@@ -12,6 +12,7 @@ import {
   timestamp,
   unique,
   uniqueIndex,
+  uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
 import { timestamps } from '../columns.ts'
@@ -183,6 +184,8 @@ export const registration = pgTable(
     /** VAT rate in basis points: 2100 is 21%. */
     vatRateBp: integer('vat_rate_bp').notNull(),
     vatAmountCents: bigint('vat_amount_cents', { mode: 'number' }).notNull(),
+    checkedInAt: timestamp('checked_in_at', { withTimezone: true }),
+    checkInToken: uuid('check_in_token').defaultRandom().notNull().unique(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     /** Who cancelled: the attendee, or else an organizer. Null once that Person is deleted. */
     cancelledBy: text('cancelled_by').references(() => person.id, { onDelete: 'set null' }),
@@ -233,6 +236,10 @@ export const registration = pgTable(
     check('registration_price_cents', sql`${table.priceCents} >= 0`),
     check('registration_vat_rate_bp', sql`${table.vatRateBp} between 0 and 10000`),
     check('registration_vat_amount_cents', sql`${table.vatAmountCents} >= 0`),
+    check(
+      'registration_checked_in_at',
+      sql`${table.checkedInAt} is null or ${table.status} = 'active'`,
+    ),
     check(
       'registration_cancelled_at',
       sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`,

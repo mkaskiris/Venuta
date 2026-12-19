@@ -1,27 +1,38 @@
 import { eq } from 'drizzle-orm'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { order } from '../schema/index.ts'
-import { createTestDatabase, type TestDatabase } from '../testing/index.ts'
+import { createDb } from '../index.ts'
+import { order, registration } from '../schema/index.ts'
+import {
+  createEmptyTestDatabase,
+  createTestDatabase,
+  migrationsFolder,
+  type TestDatabase,
+} from '../testing/index.ts'
+import { withLockedEvent } from './event.repository.ts'
+import { register } from './registration.repository.ts'
 
 let database: TestDatabase
 let pool: pg.Pool
 
+const eventFixture = `
+  insert into organization (id, name, slug, support_email) values ('org', 'Org', 'org', 'help@org.example');
+  insert into person (id, name, email)
+    values ('ada', 'Ada', 'ada@example.com'), ('bob', 'Bob', 'bob@example.com');
+  insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+    values ('event', 'org', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+      'Europe/Athens', 'https://example.com/join', 'abcd2345', 'EUR');
+  insert into ticket_type (id, org_id, event_id, name) values ('tt', 'org', 'event', 'General');
+  insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+    values ('order', 'org', 'event', 'ada', 0, 'EUR', 'completed');
+`
+
 beforeAll(async () => {
   database = await createTestDatabase()
   pool = new pg.Pool({ connectionString: database.url })
-  await pool.query(`
-    insert into organization (id, name, slug, support_email) values ('org', 'Org', 'org', 'help@org.example');
-    insert into person (id, name, email)
-      values ('ada', 'Ada', 'ada@example.com'), ('bob', 'Bob', 'bob@example.com');
-    insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
-      values ('event', 'org', 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
-        'Europe/Athens', 'https://example.com/join', 'abcd2345', 'EUR');
-    insert into ticket_type (id, org_id, event_id, name) values ('tt', 'org', 'event', 'General');
-    insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
-      values ('order', 'org', 'event', 'ada', 0, 'EUR', 'completed');
-  `)
+  await pool.query(eventFixture)
 })
 
 afterAll(async () => {
@@ -29,7 +40,7 @@ afterAll(async () => {
   await database?.drop()
 })
 
-const registration = {
+const registrationDefaults = {
   person_id: null as string | null,
   attendee_name: null as string | null,
   attendee_email: null as string | null,
@@ -42,15 +53,16 @@ const registration = {
 
 let next = 0
 
-function insertRegistration(values: Partial<typeof registration>) {
-  const row = { ...registration, ...values }
-  return pool.query(
+async function insertRegistration(values: Partial<typeof registrationDefaults>) {
+  const id = `reg-${next++}`
+  const row = { ...registrationDefaults, ...values }
+  await pool.query(
     `insert into registration
       (id, org_id, event_id, ticket_type_id, person_id, order_id, status, price_cents, vat_rate_bp, vat_amount_cents,
        attendee_name, attendee_email, cancelled_at)
       values ($1, 'org', 'event', 'tt', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
-      `reg-${next++}`,
+      id,
       row.person_id,
       row.order_id,
       row.status,
@@ -62,6 +74,7 @@ function insertRegistration(values: Partial<typeof registration>) {
       row.status === 'cancelled' ? new Date() : null,
     ],
   )
+  return id
 }
 
 function insertOrder(values: { id?: string; total_cents?: number; status?: string }) {
@@ -73,16 +86,115 @@ function insertOrder(values: { id?: string; total_cents?: number; status?: strin
 }
 
 describe('a Registration', () => {
-  it('starts at version zero with no Attendee email changes', async () => {
+  it('gives each seat in existing and new group Orders its own token and no Check-in', async () => {
+    const upgrade = await createEmptyTestDatabase()
+    const db = createDb(upgrade.url)
+    try {
+      const checkInMigration = 21
+      const migrations = readMigrationFiles({ migrationsFolder })
+      const apply = async (from: number, to?: number) => {
+        for (const { sql } of migrations.slice(from, to)) await db.$client.query(sql.join('\n'))
+      }
+      await apply(0, checkInMigration)
+      await db.$client.query(eventFixture)
+      await db.$client.query(`
+        insert into registration (id, org_id, event_id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents, version)
+        values ('old-1', 'org', 'event', 'tt', 'order', 0, 0, 0, 3),
+               ('old-2', 'org', 'event', 'tt', 'order', 0, 0, 0, 0)
+      `)
+      await apply(checkInMigration)
+
+      const line = {
+        id: 'tt',
+        registrations: [
+          { id: 'new-1', attendee: null },
+          { id: 'new-2', attendee: null },
+        ],
+        priceCents: 0,
+        vatRateBp: 0,
+        vatAmountCents: 0,
+      }
+      await withLockedEvent(db, { orgId: 'org', shortCode: 'abcd2345' }, (tx, event) =>
+        register(tx, event, [line], 'ada', 'new-order'),
+      )
+
+      const rows = await db
+        .select()
+        .from(registration)
+        .where(eq(registration.organizationId, 'org'))
+        .orderBy(registration.id)
+      expect(rows.map((row) => [row.id, row.version, row.checkedInAt])).toEqual([
+        ['new-1', 0, null],
+        ['new-2', 0, null],
+        ['old-1', 3, null],
+        ['old-2', 0, null],
+      ])
+      const tokens = rows.map((row) => row.checkInToken)
+      for (const token of tokens) expect(token).toBeTypeOf('string')
+      expect(new Set(tokens).size).toBe(4)
+    } finally {
+      await db.$client.end()
+      await upgrade.drop()
+    }
+  })
+
+  it('refuses a duplicate Check-in token even on a cancelled seat', async () => {
+    const first = await insertRegistration({})
+    const second = await insertRegistration({ status: 'cancelled' })
+    await expect(
+      pool.query(
+        `update registration set check_in_token = (
+          select check_in_token from registration where org_id = 'org' and id = $1
+        ) where org_id = 'org' and id = $2`,
+        [first, second],
+      ),
+    ).rejects.toMatchObject({ code: '23505' })
+  })
+
+  it.each(['pending', 'cancelled'])('refuses Check-in while %s', async (status) => {
+    const id = await insertRegistration({ status })
+    await expect(
+      pool.query(`update registration set checked_in_at = now() where org_id = 'org' and id = $1`, [
+        id,
+      ]),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'registration_checked_in_at' })
+  })
+
+  it('can be checked in and cleared while active', async () => {
+    const id = await insertRegistration({})
+    const checkIn = (time: string | null) =>
+      pool.query(
+        `update registration set checked_in_at = $2 where org_id = 'org' and id = $1 returning checked_in_at`,
+        [id, time],
+      )
+    expect((await checkIn('2026-07-01T12:30:00+03:00')).rows).toEqual([
+      { checked_in_at: new Date('2026-07-01T09:30:00Z') },
+    ])
+    expect((await checkIn(null)).rows).toEqual([{ checked_in_at: null }])
+  })
+
+  it('has database defaults for version, Attendee email changes and Check-in', async () => {
     const { rows } = await pool.query(`
       select column_name, data_type, is_nullable, column_default from information_schema.columns
       where table_schema = 'public' and table_name = 'registration'
-        and column_name in ('version', 'attendee_email_changes')
-      order by column_name
+        and column_name in ('version', 'attendee_email_changes', 'check_in_token', 'checked_in_at')
+      order by column_name collate "C"
     `)
     const defaults = { data_type: 'integer', is_nullable: 'NO', column_default: '0' }
     expect(rows).toEqual([
       { column_name: 'attendee_email_changes', ...defaults },
+      {
+        column_name: 'check_in_token',
+        data_type: 'uuid',
+        is_nullable: 'NO',
+        column_default: 'gen_random_uuid()',
+      },
+      {
+        column_name: 'checked_in_at',
+        data_type: 'timestamp with time zone',
+        is_nullable: 'YES',
+        column_default: null,
+      },
       { column_name: 'version', ...defaults },
     ])
   })
@@ -102,7 +214,7 @@ describe('a Registration', () => {
     ])
   })
 
-  it.each<[string, Partial<typeof registration>, string]>([
+  it.each<[string, Partial<typeof registrationDefaults>, string]>([
     ['with only an attendee name', { attendee_name: 'Bob' }, '23514'],
     ['with only an attendee email', { attendee_email: 'bob@example.com' }, '23514'],
     ['with a Person but no attendee details', { person_id: 'bob' }, '23514'],
