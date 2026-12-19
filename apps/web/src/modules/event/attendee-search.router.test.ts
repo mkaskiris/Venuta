@@ -36,14 +36,14 @@ async function namesFound(context: ORPCContext, org: EventKey, search: string) {
 }
 
 /**
- * The owner (Owner) buys Grace Hopper's and Lin Wu's named tickets, then the Event stops naming
- * tickets and Ivy Moss buys three seats: her own and two unnamed. Grace Hopper also holds a seat
- * at the Org's other Event, and Ivy buys her own and Grace Hopper's at another Org's Event.
+ * The owner buys named tickets for Grace Hopper and Νίκος. After the Event stops naming
+ * tickets, ΚΩΣΤΑΣ buys his own seat and two unnamed ones. Grace also holds a seat at the
+ * Org's other Event, and ΚΩΣΤΑΣ buys tickets for himself and Grace at another Org's Event.
  */
 async function doorList() {
   const grace = { name: 'Grace Hopper', email: 'grace.hopper@example.com' }
   const org = await orgWithPublishedEvent({ namedTickets: true })
-  await orderNamedTickets(org, [grace, { name: 'Lin Wu', email: 'lin@example.com' }])
+  await orderNamedTickets(org, [grace, { name: 'Νίκος', email: 'nikos@example.com' }])
   await call(
     event.update,
     {
@@ -54,11 +54,11 @@ async function doorList() {
     },
     { context: org.owner },
   )
-  const ivy = await signedInPerson('Ivy Moss')
+  const kostas = await signedInPerson('ΚΩΣΤΑΣ')
   await call(
     event.register,
     { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3 }] },
-    { context: ivy },
+    { context: kostas },
   )
 
   const created = await call(
@@ -76,11 +76,11 @@ async function doorList() {
   await orderNamedTickets({ ...org, code: created.shortCode }, [grace], ticketType.id)
 
   const other = await orgWithPublishedEvent({ namedTickets: true })
-  const attendees = [{ name: 'Ivy Moss', email: await emailOf(ivy) }, grace]
+  const attendees = [{ name: 'ΚΩΣΤΑΣ', email: await emailOf(kostas) }, grace]
   await call(
     event.register,
     { code: other.code, tickets: [{ ticketTypeId: other.ticketTypeId, quantity: 2, attendees }] },
-    { context: ivy },
+    { context: kostas },
   )
 
   return org
@@ -90,12 +90,15 @@ describe('event.listRegistrations with a search', () => {
   it.each([
     ['  grace  ', ['Grace Hopper']],
     ['HOPPER@EXAMPLE', ['Grace Hopper']],
-    ['owner', ['Grace Hopper', 'Lin Wu']],
-    ['ivy', ['Ivy Moss', null, null]],
+    ['owner', ['Grace Hopper', 'Νίκος']],
+    ['ΚΩΣ', [null, null, 'ΚΩΣΤΑΣ']],
+    ['κως', [null, null, 'ΚΩΣΤΑΣ']],
+    ['κωστ', [null, null, 'ΚΩΣΤΑΣ']],
+    ['ΝΊΚΟΣ', ['Νίκος']],
     ['gr_ce', []],
     ['%', []],
     ['nobody', []],
-    ['   ', ['Grace Hopper', 'Ivy Moss', 'Lin Wu', null, null]],
+    ['   ', ['Grace Hopper', null, null, 'ΚΩΣΤΑΣ', 'Νίκος']],
   ] as const)('finds %j across pages among this Event’s Attendees and Buyers', async (search, expected) => {
     const org = await doorList()
 
@@ -108,7 +111,7 @@ describe('event.listRegistrations with a search', () => {
 
     expect(await namesFound(org.owner, org, local.slice(4, 16).toUpperCase())).toEqual([
       'Grace Hopper',
-      'Lin Wu',
+      'Νίκος',
     ])
   })
 

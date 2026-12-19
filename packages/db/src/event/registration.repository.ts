@@ -7,7 +7,6 @@ import {
   eq,
   gt,
   gte,
-  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -718,11 +717,11 @@ export type AttendeeFilter = { text: string; buyerIds: string[] }
 
 function matching(filter: AttendeeFilter | undefined): SQL | undefined {
   if (!filter) return undefined
-  // Backslash is LIKE's default escape, so the text matches literally.
-  const pattern = `%${filter.text.replace(/[\\%_]/g, '\\$&')}%`
+  const fold = (value: Column | string): SQL => sql`replace(lower(${value}), 'ς', 'σ')`
+  const has = (column: Column): SQL => sql`strpos(${fold(column)}, ${fold(filter.text)}) > 0`
   return or(
-    ilike(registration.attendeeName, pattern),
-    ilike(registration.attendeeEmail, pattern),
+    has(registration.attendeeName),
+    has(registration.attendeeEmail),
     filter.buyerIds.length ? inArray(order.personId, filter.buyerIds) : undefined,
   )
 }

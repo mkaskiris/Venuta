@@ -661,8 +661,10 @@ export async function listRegistrationsOfEvent(
  * `text`, ignoring case. Those live in `identity`, so they are matched here rather than joined.
  */
 async function buyersMatching(db: Db, orgId: string, shortCode: string, text: string) {
-  const needle = text.toLowerCase()
-  const has = (value: string) => value.toLowerCase().includes(needle)
+  // Σ can end a search prefix but sit in the middle of a name.
+  const fold = (value: string) => value.toLowerCase().replaceAll('ς', 'σ')
+  const needle = fold(text)
+  const has = (value: string) => fold(value).includes(needle)
   const buyerIds = await registrations.listBuyerIdsOfEvent(db, orgId, shortCode)
   const buyers = await findPersonsAsShown(db, buyerIds)
   return buyerIds.filter((id) => {
