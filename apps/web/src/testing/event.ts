@@ -187,6 +187,19 @@ export async function orderForOthers(org: PublishedOrg) {
   return { buyer, buyerEmail, attendee: testContext(services, headers) }
 }
 
+/** Marks the ticket `registrationId` checked in, or clears the mark with null, as no procedure does yet. */
+export function markCheckedIn(
+  context: ORPCContext,
+  registrationId: string,
+  at: Date | null = new Date(),
+) {
+  return context
+    .getDb()
+    .update(schema.registration)
+    .set({ checkedInAt: at })
+    .where(eq(schema.registration.id, registrationId))
+}
+
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */
 export function publish(
   context: ORPCContext,

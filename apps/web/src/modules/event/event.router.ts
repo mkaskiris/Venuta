@@ -168,6 +168,7 @@ export const event = {
     .input(z.object({ code, registrationId: z.string(), version, attendee: ticketAttendee }))
     .errors(
       errorsFor(
+        'TICKET_CHECKED_IN',
         'TICKET_NOT_EDITABLE',
         'REGISTRATION_CLOSED',
         'REGISTRATION_CONFLICT',
@@ -218,7 +219,14 @@ export const event = {
    */
   cancelRegistration: authed
     .input(z.object({ code, registrationId: z.string() }))
-    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_PAID', 'REGISTRATION_NOT_ACTIVE'))
+    .errors(
+      errorsFor(
+        'REGISTRATION_CLOSED',
+        'REGISTRATION_PAID',
+        'REGISTRATION_NOT_ACTIVE',
+        'TICKET_CHECKED_IN',
+      ),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await cancelRegistration(
         context.getDb(),
@@ -249,7 +257,7 @@ export const event = {
    * that is the organizer.
    */
   cancelAttendeeRegistration: orgScopedWith({ code, registrationId: z.string() })
-    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_NOT_ACTIVE'))
+    .errors(errorsFor('REGISTRATION_CLOSED', 'REGISTRATION_NOT_ACTIVE', 'TICKET_CHECKED_IN'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await cancelAttendeeRegistration(

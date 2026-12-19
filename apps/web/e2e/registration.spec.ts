@@ -1,6 +1,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
+  checkIn,
   createEvent,
   createOrg,
   newEmail,
@@ -346,4 +347,32 @@ test('a Buyer cancels one ticket of their Order, which emails its Attendee, and 
   await shot('cancelled')
   const email = await emailTo(guest, 'Your registration for Tech Summit was cancelled')
   expect(email.Text).toContain('Ada King cancelled your ticket for Tech Summit.')
+})
+
+test('a Buyer sees a checked-in ticket locked, with the rest of the Order editable', async ({
+  page,
+}) => {
+  const buyer = await signInPage(page, 'Ada King')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(buyer, org, slug)
+  const guest = newEmail()
+  await register(buyer, slug, [
+    { name: 'Ada King', email: buyer.email },
+    { name: 'Grace Hopper', email: guest },
+  ])
+  await checkIn(guest)
+  const shot = screenshots(page)
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  const grace = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  const own = tickets.getByRole('listitem').filter({ hasText: 'Your ticket' })
+  await gotoHydrated(page, `/events/${slug}`)
+
+  await expect(grace).toContainText("Checked in, so it can't be changed or cancelled")
+  await expect(grace.getByRole('button')).toHaveCount(0)
+  await expect(
+    own.getByRole('button', { name: /Cancel this General admission ticket/ }),
+  ).toBeVisible()
+  await grace.getByText('Checked in').scrollIntoViewIfNeeded()
+  await shot('checked-in-ticket')
 })

@@ -23,6 +23,8 @@ export type BusinessErrorCode =
   | 'TICKET_UNCLAIMED'
   | 'ATTENDEE_REQUIRED'
   | 'ATTENDEE_DUPLICATE'
+  /** The ticket has been checked in, so it can't be changed or cancelled. */
+  | 'TICKET_CHECKED_IN'
   /** Only an active ticket nobody has claimed can have its Attendee changed. */
   | 'TICKET_NOT_EDITABLE'
   /** The ticket changed since the write's copy (docs/adr/0005). */
