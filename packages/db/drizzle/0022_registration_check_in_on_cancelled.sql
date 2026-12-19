@@ -1,0 +1,2 @@
+ALTER TABLE "registration" DROP CONSTRAINT "registration_checked_in_at";--> statement-breakpoint
+ALTER TABLE "registration" ADD CONSTRAINT "registration_checked_in_at" CHECK ("registration"."checked_in_at" is null or "registration"."status" in ('active', 'cancelled'));
