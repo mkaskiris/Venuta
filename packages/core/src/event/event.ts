@@ -22,7 +22,7 @@ import { eventSlug, newShortCode } from './short-code.ts'
 /** Tries before giving up on a free short code; a collision is already rare. */
 const shortCodeTries = 5
 
-/** Tries to cancel an Event before giving up; each retry is only for buyers who started a Checkout during the last. */
+/** Waves of new Checkouts a cancel expires before giving up; each after the first is buyers who started one during the last. */
 const cancelTries = 5
 
 /** Checkouts expired at once, to stay well under Stripe's rate limit. */
@@ -270,11 +270,14 @@ export async function cancelEvent(
 > {
   /** What Stripe said of each Checkout asked to expire, by payment id. */
   const asked = new Map<string, 'expired' | 'maybe_paid'>()
-  for (let attempt = 0; attempt < cancelTries; attempt++) {
+  /** Every open Checkout seen so far, by payment id, to count only the waves of new ones. */
+  const seen = new Set<string>()
+  let waves = 0
+  for (;;) {
     const result = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
       if (event.version !== version || event.status !== 'published') return fail('EVENT_CONFLICT')
       if (hasStarted(event, new Date())) return fail('EVENT_STARTED')
-      // Checked again on each retry: a ticket may be checked in while Stripe is called.
+      // Checked on every round: a ticket may be checked in while Stripe is called.
       if (await hasCheckIns(tx, event)) return fail('EVENT_HAS_CHECK_INS')
       const pending = await checkouts.lockPendingPayments(tx, event)
       const open = pending.flatMap(({ paymentId, accountId, checkoutId }) =>
@@ -301,17 +304,20 @@ export async function cancelEvent(
       })
     }
     const { open } = result.value
-    for (let start = 0; start < open.length; start += expireBatch) {
-      await Promise.all(
-        open.slice(start, start + expireBatch).map(async ({ paymentId, accountId, checkoutId }) => {
-          const answer = await payments.expireCheckout(accountId, checkoutId)
-          // An account out of reach can't say, and mustn't keep the Event from being cancelled.
-          asked.set(paymentId, answer.ok && !answer.value.paid ? 'expired' : 'maybe_paid')
-        }),
-      )
+    if (open.some(({ paymentId }) => !seen.has(paymentId))) waves++
+    if (waves > cancelTries) {
+      throw new Error(`Event ${shortCode} still had new Checkouts after ${cancelTries} tries`)
     }
+    for (const { paymentId } of open) seen.add(paymentId)
+    // One batch per round, so the next round's lock rechecks the Event before Stripe is called again.
+    await Promise.all(
+      open.slice(0, expireBatch).map(async ({ paymentId, accountId, checkoutId }) => {
+        const answer = await payments.expireCheckout(accountId, checkoutId)
+        // An account out of reach can't say, and mustn't keep the Event from being cancelled.
+        asked.set(paymentId, answer.ok && !answer.value.paid ? 'expired' : 'maybe_paid')
+      }),
+    )
   }
-  throw new Error(`Event ${shortCode} still had new Checkouts after ${cancelTries} tries`)
 }
 
 /**

@@ -1779,6 +1779,78 @@ describe('an Event with pending payments', () => {
     expect(org.mailer.sent).toEqual([])
   })
 
+  it('stops expiring Checkouts after the batch in which a ticket is checked in', async () => {
+    const org = await orgWithPaidTicketType()
+    await register(await signedInPerson('Arriving'), org.code, org.ticketTypeId)
+    for (let n = 0; n < 11; n++) await buy(await signedInPerson(`Buyer ${n}`), org)
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...args) => {
+      await checkInTheActiveTicket(org)
+      return expire(...args)
+    })
+
+    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toMatchObject({
+      code: 'EVENT_HAS_CHECK_INS',
+    })
+
+    const statuses = org.payments.checkouts.map((row) => row.status)
+    expect(statuses.filter((status) => status === 'expired')).toHaveLength(10)
+    expect(statuses.filter((status) => status === 'open')).toHaveLength(1)
+    expect(await statusOf(org)).toBe('published')
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('cancels with more open Checkouts than one batch, expiring them all', async () => {
+    const org = await orgWithPaidTicketType()
+    for (let n = 0; n < 11; n++) await buy(await signedInPerson(`Buyer ${n}`), org)
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    expect(org.payments.checkouts.map((row) => row.status)).toEqual(Array(11).fill('expired'))
+    expect(await statusOf(org)).toBe('cancelled')
+  })
+
+  it('refuses with the Check-in, not the retry limit, when a ticket is checked in during the last wave of new Checkouts', async () => {
+    const org = await orgWithPaidTicketType()
+    await register(await signedInPerson('Arriving'), org.code, org.ticketTypeId)
+    await buy(await signedInPerson('First'), org)
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    let waves = 0
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementation(async (...args) => {
+      waves++
+      await buy(await signedInPerson(`Late ${waves}`), org)
+      if (waves === 5) await checkInTheActiveTicket(org)
+      return expire(...args)
+    })
+
+    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toMatchObject({
+      code: 'EVENT_HAS_CHECK_INS',
+    })
+
+    expect(waves).toBe(5)
+    expect(await statusOf(org)).toBe('published')
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('gives up when new Checkouts keep arriving while it expires the last ones', async () => {
+    const org = await orgWithPaidTicketType()
+    await buy(await signedInPerson('First'), org)
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    let waves = 0
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementation(async (...args) => {
+      waves++
+      await buy(await signedInPerson(`Late ${waves}`), org)
+      return expire(...args)
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toThrow()
+
+    log.mockRestore()
+    expect(waves).toBe(5)
+    expect(await statusOf(org)).toBe('published')
+  })
+
   it('stays Published with its pending rows when Stripe fails to expire a Checkout', async () => {
     const org = await orgWithPaidTicketType()
     await buy(await signedInPerson('Buyer'), org)
