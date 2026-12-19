@@ -248,12 +248,11 @@ export async function changeEventStatus(
 
 /**
  * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
- * still at `version`, hasn't started and has no checked-in ticket, with every
- * pending Order and every pending and active Registration for it. Expires its
- * open Checkouts first, between locks as it calls Stripe. Cancelled is final.
- * Returns the Event and one recipient per address with whether any of their
- * active tickets was paid, or undefined when the Org has no such Event. Callers
- * check the Member may.
+ * still at `version` and hasn't started, with every pending Order and every
+ * pending and active Registration for it. Expires its open Checkouts first,
+ * between locks as it calls Stripe. Cancelled is final. Returns the Event and
+ * one recipient per address with whether any of their active tickets was paid,
+ * or undefined when the Org has no such Event. Callers check the Member may.
  */
 export async function cancelEvent(
   db: Db,
@@ -263,23 +262,14 @@ export async function cancelEvent(
   version: number,
   personId: string,
 ): Promise<
-  | Result<
-      { event: Event; attendees: Addressee[] },
-      'EVENT_CONFLICT' | 'EVENT_STARTED' | 'EVENT_HAS_CHECK_INS'
-    >
-  | undefined
+  Result<{ event: Event; attendees: Addressee[] }, 'EVENT_CONFLICT' | 'EVENT_STARTED'> | undefined
 > {
   /** What Stripe said of each Checkout asked to expire, by payment id. */
   const asked = new Map<string, 'expired' | 'maybe_paid'>()
-  /** The payment ids of the open Checkouts the current try set out to expire. */
-  let tried = new Set<string>()
-  let tries = 0
-  for (;;) {
+  for (let attempt = 0; attempt < cancelTries; attempt++) {
     const result = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
       if (event.version !== version || event.status !== 'published') return fail('EVENT_CONFLICT')
       if (hasStarted(event, new Date())) return fail('EVENT_STARTED')
-      // Checked on every round: a ticket may be checked in while Stripe is called.
-      if (await hasCheckIns(tx, event)) return fail('EVENT_HAS_CHECK_INS')
       const pending = await checkouts.lockPendingPayments(tx, event)
       const open = pending.flatMap(({ paymentId, accountId, checkoutId }) =>
         checkoutId && !asked.has(paymentId) ? [{ paymentId, accountId, checkoutId }] : [],
@@ -305,24 +295,17 @@ export async function cancelEvent(
       })
     }
     const { open } = result.value
-    let batch = open.filter(({ paymentId }) => tried.has(paymentId))
-    // A new try starts only once the last one's Checkouts are all asked and new ones remain.
-    if (!batch.length) {
-      if (++tries > cancelTries) {
-        throw new Error(`Event ${shortCode} still had new Checkouts after ${cancelTries} tries`)
-      }
-      tried = new Set(open.map(({ paymentId }) => paymentId))
-      batch = open
+    for (let start = 0; start < open.length; start += expireBatch) {
+      await Promise.all(
+        open.slice(start, start + expireBatch).map(async ({ paymentId, accountId, checkoutId }) => {
+          const answer = await payments.expireCheckout(accountId, checkoutId)
+          // An account out of reach can't say, and mustn't keep the Event from being cancelled.
+          asked.set(paymentId, answer.ok && !answer.value.paid ? 'expired' : 'maybe_paid')
+        }),
+      )
     }
-    // One batch per round, so the next round's lock rechecks the Event before Stripe is called again.
-    await Promise.all(
-      batch.slice(0, expireBatch).map(async ({ paymentId, accountId, checkoutId }) => {
-        const answer = await payments.expireCheckout(accountId, checkoutId)
-        // An account out of reach can't say, and mustn't keep the Event from being cancelled.
-        asked.set(paymentId, answer.ok && !answer.value.paid ? 'expired' : 'maybe_paid')
-      }),
-    )
   }
+  throw new Error(`Event ${shortCode} still had new Checkouts after ${cancelTries} tries`)
 }
 
 /**

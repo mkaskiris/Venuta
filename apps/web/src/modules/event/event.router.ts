@@ -340,7 +340,7 @@ export const event = {
    * paid Registration that the organizer handles refunds.
    */
   cancel: orgScopedWith({ code, version })
-    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_STARTED', 'EVENT_HAS_CHECK_INS'))
+    .errors(errorsFor('EVENT_CONFLICT', 'EVENT_STARTED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await cancelEvent(
