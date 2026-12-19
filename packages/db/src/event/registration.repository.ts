@@ -68,17 +68,27 @@ export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<Ticke
     .where(and(underEvent(of, registration), eq(registration.status, 'active')))
 }
 
+/** Whether the Registration has been marked as attended. */
+const checkedIn: SQL<boolean> = sql<boolean>`${registration.checkedInAt} is not null`
+
+/** A fresh admission code, for each change of a ticket's holder, so earlier copies stop working. */
+const newCheckInToken: SQL = sql`gen_random_uuid()`
+
 /** The Event's Registration `id`, active or not, with its Order's Buyer, or undefined. */
 export async function findTicket(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-): Promise<(TicketHolder & Pick<RegistrationRow, 'status' | 'ticketTypeId'>) | undefined> {
+): Promise<
+  | (TicketHolder & Pick<RegistrationRow, 'status' | 'ticketTypeId'> & { checkedIn: boolean })
+  | undefined
+> {
   const [found] = await tx
     .select({
       ...holderFields,
       status: registration.status,
       ticketTypeId: registration.ticketTypeId,
+      checkedIn,
     })
     .from(registration)
     .innerJoin(order, joinItsOrder)
@@ -117,9 +127,9 @@ export function findClaimState(
   of: LockedEvent,
   personId: string,
   email: string,
-): Promise<Pick<RegistrationRow, 'id' | 'personId'>[]> {
+): Promise<(Pick<RegistrationRow, 'id' | 'personId'> & { checkedIn: boolean })[]> {
   return tx
-    .select({ id: registration.id, personId: registration.personId })
+    .select({ id: registration.id, personId: registration.personId, checkedIn })
     .from(registration)
     .where(
       and(
@@ -130,16 +140,26 @@ export function findClaimState(
     )
 }
 
+/** Links the unclaimed ticket `id` to `personId`, with a new code; throws when it was checked in. */
 export async function claim(
   tx: EventTx,
   of: LockedEvent,
   id: string,
   personId: string,
 ): Promise<void> {
-  await tx
+  const [claimed] = await tx
     .update(registration)
-    .set({ personId })
-    .where(and(underEvent(of, registration), eq(registration.id, id)))
+    .set({ personId, checkInToken: newCheckInToken })
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.id, id),
+        isNull(registration.personId),
+        isNull(registration.checkedInAt),
+      ),
+    )
+    .returning({ id: registration.id })
+  if (!claimed) throw new Error(`Registration ${id} changed under the Event lock`)
 }
 
 const attendeeEditFields = {
@@ -149,6 +169,7 @@ const attendeeEditFields = {
   attendeeEmail: registration.attendeeEmail,
   attendeeEmailChanges: registration.attendeeEmailChanges,
   version: registration.version,
+  checkedIn,
 } as const
 
 /** The Event's Registration `id` from an Order `buyerId` placed, or undefined. */
@@ -188,8 +209,9 @@ export function findLiveOthers(
 }
 
 /**
- * Names the Registration's Attendee from its `version`, linking it to `personId` when set,
- * and counts an email change when `emailChanged`. Throws when the version moved under the lock.
+ * Names the Registration's Attendee from its `version`, linking it to `personId` when set.
+ * `emailChanged` counts an email change and gives the ticket a new code. Throws when the
+ * version moved under the lock.
  */
 export async function editAttendee(
   tx: EventTx,
@@ -206,6 +228,7 @@ export async function editAttendee(
       attendeeEmailChanges: attendee.emailChanged
         ? sql`${registration.attendeeEmailChanges} + 1`
         : undefined,
+      checkInToken: attendee.emailChanged ? newCheckInToken : undefined,
       version: sql`${registration.version} + 1`,
     })
     .where(
@@ -213,6 +236,7 @@ export async function editAttendee(
         underEvent(of, registration),
         eq(registration.id, which.id),
         eq(registration.version, which.version),
+        isNull(registration.checkedInAt),
       ),
     )
     .returning({ version: registration.version })
@@ -352,7 +376,10 @@ export async function register(
   }
 }
 
-/** Cancels the Registration and frees its place; throws when it is already cancelled, so a place is freed once. */
+/**
+ * Cancels the Registration and frees its place; throws when it is already cancelled, so a
+ * place is freed once, or checked in.
+ */
 export async function cancel(
   tx: EventTx,
   of: LockedEvent,
@@ -367,10 +394,12 @@ export async function cancel(
         underEvent(of, registration),
         eq(registration.id, which.id),
         ne(registration.status, 'cancelled'),
+        isNull(registration.checkedInAt),
       ),
     )
     .returning({ id: registration.id })
-  if (!cancelled.length) throw new Error(`Registration ${which.id} is already cancelled`)
+  if (!cancelled.length)
+    throw new Error(`Registration ${which.id} is already cancelled or checked in`)
   await tx
     .update(ticketType)
     .set({ registeredCount: sql`${ticketType.registeredCount} - 1` })
@@ -462,11 +491,12 @@ const ticketFields = {
   ticketType: ticketType.name,
   priceCents: registration.priceCents,
   claimed: sql<boolean>`${registration.personId} is not null`,
+  checkedIn,
 } as const
 
 /**
  * Buyers see their whole Orders. Other Attendees see only their own ticket.
- * `edit` is set on a Buyer's unclaimed ticket, with the email they typed for it.
+ * `edit` is set on a Buyer's unclaimed ticket not checked in, with the email they typed for it.
  */
 export async function listVisibleTickets(
   db: Db,
@@ -487,7 +517,7 @@ export async function listVisibleTickets(
       ...ticketFields,
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
-      editable: sql<boolean>`${bought} and ${registration.personId} is null`,
+      editable: sql<boolean>`${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,
       attendeeEmail: registration.attendeeEmail,
       version: registration.version,
     })
@@ -517,6 +547,7 @@ const attendeeFields = {
   attendeeName: registration.attendeeName,
   status: registration.status,
   createdAt: registration.createdAt,
+  checkedIn,
 } as const
 
 /**

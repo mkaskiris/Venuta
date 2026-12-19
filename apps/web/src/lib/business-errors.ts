@@ -27,6 +27,7 @@ export const businessErrors = {
   ATTENDEE_DUPLICATE: { status: 409, message: m.registration_attendee_duplicate() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   TICKET_UNCLAIMED: { status: 409, message: m.registration_unclaimed() },
+  TICKET_CHECKED_IN: { status: 409, message: m.registration_ticket_checked_in_error() },
   TICKET_NOT_EDITABLE: { status: 409, message: m.registration_ticket_not_editable() },
   REGISTRATION_CONFLICT: { status: 409, message: m.registration_conflict() },
   ATTENDEE_EMAIL_LIMIT: { status: 409, message: m.registration_attendee_email_limit() },

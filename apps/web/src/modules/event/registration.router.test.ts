@@ -28,6 +28,7 @@ import {
   cancelEvent,
   cancelOwnTicket,
   cancelTicket,
+  markCheckedIn,
   moveEvent,
   orderForOthers,
   orderNamedTickets,
@@ -322,6 +323,12 @@ describe('editing an unclaimed ticket', () => {
     return row
   }
 
+  async function tokenOf(context: ORPCContext, id: string) {
+    const token = (await rowOf(context, id))?.checkInToken
+    if (!token) throw new Error(`No ticket ${id}`)
+    return token
+  }
+
   it('lets the Buyer name an unnamed ticket and emails only its Attendee', async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
@@ -335,6 +342,7 @@ describe('editing an unclaimed ticket', () => {
     ])
     const unnamed = listed?.[1]
     if (!unnamed?.edit) throw new Error('No editable ticket')
+    const token = await tokenOf(buyer, unnamed.id)
     const mailer = new InMemoryMailer()
 
     const saved = await editAttendee(
@@ -353,6 +361,7 @@ describe('editing an unclaimed ticket', () => {
       personId: null,
       attendeeEmailChanges: 1,
     })
+    expect(await tokenOf(buyer, unnamed.id)).not.toBe(token)
     expect(mailer.sent).toHaveLength(1)
     const [message] = sentTo(mailer, guest.email)
     expect(message?.subject).toBe('You have a ticket for Tech Summit')
@@ -368,6 +377,8 @@ describe('editing an unclaimed ticket', () => {
     const ticket = ticketOf(old.email)
 
     await editAttendee(org.owner, org.code, ticket, { name: renamed.name, email: renamed.email })
+    const moved = await tokenOf(org.owner, ticket.id)
+    expect(moved).not.toBe(ticket.checkInToken)
 
     expect(org.mailer.sent.map((message) => message.to)).toEqual([[{ email: renamed.email }]])
     await signUpVerifiedAndSignIn(services.auth, services.mailer, old)
@@ -377,6 +388,7 @@ describe('editing an unclaimed ticket', () => {
       attendeeEmail: renamed.email,
       version: 1,
       attendeeEmailChanges: 1,
+      checkInToken: moved,
     })
     await signUpVerifiedAndSignIn(services.auth, services.mailer, renamed)
     const person = await personByEmail(services.db, renamed.email)
@@ -393,6 +405,7 @@ describe('editing an unclaimed ticket', () => {
       attendeeName: 'Grace Hopper',
       version: 1,
       attendeeEmailChanges: 0,
+      checkInToken: ticket.checkInToken,
     })
     expect(org.mailer.sent).toEqual([])
   })
@@ -426,7 +439,11 @@ describe('editing an unclaimed ticket', () => {
       code,
       defined: true,
     })
-    expect(await rowOf(context, ticket.id)).toMatchObject({ version: 0, attendeeEmail: email })
+    expect(await rowOf(context, ticket.id)).toMatchObject({
+      version: 0,
+      attendeeEmail: email,
+      checkInToken: ticket.checkInToken,
+    })
     expect(org.mailer.sent).toEqual([])
   })
 
@@ -434,6 +451,7 @@ describe('editing an unclaimed ticket', () => {
     const { org, ticketOf } = await orderedFor([guest])
     const ticket = ticketOf(guest.email)
     await editAttendee(org.owner, org.code, ticket, lin)
+    const token = await tokenOf(org.owner, ticket.id)
     org.mailer.clear()
 
     await expect(
@@ -443,6 +461,7 @@ describe('editing an unclaimed ticket', () => {
       ...{ attendeeName: lin.name, attendeeEmail: lin.email },
       version: 1,
       attendeeEmailChanges: 1,
+      checkInToken: token,
     })
     expect(org.mailer.sent).toEqual([])
   })
@@ -482,6 +501,7 @@ describe('editing an unclaimed ticket', () => {
     expect(await rowOf(org.owner, ticket.id)).toMatchObject({
       version: 0,
       attendeeEmail: guest.email,
+      checkInToken: ticket.checkInToken,
     })
     expect(org.mailer.sent).toEqual([])
   })
@@ -499,6 +519,7 @@ describe('editing an unclaimed ticket', () => {
         personId: owner?.id,
         attendeeEmail: email,
       })
+      expect(await tokenOf(org.owner, ticket.id)).not.toBe(ticket.checkInToken)
       expect(org.mailer.sent).toEqual([])
       expect((await viewOf(org.owner, org.code)).viewer).toMatchObject({ registered: true })
     })
@@ -685,6 +706,173 @@ describe('claiming tickets at sign-in', () => {
     expect((await viewOf(active.owner, active.code)).viewer?.tickets).toMatchObject([
       { attendeeName: 'Other' },
     ])
+  })
+
+  it('skips a checked-in ticket without blocking sign-in or other Events, and claims it once the mark is cleared', async () => {
+    const services = createTestAuth()
+    const input = newSignUp('Grace')
+    const marked = await orgWithPublishedEvent({ namedTickets: true })
+    const other = await orgWithPublishedEvent({ namedTickets: true })
+    for (const org of [marked, other]) await orderNamedTickets(org, [input])
+    const [ordered] = await registrationsOf(marked.owner, marked.id)
+    if (!ordered) throw new Error('No ticket')
+    await markCheckedIn(marked.owner, ordered.id)
+    const [ticket] = await registrationsOf(marked.owner, marked.id)
+    const [otherTicket] = await registrationsOf(other.owner, other.id)
+    if (!ticket || !otherTicket) throw new Error('No tickets')
+
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+
+    expect(await services.auth.api.getSession({ headers })).toBeTruthy()
+    const person = await personByEmail(services.db, input.email)
+    expect(await registrationsOf(marked.owner, marked.id)).toEqual([ticket])
+    const [claimedOther] = await registrationsOf(other.owner, other.id)
+    expect(claimedOther).toMatchObject({ personId: person?.id })
+    expect(claimedOther?.checkInToken).not.toBe(otherTicket.checkInToken)
+
+    await markCheckedIn(marked.owner, ticket.id, null)
+    await services.auth.api.signInEmail({ body: input })
+    const [claimed] = await registrationsOf(marked.owner, marked.id)
+    expect(claimed).toMatchObject({ personId: person?.id, checkedInAt: null })
+    expect(claimed?.checkInToken).not.toBe(ticket.checkInToken)
+
+    await services.auth.api.signInEmail({ body: input })
+    expect(await registrationsOf(marked.owner, marked.id)).toEqual([claimed])
+    expect(await registrationsOf(other.owner, other.id)).toEqual([claimedOther])
+  })
+})
+
+describe('a checked-in ticket', () => {
+  /**
+   * Ada's Order of named tickets: her own, Grace's, which Grace claimed, and Lin's, unclaimed,
+   * on an Org with an admin. Each context sends with its own mailer.
+   */
+  async function adasOrder() {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const { buyer, attendee } = await orderForOthers(org)
+    const admin = await signedInMember(org.orgId, 'admin')
+    const rows = await registrationsOf(org.owner, org.id)
+    const ticketOf = (name: string) => {
+      const found = rows.find((row) => row.attendeeName === name)
+      if (!found) throw new Error(`No ticket for ${name}`)
+      return found
+    }
+    const withMailer = (context: ORPCContext) => ({ ...context, mailer: new InMemoryMailer() })
+    const callers = {
+      buyer: withMailer(buyer),
+      attendee: withMailer(attendee),
+      owner: withMailer(org.owner),
+      admin: withMailer(admin),
+    }
+    return {
+      org,
+      ...callers,
+      ada: ticketOf('Ada'),
+      grace: ticketOf('Grace'),
+      lin: ticketOf('Lin'),
+      sent: () => Object.values(callers).flatMap(({ mailer }) => mailer.sent),
+    }
+  }
+
+  type Arranged = Awaited<ReturnType<typeof adasOrder>>
+
+  function editAttendee(
+    context: ORPCContext,
+    code: string,
+    ticket: { id: string; version: number },
+  ) {
+    const attendee = { name: 'Max', email: 'max@example.com' }
+    const input = { code, registrationId: ticket.id, version: ticket.version, attendee }
+    return call(event.editAttendee, input, { context })
+  }
+
+  function cancelAsOrganizer(context: ORPCContext, org: PublishedOrg, registrationId: string) {
+    const input = { orgSlug: org.slug, code: org.code, registrationId }
+    return call(event.cancelAttendeeRegistration, input, { context })
+  }
+
+  const actions = {
+    'the Buyer edits': (a: Arranged) => editAttendee(a.buyer, a.org.code, a.lin),
+    'the Buyer cancels': (a: Arranged) => cancelTicket(a.buyer, a.org.code, a.lin.id),
+    'its claimed Attendee cancels': (a: Arranged) =>
+      cancelTicket(a.attendee, a.org.code, a.grace.id),
+    'the owner cancels': (a: Arranged) => cancelAsOrganizer(a.owner, a.org, a.lin.id),
+    'an admin cancels': (a: Arranged) => cancelAsOrganizer(a.admin, a.org, a.lin.id),
+  }
+
+  it.each(
+    Object.keys(actions) as (keyof typeof actions)[],
+  )('is refused when %s it, changing nothing and emailing nobody', async (action) => {
+    const arranged = await adasOrder()
+    const { org } = arranged
+    const target = action === 'its claimed Attendee cancels' ? arranged.grace : arranged.lin
+    await markCheckedIn(org.owner, target.id)
+    const before = await registrationsOf(org.owner, org.id)
+    const count = await registeredCountOf(org.owner, org.id)
+
+    await expect(actions[action](arranged)).rejects.toMatchObject({
+      code: 'TICKET_CHECKED_IN',
+      defined: true,
+      message: "This ticket has been checked in, so it can't be changed or cancelled.",
+    })
+
+    expect(await registrationsOf(org.owner, org.id)).toEqual(before)
+    expect(await registeredCountOf(org.owner, org.id)).toBe(count)
+    expect(arranged.sent()).toEqual([])
+  })
+
+  it('leaves the Order’s other tickets to the usual rules', async () => {
+    const { org, buyer, owner, ada, grace, lin } = await adasOrder()
+    await markCheckedIn(org.owner, grace.id)
+
+    expect(await editAttendee(buyer, org.code, lin)).toEqual({ version: 1 })
+    await cancelTicket(buyer, org.code, lin.id)
+    await cancelAsOrganizer(owner, org, ada.id)
+
+    const rows = await registrationsOf(org.owner, org.id)
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.status]))).toEqual({
+      [ada.id]: 'cancelled',
+      [grace.id]: 'active',
+      [lin.id]: 'cancelled',
+    })
+    expect(buyer.mailer.sent.map((message) => message.to)).toEqual([
+      [{ email: 'max@example.com' }],
+      [{ email: 'max@example.com' }],
+    ])
+    expect(owner.mailer.sent.map((message) => message.to)).toEqual([[{ email: ada.attendeeEmail }]])
+  })
+
+  it('shows the Buyer, its Attendee and the organizers it is checked in, without its code', async () => {
+    const { org, buyer, attendee, grace, lin } = await adasOrder()
+    await markCheckedIn(org.owner, grace.id)
+    await markCheckedIn(org.owner, lin.id)
+
+    const bought = (await viewOf(buyer, org.code)).viewer?.tickets
+    const held = (await viewOf(attendee, org.code)).viewer?.tickets
+    const listed = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+
+    expect(bought).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ attendeeName: 'Ada', checkedIn: false }),
+        expect.objectContaining({ attendeeName: 'Grace', checkedIn: true, edit: null }),
+        expect.objectContaining({ attendeeName: 'Lin', checkedIn: true, edit: null }),
+      ]),
+    )
+    expect(held).toMatchObject([{ own: true, checkedIn: true }])
+    expect(listed.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Ada', checkedIn: false }),
+        expect.objectContaining({ name: 'Grace', checkedIn: true }),
+      ]),
+    )
+    const rows = await registrationsOf(org.owner, org.id)
+    for (const response of [bought, held, listed]) {
+      for (const row of rows) expect(JSON.stringify(response)).not.toContain(row.checkInToken)
+    }
   })
 })
 
@@ -1471,6 +1659,7 @@ describe('event.listRegistrations', () => {
         invoiceUrl: null,
         payment: null,
         checkCreditNote: false,
+        checkedIn: false,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])
@@ -1838,6 +2027,7 @@ describe('event.getPublished for an attendee', () => {
         orderId: null,
         own: true,
         claimed: true,
+        checkedIn: false,
         edit: null,
       },
     ])
