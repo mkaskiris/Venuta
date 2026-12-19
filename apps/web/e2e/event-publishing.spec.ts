@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
   createEvent,
@@ -11,7 +10,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { gotoHydrated } from './session'
+import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -166,20 +165,3 @@ test('an owner cannot publish while a save is pending, nor save while publishing
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await expect(save).toBeEnabled()
 })
-
-/** Holds the next request to `url` until the returned function is called. */
-async function holdRequest(page: Page, url: string) {
-  let release = () => {}
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route(
-    url,
-    async (route) => {
-      await released
-      await route.continue()
-    },
-    { times: 1 },
-  )
-  return release
-}

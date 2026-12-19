@@ -17,7 +17,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
-import { gotoHydrated } from './session'
+import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
 /** Scrolls the attendee list to the top of the page, below the Event's form, for the screenshot. */
@@ -285,7 +285,10 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await showAttendees(page)
   await shot('search')
 
+  const releaseSearch = await holdRequest(page, '**/api/rpc/event/listRegistrations')
   await search.fill('  ADA buy ')
+  await expect(seats).toHaveCount(0)
+  releaseSearch()
   await expect(seats).toHaveCount(3)
   await expect(loadMore).toBeHidden()
   const unassigned = seats.filter({ hasText: 'Unassigned' })
@@ -315,16 +318,18 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await expect(seats).toHaveCount(0)
   await shot('no-match')
 
-  await search.fill('example.com')
-  await expect(seats).toHaveCount(20)
-  await loadMore.click()
-  await expect(seats).toHaveCount(23)
-  await search.fill('example.co')
-  await expect(seats).toHaveCount(20)
-  await expect(loadMore).toBeVisible()
+  for (const term of ['example.com', '']) {
+    await search.fill(term)
+    await expect(seats).toHaveCount(20)
+    await loadMore.click()
+    await expect(seats).toHaveCount(23)
+    await search.fill('Bo Filler')
+    await expect(seats).toHaveCount(10)
+    await search.fill(term)
+    await expect(seats).toHaveCount(20)
+    await expect(loadMore).toBeVisible()
+  }
 
-  await search.fill('')
-  await expect(seats).toHaveCount(20)
   await expect(seats.filter({ hasText: 'Ada Buyer' })).toHaveCount(0)
   await expect(page.getByText(/Nobody/)).toHaveCount(0)
   await shot('cleared')

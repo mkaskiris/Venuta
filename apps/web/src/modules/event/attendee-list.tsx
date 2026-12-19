@@ -57,6 +57,7 @@ export function AttendeeList({
   event: Event
   canCancel: boolean
 }) {
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode, search))
   const pages = registrations.data?.pages
@@ -176,6 +177,15 @@ export function AttendeeList({
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
+  function changeSearch(next: string) {
+    if (next.trim() !== search.trim()) {
+      // A revisited search would otherwise restore every page previously loaded.
+      const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, next)
+      void queryClient.resetQueries({ queryKey, exact: true })
+    }
+    setSearch(next)
+  }
+
   return (
     <section className="space-y-3">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -204,10 +214,13 @@ export function AttendeeList({
           placeholder={m.attendees_search_placeholder()}
           maxLength={searchLimits.text}
           value={search}
-          onChange={(change) => setSearch(change.target.value)}
+          onChange={(change) => changeSearch(change.target.value)}
         />
       </div>
-      {pages && data.length === 0 && !registrations.isPlaceholderData ? (
+      {registrations.isPending ? (
+        <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
+      ) : null}
+      {pages && data.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {search.trim()
             ? m.attendees_search_empty({ search: search.trim() })

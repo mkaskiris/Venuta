@@ -1,4 +1,4 @@
-import { keepPreviousData, type QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { Event, TicketType } from '@venuta/core'
 import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
@@ -40,13 +40,11 @@ export function cacheTicketTypes(
 
 /**
  * The Registrations for the Org's Event with short code `code`, newest first, those whose
- * Attendee or Buyer matches `search` when it isn't blank. A new search starts from the first
- * page and keeps showing the last results until its own arrive.
+ * Attendee or Buyer matches `search` when it isn't blank.
  */
 export function eventRegistrationsQuery(orgSlug: string, code: string, search = '') {
   return orpc.event.listRegistrations.infiniteOptions({
     input: (cursor: string | undefined) => ({ orgSlug, code, search: search.trim(), cursor }),
-    placeholderData: keepPreviousData,
     ...paging,
   })
 }
