@@ -9,7 +9,8 @@ export class InMemoryMailer implements Mailer {
   async send(message: EmailMessage): Promise<void> {
     const failing = message.to.find((address) => this.#failing.has(address.email))
     if (failing) throw new Error(`Sending to ${failing.email} failed`)
-    this.sent.push(message)
+    // A copy, as a provider has it once sent: later changes to the caller's bytes don't reach it.
+    this.sent.push(structuredClone(message))
   }
 
   sendToEach<TRecipient extends Recipient>(
