@@ -6,6 +6,7 @@ import {
   type Recipient,
   sendToEachLimited,
 } from '@venuta/core'
+import { base64 } from './base64.ts'
 
 export interface LocalMailerOptions {
   /** Mailpit base URL, e.g. http://localhost:8025 */
@@ -39,11 +40,7 @@ export class LocalMailer implements Mailer {
         Subject: message.subject,
         HTML: message.html,
         Text: message.text ?? '',
-        Attachments: message.attachments?.map((attachment) => ({
-          Filename: attachment.filename,
-          ContentType: attachment.contentType,
-          Content: base64(attachment.content),
-        })),
+        Attachments: attachmentsOf(message),
       }),
     })
 
@@ -60,11 +57,22 @@ export class LocalMailer implements Mailer {
   }
 }
 
-/** `text` as UTF-8, in base64. Workers have no Buffer, so this goes through btoa. */
-function base64(text: string) {
-  let binary = ''
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
-  return btoa(binary)
+/** Files and inline images, as Mailpit's `Attachments`; one with a `ContentID` is inline. */
+function attachmentsOf({ attachments = [], inlineImages = [] }: EmailMessage) {
+  if (!attachments.length && !inlineImages.length) return undefined
+  return [
+    ...attachments.map((attachment) => ({
+      Filename: attachment.filename,
+      ContentType: attachment.contentType,
+      Content: base64(attachment.content),
+    })),
+    ...inlineImages.map((image) => ({
+      Filename: `${image.contentId}.png`,
+      ContentType: 'image/png',
+      ContentID: image.contentId,
+      Content: base64(image.content),
+    })),
+  ]
 }
 
 function toMailpit(address: EmailAddress) {
