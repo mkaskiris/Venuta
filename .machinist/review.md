@@ -1,6 +1,6 @@
 # Venuta review checklist
 
-The factory's reviewer reads this from `main` and applies it on top of its own steps.
+Apply the [impact policy](../.claude/skills/venuta-review/findings.md) from the default branch to every item below. On a re-review, restrict the checklist to the earlier blockers and regressions in the fix. Keep mandatory checks.
 
 - **Spec:** check the diff against the ticket's acceptance criteria and Decisions with
   [`.claude/skills/venuta-review/spec.md`](../.claude/skills/venuta-review/spec.md).
@@ -10,12 +10,7 @@ The factory's reviewer reads this from `main` and applies it on top of its own s
 - **Every surface:** walk AGENTS.md "Hit every surface" (roles, tenancy, reverse states, side
   effects, Paraglide text, docs) and flag the entries the change reaches but misses.
 - **Duplicates:** `node .claude/skills/venuta-review/scripts/duplicates.mjs origin/HEAD` lists
-  copy-pasted blocks the diff touches. A copied rule, query or check is a finding (the copies
-  drift apart); look-alike markup isn't.
+  copy-pasted blocks the diff touches. Report only duplication with concrete impact.
 - **Proof:** `pnpm verify` must pass on the branch; run it, don't trust the builder's notes.
 
-Those files ask for their own findings format; write findings in the factory's
-`review.json` instead, each `text` naming the rule it breaks and the file that states it
-("duplicated logic" for a duplicate), so the retro can spot a mistake that recurs. A missing
-or unshown acceptance criterion, a defect, a missed surface or a red `pnpm verify` is unambiguous. A
-finding that needs a product decision, or one an ADR or the ticket's Decisions say is intended, is ambiguous or not a finding.
+Use the factory's `review.json`. Only blockers go in `findings`. Each `text` names the affected person, realistic trigger and likelihood, consequence, and the rule and its source. Put non-blocking advisories in `summary` only. Decide ambiguity after assessing impact. A blocker requiring a product decision is ambiguous. Respect intentional behaviour documented in Decisions or an ADR.

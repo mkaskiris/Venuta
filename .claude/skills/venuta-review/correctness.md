@@ -2,7 +2,7 @@
 
 Will this code break? Hunt for defects the other axes don't look for.
 
-Read the diff (`git diff <fixed point>...HEAD`) and enough surrounding code to follow each changed path end to end. Look for:
+Apply the [impact policy](findings.md) before exploring edge cases. Read the scoped diff and enough surrounding code to follow each changed path end to end. Look for:
 
 - **Logic**: off-by-one, wrong conditions, unhandled null or empty, error paths that swallow or leak.
 - **Tenancy and access**: a query or procedure reachable across orgs, a missing permission check.

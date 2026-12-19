@@ -10,6 +10,7 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
 - **Every ticket** uses the body below, whether `venuta-tickets` made it or it was filed mid-thread (a follow-up, a review finding, a retro item). Fill Decisions with what the conversation settled, and Open questions with what it didn't; the thread that picks the ticket up starts from both.
 - **Delegating** to the factory (the `Venuta Factory` app, which reads only the title and description, and asks nothing while it builds) waits until every blocker is Done, since the factory ignores "blocked by".
 - **Readiness**, before a ticket gets `ready-for-agent`:
+  - It passes [Worth building](#worth-building), and its What to build says who needs it and what goes wrong without it.
   - Open questions is "None": answer each fork with the user and move it into Decisions.
   - Every column the ticket needs exists or is built by a schema ticket that blocks it; it never decides one.
   - Each acceptance criterion names its seam and can be checked from the description alone.
@@ -18,11 +19,23 @@ Specs, tickets and wayfinder maps live in **Linear**, via the project MCP server
   - No other open ticket changes the same flow or adds a migration, unless one blocks the other.
   - Decisions settled in comments are copied into the description: the factory never reads comments.
 
+## Worth building
+
+Run this on every story, and on every rule that blocks, limits or forces a step on someone, before it becomes a ticket. An edge case it rules out gets no acceptance criterion.
+
+- **Who hits it, and how often?** Name the person and the ordinary moment it happens in. "Two things in the same second" is not an ordinary moment.
+- **What goes wrong without it?** If they can simply retry or fix it themselves, leave it out. Lost data, wrong payments, security and cross-Org leaks count even when rare.
+- **Does the rule survive a bad day?** Walk it through at real scale and under pressure. "Undo every Check-in before cancelling" fails when a flood closes the venue an hour before the start and 200 people are already inside.
+- **Would less do?** Try nothing, then a warning, then a block. Block only what can't be put right afterwards.
+- **Why now?** Name what is unusable without it. Otherwise it goes to Backlog.
+
+A story or rule that fails is put to the user with ➡️ cut, simplify or defer; never drop it silently.
+
 ## Ticket body
 
 ```md
 ## What to build
-The end-to-end behaviour, from the user's perspective.
+The end-to-end behaviour, from the user's perspective: who needs it, and what goes wrong without it.
 
 ## Acceptance criteria
 - [ ] ... (seam: unit | oRPC | route | e2e)
