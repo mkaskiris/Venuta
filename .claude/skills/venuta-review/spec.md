@@ -2,7 +2,7 @@
 
 Does the diff do what the ticket or spec asked, and only that?
 
-Read the spec and its acceptance criteria first, then the diff (`git diff <fixed point>...HEAD`, `git log <fixed point>..HEAD`). Report:
+Read the spec and its acceptance criteria first, then the scoped diff. Apply the [impact policy](findings.md) to these candidates.
 
 - **Missing or partial**: a requirement or acceptance criterion the diff does not meet. P1, or P0 if it's the core of the ticket.
 - **Wrong**: looks implemented, but the behaviour differs from what the spec says. P1.

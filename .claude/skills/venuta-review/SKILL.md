@@ -19,7 +19,9 @@ In order: a ticket id in the commit messages or branch name (fetch via [tracker.
 
 ## 3. Dispatch in parallel
 
-One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location. Reviewers cannot reach Linear, so paste the spec's acceptance criteria, plus any decisions the user made since, into the Spec brief. Paste the duplicated blocks into the Correctness brief (the Spec brief when Correctness doesn't run): a copied rule, query or check is a finding with rule `smell: duplicated logic`, since the copies drift apart; look-alike markup isn't.
+For a re-review, pass the prior blockers and reviewed commit (or the exact fix patch for uncommitted work) before clearing the findings folder. Use only the fix diff and relevant context. Apply [Impact](findings.md) throughout, including when briefing other review agents.
+
+One `venuta-reviewer` per axis, all in a single message. Each brief carries only pointers: the fixed point, the axis file, and the spec location. Reviewers cannot reach Linear, so paste the spec's acceptance criteria, plus any decisions the user made since, into the Spec brief. Paste the duplicated blocks into the Correctness brief (the Spec brief when Correctness doesn't run): report duplicated logic only when it causes a concrete problem under the impact policy.
 
 Use the [interactive assignments](../venuta-mode/models.json) and [dispatch instructions](../venuta-mode/SKILL.md#2-delegate) for both axes. Both use the `venuta-reviewer` brief.
 
@@ -40,4 +42,4 @@ The script deduplicates, applies the confidence and quote rules, sorts, and comp
 
 ## 5. Report
 
-The script's output, your drops, and the verdict. Once the PR exists, post the output on it as one comment folded in `<details><summary>Review: <verdict></summary>` (`gh pr comment --body-file`); `venuta-retro` reads it to spot mistakes that recur across PRs. Fixes within the ticket's scope go to a builder without asking, within the retry cap in [gates.md](../venuta-mode/gates.md). A fix that changes scope or behaviour the ticket didn't ask for goes to the user first.
+The script's output, your drops, and the verdict. Once the PR exists, post the output on it as one comment folded in `<details><summary>Review: <verdict></summary>` (`gh pr comment --body-file`); `venuta-retro` reads it to spot mistakes that recur across PRs. Only in-scope blockers go to a builder without asking, within the retry cap in [gates.md](../venuta-mode/gates.md). Advisories never trigger edits, retries or a merge hold. A blocking fix that changes scope or behaviour the ticket didn't ask for goes to the user first.

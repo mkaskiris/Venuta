@@ -22,7 +22,7 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S** | `pnpm verify` |
 | **M** | `pnpm verify`, then review: Spec |
-| **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's decisions as settled), then a Correctness re-check of the simplify diff alone |
+| **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's settled decisions and the [review impact policy](../venuta-review/findings.md)), then a Correctness re-check of the simplify diff alone |
 | **Risk** | Adds the Correctness reviewer, whatever the size |
 
 Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), the builder trims comments to AGENTS.md "Taste" first.

@@ -26,10 +26,11 @@ for (const f of raw) {
   if (!f.quote?.trim()) f.confidence = Math.min(f.confidence, NO_QUOTE_CAP)
 }
 
-// Deduplicate on file:line. The worst severity wins; agreement across axes raises confidence.
+// Keep advice and prior defects from raising a new blocker's severity or confidence.
+const blocks = (f) => f.severity === 'P0' || f.severity === 'P1'
 const merged = new Map()
 for (const f of raw) {
-  const key = `${f.file}:${f.line}`
+  const key = `${f.file}:${f.line}:${Boolean(f.preExisting)}:${blocks(f)}`
   const prev = merged.get(key)
   if (!prev) {
     merged.set(key, { ...f, issues: [f.issue] })
@@ -42,7 +43,6 @@ for (const f of raw) {
     axes,
     issues: [...prev.issues, f.issue],
     confidence: Math.max(prev.confidence, f.confidence),
-    preExisting: prev.preExisting && f.preExisting,
   })
 }
 for (const f of merged.values()) {
@@ -62,11 +62,16 @@ const row = (f, i) =>
   `${i + 1}. **${f.severity}** (${f.confidence}, ${f.axes.join('+')}) \`${f.file}:${f.line}\`: ` +
   `${f.issues.join(' / ')}\n   rule: ${f.rule}\n   cause: ${f.cause ?? '(none given)'}\n   fix: ${f.fix}`
 
-const has = (s) => fresh.some((f) => f.severity === s)
-const verdict = has('P0') || has('P1') ? 'Not ready' : has('P2') ? 'Ready with fixes' : 'Ready'
+const blockers = fresh.filter(blocks)
+const advisories = fresh.filter((f) => !blocks(f))
+const verdict = blockers.length ? 'Not ready' : 'Ready'
 
 console.log('## Findings\n')
-console.log(fresh.length ? fresh.map(row).join('\n') : 'None.')
+console.log(blockers.length ? blockers.map(row).join('\n') : 'None.')
+if (advisories.length) {
+  console.log('\n## Advisories (non-blocking)\n')
+  console.log(advisories.map(row).join('\n'))
+}
 if (preExisting.length) {
   console.log('\n## Pre-existing (not caused by this diff)\n')
   console.log(preExisting.map(row).join('\n'))
