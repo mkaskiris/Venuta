@@ -23,24 +23,26 @@ function codesOf(context: ORPCContext, code: string) {
   return call(event.ticketCodes, { code }, { context })
 }
 
-/** The Event's stored seats, each with its current code. */
-function seatsOf(context: ORPCContext, eventId: string) {
-  return context
+/** The Event's stored seats, each with its current code, by Attendee name. */
+async function seatsOf(context: ORPCContext, eventId: string) {
+  const rows = await context
     .getDb()
     .select({
       id: schema.registration.id,
-      personId: schema.registration.personId,
       attendeeName: schema.registration.attendeeName,
       checkInToken: schema.registration.checkInToken,
     })
     .from(schema.registration)
     .where(eq(schema.registration.eventId, eventId))
-}
-
-async function tokenOf(context: ORPCContext, eventId: string, attendeeName: string) {
-  const seat = (await seatsOf(context, eventId)).find((row) => row.attendeeName === attendeeName)
-  if (!seat) throw new Error(`No seat for ${attendeeName}`)
-  return seat.checkInToken
+  return {
+    all: rows.map(({ id, checkInToken }) => ({ id, checkInToken })),
+    named: (...names: string[]) =>
+      names.map((name) => {
+        const seat = rows.find((row) => row.attendeeName === name)
+        if (!seat) throw new Error(`No seat for ${name}`)
+        return { id: seat.id, checkInToken: seat.checkInToken }
+      }),
+  }
 }
 
 /** Ada's active seat at a Published in-person Event, unless `input` says otherwise. */
@@ -55,33 +57,14 @@ describe('event.ticketCodes', () => {
   it("gives the Buyer their own and unclaimed seats' codes, and a claimant only their own", async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const { buyer, attendee } = await orderForOthers(org)
-    const seat = (name: string) => tokenOf(org.owner, org.id, name)
 
-    expect(await codesOf(buyer, org.code)).toEqual([
-      {
-        id: expect.any(String),
-        ticketType: 'General admission',
-        attendeeName: 'Ada',
-        own: true,
-        checkInToken: await seat('Ada'),
-      },
-      {
-        id: expect.any(String),
-        ticketType: 'General admission',
-        attendeeName: 'Lin',
-        own: false,
-        checkInToken: await seat('Lin'),
-      },
-    ])
-    expect(await codesOf(attendee, org.code)).toEqual([
-      {
-        id: expect.any(String),
-        ticketType: 'General admission',
-        attendeeName: 'Grace',
-        own: true,
-        checkInToken: await seat('Grace'),
-      },
-    ])
+    const bought = await codesOf(buyer, org.code)
+    const claimed = await codesOf(attendee, org.code)
+
+    const seats = await seatsOf(org.owner, org.id)
+    expect(bought).toHaveLength(2)
+    expect(bought).toEqual(expect.arrayContaining(seats.named('Ada', 'Lin')))
+    expect(claimed).toEqual(seats.named('Grace'))
   })
 
   it("gives the Buyer a distinct code for each of a group's unnamed seats", async () => {
@@ -92,17 +75,9 @@ describe('event.ticketCodes', () => {
 
     const codes = await codesOf(buyer, org.code)
 
-    const seats = await seatsOf(org.owner, org.id)
-    expect(codes.map(({ id, checkInToken }) => ({ id, checkInToken }))).toEqual(
-      expect.arrayContaining(seats.map(({ id, checkInToken }) => ({ id, checkInToken }))),
-    )
     expect(codes).toHaveLength(3)
+    expect(codes).toEqual(expect.arrayContaining((await seatsOf(org.owner, org.id)).all))
     expect(new Set(codes.map((code) => code.checkInToken)).size).toBe(3)
-    expect(codes.map(({ own, attendeeName }) => ({ own, attendeeName }))).toEqual([
-      { own: true, attendeeName: expect.anything() },
-      { own: false, attendeeName: null },
-      { own: false, attendeeName: null },
-    ])
   })
 
   const seats = {

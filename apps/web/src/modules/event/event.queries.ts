@@ -64,10 +64,19 @@ export function myEventsQuery() {
   return orpc.event.listMine.queryOptions()
 }
 
-/** Marks what a Registration change shows stale: the Event's public page and "Your Events". */
+/** The QR codes the signed-in Person may show at the door of the Event with short code `code`. */
+export function ticketCodesQuery(code: string) {
+  return orpc.event.ticketCodes.queryOptions({ input: { code } })
+}
+
+/**
+ * Marks what a Registration change shows stale: the Event's public page, its codes for the
+ * door and "Your Events".
+ */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
+    queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey }),
   ])
 }

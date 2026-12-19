@@ -601,13 +601,6 @@ export async function listVisibleTickets(
   }))
 }
 
-const ticketCodeFields = {
-  id: registration.id,
-  ticketType: ticketType.name,
-  attendeeName: registration.attendeeName,
-  checkInToken: registration.checkInToken,
-} as const
-
 /**
  * The active seats whose QR code `personId` may show: those linked to them, and the unclaimed
  * ones of their Orders. Each carries its Event's state, to decide whether it admits Check-ins.
@@ -617,36 +610,28 @@ export function listTicketCodes(
   shortCode: string,
   personId: string,
 ): Promise<
-  (RowOf<typeof ticketCodeFields> & {
-    own: boolean
+  (Pick<typeof registration.$inferSelect, 'id' | 'checkInToken'> & {
     event: Pick<typeof event.$inferSelect, 'status' | 'endsAt' | 'onlineUrl'>
   })[]
 > {
-  const own = eq(registration.personId, personId)
-  const unclaimedOfBuyer = and(eq(order.personId, personId), isNull(registration.personId))
   return db
     .select({
-      ...ticketCodeFields,
-      own: sql<boolean>`coalesce(${own}, false)`,
+      id: registration.id,
+      checkInToken: registration.checkInToken,
       event: { status: event.status, endsAt: event.endsAt, onlineUrl: event.onlineUrl },
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
-    .innerJoin(ticketType, joinItsTicketType)
     .where(
       and(
         eq(event.shortCode, shortCode),
         eq(registration.status, 'active'),
-        or(own, unclaimedOfBuyer),
+        or(
+          eq(registration.personId, personId),
+          and(eq(order.personId, personId), isNull(registration.personId)),
+        ),
       ),
-    )
-    .orderBy(
-      asc(order.createdAt),
-      asc(order.id),
-      desc(sql`coalesce(${own}, false)`),
-      asc(ticketType.name),
-      asc(registration.id),
     )
 }
 

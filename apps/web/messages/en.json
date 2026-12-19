@@ -255,6 +255,8 @@
   "registration_additional_hint": "You already have a ticket. All additional tickets will be unnamed.",
   "registration_more": "Get more tickets",
   "registration_your_tickets": "Your tickets",
+  "registration_ticket_codes_hint": "Show each ticket's code at the entrance. Staff can also find a ticket by name.",
+  "registration_ticket_code_label": "QR code for ticket {ticket}: {type}, {holder}",
   "registration_register": "Register",
   "registration_registering": "Registering…",
   "registration_buy": "Buy tickets · {total}",

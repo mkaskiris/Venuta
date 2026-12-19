@@ -13,8 +13,13 @@ import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
+import {
+  invalidateRegistration,
+  publishedEventQuery,
+  ticketCodesQuery,
+} from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
+import { ticketCode } from '#/modules/event/ticket-code'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { useResetSession } from '#/modules/identity/auth-card'
 import { CodeSignIn } from '#/modules/identity/code-sign-in'
@@ -406,7 +411,12 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
         <CardContent className="space-y-4">
           {viewer ? status() : null}
           {viewer?.tickets.length ? (
-            <YourTickets tickets={viewer.tickets} code={event.shortCode} canEdit={!started} />
+            <YourTickets
+              tickets={viewer.tickets}
+              code={event.shortCode}
+              canEdit={!started}
+              inPerson={event.location.kind === 'in_person'}
+            />
           ) : null}
           <ul className="divide-y border-y">
             {event.ticketTypes.map((ticketType) => (
@@ -562,22 +572,32 @@ type YourTicket = NonNullable<PublishedEventPage['viewer']>['tickets'][number]
 /**
  * The viewer's tickets. Until the Event starts, the Buyer names or renames an unclaimed one,
  * and cancels any free one; an attendee cancels their own free one. A checked-in one is locked.
+ * At an in-person Event, each one its holder may show at the door has its QR code, which only
+ * the browser fetches, so no server-rendered page holds one.
  */
 function YourTickets({
   tickets,
   code,
   canEdit,
+  inPerson,
 }: {
   tickets: YourTicket[]
   code: string
   canEdit: boolean
+  inPerson: boolean
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   // A Reload remounts the form with the refetched ticket and its version.
   const [loads, setLoads] = useState(0)
+  const { data: codes } = useQuery({ ...ticketCodesQuery(code), enabled: inPerson })
+  const tokenOf = (ticket: YourTicket) =>
+    codes?.find((seat) => seat.id === ticket.id)?.checkInToken ?? null
   return (
     <div className="space-y-2">
       <h3 className="font-semibold">{m.registration_your_tickets()}</h3>
+      {codes?.length ? (
+        <p className="text-sm text-muted-foreground">{m.registration_ticket_codes_hint()}</p>
+      ) : null}
       <ol className="space-y-1 text-sm">
         {tickets.map((ticket, index) => (
           <li
@@ -592,9 +612,7 @@ function YourTickets({
               <span className="wrap-anywhere">{ticket.ticketType}</span>
               <span className="flex items-center gap-2">
                 <span className="text-right text-muted-foreground wrap-anywhere">
-                  {ticket.own
-                    ? m.registration_yours()
-                    : (ticket.attendeeName ?? m.attendees_unnamed())}
+                  {holderOf(ticket)}
                   {!ticket.own && ticket.attendeeName !== null ? (
                     <span className="block text-xs">
                       {ticket.claimed ? m.attendees_claimed() : m.attendees_unclaimed()}
@@ -622,6 +640,14 @@ function YourTickets({
             {ticket.checkedIn ? (
               <p className="text-xs text-muted-foreground">{m.registration_ticket_checked_in()}</p>
             ) : null}
+            <TicketCode
+              checkInToken={editing === ticket.id ? null : tokenOf(ticket)}
+              label={m.registration_ticket_code_label({
+                ticket: index + 1,
+                type: ticket.ticketType,
+                holder: holderOf(ticket),
+              })}
+            />
             {canEdit && ticket.edit && editing === ticket.id ? (
               <AttendeeForm
                 key={loads}
@@ -639,12 +665,37 @@ function YourTickets({
   )
 }
 
+function holderOf(ticket: YourTicket) {
+  return ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed())
+}
+
+/**
+ * The QR code of a seat's `checkInToken`, when the viewer may show one: dark modules on white
+ * with the 4-module quiet zone scanners need, in any colour scheme.
+ */
+function TicketCode({ checkInToken, label }: { checkInToken: string | null; label: string }) {
+  if (!checkInToken) return null
+  const { size, path } = ticketCode(checkInToken)
+  const quietZone = 4
+  const side = size + 2 * quietZone
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={`${-quietZone} ${-quietZone} ${side} ${side}`}
+      shapeRendering="crispEdges"
+      className="my-2 size-40"
+    >
+      <rect x={-quietZone} y={-quietZone} width={side} height={side} fill="#fff" />
+      <path d={path} fill="#000" />
+    </svg>
+  )
+}
+
 /** Cancels one free ticket once the viewer confirms, saying who will be emailed. */
 function CancelTicket({ code, ticket }: { code: string; ticket: YourTicket }) {
   const queryClient = useQueryClient()
-  const holder = ticket.own
-    ? m.registration_yours()
-    : (ticket.attendeeName ?? m.attendees_unnamed())
+  const holder = holderOf(ticket)
   const cancel = useMutation(
     orpc.event.cancelRegistration.mutationOptions({
       // On failure too: the page may be out of date, e.g. an organizer already cancelled it.
