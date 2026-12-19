@@ -1,8 +1,10 @@
 import {
   addMember,
   cancelEvent,
+  checkIn,
   createEvent,
   createOrg,
+  newEmail,
   publishEvent,
   register,
   signedInPerson,
@@ -74,4 +76,51 @@ test("a staff Member sees that a Cancelled Event can't be edited", async ({ page
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('cancelled-read-only')
+})
+
+test('an admin is told to undo Check-ins before cancelling or moving an Event online, and can still edit it', async ({
+  page,
+  request,
+}) => {
+  const admin = await signInPage(page, 'Adam Admin')
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, admin, 'admin')
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(owner, org, slug)
+  const guest = newEmail()
+  await register(owner, slug, [{ name: 'Grace Hopper', email: guest }])
+  await checkIn(guest)
+  const refusal =
+    'Someone has been checked in. Undo every Check-in first, then cancel this Event or move it online.'
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await expect(page.getByText('1 registered')).toBeVisible()
+  await shot('published-event')
+
+  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(dialog).toContainText(refusal)
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('cancel-refused')
+  await dialog.getByRole('button', { name: 'Keep Event' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('main > header').getByText('Published', { exact: true })).toBeVisible()
+
+  await page.getByLabel('Location').selectOption('online')
+  await page.getByLabel('Join link').fill('https://meet.example.com/summit')
+  await page.getByRole('button', { name: 'Save' }).click()
+  const form = page.locator('form')
+  await expect(form.getByText(refusal)).toBeVisible()
+  await shot('move-online-refused')
+
+  await page.getByLabel('Location').selectOption('in_person')
+  await page.getByLabel('Title').fill('Tech Summit 2099')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Event saved.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tech Summit 2099' })).toBeVisible()
+  await expect(page.getByText('Megaron')).toBeVisible()
+  await shot('in-person-edit-saved')
 })
