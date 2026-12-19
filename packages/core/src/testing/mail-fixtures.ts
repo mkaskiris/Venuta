@@ -2,13 +2,13 @@ import type { EmailMessage } from '../mail/mailer.ts'
 
 const png = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
 
-/** A 1×1 red PNG. */
+/** A 48×48 red PNG. */
 export const redPng = png(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+  'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OMQ0AAAgDsKmZf0GIwQXhaFIBzbSvREhISEhISEhISEhISEhISEhISEhISEhISEjozgKL7GiXhJ7JqQAAAABJRU5ErkJggg==',
 )
-/** A 2×1 blue PNG: rendered, it is told apart from `redPng` by its width. */
+/** A 96×48 blue PNG: rendered, it is told apart from `redPng` by its width. */
 export const bluePng = png(
-  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAAwCAIAAABhdOiYAAAAVklEQVR42u3QQQkAAAgEsCtjMuNbwgb+hcESLNXDIQoECRIkSJAgQYIQJEiQIEGCBAlCkCBBggQJEiQIQYIECRIkSJAgQQgSJEiQIEGCBCFIkCBBgn5YxUEXh1Dd5x0AAAAASUVORK5CYII=',
 )
 
 export const calendarFile = {

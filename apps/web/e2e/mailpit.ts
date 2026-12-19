@@ -1,6 +1,13 @@
 import { expect } from '@playwright/test'
 
-const mailpitUrl = process.env.MAILPIT_URL ?? 'http://localhost:8025'
+export const mailpitUrl = process.env.MAILPIT_URL ?? 'http://localhost:8025'
+
+interface MailpitPart {
+  PartID: string
+  FileName: string
+  ContentType: string
+  ContentID: string
+}
 
 interface MailpitSearch {
   messages: { ID: string }[]
@@ -27,8 +34,10 @@ export async function emailTo(to: string, subject?: string) {
     .toBeTruthy()
 
   return (await (await fetch(`${mailpitUrl}/api/v1/message/${id}`)).json()) as {
+    ID: string
     Text: string
-    Attachments: { FileName: string; ContentType: string }[]
+    Attachments: MailpitPart[]
+    Inline: MailpitPart[]
   }
 }
 
@@ -45,4 +54,10 @@ export async function codeFor(email: string) {
   const code = Text.match(/\b\d{6}\b/)?.[0]
   if (!code) throw new Error('No six-digit code in the sign-in email')
   return code
+}
+
+/** The bytes of one part (an attachment or inline image) of a message from `emailTo`. */
+export async function partOf(message: { ID: string }, part: MailpitPart) {
+  const response = await fetch(`${mailpitUrl}/api/v1/message/${message.ID}/part/${part.PartID}`)
+  return new Uint8Array(await response.arrayBuffer())
 }
