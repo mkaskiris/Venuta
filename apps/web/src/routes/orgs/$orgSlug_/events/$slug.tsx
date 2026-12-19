@@ -17,7 +17,7 @@ import { AttendeeList } from '#/modules/event/attendee-list'
 import {
   cacheEvent,
   eventQuery,
-  eventRegistrationsKey,
+  invalidateEventSeats,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { EventForm, eventValues } from '#/modules/event/event-form'
@@ -298,9 +298,7 @@ function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }
       onSuccess: (cancelled) => {
         onWritten(cancelled.version)
         cacheEvent(queryClient, orgSlug, cancelled)
-        void queryClient.invalidateQueries({
-          queryKey: eventRegistrationsKey(orgSlug, event.shortCode),
-        })
+        void invalidateEventSeats(queryClient, orgSlug, event.shortCode)
         void queryClient.invalidateQueries({
           queryKey: ticketTypesQuery(orgSlug, event.shortCode).queryKey,
         })

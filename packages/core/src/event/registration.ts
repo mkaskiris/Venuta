@@ -6,7 +6,7 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
-import { admitsCheckIns } from './check-in.ts'
+import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, recipientOf, supportEmailOf, toEvent } from './event.ts'
 import {
@@ -602,17 +602,21 @@ export async function listRegisteredEvents(db: Db, personId: string) {
  * email, its Ticket Type, the price they hold and, unless they bought it, its
  * Buyer, and how many paid Orders of the Event still need a refund. A non-blank
  * `search` keeps the seats whose Attendee or Buyer has it, trimmed and taken
- * literally, in their name or email, ignoring case. `payments` links each
- * payment and invoice in the provider's dashboard; null for a reader who may not
- * refund it. Callers check that the reader may see the Registrations.
+ * literally, in their name or email, ignoring case. `attendance` keeps only the
+ * active seats checked in, or not. `payments` links each payment and invoice in the
+ * provider's dashboard; null for a reader who may not refund it. Callers check that
+ * the reader may see the Registrations.
  */
 export async function listRegistrationsOfEvent(
   db: Db,
   payments: Payments | null,
   orgId: string,
   shortCode: string,
-  page: PageInput,
-  search = '',
+  {
+    search = '',
+    attendance,
+    ...page
+  }: PageInput & { search?: string | undefined; attendance?: AttendanceFilter | undefined },
 ) {
   const text = search.trim()
   const { items, nextCursor, needsRefundCount } = await registrations.listOfEvent(
@@ -620,7 +624,12 @@ export async function listRegistrationsOfEvent(
     orgId,
     shortCode,
     page,
-    text ? { text, buyerIds: await buyersMatching(db, orgId, shortCode, text) } : undefined,
+    {
+      search: text
+        ? { text, buyerIds: await buyersMatching(db, orgId, shortCode, text) }
+        : undefined,
+      attendance,
+    },
   )
   const persons = await findPersonsAsShown(
     db,
@@ -671,6 +680,15 @@ async function buyersMatching(db: Db, orgId: string, shortCode: string, text: st
     const buyer = buyers.get(id)
     return buyer !== undefined && (has(buyer.name) || has(buyer.email))
   })
+}
+
+/**
+ * How many active seats at the Org's Event with `shortCode` are checked in, out of all of
+ * them, on every page and whatever the list's search; null when the Org has no such Event.
+ * Callers check that the reader may see the Registrations.
+ */
+export function attendanceOfEvent(db: Db, orgId: string, shortCode: string) {
+  return registrations.countAttendance(db, orgId, shortCode)
 }
 
 /** A Registration as the Event's attendee list shows it: its `status` says whether it is still active. */

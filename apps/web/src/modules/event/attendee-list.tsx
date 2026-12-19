@@ -1,7 +1,12 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee, Event } from '@venuta/core'
-import { admitsCheckIns, searchLimits } from '@venuta/core/rules'
+import {
+  type AttendanceFilter,
+  admitsCheckIns,
+  attendanceFilters,
+  searchLimits,
+} from '@venuta/core/rules'
 import { useMemo, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
@@ -9,6 +14,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { StatusText } from '#/components/ui/status-text'
 import {
   Table,
@@ -26,9 +32,10 @@ import {
   paymentLabel,
 } from '#/modules/event/attendee-status'
 import {
+  eventAttendanceQuery,
   eventQuery,
-  eventRegistrationsKey,
   eventRegistrationsQuery,
+  invalidateEventSeats,
   publishedEventQuery,
 } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
@@ -39,14 +46,22 @@ import { m } from '#/paraglide/messages'
 const features = tableFeatures({})
 const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
+/** How often an open list rechecks seats another Member changed; TanStack Query skips hidden tabs. */
+const livePolling = { refetchInterval: 5_000 }
+
+const attendanceLabels = {
+  checked_in: () => m.attendees_attendance_checked_in(),
+  not_checked_in: () => m.attendees_attendance_not_checked_in(),
+} satisfies Record<AttendanceFilter, () => string>
 
 /**
  * The Event's Registrations, newest first, each with its Ticket Type, its Buyer unless they
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
- * the active count against capacity and how many paid Orders still need a refund. Every
- * Member sees it, searches it by Attendee or Buyer, and checks seats in or undoes their
- * Check-in; owners and admins (`canCancel`) cancel one and get the Stripe link of each one
- * needing a refund, and of each invoice whose refund should have a credit note.
+ * the active count against capacity, how many active seats are checked in, and how many paid
+ * Orders still need a refund. Every Member sees it, searches it by Attendee or Buyer, narrows
+ * it to the active seats checked in or not, and checks seats in or undoes their Check-in;
+ * owners and admins (`canCancel`) cancel one and get the Stripe link of each one needing a
+ * refund, and of each invoice whose refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,
@@ -59,7 +74,12 @@ export function AttendeeList({
 }) {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
-  const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode, search))
+  const [attendance, setAttendance] = useState<AttendanceFilter>()
+  const registrations = useInfiniteQuery({
+    ...eventRegistrationsQuery(orgSlug, event.shortCode, search, attendance),
+    ...livePolling,
+  })
+  const totals = useQuery({ ...eventAttendanceQuery(orgSlug, event.shortCode), ...livePolling })
   const pages = registrations.data?.pages
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
   // Every page counts the whole Event; the first is always loaded.
@@ -177,24 +197,31 @@ export function AttendeeList({
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
-  function changeSearch(next: string) {
-    if (next.trim() !== search.trim()) {
-      // A revisited search would otherwise restore every page previously loaded.
-      const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, next)
+  function show(next: { search: string; attendance: AttendanceFilter | undefined }) {
+    if (next.search.trim() !== search.trim() || next.attendance !== attendance) {
+      // A revisited list would otherwise restore every page previously loaded.
+      const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, next.search, next.attendance)
       void queryClient.resetQueries({ queryKey, exact: true })
     }
-    setSearch(next)
+    setSearch(next.search)
+    setAttendance(next.attendance)
   }
 
   return (
     <section className="space-y-3">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-2xl">{m.attendees_title()}</h2>
-        <p className="text-sm text-muted-foreground">
-          {event.capacity === null
-            ? m.attendees_count({ registered: event.registeredCount })
-            : m.attendees_count_of({ registered: event.registeredCount, capacity: event.capacity })}
-        </p>
+        <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+          <p>
+            {event.capacity === null
+              ? m.attendees_count({ registered: event.registeredCount })
+              : m.attendees_count_of({
+                  registered: event.registeredCount,
+                  capacity: event.capacity,
+                })}
+          </p>
+          <output>{totals.data ? m.attendees_attendance(totals.data) : null}</output>
+        </div>
       </header>
       {needsRefundCount > 0 ? (
         <p className="text-sm font-medium">
@@ -206,16 +233,38 @@ export function AttendeeList({
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
-      <div className="flex max-w-sm flex-col gap-2">
-        <Label htmlFor="attendee-search">{m.attendees_search()}</Label>
-        <Input
-          id="attendee-search"
-          type="search"
-          placeholder={m.attendees_search_placeholder()}
-          maxLength={searchLimits.text}
-          value={search}
-          onChange={(change) => changeSearch(change.target.value)}
-        />
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="flex w-full max-w-sm flex-col gap-2">
+          <Label htmlFor="attendee-search">{m.attendees_search()}</Label>
+          <Input
+            id="attendee-search"
+            type="search"
+            placeholder={m.attendees_search_placeholder()}
+            maxLength={searchLimits.text}
+            value={search}
+            onChange={(change) => show({ search: change.target.value, attendance })}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="attendee-attendance">{m.attendees_attendance_filter()}</Label>
+          <NativeSelect
+            id="attendee-attendance"
+            value={attendance ?? 'all'}
+            onChange={(change) =>
+              show({
+                search,
+                attendance: attendanceFilters.find((filter) => filter === change.target.value),
+              })
+            }
+          >
+            <NativeSelectOption value="all">{m.attendees_attendance_all()}</NativeSelectOption>
+            {attendanceFilters.map((filter) => (
+              <NativeSelectOption key={filter} value={filter}>
+                {attendanceLabels[filter]()}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
       </div>
       {registrations.isPending ? (
         <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
@@ -224,7 +273,9 @@ export function AttendeeList({
         <p className="text-sm text-muted-foreground">
           {search.trim()
             ? m.attendees_search_empty({ search: search.trim() })
-            : m.attendees_empty()}
+            : attendance
+              ? m.attendees_attendance_empty()
+              : m.attendees_empty()}
         </p>
       ) : null}
       {data.length ? (
@@ -263,7 +314,7 @@ function useRefreshSeats(orgSlug: string, code: string) {
   const queryClient = useQueryClient()
   return () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: eventRegistrationsKey(orgSlug, code) }),
+      invalidateEventSeats(queryClient, orgSlug, code),
       queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
     ])
 }
@@ -374,7 +425,7 @@ function CancelAttendee({
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
       onSettled: () =>
         Promise.all([
-          queryClient.invalidateQueries({ queryKey: eventRegistrationsKey(orgSlug, code) }),
+          invalidateEventSeats(queryClient, orgSlug, code),
           queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
           queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
         ]),
