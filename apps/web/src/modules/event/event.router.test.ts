@@ -66,6 +66,7 @@ describe('event.create', () => {
       registeredCount: 0,
       hasOrders: false,
       hasPaidOrders: false,
+      checkedInCount: 0,
       shortCode: expect.stringMatching(/^[a-z2-9]{8}$/),
       slug: `tech-summit-${created.shortCode}`,
       version: 0,
