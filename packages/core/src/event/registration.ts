@@ -7,7 +7,7 @@ import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
-import { hasStarted, supportEmailOf, toEvent } from './event.ts'
+import { hasStarted, recipientOf, supportEmailOf, toEvent } from './event.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -447,12 +447,10 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
   })
   if (!cancelled?.ok) return cancelled
   const { ticket, paid, event } = cancelled.value
-  const buyer = (await findPersonsAsShown(db, [ticket.buyerId])).get(ticket.buyerId)
-  if (!buyer) throw new Error(`Person ${ticket.buyerId} not found`)
-  // The same holder the Event-cancelled email goes to.
-  const to = ticket.attendeeEmail
-    ? { id: ticket.personId ?? ticket.id, email: ticket.attendeeEmail }
-    : { id: ticket.buyerId, email: buyer.email.toLowerCase() }
+  const buyers = await findPersonsAsShown(db, [ticket.buyerId])
+  const buyer = buyers.get(ticket.buyerId)
+  const to = recipientOf(ticket, buyers)
+  if (!buyer || !to) throw new Error(`Person ${ticket.buyerId} not found`)
   if (to.id === canceller.id || to.email === canceller.email.toLowerCase()) return ok(null)
   return ok({
     to,

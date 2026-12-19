@@ -169,13 +169,26 @@ async function ticketRecipients(db: Db, holders: TicketHolder[]) {
   const buyerIds = new Set(holders.filter((row) => !row.attendeeEmail).map((row) => row.buyerId))
   const buyers = await findPersonsAsShown(db, [...buyerIds])
   const recipients = new Map<string, Addressee>()
-  for (const { id, personId, attendeeEmail, buyerId, priceCents } of holders) {
-    const email = (attendeeEmail ?? buyers.get(buyerId)?.email)?.toLowerCase()
-    if (!email) continue
-    const paid = priceCents > 0 || recipients.get(email)?.paid === true
-    recipients.set(email, { id: attendeeEmail ? (personId ?? id) : buyerId, email, paid })
+  for (const holder of holders) {
+    const to = recipientOf(holder, buyers)
+    if (!to) continue
+    const paid = holder.priceCents > 0 || recipients.get(to.email)?.paid === true
+    recipients.set(to.email, { ...to, paid })
   }
   return [...recipients.values()]
+}
+
+/**
+ * Who a ticket's emails go to: the Attendee of a named ticket, claimed or not, else its Buyer,
+ * looked up in `buyers`. Undefined when the Buyer isn't there.
+ */
+export function recipientOf(
+  { id, personId, attendeeEmail, buyerId }: TicketHolder,
+  buyers: Awaited<ReturnType<typeof findPersonsAsShown>>,
+) {
+  const email = (attendeeEmail ?? buyers.get(buyerId)?.email)?.toLowerCase()
+  if (!email) return undefined
+  return { id: attendeeEmail ? (personId ?? id) : buyerId, email }
 }
 
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */
