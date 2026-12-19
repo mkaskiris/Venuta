@@ -6,7 +6,7 @@ import {
   type Recipient,
   sendToEachLimited,
 } from '@venuta/core'
-import { base64 } from './base64.ts'
+import { encodedAttachments } from './attachments.ts'
 
 export interface LocalMailerOptions {
   /** Mailpit base URL, e.g. http://localhost:8025 */
@@ -40,7 +40,12 @@ export class LocalMailer implements Mailer {
         Subject: message.subject,
         HTML: message.html,
         Text: message.text ?? '',
-        Attachments: attachmentsOf(message),
+        Attachments: encodedAttachments(message)?.map((attachment) => ({
+          Filename: attachment.filename,
+          ContentType: attachment.contentType,
+          ContentID: attachment.contentId,
+          Content: attachment.content,
+        })),
       }),
     })
 
@@ -55,24 +60,6 @@ export class LocalMailer implements Mailer {
   ) {
     return sendToEachLimited((copy) => this.send(copy), message, recipients, 10)
   }
-}
-
-/** Files and inline images, as Mailpit's `Attachments`; one with a `ContentID` is inline. */
-function attachmentsOf({ attachments = [], inlineImages = [] }: EmailMessage) {
-  if (!attachments.length && !inlineImages.length) return undefined
-  return [
-    ...attachments.map((attachment) => ({
-      Filename: attachment.filename,
-      ContentType: attachment.contentType,
-      Content: base64(attachment.content),
-    })),
-    ...inlineImages.map((image) => ({
-      Filename: `${image.contentId}.png`,
-      ContentType: 'image/png',
-      ContentID: image.contentId,
-      Content: base64(image.content),
-    })),
-  ]
 }
 
 function toMailpit(address: EmailAddress) {

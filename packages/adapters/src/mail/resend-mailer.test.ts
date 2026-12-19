@@ -1,5 +1,5 @@
 import { messageWithInlineImages } from '@venuta/core/testing'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ResendMailer } from './resend-mailer.ts'
 
 const message = {
@@ -83,5 +83,67 @@ describe('ResendMailer', () => {
     const mailer = new ResendMailer({ apiKey: 're_test_key', fetch: fetchMock })
 
     await expect(mailer.send(message)).rejects.toThrow('Resend rejected message: 422')
+  })
+
+  describe('pacing', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    /** Resend's mock: answers each request with `responses` in turn, then 200s; records when each started. */
+    function pacedSetup(...responses: Response[]) {
+      vi.useFakeTimers()
+      const startedAt: number[] = []
+      const fetchMock = vi.fn(async () => {
+        startedAt.push(Date.now())
+        return responses.shift() ?? Response.json({ id: 'email-1' })
+      })
+      const mailer = new ResendMailer({ apiKey: 're_test_key', fetch: fetchMock })
+      return { mailer, startedAt }
+    }
+
+    const recipients = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ email: `guest${i}@example.com` }))
+    const { to: _, ...forEveryone } = message
+
+    it('starts at most 10 requests in any second, Resend’s default limit', async () => {
+      const { mailer, startedAt } = pacedSetup()
+
+      const result = mailer.sendToEach(forEveryone, recipients(25))
+      await vi.runAllTimersAsync()
+
+      expect(await result).toEqual({ failed: [] })
+      expect(startedAt).toHaveLength(25)
+      const tenthBefore = startedAt.slice(10).map((at, i) => at - (startedAt[i] ?? at))
+      expect(Math.min(...tenthBefore)).toBeGreaterThanOrEqual(1000)
+    })
+
+    it('waits out Retry-After on a 429, holding back every copy, then retries', async () => {
+      const rateLimited = new Response('{"name":"rate_limit_exceeded"}', {
+        status: 429,
+        headers: { 'retry-after': '2' },
+      })
+      const { mailer, startedAt } = pacedSetup(rateLimited)
+
+      const result = mailer.sendToEach(forEveryone, recipients(3))
+      await vi.runAllTimersAsync()
+
+      expect(await result).toEqual({ failed: [] })
+      expect(startedAt).toHaveLength(4)
+      const [first = 0, ...later] = startedAt
+      expect(later.map((at) => at - first)).toEqual([2000, 2100, 2200])
+    })
+
+    it('gives up on a copy rate-limited three times', async () => {
+      const rateLimited = () => new Response('{}', { status: 429, headers: { 'retry-after': '1' } })
+      const { mailer, startedAt } = pacedSetup(rateLimited(), rateLimited(), rateLimited())
+
+      const result = mailer.send(message)
+      const settled = expect(result).rejects.toThrow('Resend rejected message: 429')
+      await vi.runAllTimersAsync()
+
+      await settled
+      expect(startedAt).toHaveLength(3)
+    })
   })
 })
