@@ -7,3 +7,8 @@ export const pageInput = z.object({
 })
 
 export type PageInput = z.infer<typeof pageInput>
+
+/** A list's search text: long enough for a whole email address. */
+export const searchLimits = { text: 254 } as const
+
+export const searchInput = z.string().max(searchLimits.text)

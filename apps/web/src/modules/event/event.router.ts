@@ -24,6 +24,7 @@ import {
   orderTickets,
   pageInput,
   registerForEvent,
+  searchInput,
   startCheckoutAgain,
   statusTargets,
   ticketAttendee,
@@ -247,7 +248,7 @@ export const event = {
    */
   listRegistrations: orgScopedWith({
     code,
-    search: z.string().max(200).optional(),
+    search: searchInput.optional(),
     ...pageInput.shape,
   }).handler(({ context, input }) =>
     listRegistrationsOfEvent(

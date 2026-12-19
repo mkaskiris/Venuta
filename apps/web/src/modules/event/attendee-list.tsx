@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee, Event } from '@venuta/core'
-import { admitsCheckIns } from '@venuta/core/rules'
+import { admitsCheckIns, searchLimits } from '@venuta/core/rules'
 import { useMemo, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
@@ -202,6 +202,7 @@ export function AttendeeList({
           id="attendee-search"
           type="search"
           placeholder={m.attendees_search_placeholder()}
+          maxLength={searchLimits.text}
           value={search}
           onChange={(change) => setSearch(change.target.value)}
         />
