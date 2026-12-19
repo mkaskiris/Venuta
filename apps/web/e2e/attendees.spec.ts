@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
   checkIn,
@@ -180,10 +181,12 @@ test('the organizer sees the Buyer of each unnamed ticket', async ({ page, reque
   await register(buyer, slug, 3)
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  const unnamed = page.getByRole('row').filter({ hasText: 'Unnamed' })
+  const unnamed = page.getByRole('row').filter({ hasText: 'Unassigned' })
   await expect(unnamed).toHaveCount(2)
   await showAttendees(page)
-  await expect(unnamed.first().getByRole('button')).toBeInViewport({ ratio: 1 })
+  await expect(unnamed.first().getByRole('button', { name: /^Cancel/ })).toBeInViewport({
+    ratio: 1,
+  })
   await expect(unnamed.filter({ hasText: `Bought by Ada Buyer (${buyer.email})` })).toHaveCount(2)
   await expect(page.getByRole('row').filter({ hasText: 'Bought by' })).toHaveCount(2)
   await expect(page.getByRole('columnheader', { name: 'Ticket type' })).toBeVisible()
@@ -208,11 +211,81 @@ test('an owner sees a checked-in Registration that can no longer be cancelled', 
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const grace = page.getByRole('row', { name: /Grace Hopper/ })
-  await expect(grace).toContainText("Checked in, so it can't be cancelled")
+  await expect(grace).toContainText("It can't be cancelled while checked in.")
   await expect(grace.getByRole('button', { name: /Cancel/ })).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: "Cancel Olive Owner's registration" }),
   ).toBeVisible()
   await showAttendees(page)
   await shot('checked-in-attendee')
+})
+
+test('staff check in an unassigned seat at its Buyer’s name, see the time in the Event’s zone and undo it', async ({
+  page,
+  request,
+}) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then the Buyer share `request`'s cookies, so the owner finishes first.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', timeZone: 'Asia/Tokyo' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  const buyer = await signedInPerson(request, 'Ada Buyer')
+  await register(buyer, slug, 2)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  const seat = page.getByRole('row').filter({ hasText: 'Unassigned' })
+  await expect(seat).toContainText(`Bought by Ada Buyer (${buyer.email})`)
+  await expect(seat).toContainText('General admission')
+  const checkIn = seat.getByRole('button', { name: 'Check in Unassigned' })
+  await showAttendees(page)
+  await expect(checkIn).toBeVisible()
+  await shot('check-in')
+
+  await checkIn.click()
+  await expect(seat).toContainText(/Checked in .*GMT\+9/)
+  await expect(seat.getByRole('button', { name: "Undo Unassigned's check-in" })).toBeVisible()
+  await expect(checkIn).toHaveCount(0)
+  await shot('checked-in')
+
+  await seat.getByRole('button', { name: "Undo Unassigned's check-in" }).click()
+  await expect(checkIn).toBeVisible()
+  await expect(seat).not.toContainText('Checked in')
+  await shot('undone')
+})
+
+test('an owner sees the refusal when a seat was cancelled after the list loaded', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const attendee = await signedInPerson(request, 'Ada Attendee')
+  await register(attendee, slug)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  const row = page.getByRole('row', { name: /Ada Attendee/ })
+  const checkIn = row.getByRole('button', { name: 'Check in Ada Attendee' })
+  await expect(checkIn).toBeVisible()
+  const code = shortCodeOf(slug)
+  const { viewer } = await attendee.rpc<{ viewer: { tickets: { id: string }[] } }>(
+    'event/getPublished',
+    { code },
+  )
+  const [ticket] = viewer.tickets
+  if (!ticket) throw new Error('No ticket')
+  await attendee.rpc('event/cancelRegistration', { code, registrationId: ticket.id })
+
+  await checkIn.click()
+
+  await expect(row.getByRole('alert')).toContainText('This ticket was already cancelled')
+  await expect(row).toContainText('Cancelled')
+  await expect(checkIn).toHaveCount(0)
+  await showAttendees(page)
+  await shot('check-in-refused')
 })

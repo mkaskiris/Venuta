@@ -135,6 +135,7 @@ export async function createEvent(
     namedTickets?: boolean
     startsAt?: string
     endsAt?: string
+    timeZone?: string
     location?: { kind: 'online'; url: string }
   },
 ) {

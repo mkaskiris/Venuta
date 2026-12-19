@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee, Event } from '@venuta/core'
+import { admitsCheckIns } from '@venuta/core/rules'
 import { useMemo } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
@@ -15,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { errorMessage } from '#/lib/orpc-errors'
 import {
   attendeeName,
   attendeeStatus,
@@ -39,8 +41,9 @@ const noAttendees: Attendee[] = []
  * The Event's Registrations, newest first, each with its Ticket Type, its Buyer unless they
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
  * the active count against capacity and how many paid Orders still need a refund. Every
- * Member sees it; owners and admins (`canCancel`) cancel one and get the Stripe link of each
- * one needing a refund, and of each invoice whose refund should have a credit note.
+ * Member sees it and checks seats in or undoes their Check-in; owners and admins (`canCancel`)
+ * cancel one and get the Stripe link of each one needing a refund, and of each invoice whose
+ * refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,
@@ -57,6 +60,15 @@ export function AttendeeList({
   // Every page counts the whole Event; the first is always loaded.
   const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
   const { shortCode, timeZone, currency } = event
+  // Only picks the view: the server decides by its own clock.
+  const checkInOpen = admitsCheckIns(
+    {
+      status: event.status,
+      endsAt: new Date(event.endsAt),
+      inPerson: event.location.kind === 'in_person',
+    },
+    new Date(),
+  )
   const columns = useMemo(
     () =>
       column.columns([
@@ -141,24 +153,22 @@ export function AttendeeList({
           header: () => m.attendees_registered_at(),
           cell: ({ getValue }) => formatInZone(getValue(), timeZone),
         }),
-        ...(canCancel
-          ? [
-              column.display({
-                id: 'actions',
-                header: () => <span className="sr-only">{m.attendees_actions()}</span>,
-                cell: ({ row }) =>
-                  row.original.checkedIn ? (
-                    <p className="max-w-32 text-sm whitespace-normal text-muted-foreground">
-                      {m.attendees_checked_in()}
-                    </p>
-                  ) : canCancelAttendee(row.original.status) ? (
-                    <CancelAttendee orgSlug={orgSlug} code={shortCode} attendee={row.original} />
-                  ) : null,
-              }),
-            ]
-          : []),
+        column.display({
+          id: 'actions',
+          header: () => <span className="sr-only">{m.attendees_actions()}</span>,
+          cell: ({ row }) => (
+            <SeatActions
+              orgSlug={orgSlug}
+              code={shortCode}
+              timeZone={timeZone}
+              attendee={row.original}
+              checkInOpen={checkInOpen}
+              canCancel={canCancel}
+            />
+          ),
+        }),
       ]),
-    [orgSlug, shortCode, timeZone, currency, canCancel],
+    [orgSlug, shortCode, timeZone, currency, canCancel, checkInOpen],
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
@@ -213,6 +223,101 @@ export function AttendeeList({
       ) : null}
       <LoadMore query={registrations} />
     </section>
+  )
+}
+
+/** Refreshes what a change to one of the Event's seats shows, even after a refusal. */
+function useRefreshSeats(orgSlug: string, code: string) {
+  const queryClient = useQueryClient()
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: eventRegistrationsQuery(orgSlug, code).queryKey }),
+      queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
+    ])
+}
+
+/**
+ * A seat's Check-in time in the Event's time zone with Undo while the seat is active, or Check
+ * in while the Event admits Check-ins, with the refusal of the last attempt. Every Member checks
+ * seats in; `canCancel` adds Cancel to an active seat not checked in.
+ */
+function SeatActions({
+  orgSlug,
+  code,
+  timeZone,
+  attendee,
+  checkInOpen,
+  canCancel,
+}: {
+  orgSlug: string
+  code: string
+  timeZone: string
+  attendee: Attendee
+  checkInOpen: boolean
+  canCancel: boolean
+}) {
+  const name = attendeeName(attendee)
+  const refresh = useRefreshSeats(orgSlug, code)
+  const checkIn = useMutation(orpc.event.checkIn.mutationOptions({ onSettled: refresh }))
+  const undo = useMutation(orpc.event.undoCheckIn.mutationOptions({ onSettled: refresh }))
+  const input = { orgSlug, code, registrationId: attendee.id, version: attendee.version }
+  const { checkedInAt, status } = attendee
+  const active = status === 'active'
+  const pending = checkIn.isPending || undo.isPending
+  const failed = errorMessage(checkIn.error ?? undo.error)
+
+  return (
+    <div className="flex max-w-48 flex-col items-start gap-2 text-sm whitespace-normal">
+      {checkedInAt ? (
+        <div>
+          <p>{m.attendees_checked_in_at({ time: formatInZone(checkedInAt, timeZone) })}</p>
+          {checkIn.data?.alreadyCheckedIn ? (
+            <p className="text-muted-foreground">{m.attendees_already_checked_in()}</p>
+          ) : null}
+          {canCancel && active ? (
+            <p className="text-muted-foreground">{m.attendees_checked_in()}</p>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap gap-2 whitespace-nowrap">
+        {checkedInAt && active ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            aria-label={m.attendees_undo_check_in_label({ name })}
+            onClick={() => {
+              checkIn.reset()
+              undo.mutate(input)
+            }}
+          >
+            {m.attendees_undo_check_in()}
+          </Button>
+        ) : null}
+        {!checkedInAt && active && checkInOpen ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            aria-label={m.attendees_check_in_label({ name })}
+            onClick={() => {
+              undo.reset()
+              checkIn.mutate(input)
+            }}
+          >
+            {m.attendees_check_in()}
+          </Button>
+        ) : null}
+        {canCancel && !checkedInAt && canCancelAttendee(status) ? (
+          <CancelAttendee orgSlug={orgSlug} code={code} attendee={attendee} />
+        ) : null}
+      </div>
+      {failed ? (
+        <Alert variant="destructive">
+          <AlertDescription>{failed}</AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
   )
 }
 

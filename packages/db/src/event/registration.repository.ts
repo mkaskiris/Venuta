@@ -8,6 +8,7 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -104,6 +105,55 @@ export async function findTicket(
     .innerJoin(order, joinItsOrder)
     .where(and(underEvent(of, registration), eq(registration.id, id)))
   return found
+}
+
+const checkInFields = {
+  id: registration.id,
+  status: registration.status,
+  version: registration.version,
+  checkedInAt: registration.checkedInAt,
+} as const
+
+export type CheckInRow = RowOf<typeof checkInFields>
+
+/** The Event's Registration `id`, active or not, with its Check-in time, or undefined. */
+export async function findCheckIn(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+): Promise<CheckInRow | undefined> {
+  const [found] = await tx
+    .select(checkInFields)
+    .from(registration)
+    .where(and(underEvent(of, registration), eq(registration.id, id)))
+  return found
+}
+
+/**
+ * Marks the active Registration checked in `at`, or clears its mark with null, from its
+ * `version`, keeping its status and code. Throws when it moved under the Event lock.
+ */
+export async function setCheckedIn(
+  tx: EventTx,
+  of: LockedEvent,
+  which: { id: string; version: number },
+  at: Date | null,
+): Promise<number> {
+  const [marked] = await tx
+    .update(registration)
+    .set({ checkedInAt: at, version: sql`${registration.version} + 1` })
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.id, which.id),
+        eq(registration.version, which.version),
+        eq(registration.status, 'active'),
+        at ? isNull(registration.checkedInAt) : isNotNull(registration.checkedInAt),
+      ),
+    )
+    .returning({ version: registration.version })
+  if (!marked) throw new Error(`Registration ${which.id} changed under the Event lock`)
+  return marked.version
 }
 
 /** The Event's Registration `id`, active or not, or undefined. */
@@ -557,7 +607,8 @@ const attendeeFields = {
   attendeeName: registration.attendeeName,
   status: registration.status,
   createdAt: registration.createdAt,
-  checkedIn,
+  checkedInAt: registration.checkedInAt,
+  version: registration.version,
 } as const
 
 /**

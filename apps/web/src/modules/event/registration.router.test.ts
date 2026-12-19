@@ -866,8 +866,8 @@ describe('a checked-in ticket', () => {
     expect(held).toMatchObject([{ own: true, checkedIn: true }])
     expect(listed.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: 'Ada', checkedIn: false }),
-        expect.objectContaining({ name: 'Grace', checkedIn: true }),
+        expect.objectContaining({ name: 'Ada', checkedInAt: null }),
+        expect.objectContaining({ name: 'Grace', checkedInAt: expect.any(Date) }),
       ]),
     )
     const rows = await registrationsOf(org.owner, org.id)
@@ -1660,7 +1660,8 @@ describe('event.listRegistrations', () => {
         invoiceUrl: null,
         payment: null,
         checkCreditNote: false,
-        checkedIn: false,
+        checkedInAt: null,
+        version: 0,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),
     ])

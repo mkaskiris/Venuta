@@ -187,7 +187,7 @@ export async function orderForOthers(org: PublishedOrg) {
   return { buyer, buyerEmail, attendee: testContext(services, headers) }
 }
 
-/** Marks the ticket `registrationId` checked in, or clears the mark with null, as no procedure does yet. */
+/** Marks the ticket `registrationId` checked in at `at`, or clears the mark with null, straight in the database. */
 export function markCheckedIn(
   context: ORPCContext,
   registrationId: string,

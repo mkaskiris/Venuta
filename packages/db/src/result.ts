@@ -27,6 +27,8 @@ export type BusinessErrorCode =
   | 'ATTENDEE_DUPLICATE'
   /** The ticket has been checked in, so it can't be changed or cancelled. */
   | 'TICKET_CHECKED_IN'
+  /** The Event isn't Published, in person and still running, so it admits nobody. */
+  | 'CHECK_IN_CLOSED'
   /** Only an active ticket nobody has claimed can have its Attendee changed. */
   | 'TICKET_NOT_EDITABLE'
   /** The ticket changed since the write's copy (docs/adr/0005). */
