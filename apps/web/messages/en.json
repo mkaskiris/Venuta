@@ -266,7 +266,7 @@
   "registration_ticket_cancel_label": "Cancel this {type} ticket ({holder})",
   "registration_ticket_cancel_title": "Cancel this {type} ticket?",
   "registration_ticket_cancel_email": "We'll email {name} that their ticket was cancelled.",
-  "registration_ticket_cancel_final": "This can't be undone. Its place goes back on sale, and the way back is to register again while registration is open.",
+  "registration_ticket_cancel_final": "This can't be undone, and its place goes back on sale. To come after all, register again while registration is open.",
   "registration_ticket_cancel_keep": "Keep ticket",
   "registration_ticket_cancel_confirm": "Cancel ticket",
   "registration_cancelling": "Cancelling…",
