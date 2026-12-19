@@ -1249,6 +1249,12 @@ describe('cancelling one ticket of an Order', () => {
     return { org, bea, holder, guest, own: own.id, theirs: theirs.id }
   }
 
+  /** The places taken on the Event's free Ticket Type; the paid one is counted apart. */
+  async function freeCountOf(org: { owner: ORPCContext; id: string; ticketTypeId: string }) {
+    const types = await ticketTypesOf(org.owner, org.id)
+    return types.find((type) => type.id === org.ticketTypeId)?.registeredCount
+  }
+
   function statusesOf(context: ORPCContext, eventId: string) {
     return registrationsOf(context, eventId).then((rows) =>
       Object.fromEntries(rows.map((row) => [row.id, row.status])),
@@ -1270,7 +1276,7 @@ describe('cancelling one ticket of an Order', () => {
       [own]: which === 'own' ? 'cancelled' : 'active',
       [theirs]: which === 'own' ? 'active' : 'cancelled',
     })
-    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+    expect(await freeCountOf(org)).toBe(1)
     expect(bea.mailer.sent.map((message) => message.to)).toEqual(
       emailed ? [[{ email: guest.email }]] : [],
     )
@@ -1289,7 +1295,7 @@ describe('cancelling one ticket of an Order', () => {
     await cancelTicket(holder, org.code, theirs)
 
     expect(await statusesOf(org.owner, org.id)).toEqual({ [own]: 'active', [theirs]: 'cancelled' })
-    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+    expect(await freeCountOf(org)).toBe(1)
     expect([...holder.mailer.sent, ...bea.mailer.sent]).toEqual([])
   })
 
@@ -1311,7 +1317,7 @@ describe('cancelling one ticket of an Order', () => {
       cancelTicket(context, org.code, which === 'own' ? own : theirs),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(await statusesOf(org.owner, org.id)).toEqual({ [own]: 'active', [theirs]: 'active' })
-    expect(await registeredCountOf(org.owner, org.id)).toBe(2)
+    expect(await freeCountOf(org)).toBe(2)
   })
 
   it.each([
