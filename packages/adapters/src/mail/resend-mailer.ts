@@ -56,7 +56,12 @@ export class ResendMailer implements Mailer {
       await this.#waitForTurn()
       const response = await this.#fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { authorization: `Bearer ${this.#apiKey}`, 'content-type': 'application/json' },
+        headers: {
+          authorization: `Bearer ${this.#apiKey}`,
+          'content-type': 'application/json',
+          // Resend answers 403 without one, and Workers' fetch doesn't add it.
+          'user-agent': 'venuta',
+        },
         body,
       })
       if (response.ok) return

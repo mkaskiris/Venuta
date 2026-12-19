@@ -26,7 +26,10 @@ describe('ResendMailer', () => {
     await mailer.send({ ...message, to: [{ email: 'ada@example.com', name: 'Ada "A" L' }] })
 
     expect(sent().url).toBe('https://api.resend.com/emails')
-    expect(sent().headers).toMatchObject({ authorization: 'Bearer re_test_key' })
+    expect(sent().headers).toMatchObject({
+      authorization: 'Bearer re_test_key',
+      'user-agent': 'venuta',
+    })
     expect(sent().body).toEqual({
       from: '"Venuta, Events" <events@venuta.test>',
       to: ['"Ada \\"A\\" L" <ada@example.com>'],
