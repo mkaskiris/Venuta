@@ -250,9 +250,10 @@ export async function changeEventStatus(
  * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
  * still at `version`, hasn't started and has no checked-in ticket, with every
  * pending Order and every pending and active Registration for it. Expires its
- * open Checkouts first, between locks as it calls Stripe. Cancelled is final. Returns the Event and
- * one recipient per address with whether any of their active tickets was paid,
- * or undefined when the Org has no such Event. Callers check the Member may.
+ * open Checkouts first, between locks as it calls Stripe. Cancelled is final.
+ * Returns the Event and one recipient per address with whether any of their
+ * active tickets was paid, or undefined when the Org has no such Event. Callers
+ * check the Member may.
  */
 export async function cancelEvent(
   db: Db,
