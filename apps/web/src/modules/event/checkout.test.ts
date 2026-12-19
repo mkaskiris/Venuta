@@ -21,6 +21,7 @@ import {
   buy,
   cancelEvent,
   cancelOwnTicket,
+  markCheckedIn,
   moveEvent,
   orgWithPaidTicketType,
   type PublishedEventInput,
@@ -1722,6 +1723,60 @@ describe('an Event with pending payments', () => {
       orders: [{ status: 'pending' }],
       registeredCount: 1,
     })
+  })
+
+  /** Marks the Event's one active ticket checked in. */
+  async function checkInTheActiveTicket(org: PaidOrg) {
+    const ticket = (await salesOf(org)).registrations.find((row) => row.status === 'active')
+    if (!ticket) throw new Error('No active ticket')
+    await markCheckedIn(org.owner, ticket.id)
+  }
+
+  it('keeps its Checkouts open when a ticket was checked in before the cancel', async () => {
+    const org = await orgWithPaidTicketType()
+    await register(await signedInPerson('Checked in'), org.code, org.ticketTypeId)
+    await checkInTheActiveTicket(org)
+    await buy(await signedInPerson('Buyer'), org)
+    const expire = vi.spyOn(org.payments, 'expireCheckout')
+
+    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toMatchObject({
+      code: 'EVENT_HAS_CHECK_INS',
+    })
+
+    expect(expire).not.toHaveBeenCalled()
+    expect(org.payments.checkouts).toMatchObject([{ status: 'open' }])
+    expect(await statusOf(org)).toBe('published')
+    const sales = await salesOf(org)
+    expect(sales.registrations.map((row) => row.status).sort()).toEqual(['active', 'pending'])
+    expect(sales.payments).toMatchObject([{ status: 'pending' }])
+    expect(org.mailer.sent).toEqual([])
+  })
+
+  it('stays Published when a ticket is checked in while the cancel expires its Checkouts', async () => {
+    const org = await orgWithPaidTicketType()
+    await register(await signedInPerson('Arriving'), org.code, org.ticketTypeId)
+    await buy(await signedInPerson('Buyer'), org)
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...args) => {
+      await checkInTheActiveTicket(org)
+      return expire(...args)
+    })
+
+    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toMatchObject({
+      code: 'EVENT_HAS_CHECK_INS',
+    })
+
+    expect(await statusOf(org)).toBe('published')
+    const sales = await salesOf(org)
+    expect(sales.registrations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ status: 'active', checkedInAt: expect.any(Date) }),
+        expect.objectContaining({ status: 'pending' }),
+      ]),
+    )
+    // Stripe expired its Checkout; the webhook it sends ends the payment.
+    expect(sales.payments).toMatchObject([{ status: 'pending' }])
+    expect(org.mailer.sent).toEqual([])
   })
 
   it('stays Published with its pending rows when Stripe fails to expire a Checkout', async () => {

@@ -71,6 +71,16 @@ export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<Ticke
 /** Whether the Registration has been marked as attended. */
 const checkedIn: SQL<boolean> = sql<boolean>`${registration.checkedInAt} is not null`
 
+/** Whether any of the Event's tickets has been checked in. */
+export async function hasCheckIns(tx: EventTx, of: LockedEvent): Promise<boolean> {
+  const [found] = await tx
+    .select({ id: registration.id })
+    .from(registration)
+    .where(and(underEvent(of, registration), checkedIn))
+    .limit(1)
+  return Boolean(found)
+}
+
 /** A fresh admission code, for each change of a ticket's holder, so earlier copies stop working. */
 const newCheckInToken: SQL = sql`gen_random_uuid()`
 

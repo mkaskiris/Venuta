@@ -19,6 +19,7 @@ export const businessErrors = {
   EVENT_CONFLICT: { status: 409, message: m.events_conflict() },
   EVENT_HAS_REGISTRATIONS: { status: 409, message: m.events_has_registrations() },
   EVENT_STARTED: { status: 409, message: m.events_started_error() },
+  EVENT_HAS_CHECK_INS: { status: 409, message: m.events_has_check_ins_error() },
   EVENT_CANCELLED: { status: 409, message: m.events_cancelled_error() },
   EVENT_ENDED: { status: 409, message: m.events_ended_error() },
   REGISTRATION_CLOSED: { status: 409, message: m.registration_closed_error() },
