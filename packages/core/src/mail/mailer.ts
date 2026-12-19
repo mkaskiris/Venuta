@@ -53,5 +53,5 @@ export interface Mailer {
   ): Promise<{ failed: TRecipient[] }>
 }
 
-/** A message for `Mailer.sendToEach`, which addresses each copy. Inline images go one message at a time, through `send`. */
+/** A message for `Mailer.sendToEach`, which addresses each copy; inline images go only through `send`. */
 export type MessageToEach = Omit<EmailMessage, 'to' | 'inlineImages'>
