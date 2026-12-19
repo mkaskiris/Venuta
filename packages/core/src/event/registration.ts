@@ -6,6 +6,7 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
+import { admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
 import { hasStarted, recipientOf, supportEmailOf, toEvent } from './event.ts'
 import {
@@ -482,6 +483,78 @@ export type CancelledRegistration = {
   event: registrations.ListedEventRow & { slug: string }
 }
 
+/** A seat's Check-in: when it was admitted, its `version`, and whether that was earlier. */
+type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
+
+/**
+ * Whether the locked Event admits the seat at `now`: the time it was admitted already, null
+ * when it may be now, or why not. Every way in, by hand or by QR code, decides with this.
+ */
+function admission(
+  event: events.LockedEvent,
+  seat: Pick<registrations.CheckInRow, 'status' | 'checkedInAt'>,
+  now: Date,
+): Result<Date | null, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE'> {
+  const inPerson = event.onlineUrl === null
+  if (!admitsCheckIns({ ...event, inPerson }, now)) return fail('CHECK_IN_CLOSED')
+  if (seat.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+  return ok(seat.checkedInAt)
+}
+
+/**
+ * Checks in the active seat `registrationId` of the Org's Event with `shortCode`, as selected
+ * at its `version`, at the server's time. A seat admitted already answers with that earlier
+ * time. Undefined when the Org's Event has no such seat. Any Member may.
+ */
+export function checkInAttendee(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+  version: number,
+): Promise<
+  | Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'>
+  | undefined
+> {
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const seat = await registrations.findCheckIn(tx, event, registrationId)
+    if (!seat) return undefined
+    // Read once the lock is held, so a Check-in that waited on another isn't dated before it.
+    const now = new Date()
+    const admitted = admission(event, seat, now)
+    if (!admitted.ok) return admitted
+    if (admitted.value)
+      return ok({ checkedInAt: admitted.value, version: seat.version, alreadyCheckedIn: true })
+    if (seat.version !== version) return fail('REGISTRATION_CONFLICT')
+    const saved = await registrations.setCheckedIn(tx, event, seat, now)
+    return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
+  })
+}
+
+/**
+ * Clears the Check-in of the active seat `registrationId` of the Org's Event with `shortCode`,
+ * as selected at its `version`, even after the Event ends. Undefined when the Org's Event has
+ * no such seat. Any Member may.
+ */
+export function undoCheckIn(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+  version: number,
+): Promise<
+  Result<{ version: number }, 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'> | undefined
+> {
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const seat = await registrations.findCheckIn(tx, event, registrationId)
+    if (!seat) return undefined
+    if (seat.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+    // A repeated or stale Undo must not clear a later Check-in.
+    if (seat.version !== version || !seat.checkedInAt) return fail('REGISTRATION_CONFLICT')
+    return ok({ version: await registrations.setCheckedIn(tx, event, seat, null) })
+  })
+}
+
 /**
  * Only an active Registration reveals payment details, the join link and support email.
  */
@@ -560,7 +633,8 @@ export async function listRegistrationsOfEvent(
         ...(personId === buyerId ? {} : { buyer: persons.get(buyerId) }),
         registeredAt: createdAt,
         status,
-        checkedIn: item.checkedIn,
+        checkedInAt: item.checkedInAt,
+        version: item.version,
         priceCents,
         paymentUrl: payment?.paymentId
           ? (payments?.paymentUrl(payment.accountId, payment.paymentId) ?? null)

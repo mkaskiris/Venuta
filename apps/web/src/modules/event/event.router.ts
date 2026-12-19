@@ -6,6 +6,7 @@ import {
   cancelEvent,
   cancelRegistration,
   changeEventStatus,
+  checkInAttendee,
   createEvent,
   deleteTicketType,
   editAttendee,
@@ -27,6 +28,7 @@ import {
   statusTargets,
   ticketAttendee,
   ticketTypeInput,
+  undoCheckIn,
   updateEvent,
   updateTicketType,
 } from '@venuta/core'
@@ -269,6 +271,40 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       await sendCancelledEmail(context, input.code, orThrow(result, errors))
+    }),
+
+  /**
+   * Checks in the seat `registrationId` of the Org's Event with short code `code`, as the
+   * attendee list showed it at `version`. Every Member may; a seat admitted already answers
+   * with its earlier time.
+   */
+  checkIn: orgScopedWith({ code, registrationId: z.string(), version })
+    .errors(errorsFor('CHECK_IN_CLOSED', 'REGISTRATION_NOT_ACTIVE', 'REGISTRATION_CONFLICT'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await checkInAttendee(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.registrationId,
+        input.version,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Undoes the Check-in of the seat `registrationId`, as `checkIn` takes it; every Member may. */
+  undoCheckIn: orgScopedWith({ code, registrationId: z.string(), version })
+    .errors(errorsFor('REGISTRATION_NOT_ACTIVE', 'REGISTRATION_CONFLICT'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await undoCheckIn(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.registrationId,
+        input.version,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
     }),
 
   /** The Events the signed-in Person is registered for that haven't ended, soonest first. */

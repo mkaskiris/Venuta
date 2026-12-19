@@ -5,8 +5,9 @@ import { getLocale } from '#/paraglide/runtime'
 
 type Status = Attendee['status']
 
+/** The Attendee's name; a seat nobody is named on is Unassigned, and the list shows its Buyer. */
 export function attendeeName({ name }: Pick<Attendee, 'name'>) {
-  return name ?? m.attendees_unnamed()
+  return name ?? m.attendees_unassigned()
 }
 
 /** Which status text the attendee list shows for a Registration: an active one is Paid or Free by its price. */

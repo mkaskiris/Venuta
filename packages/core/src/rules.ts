@@ -2,6 +2,7 @@
 // path to @venuta/db at runtime (depcruise `rules-stay-off-the-server`).
 // Browser code imports only this entry; the root `@venuta/core` is server-only.
 
+export { admitsCheckIns } from './event/check-in.ts'
 export {
   amountText,
   type Currency,
