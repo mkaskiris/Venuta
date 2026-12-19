@@ -58,6 +58,7 @@ function registrationsOf(context: ORPCContext, eventId: string) {
     .select()
     .from(schema.registration)
     .where(eq(schema.registration.eventId, eventId))
+    .orderBy(schema.registration.id)
 }
 
 async function registeredCountOf(context: ORPCContext, eventId: string) {
@@ -2508,8 +2509,9 @@ describe('an Event with a checked-in ticket', () => {
     const { org } = arranged
     const ticket = (await registrationsOf(org.owner, org.id)).find((row) => row.status === 'active')
     if (!ticket) throw new Error('No active ticket')
-    await markCheckedIn(org.owner, ticket.id)
-    return { ...arranged, ticket }
+    const checkedInAt = new Date('2099-05-01T09:30:00Z')
+    await markCheckedIn(org.owner, ticket.id, checkedInAt)
+    return { ...arranged, ticket, checkedInAt }
   }
 
   function update(context: ORPCContext, org: PublishedOrg, input: Partial<EventFormInput>) {
@@ -2525,37 +2527,24 @@ describe('an Event with a checked-in ticket', () => {
     )
   }
 
-  const writes = {
-    'cancelling it': (context: ORPCContext, org: PublishedOrg) =>
-      cancelEvent(context, org, org.current.version),
-    'moving it online': (context: ORPCContext, org: PublishedOrg) =>
-      update(context, org, { location: online }),
+  function get(context: ORPCContext, org: { slug: string; code: string }) {
+    return call(event.get, { orgSlug: org.slug, code: org.code }, { context })
   }
 
   it.each(
-    Object.keys(writes).flatMap((write) =>
-      refusals('FORBIDDEN').map(
-        ([caller, refusal]) =>
-          [write as keyof typeof writes, caller, refusal ?? 'EVENT_HAS_CHECK_INS'] as const,
-      ),
-    ),
-  )('refuses %s as %s with %s, changing nothing and emailing nobody', async (write, caller, code) => {
+    refusals('FORBIDDEN').map(([caller, refusal]) => [caller, refusal ?? 'EVENT_HAS_CHECK_INS']),
+  )('refuses moving it online as %s with %s, changing nothing and emailing nobody', async (caller, code) => {
     const { org, emails } = await withCheckIn()
     const before = await registrationsOf(org.owner, org.id)
     // On the owner's mailer, so it sees anything the call sends.
     const context = { ...(await contextOf(caller, org)), mailer: org.mailer }
 
-    await expect(writes[write](context, org)).rejects.toMatchObject({
+    await expect(update(context, org, { location: online })).rejects.toMatchObject({
       code,
       defined: code === 'EVENT_HAS_CHECK_INS',
     })
 
-    const stored = await call(
-      event.get,
-      { orgSlug: org.slug, code: org.code },
-      { context: org.owner },
-    )
-    expect(stored).toMatchObject({
+    expect(await get(org.owner, org)).toMatchObject({
       status: 'published',
       version: org.current.version,
       location: summit.location,
@@ -2599,14 +2588,48 @@ describe('an Event with a checked-in ticket', () => {
         return clean
       },
     ],
-  ])('moves it online and cancels it %s', async (_, arrange) => {
+  ])('moves it online %s', async (_, arrange) => {
     const org = await arrange(await withCheckIn())
 
     const moved = await update(org.owner, org, { location: online })
-    const cancelled = await cancelEvent(org.owner, org, moved.version)
 
     expect(moved.location).toEqual(online)
-    expect(cancelled).toMatchObject({ status: 'cancelled', registeredCount: 0 })
+  })
+
+  it.each([
+    'owner',
+    'admin',
+  ] as const)('is cancelled by its %s, its tickets keeping their Check-in', async (caller) => {
+    const { org, emails, ticket, checkedInAt } = await withCheckIn()
+    const context = { ...(await contextOf(caller, org)), mailer: org.mailer }
+
+    const cancelled = await cancelEvent(context, org, org.current.version)
+
+    expect(cancelled).toMatchObject({ status: 'cancelled', registeredCount: 0, checkedInCount: 0 })
+    const rows = await registrationsOf(org.owner, org.id)
+    expect(rows.map((row) => row.status)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+    expect(rows.find((row) => row.id === ticket.id)?.checkedInAt).toEqual(checkedInAt)
+    expect(org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()).toEqual(
+      emails.slice(0, 2).sort(),
+    )
+  })
+
+  it("counts only this Event's active checked-in tickets", async () => {
+    const { org } = await withCheckIn()
+    const { org: other } = await withAttendees()
+    const sibling = await call(
+      event.create,
+      { orgSlug: org.slug, event: summit },
+      { context: org.owner },
+    )
+
+    expect(await get(org.owner, org)).toMatchObject({ checkedInCount: 1 })
+    expect(await get(org.owner, { slug: org.slug, code: sibling.shortCode })).toMatchObject({
+      checkedInCount: 0,
+    })
+    expect(await get(other.owner, other)).toMatchObject({ checkedInCount: 0 })
+    await cancelEvent(org.owner, org, org.current.version)
+    expect(await get(org.owner, org)).toMatchObject({ checkedInCount: 0 })
   })
 })
 

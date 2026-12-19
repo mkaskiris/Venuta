@@ -39,6 +39,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(dialog).toContainText("This can't be undone.")
   await expect(dialog).toContainText('Attendees will receive an email update (1 registered).')
   await expect(dialog).not.toContainText('Refunds are made in Stripe')
+  await expect(dialog).not.toContainText('checked in')
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   await shot('confirm-cancel')
   await dialog.getByRole('button', { name: 'Cancel Event' }).click()
@@ -78,7 +79,7 @@ test("a staff Member sees that a Cancelled Event can't be edited", async ({ page
   await shot('cancelled-read-only')
 })
 
-test('an admin is told to undo Check-ins before cancelling or moving an Event online, and can still edit it', async ({
+test("an admin can't move an Event with a Check-in online, but can still edit and cancel it", async ({
   page,
   request,
 }) => {
@@ -91,29 +92,21 @@ test('an admin is told to undo Check-ins before cancelling or moving an Event on
   const guest = newEmail()
   await register(owner, slug, [{ name: 'Grace Hopper', email: guest }])
   await checkIn(guest)
-  const refusal =
-    'Someone has been checked in. Undo every Check-in first, then cancel this Event or move it online.'
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(page.getByText('1 registered')).toBeVisible()
   await shot('published-event')
 
-  await page.getByRole('button', { name: 'Cancel Event' }).click()
-  const dialog = page.getByRole('alertdialog')
-  await dialog.getByRole('button', { name: 'Cancel Event' }).click()
-  await expect(dialog).toContainText(refusal)
-  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
-  await shot('cancel-refused')
-  await dialog.getByRole('button', { name: 'Keep Event' }).click()
-  await expect(dialog).toBeHidden()
-  await expect(page.locator('main > header').getByText('Published', { exact: true })).toBeVisible()
-
   await page.getByLabel('Location').selectOption('online')
   await page.getByLabel('Join link').fill('https://meet.example.com/summit')
   await page.getByRole('button', { name: 'Save' }).click()
   const form = page.locator('form')
-  await expect(form.getByText(refusal)).toBeVisible()
+  await expect(
+    form.getByText(
+      'Someone has been checked in. Undo every Check-in first, then move this Event online.',
+    ),
+  ).toBeVisible()
   await shot('move-online-refused')
 
   await page.getByLabel('Location').selectOption('in_person')
@@ -123,4 +116,17 @@ test('an admin is told to undo Check-ins before cancelling or moving an Event on
   await expect(page.getByRole('heading', { name: 'Tech Summit 2099' })).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await shot('in-person-edit-saved')
+
+  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(
+    'Checked-in tickets are cancelled too and keep their Check-in (1 checked in).',
+  )
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('confirm-cancel')
+  await dialog.getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.getByText('0 registered')).toBeVisible()
+  await shot('cancelled')
 })

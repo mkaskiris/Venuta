@@ -92,6 +92,11 @@ const eventDetailFields = {
     else sum(${ticketType.capacity})::int end from ${itsTicketTypes})`,
   hasOrders,
   hasPaidOrders,
+  /** Its active tickets that have been checked in. */
+  checkedInCount: sql<number>`(select count(*)::int from ${registration}
+    where ${registration.eventId} = ${eventColumn(event.id)}
+      and ${registration.organizationId} = ${eventColumn(event.organizationId)}
+      and ${registration.status} = 'active' and ${registration.checkedInAt} is not null)`,
 } as const
 
 /** An Event as its manage page shows it, with its Ticket Types' capacity and registered count. */
@@ -290,7 +295,7 @@ export async function cancel(
     .set({ status: 'cancelled', cancelledAt: sql`now()`, cancelledBy })
     .where(and(underEvent(of, registration), ne(registration.status, 'cancelled')))
   await tx.update(ticketType).set({ registeredCount: 0 }).where(underEvent(of, ticketType))
-  return { ...cancelled, registeredCount: 0 }
+  return { ...cancelled, registeredCount: 0, checkedInCount: 0 }
 }
 
 export async function update(
