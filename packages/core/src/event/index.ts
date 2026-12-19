@@ -28,6 +28,7 @@ export {
   findRegistration,
   listRegisteredEvents,
   listRegistrationsOfEvent,
+  listTicketCodes,
   listVisibleTickets,
   type OrderTicket,
   type RegisteredEvent,

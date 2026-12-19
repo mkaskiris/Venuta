@@ -590,6 +590,18 @@ export function listVisibleTickets(db: Db, shortCode: string, personId: string) 
   return registrations.listVisibleTickets(db, shortCode, personId)
 }
 
+/**
+ * The QR codes the Person may show at the door of the Event with `shortCode`: their own
+ * active seats, and the Buyer's unclaimed ones, while the Event admits Check-ins.
+ */
+export async function listTicketCodes(db: Db, shortCode: string, personId: string) {
+  const now = new Date()
+  const seats = await registrations.listTicketCodes(db, shortCode, personId)
+  return seats
+    .filter(({ event }) => admitsCheckIns({ ...event, inPerson: event.onlineUrl === null }, now))
+    .map(({ event: _, ...seat }) => seat)
+}
+
 /** The Events the Person is registered for that haven't ended, soonest first. */
 export async function listRegisteredEvents(db: Db, personId: string) {
   const events = await registrations.listActiveOfPerson(db, personId)

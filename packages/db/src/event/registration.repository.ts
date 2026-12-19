@@ -602,6 +602,40 @@ export async function listVisibleTickets(
   }))
 }
 
+/**
+ * The active seats whose QR code `personId` may show: those linked to them, and the unclaimed
+ * ones of their Orders. Each carries its Event's state, to decide whether it admits Check-ins.
+ */
+export function listTicketCodes(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<
+  (Pick<typeof registration.$inferSelect, 'id' | 'checkInToken'> & {
+    event: Pick<typeof event.$inferSelect, 'status' | 'endsAt' | 'onlineUrl'>
+  })[]
+> {
+  return db
+    .select({
+      id: registration.id,
+      checkInToken: registration.checkInToken,
+      event: { status: event.status, endsAt: event.endsAt, onlineUrl: event.onlineUrl },
+    })
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(registration.status, 'active'),
+        or(
+          eq(registration.personId, personId),
+          and(eq(order.personId, personId), isNull(registration.personId)),
+        ),
+      ),
+    )
+}
+
 const attendeeFields = {
   ...holderFields,
   ticketType: ticketType.name,
