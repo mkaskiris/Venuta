@@ -33,6 +33,13 @@ const joinItsOrder: SQL | undefined = and(
   eq(order.id, registration.orderId),
 )
 
+/** Joins a Registration to its Ticket Type, within its Org's Event. */
+const joinItsTicketType: SQL | undefined = and(
+  eq(ticketType.organizationId, registration.organizationId),
+  eq(ticketType.eventId, registration.eventId),
+  eq(ticketType.id, registration.ticketTypeId),
+)
+
 const registrationFields = {
   id: registration.id,
   personId: registration.personId,
@@ -454,6 +461,7 @@ const ticketFields = {
   id: registration.id,
   ticketType: ticketType.name,
   priceCents: registration.priceCents,
+  claimed: sql<boolean>`${registration.personId} is not null`,
 } as const
 
 /**
@@ -486,14 +494,7 @@ export async function listVisibleTickets(
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
-    .innerJoin(
-      ticketType,
-      and(
-        eq(ticketType.organizationId, registration.organizationId),
-        eq(ticketType.eventId, registration.eventId),
-        eq(ticketType.id, registration.ticketTypeId),
-      ),
-    )
+    .innerJoin(ticketType, joinItsTicketType)
     .where(
       and(eq(event.shortCode, shortCode), or(bought, claimed), eq(registration.status, 'active')),
     )
@@ -512,6 +513,7 @@ export async function listVisibleTickets(
 
 const attendeeFields = {
   ...holderFields,
+  ticketType: ticketType.name,
   attendeeName: registration.attendeeName,
   status: registration.status,
   createdAt: registration.createdAt,
@@ -635,6 +637,7 @@ export async function listOfEvent(
       .from(registration)
       .innerJoin(event, joinItsEvent)
       .innerJoin(order, joinItsOrder)
+      .innerJoin(ticketType, joinItsTicketType)
       .leftJoin(
         payment,
         and(

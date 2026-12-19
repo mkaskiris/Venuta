@@ -183,5 +183,8 @@ test('the organizer sees the Buyer of each unnamed ticket', async ({ page, reque
   await showAttendees(page)
   await expect(unnamed.first().getByRole('button')).toBeInViewport({ ratio: 1 })
   await expect(unnamed.filter({ hasText: `Bought by Ada Buyer (${buyer.email})` })).toHaveCount(2)
+  await expect(page.getByRole('row').filter({ hasText: 'Bought by' })).toHaveCount(2)
+  await expect(page.getByRole('columnheader', { name: 'Ticket type' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'General admission', exact: true })).toHaveCount(3)
   await shot('unnamed-tickets')
 })

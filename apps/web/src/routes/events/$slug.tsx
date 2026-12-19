@@ -595,6 +595,11 @@ function YourTickets({
                   {ticket.own
                     ? m.registration_yours()
                     : (ticket.attendeeName ?? m.attendees_unnamed())}
+                  {!ticket.own && ticket.attendeeName !== null ? (
+                    <span className="block text-xs">
+                      {ticket.claimed ? m.attendees_claimed() : m.attendees_unclaimed()}
+                    </span>
+                  ) : null}
                 </span>
                 {canEdit && ticket.edit && editing !== ticket.id ? (
                   <Button

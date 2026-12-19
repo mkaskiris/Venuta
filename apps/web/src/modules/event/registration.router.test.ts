@@ -29,6 +29,7 @@ import {
   cancelOwnTicket,
   cancelTicket,
   moveEvent,
+  orderForOthers,
   orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
@@ -1462,6 +1463,7 @@ describe('event.listRegistrations', () => {
         id: expect.any(String),
         name: 'Bob',
         email: bobEmail,
+        ticketType: 'General admission',
         registeredAt: expect.any(Date),
         status: 'active',
         priceCents: 0,
@@ -1481,6 +1483,45 @@ describe('event.listRegistrations', () => {
     })
     const got = await call(event.get, { orgSlug: org.slug, code: org.code }, { context: org.owner })
     expect(got).toMatchObject({ registeredCount: 2, capacity: 10 })
+  })
+
+  it('names the Ticket Type of each pending, active and cancelled Registration', async () => {
+    const org = await orgWithPaidTicketType()
+    const [pia, ada, cas] = await Promise.all(['Pia', 'Ada', 'Cas'].map(signedInPerson))
+    if (!pia || !ada || !cas) throw new Error('Not signed in')
+    await buy(pia, org)
+    await register(ada, org.code, org.ticketTypeId)
+    await register(cas, org.code, org.ticketTypeId)
+    await cancelOwnTicket(cas, org.code)
+
+    const { items } = await listRegistrations(org.owner, org)
+
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Pia', status: 'pending', ticketType: 'VIP' }),
+        expect.objectContaining({ name: 'Ada', status: 'active', ticketType: 'General admission' }),
+        expect.objectContaining({
+          name: 'Cas',
+          status: 'cancelled',
+          ticketType: 'General admission',
+        }),
+      ]),
+    )
+  })
+
+  it('shows the Buyer of each named ticket someone else holds, claimed or not, but not of their own', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const { buyerEmail } = await orderForOthers(org)
+    const buyer = { name: 'Ada', email: buyerEmail }
+
+    const { items } = await listRegistrations(await signedInMember(org.orgId, 'staff'), org)
+
+    const byName = new Map(items.map((item) => [item.name, item]))
+    expect(byName.get('Grace')).toMatchObject({ buyer })
+    expect(byName.get('Grace')).not.toHaveProperty('unclaimed')
+    expect(byName.get('Lin')).toMatchObject({ unclaimed: true, buyer })
+    expect(byName.get('Ada')).toMatchObject({ email: buyerEmail })
+    expect(byName.get('Ada')).not.toHaveProperty('buyer')
   })
 
   it('shows Members each unnamed ticket with its Buyer, scoped to the host Org', async () => {
@@ -1774,6 +1815,31 @@ describe('event.getPublished for an attendee', () => {
       unnamed,
       unnamed,
       unnamed,
+    ])
+  })
+
+  it('tells the Buyer whether each ticket is claimed, and its Attendee only of their own ticket', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const { buyer, attendee } = await orderForOthers(org)
+
+    expect((await viewOf(buyer, org.code)).viewer?.tickets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ attendeeName: 'Ada', own: true, claimed: true }),
+        expect.objectContaining({ attendeeName: 'Grace', own: false, claimed: true }),
+        expect.objectContaining({ attendeeName: 'Lin', own: false, claimed: false }),
+      ]),
+    )
+    expect((await viewOf(attendee, org.code)).viewer?.tickets).toEqual([
+      {
+        id: expect.any(String),
+        attendeeName: 'Grace',
+        ticketType: 'General admission',
+        priceCents: 0,
+        orderId: null,
+        own: true,
+        claimed: true,
+        edit: null,
+      },
     ])
   })
 
