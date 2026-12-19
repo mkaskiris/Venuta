@@ -256,6 +256,80 @@ test('staff check in an unassigned seat at its Buyer’s name, see the time in t
   await shot('undone')
 })
 
+test('staff find a Buyer’s seats on a later page, check one in and undo it while the search stays', async ({
+  page,
+  request,
+}) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then each Buyer share `request`'s cookies, so each finishes before the next.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  const ada = await signedInPerson(request, 'Ada Buyer')
+  await register(ada, slug, 3)
+  await checkIn(ada.email)
+  // Twenty newer seats fill the first page, so Ada's are on the second.
+  await register(await signedInPerson(request, 'Bo Filler'), slug, 10)
+  await register(await signedInPerson(request, 'Cy Filler'), slug, 10)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  const search = page.getByLabel('Find an attendee or buyer')
+  const seats = page.getByRole('row').filter({ has: page.getByRole('cell') })
+  const loadMore = page.getByRole('button', { name: 'Load more' })
+  await expect(seats).toHaveCount(20)
+  await expect(loadMore).toBeVisible()
+  await expect(seats.filter({ hasText: 'Ada Buyer' })).toHaveCount(0)
+  await showAttendees(page)
+  await shot('search')
+
+  await search.fill('  ADA buy ')
+  await expect(seats).toHaveCount(3)
+  await expect(loadMore).toBeHidden()
+  const unassigned = seats.filter({ hasText: 'Unassigned' })
+  await expect(unassigned.filter({ hasText: `Bought by Ada Buyer (${ada.email})` })).toHaveCount(2)
+  await expect(seats.filter({ hasText: 'General admission' })).toHaveCount(3)
+  const own = seats.filter({ hasText: /^Ada Buyer/ })
+  await expect(own).toContainText('Checked in')
+  await expect(unassigned.filter({ hasText: 'Checked in' })).toHaveCount(0)
+  await shot('found')
+
+  const seat = unassigned.first()
+  await seat.getByRole('button', { name: 'Check in Unassigned' }).click()
+  await expect(seat).toContainText('Checked in')
+  await expect(unassigned.filter({ hasText: 'Checked in' })).toHaveCount(1)
+  await expect(seats).toHaveCount(3)
+  await expect(search).toHaveValue('  ADA buy ')
+  await shot('checked-in')
+
+  await seat.getByRole('button', { name: "Undo Unassigned's check-in" }).click()
+  await expect(unassigned.filter({ hasText: 'Checked in' })).toHaveCount(0)
+  await expect(seats).toHaveCount(3)
+  await expect(search).toHaveValue('  ADA buy ')
+  await shot('undone')
+
+  await search.fill('nobody here')
+  await expect(page.getByText('Nobody matches “nobody here”.')).toBeVisible()
+  await expect(seats).toHaveCount(0)
+  await shot('no-match')
+
+  await search.fill('example.com')
+  await expect(seats).toHaveCount(20)
+  await loadMore.click()
+  await expect(seats).toHaveCount(23)
+  await search.fill('example.co')
+  await expect(seats).toHaveCount(20)
+  await expect(loadMore).toBeVisible()
+
+  await search.fill('')
+  await expect(seats).toHaveCount(20)
+  await expect(seats.filter({ hasText: 'Ada Buyer' })).toHaveCount(0)
+  await expect(page.getByText(/Nobody/)).toHaveCount(0)
+  await shot('cleared')
+})
+
 test('an owner sees the refusal when a seat was cancelled after the list loaded', async ({
   page,
   request,
