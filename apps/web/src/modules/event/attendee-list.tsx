@@ -59,8 +59,9 @@ const attendanceLabels = {
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
  * the active count against capacity, how many active seats are checked in, and how many paid
  * Orders still need a refund. Every Member sees it, searches it by Attendee or Buyer, narrows
- * it to the active seats checked in or not, and checks seats in or undoes their Check-in; owners and admins (`canCancel`) cancel one and get the Stripe link of each one
- * needing a refund, and of each invoice whose refund should have a credit note.
+ * it to the active seats checked in or not, and checks seats in or undoes their Check-in;
+ * owners and admins (`canCancel`) cancel one and get the Stripe link of each one needing a
+ * refund, and of each invoice whose refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,

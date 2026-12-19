@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { AttendanceFilter } from '@venuta/core/rules'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, refusals, signedInPerson } from '#/testing/auth'
@@ -45,7 +46,7 @@ async function checkInSeatOf(context: ORPCContext, org: EventKey, name: string) 
 async function namesListed(
   context: ORPCContext,
   org: EventKey,
-  attendance?: 'checked_in' | 'not_checked_in',
+  attendance?: AttendanceFilter,
   search?: string,
 ) {
   const names: (string | null)[] = []
