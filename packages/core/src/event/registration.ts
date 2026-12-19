@@ -488,7 +488,7 @@ type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 
 /**
  * Whether the locked Event admits the seat at `now`: the time it was admitted already, null
- * when it may be now, or why not. Every way in, by hand or by QR code, decides with this.
+ * when it may be now, or why not. A QR scan must decide with this too, as admitting by hand does.
  */
 function admission(
   event: events.LockedEvent,
