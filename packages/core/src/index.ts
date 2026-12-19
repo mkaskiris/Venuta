@@ -10,6 +10,7 @@ export type {
   EmailAddress,
   EmailAttachment,
   EmailMessage,
+  InlinePng,
   Mailer,
   MessageToEach,
   Recipient,

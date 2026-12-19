@@ -17,6 +17,8 @@ export interface EmailMessage {
   /** Plain-text fallback. */
   text?: string
   attachments?: EmailAttachment[]
+  /** PNGs embedded in the message, which `html` shows as `<img src="cid:{contentId}">`. */
+  inlineImages?: InlinePng[]
 }
 
 export interface EmailAttachment {
@@ -25,6 +27,13 @@ export interface EmailAttachment {
   contentType: string
   /** The file's text. */
   content: string
+}
+
+export interface InlinePng {
+  /** Names the image in `html`'s `cid:` URLs; distinct within a message. */
+  contentId: string
+  /** The PNG file's bytes. */
+  content: Uint8Array
 }
 
 /**
@@ -44,5 +53,5 @@ export interface Mailer {
   ): Promise<{ failed: TRecipient[] }>
 }
 
-/** A message for `Mailer.sendToEach`, which addresses each copy. */
-export type MessageToEach = Omit<EmailMessage, 'to'>
+/** A message for `Mailer.sendToEach`, which addresses each copy. Inline images go one message at a time, through `send`. */
+export type MessageToEach = Omit<EmailMessage, 'to' | 'inlineImages'>
