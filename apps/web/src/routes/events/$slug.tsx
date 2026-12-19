@@ -561,7 +561,7 @@ type YourTicket = NonNullable<PublishedEventPage['viewer']>['tickets'][number]
 
 /**
  * The viewer's tickets. Until the Event starts, the Buyer names or renames an unclaimed one,
- * and cancels any free one; an attendee cancels their own free one.
+ * and cancels any free one; an attendee cancels their own free one. A checked-in one is locked.
  */
 function YourTickets({
   tickets,
@@ -611,11 +611,17 @@ function YourTickets({
                     {m.registration_ticket_edit()}
                   </Button>
                 ) : null}
-                {canEdit && ticket.priceCents === 0 && editing !== ticket.id ? (
+                {canEdit &&
+                ticket.priceCents === 0 &&
+                !ticket.checkedIn &&
+                editing !== ticket.id ? (
                   <CancelTicket code={code} ticket={ticket} />
                 ) : null}
               </span>
             </div>
+            {ticket.checkedIn ? (
+              <p className="text-xs text-muted-foreground">{m.registration_ticket_checked_in()}</p>
+            ) : null}
             {canEdit && ticket.edit && editing === ticket.id ? (
               <AttendeeForm
                 key={loads}

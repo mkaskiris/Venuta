@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import {
   addMember,
+  checkIn,
   createEvent,
   createOrg,
+  newEmail,
   publishEvent,
   recordPayment,
   register,
@@ -187,4 +189,30 @@ test('the organizer sees the Buyer of each unnamed ticket', async ({ page, reque
   await expect(page.getByRole('columnheader', { name: 'Ticket type' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'General admission', exact: true })).toHaveCount(3)
   await shot('unnamed-tickets')
+})
+
+test('an owner sees a checked-in Registration that can no longer be cancelled', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(owner, org, slug)
+  const guest = newEmail()
+  await register(owner, slug, [
+    { name: 'Olive Owner', email: owner.email },
+    { name: 'Grace Hopper', email: guest },
+  ])
+  await checkIn(guest)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  const grace = page.getByRole('row', { name: /Grace Hopper/ })
+  await expect(grace).toContainText("Checked in, so it can't be cancelled")
+  await expect(grace.getByRole('button', { name: /Cancel/ })).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: "Cancel Olive Owner's registration" }),
+  ).toBeVisible()
+  await showAttendees(page)
+  await shot('checked-in-attendee')
 })

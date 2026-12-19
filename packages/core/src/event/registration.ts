@@ -24,7 +24,8 @@ export async function claimTickets(db: Db, personId: string, verifiedEmail: stri
     await events.withLockedEvent(db, key, async (tx, event) => {
       const live = await registrations.findClaimState(tx, event, personId, email)
       if (live.some((ticket) => ticket.personId === personId)) return
-      const ticket = live.find((ticket) => ticket.personId === null)
+      // A checked-in ticket keeps the holder it was admitted as.
+      const ticket = live.find((ticket) => ticket.personId === null && !ticket.checkedIn)
       if (ticket) await registrations.claim(tx, event, ticket.id, personId)
     })
   }
@@ -287,6 +288,7 @@ export async function editAttendee(
 ): Promise<
   | Result<
       { version: number; invite: NamedTicketInvite | null },
+      | 'TICKET_CHECKED_IN'
       | 'TICKET_NOT_EDITABLE'
       | 'REGISTRATION_CLOSED'
       | 'REGISTRATION_CONFLICT'
@@ -303,6 +305,7 @@ export async function editAttendee(
     async (tx, event) => {
       const found = await registrations.findOfBuyer(tx, event, registrationId, buyer.id)
       if (!found) return undefined
+      if (found.checkedIn) return fail('TICKET_CHECKED_IN')
       if (found.status !== 'active' || found.personId !== null) return fail('TICKET_NOT_EDITABLE')
       if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
       if (found.version !== version) return fail('REGISTRATION_CONFLICT')
@@ -373,7 +376,7 @@ export function cancelRegistration(
 ): Promise<
   | Result<
       CancelledRegistration | null,
-      'REGISTRATION_CLOSED' | 'REGISTRATION_PAID' | 'REGISTRATION_NOT_ACTIVE'
+      'REGISTRATION_CLOSED' | 'REGISTRATION_PAID' | 'REGISTRATION_NOT_ACTIVE' | 'TICKET_CHECKED_IN'
     >
   | undefined
 > {
@@ -395,7 +398,10 @@ export function cancelAttendeeRegistration(
   registrationId: string,
   organizer: Canceller,
 ): Promise<
-  | Result<CancelledRegistration | null, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'>
+  | Result<
+      CancelledRegistration | null,
+      'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'TICKET_CHECKED_IN'
+    >
   | undefined
 > {
   return cancelTicket(db, { orgId, shortCode }, registrationId, organizer)
@@ -405,9 +411,9 @@ export function cancelAttendeeRegistration(
 type Canceller = { id: string; email: string }
 
 /**
- * Cancels the Event's active ticket `registrationId` until the Event starts. `holder` limits
- * it to a ticket the canceller bought or claimed, and refuses a paid one with its reason;
- * without it the canceller is an organizer.
+ * Cancels the Event's active ticket `registrationId`, unless checked in, until the Event
+ * starts. `holder` limits it to a ticket the canceller bought or claimed, and refuses a paid
+ * one with its reason; without it the canceller is an organizer.
  */
 async function cancelTicket<R extends BusinessErrorCode = never>(
   db: Db,
@@ -416,7 +422,10 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
   canceller: Canceller,
   holder?: { paid: R },
 ): Promise<
-  | Result<CancelledRegistration | null, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R>
+  | Result<
+      CancelledRegistration | null,
+      'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'TICKET_CHECKED_IN' | R
+    >
   | undefined
 > {
   const now = new Date()
@@ -434,6 +443,7 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
       default:
         ticket.status satisfies never
     }
+    if (ticket.checkedIn) return fail('TICKET_CHECKED_IN')
     const paid = ticket.priceCents > 0
     if (paid && holder) return fail(holder.paid)
     if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
@@ -550,6 +560,7 @@ export async function listRegistrationsOfEvent(
         ...(personId === buyerId ? {} : { buyer: persons.get(buyerId) }),
         registeredAt: createdAt,
         status,
+        checkedIn: item.checkedIn,
         priceCents,
         paymentUrl: payment?.paymentId
           ? (payments?.paymentUrl(payment.accountId, payment.paymentId) ?? null)
