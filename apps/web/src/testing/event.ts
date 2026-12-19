@@ -127,6 +127,19 @@ export async function register(
   )
 }
 
+/** Cancels the ticket `registrationId` for the Event with short code `code`, as the context's Person. */
+export function cancelTicket(context: ORPCContext, code: string, registrationId: string) {
+  return call(event.cancelRegistration, { code, registrationId }, { context })
+}
+
+/** Cancels the context's Person's own ticket for the Event with short code `code`, as its page lists it. */
+export async function cancelOwnTicket(context: ORPCContext, code: string) {
+  const { viewer } = await call(event.getPublished, { code }, { context })
+  const own = viewer?.tickets.find((ticket) => ticket.own)
+  if (!own) throw new Error(`No ticket of their own for Event ${code}`)
+  return cancelTicket(context, code, own.id)
+}
+
 /** The host orders named tickets for the given Attendees. */
 export function orderNamedTickets(
   org: PublishedOrg,

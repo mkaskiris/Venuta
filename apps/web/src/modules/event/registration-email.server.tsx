@@ -219,22 +219,21 @@ export async function namedTicketEmail(
 }
 
 /**
- * Tells an attendee an organizer cancelled their Registration, linking back to
- * register again, and for a paid one that the organizer handles refunds.
+ * Tells a ticket's holder that the organizers, or the Buyer `cancelledBy`, cancelled it,
+ * linking back to register again, and for a paid one that the organizer handles refunds.
  */
 export async function registrationCancelledEmail({
   to,
   event,
   paid,
+  cancelledBy,
   baseUrl,
-}: {
-  to: string
-  event: CancelledRegistration['event']
-  paid: boolean
-  baseUrl: string
-}): Promise<EmailMessage> {
+}: CancelledRegistration & { baseUrl: string }): Promise<EmailMessage> {
   const url = eventUrl(event.slug, baseUrl)
-  const intro = m.registration_cancelled_email_intro({ title: event.title })
+  const intro =
+    cancelledBy === null
+      ? m.registration_cancelled_email_intro({ title: event.title })
+      : m.registration_cancelled_email_by_buyer({ buyer: cancelledBy, title: event.title })
   const email = (
     <EventEmailFrame event={event} intro={intro}>
       <EventStart event={event} />
@@ -246,7 +245,7 @@ export async function registrationCancelledEmail({
   )
   return {
     from: sender,
-    to: [{ email: to }],
+    to: [{ email: to.email }],
     subject: m.registration_cancelled_email_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),

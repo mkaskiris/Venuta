@@ -13,11 +13,30 @@ describe('a paid Order of 121.00', () => {
     ['cancelled', null, true, 'needs_refund'],
     ['cancelled', 12100, null, 'refunded'],
     ['cancelled', 12100, true, 'refunded'],
-  ] as const)('of a %s Registration, refunded %o, failed %o, is %s', (registration, refundedCents, refundFailed, status) => {
-    expect(paidOrderOf({ amountCents: 12100, refundedCents, refundFailed }, registration)).toEqual({
-      status,
-      refundedCents: refundedCents ?? 0,
-    })
+  ] as const)('of a %s Registration, all cancelled, refunded %o, failed %o, is %s', (registration, refundedCents, refundFailed, status) => {
+    const cancelledCents = registration === 'cancelled' ? 12100 : 0
+    expect(
+      paidOrderOf(
+        { amountCents: 12100, refundedCents, refundFailed, cancelledCents },
+        registration,
+      ),
+    ).toEqual({ status, refundedCents: refundedCents ?? 0 })
+  })
+})
+
+describe('a paid Order of 3 tickets at 40.00, one of them cancelled', () => {
+  it.each([
+    // registration, succeeded refunds, status
+    ['cancelled', null, 'needs_refund'],
+    ['cancelled', 3999, 'needs_refund'],
+    ['cancelled', 4000, 'partly_refunded'],
+    ['cancelled', 12000, 'refunded'],
+    ['active', null, 'paid'],
+    ['active', 3999, 'partly_refunded'],
+    ['active', 4000, 'partly_refunded'],
+  ] as const)('shows its %s ticket, refunded %o, as %s', (registration, refundedCents, status) => {
+    const payment = { amountCents: 12000, refundedCents, refundFailed: null, cancelledCents: 4000 }
+    expect(paidOrderOf(payment, registration).status).toBe(status)
   })
 })
 

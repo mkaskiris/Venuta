@@ -45,6 +45,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText("Cancel Ada Attendee's registration?")
+  await expect(dialog).toContainText(`We'll email Ada Attendee at ${attendee.email}`)
   await expect(dialog).not.toContainText('Stripe')
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   await shot('confirm-cancel')

@@ -5,6 +5,7 @@ import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
 import {
   cancelEvent,
+  cancelOwnTicket,
   moveEvent,
   orgWithPublishedEvent,
   past,
@@ -297,7 +298,7 @@ describe('event.deleteTicketType', () => {
     await add(org.owner, org)
     const attendee = await signedInPerson('Ada')
     await register(attendee, org.code)
-    if (cancelled) await call(event.cancelRegistration, { code: org.code }, { context: attendee })
+    if (cancelled) await cancelOwnTicket(attendee, org.code)
 
     await expect(remove(org.owner, org, org.ticketTypeId)).rejects.toMatchObject({
       code: 'TICKET_TYPE_HAS_REGISTRATIONS',

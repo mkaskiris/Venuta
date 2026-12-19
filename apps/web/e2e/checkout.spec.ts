@@ -204,7 +204,7 @@ test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout 
   await expect(
     page.getByText('To cancel a paid registration, write to the organizers.'),
   ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Cancel registration' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Cancel this/ })).toHaveCount(0)
   await expect(refundPolicy).toBeVisible()
   await expect(acceptTerms).toHaveCount(0)
   await shot('registered')

@@ -2,7 +2,7 @@ import {
   and,
   asc,
   type Column,
-  countDistinct,
+  count,
   desc,
   eq,
   gt,
@@ -61,22 +61,21 @@ export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<Ticke
     .where(and(underEvent(of, registration), eq(registration.status, 'active')))
 }
 
-const activeRegistrationOf = (of: LockedEvent, personId: string): SQL | undefined =>
-  and(
-    underEvent(of, registration),
-    eq(registration.personId, personId),
-    eq(registration.status, 'active'),
-  )
-
-export async function findActive(
+/** The Event's Registration `id`, active or not, with its Order's Buyer, or undefined. */
+export async function findTicket(
   tx: EventTx,
   of: LockedEvent,
-  personId: string,
-): Promise<RegistrationRow | undefined> {
+  id: string,
+): Promise<(TicketHolder & Pick<RegistrationRow, 'status' | 'ticketTypeId'>) | undefined> {
   const [found] = await tx
-    .select(registrationFields)
+    .select({
+      ...holderFields,
+      status: registration.status,
+      ticketTypeId: registration.ticketTypeId,
+    })
     .from(registration)
-    .where(activeRegistrationOf(of, personId))
+    .innerJoin(order, joinItsOrder)
+    .where(and(underEvent(of, registration), eq(registration.id, id)))
   return found
 }
 
@@ -454,6 +453,7 @@ const ticketFields = {
   attendeeName: registration.attendeeName,
   id: registration.id,
   ticketType: ticketType.name,
+  priceCents: registration.priceCents,
 } as const
 
 /**
@@ -520,7 +520,8 @@ const attendeeFields = {
 /**
  * `payment` is null for a free Registration or an unpaid Order.
  * `refundedCents` sums its succeeded refunds and `refundFailed` says whether
- * one failed; both are null while it has no refunds.
+ * one failed; both are null while it has no refunds. `cancelledCents` sums the
+ * prices of its Order's cancelled Registrations.
  */
 type AttendeeRow = RowOf<typeof attendeeFields> & {
   payment: {
@@ -529,6 +530,7 @@ type AttendeeRow = RowOf<typeof attendeeFields> & {
     amountCents: number
     refundedCents: number | null
     refundFailed: boolean | null
+    cancelledCents: number
     invoiceId: string | null
   } | null
 }
@@ -542,31 +544,47 @@ function succeededRefundCents(of: { organizationId: Column; id: Column }): SQL<n
   )})`.mapWith(Number)
 }
 
-/** Count each paid Order once, even if several of its paid tickets were cancelled. */
-function needsRefundCount(db: Db, orgId: string): SQL<number> {
-  const needing = alias(registration, 'needing')
-  const needingPayment = alias(payment, 'needing_payment')
-  const counted = db
-    .select({ count: countDistinct(needing.orderId) })
-    .from(needing)
-    .innerJoin(
-      needingPayment,
+/** The sum of the prices of the payment `of`'s Order's cancelled Registrations, within its Org. */
+function cancelledCents(db: Db, of: { organizationId: Column; orderId: Column }): SQL<number> {
+  const cancelled = alias(registration, 'cancelled')
+  const summed = db
+    .select({ cents: sql`coalesce(sum(${cancelled.priceCents}), 0)` })
+    .from(cancelled)
+    .where(
       and(
-        eq(needingPayment.organizationId, needing.organizationId),
-        eq(needingPayment.orderId, needing.orderId),
-        eq(needingPayment.status, 'succeeded'),
+        eq(cancelled.organizationId, of.organizationId),
+        eq(cancelled.orderId, of.orderId),
+        eq(cancelled.status, 'cancelled'),
       ),
+    )
+  return sql<number>`(${summed})`.mapWith(Number)
+}
+
+/**
+ * How many of the Org's Event's paid Orders need a refund: their succeeded refunds sum to
+ * less than the prices of their cancelled Registrations.
+ */
+async function countNeedingRefund(db: Db, orgId: string, shortCode: string): Promise<number> {
+  const [counted] = await db
+    .select({ count: count() })
+    .from(payment)
+    .innerJoin(
+      order,
+      and(eq(order.organizationId, payment.organizationId), eq(order.id, payment.orderId)),
+    )
+    .innerJoin(
+      event,
+      and(eq(event.organizationId, order.organizationId), eq(event.id, order.eventId)),
     )
     .where(
       and(
-        eq(needing.organizationId, orgId),
-        eq(needing.eventId, event.id),
-        eq(needing.status, 'cancelled'),
-        gt(needing.priceCents, 0),
-        lt(sql`coalesce(${succeededRefundCents(needingPayment)}, 0)`, needingPayment.amountCents),
+        eq(payment.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        eq(payment.status, 'succeeded'),
+        lt(sql`coalesce(${succeededRefundCents(payment)}, 0)`, cancelledCents(db, payment)),
       ),
     )
-  return sql<number>`(${counted})`.mapWith(Number)
+  return counted?.count ?? 0
 }
 
 /**
@@ -595,44 +613,41 @@ export async function listOfEvent(
   { cursor, limit }: PageRequest,
 ): Promise<Page<AttendeeRow> & { needsRefundCount: number }> {
   const scope = eq(registration.organizationId, orgId)
-  const rows = await db
-    .select({
-      ...attendeeFields,
-      payment: {
-        accountId: payment.providerAccountId,
-        paymentId: payment.providerPaymentId,
-        amountCents: payment.amountCents,
-        refundedCents: succeededRefundCents(payment),
-        refundFailed: sql<
-          boolean | null
-        >`(select bool_or(${refund.status} = 'failed') from ${refund} where ${and(
-          eq(refund.organizationId, payment.organizationId),
-          eq(refund.paymentId, payment.id),
-        )})`,
-        invoiceId: payment.providerInvoiceId,
-      },
-      needsRefundCount: needsRefundCount(db, orgId),
-    })
-    .from(registration)
-    .innerJoin(event, joinItsEvent)
-    .innerJoin(order, joinItsOrder)
-    .leftJoin(
-      payment,
-      and(
-        eq(payment.organizationId, registration.organizationId),
-        eq(payment.orderId, registration.orderId),
-        eq(payment.status, 'succeeded'),
-        gt(registration.priceCents, 0),
-      ),
-    )
-    .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
-    .orderBy(desc(registration.createdAt), desc(registration.id))
-    .limit(limit + 1)
-  const { items, nextCursor } = toPage(rows, limit)
-  return {
-    items: items.map(({ needsRefundCount: _, ...row }) => row),
-    nextCursor,
-    // Every row carries the Event's count; only an Event with no Registrations has an empty first page.
-    needsRefundCount: rows[0]?.needsRefundCount ?? 0,
-  }
+  const [rows, needsRefundCount] = await Promise.all([
+    db
+      .select({
+        ...attendeeFields,
+        payment: {
+          accountId: payment.providerAccountId,
+          paymentId: payment.providerPaymentId,
+          amountCents: payment.amountCents,
+          refundedCents: succeededRefundCents(payment),
+          refundFailed: sql<
+            boolean | null
+          >`(select bool_or(${refund.status} = 'failed') from ${refund} where ${and(
+            eq(refund.organizationId, payment.organizationId),
+            eq(refund.paymentId, payment.id),
+          )})`,
+          cancelledCents: cancelledCents(db, payment),
+          invoiceId: payment.providerInvoiceId,
+        },
+      })
+      .from(registration)
+      .innerJoin(event, joinItsEvent)
+      .innerJoin(order, joinItsOrder)
+      .leftJoin(
+        payment,
+        and(
+          eq(payment.organizationId, registration.organizationId),
+          eq(payment.orderId, registration.orderId),
+          eq(payment.status, 'succeeded'),
+          gt(registration.priceCents, 0),
+        ),
+      )
+      .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
+      .orderBy(desc(registration.createdAt), desc(registration.id))
+      .limit(limit + 1),
+    countNeedingRefund(db, orgId, shortCode),
+  ])
+  return { ...toPage(rows, limit), needsRefundCount }
 }

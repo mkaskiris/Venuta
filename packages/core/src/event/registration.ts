@@ -1,4 +1,4 @@
-import { type Db, fail, ok, type Result } from '@venuta/db'
+import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
@@ -7,7 +7,7 @@ import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { startCheckout } from './checkout.ts'
-import { hasStarted, supportEmailOf, toEvent } from './event.ts'
+import { hasStarted, recipientOf, supportEmailOf, toEvent } from './event.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -360,82 +360,115 @@ type NamedTicketInvite = {
 }
 
 /**
- * Cancels the Person's free Registration for the Event with `shortCode` until
- * it starts; a paid one only the organizers cancel. Undefined when they have
- * no active Registration for it.
+ * Cancels the active, free ticket `registrationId` for the Event with `shortCode`, until it
+ * starts, as its Buyer or as the Attendee who claimed it; a paid one only the organizers
+ * cancel. Returns whom to email, or null when that is the Person themselves. Undefined
+ * when the Event has no such ticket of theirs.
  */
-export async function cancelRegistration(
+export function cancelRegistration(
   db: Db,
   shortCode: string,
-  personId: string,
-): Promise<Result<null, 'REGISTRATION_CLOSED' | 'REGISTRATION_PAID'> | undefined> {
-  const now = new Date()
-  return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
-    const active = await registrations.findActive(tx, event, personId)
-    if (!active) return undefined
-    if (active.priceCents > 0) return fail('REGISTRATION_PAID')
-    if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
-    await registrations.cancel(tx, event, active, personId)
-    return ok(null)
+  registrationId: string,
+  person: Canceller,
+): Promise<
+  | Result<
+      CancelledRegistration | null,
+      'REGISTRATION_CLOSED' | 'REGISTRATION_PAID' | 'REGISTRATION_NOT_ACTIVE'
+    >
+  | undefined
+> {
+  return cancelTicket(db, { publicShortCode: shortCode }, registrationId, person, {
+    paid: 'REGISTRATION_PAID',
   })
 }
 
 /**
- * Cancels the Org's Registration `registrationId` at its Event with
- * `shortCode`, as the organizer `organizerId`, until the Event starts. Returns
- * email details for a claimed Registration, null for an unclaimed one,
- * or undefined when the Org's Event has no such Registration.
- * The organizer handles refunds in Stripe.
- * Callers check the Member may.
+ * Cancels the Org's active ticket `registrationId` at its Event with `shortCode`, as the
+ * organizer `organizer`, until the Event starts. Returns whom to email, or null when that is
+ * the organizer themselves, or undefined when the Org's Event has no such ticket.
+ * The organizer handles refunds in Stripe. Callers check the Member may.
  */
-export async function cancelAttendeeRegistration(
+export function cancelAttendeeRegistration(
   db: Db,
   orgId: string,
   shortCode: string,
   registrationId: string,
-  organizerId: string,
+  organizer: Canceller,
 ): Promise<
   | Result<CancelledRegistration | null, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE'>
   | undefined
 > {
+  return cancelTicket(db, { orgId, shortCode }, registrationId, organizer)
+}
+
+/** Who cancels a ticket: the signed-in Person's id and account email. */
+type Canceller = { id: string; email: string }
+
+/**
+ * Cancels the Event's active ticket `registrationId` until the Event starts. `holder` limits
+ * it to a ticket the canceller bought or claimed, and refuses a paid one with its reason;
+ * without it the canceller is an organizer.
+ */
+async function cancelTicket<R extends BusinessErrorCode = never>(
+  db: Db,
+  key: Parameters<typeof events.withLockedEvent>[1],
+  registrationId: string,
+  canceller: Canceller,
+  holder?: { paid: R },
+): Promise<
+  | Result<CancelledRegistration | null, 'REGISTRATION_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R>
+  | undefined
+> {
   const now = new Date()
-  const cancelled = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
-    const found = await registrations.findById(tx, event, registrationId)
-    if (!found) return undefined
-    switch (found.status) {
+  const cancelled = await events.withLockedEvent(db, key, async (tx, event) => {
+    const ticket = await registrations.findTicket(tx, event, registrationId)
+    if (!ticket) return undefined
+    const theirs = ticket.buyerId === canceller.id || ticket.personId === canceller.id
+    if (holder && !theirs) return undefined
+    switch (ticket.status) {
       case 'active':
         break
       case 'pending':
       case 'cancelled':
         return fail('REGISTRATION_NOT_ACTIVE')
       default:
-        found.status satisfies never
+        ticket.status satisfies never
     }
+    const paid = ticket.priceCents > 0
+    if (paid && holder) return fail(holder.paid)
     if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
-    await registrations.cancel(tx, event, found, organizerId)
+    await registrations.cancel(tx, event, ticket, canceller.id)
     const { title, startsAt, endsAt, timeZone } = event
     return ok({
-      personId: found.personId,
-      paid: found.priceCents > 0,
+      ticket,
+      paid,
       event: { title, startsAt, endsAt, timeZone, shortCode: event.shortCode },
     })
   })
   if (!cancelled?.ok) return cancelled
-  const { personId, paid, event } = cancelled.value
-  if (personId === null) return ok(null)
-  const attendee = (await findPersonsAsShown(db, [personId])).get(personId)
-  if (!attendee) throw new Error(`Person ${personId} not found`)
+  const { ticket, paid, event } = cancelled.value
+  const buyers = await findPersonsAsShown(db, [ticket.buyerId])
+  const buyer = buyers.get(ticket.buyerId)
+  const to = recipientOf(ticket, buyers)
+  if (!buyer || !to) throw new Error(`Person ${ticket.buyerId} not found`)
+  if (to.id === canceller.id || to.email === canceller.email.toLowerCase()) return ok(null)
   return ok({
-    email: attendee.email,
+    to,
     paid,
+    // Only a Buyer cancels a ticket held by someone else, short of the organizers.
+    cancelledBy: holder ? buyer.name : null,
     event: { ...event, slug: eventSlug(event.title, event.shortCode) },
   })
 }
 
-/** A Registration an organizer cancelled: whom to tell, and about which Event. */
+/**
+ * A cancelled ticket's holder to tell, and about which Event; `cancelledBy` names the Buyer
+ * who cancelled it, null when the organizers did.
+ */
 export type CancelledRegistration = {
-  email: string
+  to: { id: string; email: string }
   paid: boolean
+  cancelledBy: string | null
   event: registrations.ListedEventRow & { slug: string }
 }
 
