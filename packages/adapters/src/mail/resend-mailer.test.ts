@@ -145,5 +145,30 @@ describe('ResendMailer', () => {
       await settled
       expect(startedAt).toHaveLength(3)
     })
+
+    it('holds back a waiting copy for Retry-After on the 429 that ends another copy’s retries', async () => {
+      vi.useFakeTimers({ now: 0 })
+      const started: string[] = []
+      const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const [to] = JSON.parse(init?.body as string).to
+        started.push(`${to} at ${Date.now()}`)
+        return to === 'guest0@example.com'
+          ? new Response('{}', { status: 429, headers: { 'retry-after': '1' } })
+          : Response.json({ id: 'email-1' })
+      })
+      const mailer = new ResendMailer({ apiKey: 're_test_key', fetch: fetchMock })
+      const guests = recipients(2)
+
+      const result = mailer.sendToEach(forEveryone, guests)
+      await vi.runAllTimersAsync()
+
+      expect(await result).toEqual({ failed: [guests[0]] })
+      expect(started).toEqual([
+        'guest0@example.com at 0',
+        'guest0@example.com at 1000',
+        'guest0@example.com at 2000',
+        'guest1@example.com at 3000',
+      ])
+    })
   })
 })

@@ -61,10 +61,11 @@ export class ResendMailer implements Mailer {
       })
       if (response.ok) return
 
-      if (response.status === 429 && attempt < attemptsWhenRateLimited) {
+      if (response.status === 429) {
+        // Every 429 holds back the other copies, even when this one has no attempts left.
         const retryAfterSeconds = Number(response.headers.get('retry-after')) || 1
         this.#nextRequestAt = Math.max(this.#nextRequestAt, Date.now() + retryAfterSeconds * 1000)
-        continue
+        if (attempt < attemptsWhenRateLimited) continue
       }
       throw new Error(`Resend rejected message: ${response.status} ${await response.text()}`)
     }
