@@ -411,9 +411,9 @@ export function cancelAttendeeRegistration(
 type Canceller = { id: string; email: string }
 
 /**
- * Cancels the Event's active ticket `registrationId`, unless checked in, until the Event starts. `holder` limits
- * it to a ticket the canceller bought or claimed, and refuses a paid one with its reason;
- * without it the canceller is an organizer.
+ * Cancels the Event's active ticket `registrationId`, unless checked in, until the Event
+ * starts. `holder` limits it to a ticket the canceller bought or claimed, and refuses a paid
+ * one with its reason; without it the canceller is an organizer.
  */
 async function cancelTicket<R extends BusinessErrorCode = never>(
   db: Db,

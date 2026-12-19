@@ -280,6 +280,24 @@ export async function priceTicketTypes(slug: string, priceCents: number) {
   )
 }
 
+/**
+ * Marks the live ticket naming `attendeeEmail` checked in, straight in the app's database:
+ * no procedure checks a ticket in yet.
+ */
+export async function checkIn(attendeeEmail: string) {
+  await inAppDb((db) =>
+    db
+      .update(schema.registration)
+      .set({ checkedInAt: new Date() })
+      .where(
+        and(
+          eq(schema.registration.attendeeEmail, attendeeEmail),
+          eq(schema.registration.status, 'active'),
+        ),
+      ),
+  )
+}
+
 /** The developer's pre-onboarded Stripe test account, or undefined when this machine has none. */
 export function testStripeAccount() {
   return process.env.STRIPE_SECRET_KEY ? process.env.STRIPE_TEST_CONNECTED_ACCOUNT : undefined

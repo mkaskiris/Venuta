@@ -148,9 +148,9 @@ export function AttendeeList({
                 header: () => <span className="sr-only">{m.attendees_actions()}</span>,
                 cell: ({ row }) =>
                   row.original.checkedIn ? (
-                    <span className="text-sm text-muted-foreground">
+                    <p className="max-w-32 text-sm whitespace-normal text-muted-foreground">
                       {m.attendees_checked_in()}
-                    </span>
+                    </p>
                   ) : canCancelAttendee(row.original.status) ? (
                     <CancelAttendee orgSlug={orgSlug} code={shortCode} attendee={row.original} />
                   ) : null,
