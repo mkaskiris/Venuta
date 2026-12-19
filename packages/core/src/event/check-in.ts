@@ -10,3 +10,8 @@ export function admitsCheckIns(
 ): boolean {
   return event.status === 'published' && event.inPerson && now < event.endsAt
 }
+
+/** Narrows the attendee list to active seats checked in, or to those still expected. */
+export const attendanceFilters = ['checked_in', 'not_checked_in'] as const
+
+export type AttendanceFilter = (typeof attendanceFilters)[number]

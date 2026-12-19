@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Event, TicketType } from '@venuta/core'
+import type { AttendanceFilter } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
 import { orpc } from '#/orpc/client'
 
@@ -40,18 +41,40 @@ export function cacheTicketTypes(
 
 /**
  * The Registrations for the Org's Event with short code `code`, newest first, those whose
- * Attendee or Buyer matches `search` when it isn't blank.
+ * Attendee or Buyer matches `search` when it isn't blank, and with `attendance` only the
+ * active seats checked in or not.
  */
-export function eventRegistrationsQuery(orgSlug: string, code: string, search = '') {
+export function eventRegistrationsQuery(
+  orgSlug: string,
+  code: string,
+  search = '',
+  attendance?: AttendanceFilter,
+) {
   return orpc.event.listRegistrations.infiniteOptions({
-    input: (cursor: string | undefined) => ({ orgSlug, code, search: search.trim(), cursor }),
+    input: (cursor: string | undefined) => ({
+      orgSlug,
+      code,
+      search: search.trim(),
+      ...(attendance ? { attendance } : {}),
+      cursor,
+    }),
     ...paging,
   })
 }
 
-/** Matches the Event's Registrations under every search, to mark them all stale. */
-export function eventRegistrationsKey(orgSlug: string, code: string) {
-  return orpc.event.listRegistrations.key({ input: { orgSlug, code } })
+/** How many of the Org's Event's active seats are checked in, out of all of them. */
+export function eventAttendanceQuery(orgSlug: string, code: string) {
+  return orpc.event.attendance.queryOptions({ input: { orgSlug, code } })
+}
+
+/** Marks what shows the Event's seats stale, under every search and filter: its attendee list and attendance. */
+export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, code: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: orpc.event.listRegistrations.key({ input: { orgSlug, code } }),
+    }),
+    queryClient.invalidateQueries({ queryKey: eventAttendanceQuery(orgSlug, code).queryKey }),
+  ])
 }
 
 /** The Published Event with short code `code`, as its public page shows it to the viewer. */

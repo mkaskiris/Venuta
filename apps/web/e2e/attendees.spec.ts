@@ -368,3 +368,155 @@ test('an owner sees the refusal when a seat was cancelled after the list loaded'
   await showAttendees(page)
   await shot('check-in-refused')
 })
+
+test('staff see how many have arrived and filter the seats still expected, together with the search', async ({
+  page,
+  request,
+}) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then each Person share `request`'s cookies, so each finishes before the next.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  await registerAsSold(await signedInPerson(request, 'Pia Pending'), slug, {
+    status: 'pending',
+    priceCents: 0,
+  })
+  await registerAsSold(await signedInPerson(request, 'Cas Cancelled'), slug, {
+    status: 'cancelled',
+    priceCents: 0,
+  })
+  const ada = await signedInPerson(request, 'Ada Arrived')
+  await register(ada, slug)
+  await checkIn(ada.email)
+  // Twenty-one seats still expected: more than a page.
+  await register(await signedInPerson(request, 'Bo Filler'), slug, 10)
+  await register(await signedInPerson(request, 'Cy Filler'), slug, 10)
+  await register(await signedInPerson(request, 'Di Filler'), slug)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  const totals = page.getByRole('status')
+  const attendance = page.getByLabel('Attendance')
+  const search = page.getByLabel('Find an attendee or buyer')
+  const seats = page.getByRole('row').filter({ has: page.getByRole('cell') })
+  const loadMore = page.getByRole('button', { name: 'Load more' })
+  await expect(totals).toHaveText('1 of 22 checked in')
+  await expect(attendance).toHaveValue('all')
+  await expect(seats).toHaveCount(20)
+  await showAttendees(page)
+  await shot('totals')
+
+  await attendance.selectOption({ label: 'Not checked in' })
+  await expect(seats).toHaveCount(20)
+  await loadMore.click()
+  await expect(seats).toHaveCount(21)
+  await expect(loadMore).toBeHidden()
+  await expect(seats.filter({ hasText: /Ada Arrived|Pia Pending|Cas Cancelled/ })).toHaveCount(0)
+  await expect(totals).toHaveText('1 of 22 checked in')
+  await shot('not-checked-in')
+
+  await attendance.selectOption({ label: 'Checked in' })
+  await expect(seats).toHaveCount(1)
+  await expect(seats).toContainText('Ada Arrived')
+  await attendance.selectOption({ label: 'Not checked in' })
+  await expect(seats).toHaveCount(20)
+  await expect(loadMore).toBeVisible()
+
+  await search.fill('cy fill')
+  await expect(seats).toHaveCount(10)
+  await seats.getByRole('button', { name: 'Check in Cy Filler' }).click()
+  await expect(seats).toHaveCount(9)
+  await expect(totals).toHaveText('2 of 22 checked in')
+  await expect(attendance).toHaveValue('not_checked_in')
+  await expect(search).toHaveValue('cy fill')
+  await shot('checked-in')
+
+  await attendance.selectOption({ label: 'Checked in' })
+  await expect(seats).toHaveCount(1)
+  await seats.getByRole('button', { name: "Undo Cy Filler's check-in" }).click()
+  await expect(page.getByText('Nobody matches “cy fill”.')).toBeVisible()
+  await expect(totals).toHaveText('1 of 22 checked in')
+  await expect(attendance).toHaveValue('checked_in')
+  await shot('undone')
+
+  await search.fill('')
+  await expect(seats).toHaveCount(1)
+  await expect(seats).toContainText('Ada Arrived')
+  await attendance.selectOption({ label: 'All' })
+  await expect(seats).toHaveCount(20)
+  await loadMore.click()
+  await expect(seats).toHaveCount(24)
+  await expect(seats.filter({ hasText: 'Pia Pending' })).toContainText('Payment pending')
+  await expect(seats.filter({ hasText: 'Cas Cancelled' })).toContainText('Cancelled')
+  await shot('all')
+})
+
+test('an owner sees zero of zero checked in before anyone registers', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+
+  await expect(page.getByRole('status')).toHaveText('0 of 0 checked in')
+  await expect(page.getByText('Nobody has registered yet.')).toBeVisible()
+  await showAttendees(page)
+  await shot('empty')
+})
+
+test('a second open attendee list shows a Check-in and its Undo within ten seconds, without a reload', {
+  tag: '@motion',
+}, async ({ page, browser, request }) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  const door = await browser.newPage()
+  const owner = await signInPage(door, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  await register(await signedInPerson(request, 'Ada Attendee'), slug)
+  await register(await signedInPerson(request, 'Bo Attendee'), slug)
+  const shot = screenshots(page)
+  const url = `/orgs/${org.slug}/events/${slug}`
+
+  // The door's list loads in real time, then its clock waits for the test to move it.
+  const pauseDoor = async () => door.clock.pauseAt(await door.evaluate(() => Date.now() + 1000))
+  await door.clock.install()
+  await gotoHydrated(door, url)
+  await door.getByLabel('Attendance').selectOption({ label: 'Not checked in' })
+  const doorSeats = door.getByRole('row').filter({ has: door.getByRole('cell') })
+  const doorTotals = door.getByRole('status')
+  await expect(doorSeats).toHaveCount(2)
+  await expect(doorTotals).toHaveText('0 of 2 checked in')
+  await pauseDoor()
+  await showAttendees(door)
+  await shot('second-list', door)
+
+  await gotoHydrated(page, url)
+  await page.getByRole('button', { name: 'Check in Ada Attendee' }).click()
+  await expect(page.getByRole('status')).toHaveText('1 of 2 checked in')
+  await expect(doorTotals).toHaveText('0 of 2 checked in')
+
+  await door.clock.runFor(10_000)
+  await door.clock.resume()
+  await expect(doorTotals).toHaveText('1 of 2 checked in')
+  await expect(doorSeats).toHaveCount(1)
+  await expect(doorSeats).toContainText('Bo Attendee')
+  await shot('admitted', door)
+
+  await pauseDoor()
+  await page.getByRole('button', { name: "Undo Ada Attendee's check-in" }).click()
+  await expect(page.getByRole('status')).toHaveText('0 of 2 checked in')
+
+  await door.clock.runFor(10_000)
+  await door.clock.resume()
+  await expect(doorTotals).toHaveText('0 of 2 checked in')
+  await expect(doorSeats).toHaveCount(2)
+  await shot('undone', door)
+  await door.close()
+})

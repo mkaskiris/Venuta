@@ -1,6 +1,8 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
   addTicketType,
+  attendanceFilters,
+  attendanceOfEvent,
   type CancelledRegistration,
   cancelAttendeeRegistration,
   cancelEvent,
@@ -257,11 +259,13 @@ export const event = {
   /**
    * The Registrations for the Org's Event with short code `code`, newest first,
    * a page at a time, only those whose Attendee or Buyer matches `search` when it
-   * isn't blank. Only owners and admins get the links to payments in Stripe.
+   * isn't blank, and with `attendance` only the active seats checked in or not. Only
+   * owners and admins get the links to payments in Stripe.
    */
   listRegistrations: orgScopedWith({
     code,
     search: searchInput.optional(),
+    attendance: z.enum(attendanceFilters).optional(),
     ...pageInput.shape,
   }).handler(({ context, input }) =>
     listRegistrationsOfEvent(
@@ -270,9 +274,18 @@ export const event = {
       context.org.id,
       input.code,
       input,
-      input.search,
     ),
   ),
+
+  /**
+   * How many active seats at the Org's Event with short code `code` are checked in, out of
+   * all of them, whatever the attendee list's search, filter or page. Every Member reads it.
+   */
+  attendance: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const found = await attendanceOfEvent(context.getDb(), context.org.id, input.code)
+    if (!found) throw new ORPCError('NOT_FOUND')
+    return found
+  }),
 
   /**
    * Cancels a ticket of the Org's Event with short code `code`, and emails its holder unless
