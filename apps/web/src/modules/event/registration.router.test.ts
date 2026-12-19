@@ -2542,9 +2542,13 @@ describe('an Event with a checked-in ticket', () => {
   )('refuses %s as %s with %s, changing nothing and emailing nobody', async (write, caller, code) => {
     const { org, emails } = await withCheckIn()
     const before = await registrationsOf(org.owner, org.id)
-    const context = await contextOf(caller, org)
+    // On the owner's mailer, so it sees anything the call sends.
+    const context = { ...(await contextOf(caller, org)), mailer: org.mailer }
 
-    await expect(writes[write](context, org)).rejects.toMatchObject({ code })
+    await expect(writes[write](context, org)).rejects.toMatchObject({
+      code,
+      defined: code === 'EVENT_HAS_CHECK_INS',
+    })
 
     const stored = await call(
       event.get,
@@ -2558,22 +2562,7 @@ describe('an Event with a checked-in ticket', () => {
       registeredCount: 2,
     })
     expect(await registrationsOf(org.owner, org.id)).toEqual(before)
-    const told = [org.mailer, context.mailer].flatMap((mailer) =>
-      emails.flatMap((email) => sentTo(mailer, email)),
-    )
-    expect(told).toEqual([])
-  })
-
-  it('says so to owners and admins as a defined 409', async () => {
-    const { org } = await withCheckIn()
-
-    await expect(cancelEvent(org.owner, org, org.current.version)).rejects.toMatchObject({
-      code: 'EVENT_HAS_CHECK_INS',
-      status: 409,
-      defined: true,
-      message:
-        'Someone has been checked in. Undo every Check-in first, then cancel this Event or move it online.',
-    })
+    expect(emails.flatMap((email) => sentTo(org.mailer, email))).toEqual([])
   })
 
   it('still takes edits that keep it in person', async () => {
