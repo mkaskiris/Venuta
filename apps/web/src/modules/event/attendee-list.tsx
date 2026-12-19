@@ -1,12 +1,14 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee, Event } from '@venuta/core'
-import { admitsCheckIns } from '@venuta/core/rules'
-import { useMemo } from 'react'
+import { admitsCheckIns, searchLimits } from '@venuta/core/rules'
+import { useMemo, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
 import { StatusText } from '#/components/ui/status-text'
 import {
   Table,
@@ -25,6 +27,7 @@ import {
 } from '#/modules/event/attendee-status'
 import {
   eventQuery,
+  eventRegistrationsKey,
   eventRegistrationsQuery,
   publishedEventQuery,
 } from '#/modules/event/event.queries'
@@ -41,9 +44,9 @@ const noAttendees: Attendee[] = []
  * The Event's Registrations, newest first, each with its Ticket Type, its Buyer unless they
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
  * the active count against capacity and how many paid Orders still need a refund. Every
- * Member sees it and checks seats in or undoes their Check-in; owners and admins (`canCancel`)
- * cancel one and get the Stripe link of each one needing a refund, and of each invoice whose
- * refund should have a credit note.
+ * Member sees it, searches it by Attendee or Buyer, and checks seats in or undoes their
+ * Check-in; owners and admins (`canCancel`) cancel one and get the Stripe link of each one
+ * needing a refund, and of each invoice whose refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,
@@ -54,7 +57,9 @@ export function AttendeeList({
   event: Event
   canCancel: boolean
 }) {
-  const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode))
+  const queryClient = useQueryClient()
+  const [search, setSearch] = useState('')
+  const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode, search))
   const pages = registrations.data?.pages
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
   // Every page counts the whole Event; the first is always loaded.
@@ -172,6 +177,15 @@ export function AttendeeList({
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
+  function changeSearch(next: string) {
+    if (next.trim() !== search.trim()) {
+      // A revisited search would otherwise restore every page previously loaded.
+      const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, next)
+      void queryClient.resetQueries({ queryKey, exact: true })
+    }
+    setSearch(next)
+  }
+
   return (
     <section className="space-y-3">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -192,8 +206,26 @@ export function AttendeeList({
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
+      <div className="flex max-w-sm flex-col gap-2">
+        <Label htmlFor="attendee-search">{m.attendees_search()}</Label>
+        <Input
+          id="attendee-search"
+          type="search"
+          placeholder={m.attendees_search_placeholder()}
+          maxLength={searchLimits.text}
+          value={search}
+          onChange={(change) => changeSearch(change.target.value)}
+        />
+      </div>
+      {registrations.isPending ? (
+        <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
+      ) : null}
       {pages && data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{m.attendees_empty()}</p>
+        <p className="text-sm text-muted-foreground">
+          {search.trim()
+            ? m.attendees_search_empty({ search: search.trim() })
+            : m.attendees_empty()}
+        </p>
       ) : null}
       {data.length ? (
         <Table>
@@ -231,7 +263,7 @@ function useRefreshSeats(orgSlug: string, code: string) {
   const queryClient = useQueryClient()
   return () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: eventRegistrationsQuery(orgSlug, code).queryKey }),
+      queryClient.invalidateQueries({ queryKey: eventRegistrationsKey(orgSlug, code) }),
       queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
     ])
 }
@@ -342,9 +374,7 @@ function CancelAttendee({
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
       onSettled: () =>
         Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: eventRegistrationsQuery(orgSlug, code).queryKey,
-          }),
+          queryClient.invalidateQueries({ queryKey: eventRegistrationsKey(orgSlug, code) }),
           queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
           queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
         ]),

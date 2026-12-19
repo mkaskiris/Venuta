@@ -695,16 +695,49 @@ function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefi
   )
 }
 
+/** The Persons who bought tickets for the Org's Event with `shortCode`. */
+export async function listBuyerIdsOfEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ personId: order.personId })
+    .from(order)
+    .innerJoin(
+      event,
+      and(eq(event.organizationId, order.organizationId), eq(event.id, order.eventId)),
+    )
+    .where(and(eq(order.organizationId, orgId), eq(event.shortCode, shortCode)))
+  return rows.map((row) => row.personId)
+}
+
+/** Seats whose Attendee name or email contains `text`, or that one of `buyerIds` bought. */
+export type AttendeeFilter = { text: string; buyerIds: string[] }
+
+function matching(filter: AttendeeFilter | undefined): SQL | undefined {
+  if (!filter) return undefined
+  const fold = (value: Column | string): SQL => sql`replace(lower(${value}), 'ς', 'σ')`
+  const has = (column: Column): SQL => sql`strpos(${fold(column)}, ${fold(filter.text)}) > 0`
+  return or(
+    has(registration.attendeeName),
+    has(registration.attendeeEmail),
+    filter.buyerIds.length ? inArray(order.personId, filter.buyerIds) : undefined,
+  )
+}
+
 /**
  * The Registrations, pending, active and cancelled, for the Org's Event with
- * `shortCode`, newest first, each with its succeeded payment and its refunds,
- * and how many of the Event's paid Orders, on any page, still need a refund.
+ * `shortCode` that match `filter`, newest first, each with its succeeded payment
+ * and its refunds, and how many of the Event's paid Orders, on any page, still
+ * need a refund.
  */
 export async function listOfEvent(
   db: Db,
   orgId: string,
   shortCode: string,
   { cursor, limit }: PageRequest,
+  filter?: AttendeeFilter,
 ): Promise<Page<AttendeeRow> & { needsRefundCount: number }> {
   const scope = eq(registration.organizationId, orgId)
   const [rows, needsRefundCount] = await Promise.all([
@@ -739,7 +772,7 @@ export async function listOfEvent(
           gt(registration.priceCents, 0),
         ),
       )
-      .where(and(scope, eq(event.shortCode, shortCode), after(cursor, scope)))
+      .where(and(scope, eq(event.shortCode, shortCode), matching(filter), after(cursor, scope)))
       .orderBy(desc(registration.createdAt), desc(registration.id))
       .limit(limit + 1),
     countNeedingRefund(db, orgId, shortCode),

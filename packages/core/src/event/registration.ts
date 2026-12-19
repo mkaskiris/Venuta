@@ -600,9 +600,11 @@ export async function listRegisteredEvents(db: Db, personId: string) {
  * The Registrations, pending, active and cancelled, for the Org's Event with
  * `shortCode`, newest first, a page at a time, with each attendee's name and
  * email, its Ticket Type, the price they hold and, unless they bought it, its
- * Buyer, and how many paid Orders of the Event still need a refund. `payments`
- * links each payment and invoice in the provider's dashboard; null for a reader
- * who may not refund it. Callers check that the reader may see the Registrations.
+ * Buyer, and how many paid Orders of the Event still need a refund. A non-blank
+ * `search` keeps the seats whose Attendee or Buyer has it, trimmed and taken
+ * literally, in their name or email, ignoring case. `payments` links each
+ * payment and invoice in the provider's dashboard; null for a reader who may not
+ * refund it. Callers check that the reader may see the Registrations.
  */
 export async function listRegistrationsOfEvent(
   db: Db,
@@ -610,12 +612,15 @@ export async function listRegistrationsOfEvent(
   orgId: string,
   shortCode: string,
   page: PageInput,
+  search = '',
 ) {
+  const text = search.trim()
   const { items, nextCursor, needsRefundCount } = await registrations.listOfEvent(
     db,
     orgId,
     shortCode,
     page,
+    text ? { text, buyerIds: await buyersMatching(db, orgId, shortCode, text) } : undefined,
   )
   const persons = await findPersonsAsShown(
     db,
@@ -649,6 +654,23 @@ export async function listRegistrationsOfEvent(
     nextCursor,
     needsRefundCount,
   }
+}
+
+/**
+ * The Org's Event's Buyers whose name or email, as the attendee list shows them, contains
+ * `text`, ignoring case. Those live in `identity`, so they are matched here rather than joined.
+ */
+async function buyersMatching(db: Db, orgId: string, shortCode: string, text: string) {
+  // Σ can end a search prefix but sit in the middle of a name.
+  const fold = (value: string) => value.toLowerCase().replaceAll('ς', 'σ')
+  const needle = fold(text)
+  const has = (value: string) => fold(value).includes(needle)
+  const buyerIds = await registrations.listBuyerIdsOfEvent(db, orgId, shortCode)
+  const buyers = await findPersonsAsShown(db, buyerIds)
+  return buyerIds.filter((id) => {
+    const buyer = buyers.get(id)
+    return buyer !== undefined && (has(buyer.name) || has(buyer.email))
+  })
 }
 
 /** A Registration as the Event's attendee list shows it: its `status` says whether it is still active. */
