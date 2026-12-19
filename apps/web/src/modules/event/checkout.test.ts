@@ -1810,6 +1810,24 @@ describe('an Event with pending payments', () => {
     expect(await statusOf(org)).toBe('cancelled')
   })
 
+  it('cancels, expiring them all, when a buyer starts a Checkout during each of the first five batches', async () => {
+    const org = await orgWithPaidTicketType()
+    for (let n = 0; n < 51; n++) await buy(await signedInPerson(`Buyer ${n}`), org)
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    let calls = 0
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementation(async (...args) => {
+      // A batch asks Stripe for up to 10 at once, so every tenth call opens the next one.
+      if (calls++ % 10 === 0 && calls <= 50) await buy(await signedInPerson(`Late ${calls}`), org)
+      return expire(...args)
+    })
+
+    await cancelEvent(org.owner, org, org.current.version)
+
+    expect(calls).toBe(56)
+    expect(org.payments.checkouts.map((row) => row.status)).toEqual(Array(56).fill('expired'))
+    expect(await statusOf(org)).toBe('cancelled')
+  }, 60_000)
+
   it('refuses with the Check-in, not the retry limit, when a ticket is checked in during the last wave of new Checkouts', async () => {
     const org = await orgWithPaidTicketType()
     await register(await signedInPerson('Arriving'), org.code, org.ticketTypeId)
