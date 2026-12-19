@@ -25,7 +25,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Email | **`Mailer`** interface, templates in **React Email** | Adapters picked by env: `LocalMailer` → Mailpit (dev, preview), in-memory (tests), `ResendMailer` (production) |
 | Dates and time zones | **Temporal** via `temporal-polyfill` | [ADR 0003](adr/0003-temporal-for-dates-and-time-zones.md) |
 | Calendar | `ics` files, Google/Microsoft calendar links | |
-| QR and check-in | `qrcode`; scanning with `BarcodeDetector` + a JS fallback (e.g. `qr-scanner`) | Staff check in from the web app in a phone browser |
+| QR and check-in | `qrcode`; scanning with `BarcodeDetector` + a JS fallback (e.g. `qr-scanner`) | Staff check in from the web app in a phone browser. Tests decode generated codes with `jsqr` |
 | OG images | **Satori** (e.g. `workers-og`) | Runs inside Workers |
 | Tickets and badges | Apple/Google Wallet passes; **pdf-lib** only when a PDF is required | Cloudflare Browser Rendering only once a feature needs complex HTML → PDF |
 | Search | **Postgres full-text search** | |
