@@ -242,15 +242,21 @@ export const event = {
 
   /**
    * The Registrations for the Org's Event with short code `code`, newest first,
-   * a page at a time. Only owners and admins get the links to payments in Stripe.
+   * a page at a time, only those whose Attendee or Buyer matches `search` when it
+   * isn't blank. Only owners and admins get the links to payments in Stripe.
    */
-  listRegistrations: orgScopedWith({ code, ...pageInput.shape }).handler(({ context, input }) =>
+  listRegistrations: orgScopedWith({
+    code,
+    search: z.string().max(200).optional(),
+    ...pageInput.shape,
+  }).handler(({ context, input }) =>
     listRegistrationsOfEvent(
       context.getDb(),
       canManageEvents(context.role) ? context.payments : null,
       context.org.id,
       input.code,
       input,
+      input.search,
     ),
   ),
 
