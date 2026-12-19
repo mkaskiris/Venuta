@@ -36,11 +36,11 @@ const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
 
 /**
- * The Event's Registrations, newest first, each with its status, price and
- * where its payment stands after refunds made in Stripe, with the active count against capacity
- * and how many paid Orders still need a refund. Every Member sees it; owners and
- * admins (`canCancel`) cancel one and get the Stripe link of each one needing a refund,
- * and of each invoice whose refund should have a credit note.
+ * The Event's Registrations, newest first, each with its Ticket Type, its Buyer unless they
+ * hold it, its status, price and where its payment stands after refunds made in Stripe, with
+ * the active count against capacity and how many paid Orders still need a refund. Every
+ * Member sees it; owners and admins (`canCancel`) cancel one and get the Stripe link of each
+ * one needing a refund, and of each invoice whose refund should have a credit note.
  */
 export function AttendeeList({
   orgSlug,
@@ -65,7 +65,7 @@ export function AttendeeList({
           cell: ({ row: { original } }) => (
             <>
               {attendeeName(original)}
-              {'buyer' in original && original.buyer ? (
+              {original.buyer ? (
                 <p className="max-w-52 text-sm whitespace-normal text-muted-foreground wrap-anywhere">
                   {m.attendees_buyer(original.buyer)}
                 </p>
@@ -73,6 +73,7 @@ export function AttendeeList({
             </>
           ),
         }),
+        column.accessor('ticketType', { header: () => m.attendees_ticket_type() }),
         column.accessor('email', { header: () => m.attendees_email() }),
         column.display({
           id: 'status',
@@ -252,7 +253,7 @@ function CancelAttendee({
       description={[
         attendee.email
           ? m.attendees_cancel_description({ name, email: attendee.email })
-          : 'buyer' in attendee && attendee.buyer
+          : attendee.buyer
             ? m.attendees_cancel_buyer(attendee.buyer)
             : null,
         attendee.priceCents > 0 ? m.attendees_cancel_refund({ name }) : m.attendees_cancel_free(),

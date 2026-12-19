@@ -331,6 +331,7 @@
   "attendees_unnamed": "Unnamed",
   "attendees_buyer": "Bought by {name} ({email})",
   "registration_yours": "Your ticket",
+  "attendees_ticket_type": "Ticket type",
   "attendees_email": "Email",
   "attendees_status": "Status",
   "attendees_claimed": "Claimed",

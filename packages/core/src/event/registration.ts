@@ -516,10 +516,10 @@ export async function listRegisteredEvents(db: Db, personId: string) {
 /**
  * The Registrations, pending, active and cancelled, for the Org's Event with
  * `shortCode`, newest first, a page at a time, with each attendee's name and
- * email and the price they hold, and how many paid Orders of the Event still
- * need a refund. `payments` links each payment and invoice in the
- * provider's dashboard; null for a reader who may not refund it. Callers check
- * that the reader may see the Registrations.
+ * email, its Ticket Type, the price they hold and, unless they bought it, its
+ * Buyer, and how many paid Orders of the Event still need a refund. `payments`
+ * links each payment and invoice in the provider's dashboard; null for a reader
+ * who may not refund it. Callers check that the reader may see the Registrations.
  */
 export async function listRegistrationsOfEvent(
   db: Db,
@@ -536,21 +536,18 @@ export async function listRegistrationsOfEvent(
   )
   const persons = await findPersonsAsShown(
     db,
-    items.flatMap((item) => (item.attendeeName === null ? [item.buyerId] : [])),
+    items.flatMap((item) => (item.personId === item.buyerId ? [] : [item.buyerId])),
   )
   return {
     items: items.map((item) => {
-      const { id, personId, status, priceCents, createdAt, payment } = item
+      const { id, personId, buyerId, ticketType, status, priceCents, createdAt, payment } = item
       return {
         id,
         name: item.attendeeName,
         email: item.attendeeEmail,
-        ...(personId === null
-          ? {
-              unclaimed: true as const,
-              buyer: item.attendeeName === null ? persons.get(item.buyerId) : undefined,
-            }
-          : {}),
+        ticketType,
+        ...(personId === null ? { unclaimed: true as const } : {}),
+        ...(personId === buyerId ? {} : { buyer: persons.get(buyerId) }),
         registeredAt: createdAt,
         status,
         priceCents,

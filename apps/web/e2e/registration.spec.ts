@@ -155,6 +155,7 @@ test('a Buyer sees the new quantity limit after another Person takes a place', a
 
 test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as owner', async ({
   page,
+  request,
 }) => {
   const buyer = await signInPage(page, 'Ada King')
   const org = await createOrg(buyer, { name: 'Acme' })
@@ -178,7 +179,10 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await second.getByLabel('Email').fill(guest)
   await submit.click()
   await expect(page.getByText("You're registered")).toBeVisible()
-  await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible()
+  const graceTicket = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  await expect(graceTicket.getByText('Unclaimed', { exact: true })).toBeVisible()
+  const ownTicket = page.getByRole('listitem').filter({ hasText: 'Your ticket' })
+  await expect(ownTicket.getByText(/^(Claimed|Unclaimed)$/)).toHaveCount(0)
   await shot('named-tickets')
   const email = await emailTo(guest, 'You have a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
@@ -186,12 +190,20 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const row = page.getByRole('row', { name: /Grace Hopper/ })
   await expect(row).toContainText(guest)
+  await expect(row).toContainText(`Bought by Ada King (${buyer.email})`)
   await expect(row.getByText('Unclaimed', { exact: true })).toBeVisible()
-  const own = page.getByRole('row', { name: /Ada King/ })
+  const own = page.getByRole('row', { name: /^Ada King/ })
   await expect(own).toContainText(buyer.email)
   await expect(own.getByText('Claimed', { exact: true })).toBeVisible()
+  await expect(own).not.toContainText('Bought by')
   await row.scrollIntoViewIfNeeded()
   await shot('attendees')
+  // Signing up with the named address claims the ticket.
+  await signedInPerson(request, 'Grace Hopper', undefined, guest)
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(graceTicket.getByText('Claimed', { exact: true })).toBeVisible()
+  await graceTicket.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shot('claimed-ticket')
 })
 
 test('a named Attendee opens their email and claims their ticket by signing in with a code', async ({

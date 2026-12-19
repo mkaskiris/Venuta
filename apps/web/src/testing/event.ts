@@ -6,7 +6,15 @@ import { asc, eq } from 'drizzle-orm'
 import { event } from '#/modules/event/event.router'
 import type { EventFormInput } from '#/modules/event/event-input'
 import type { ORPCContext } from '#/orpc/procedures'
-import { ownedOrg } from './auth'
+import {
+  createTestAuth,
+  emailOf,
+  newSignUp,
+  ownedOrg,
+  signedInPerson,
+  signUpVerifiedAndSignIn,
+  testContext,
+} from './auth'
 import { connectStripe } from './organization'
 
 /** An Org with one Draft Event, created by its owner. */
@@ -154,6 +162,29 @@ export function orderNamedTickets(
     },
     { context: org.owner },
   )
+}
+
+/**
+ * Ada's Order on an Event that names every ticket: her own ticket, Grace's, which Grace
+ * claims by signing up, and Lin's, which stays unclaimed.
+ */
+export async function orderForOthers(org: PublishedOrg) {
+  const buyer = await signedInPerson('Ada')
+  const buyerEmail = await emailOf(buyer)
+  const grace = newSignUp('Grace')
+  const attendees = [
+    { name: 'Ada', email: buyerEmail },
+    { name: 'Grace', email: grace.email },
+    { name: 'Lin', email: 'lin@example.com' },
+  ]
+  await call(
+    event.register,
+    { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }] },
+    { context: buyer },
+  )
+  const services = createTestAuth()
+  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
+  return { buyer, buyerEmail, attendee: testContext(services, headers) }
 }
 
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */
