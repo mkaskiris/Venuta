@@ -12,6 +12,7 @@ import {
   isNull,
   lt,
   ne,
+  not,
   or,
   type SQL,
   sql,
@@ -712,10 +713,24 @@ export async function listBuyerIdsOfEvent(
   return rows.map((row) => row.personId)
 }
 
-/** Seats whose Attendee name or email contains `text`, or that one of `buyerIds` bought. */
-export type AttendeeFilter = { text: string; buyerIds: string[] }
+/**
+ * Seats whose Attendee name or email contains `text`, or that one of `buyerIds` bought, and
+ * among active seats those checked in or not.
+ */
+export type AttendeeFilter = {
+  search?: { text: string; buyerIds: string[] } | undefined
+  attendance?: 'checked_in' | 'not_checked_in' | undefined
+}
 
-function matching(filter: AttendeeFilter | undefined): SQL | undefined {
+function matching({ search, attendance }: AttendeeFilter): SQL | undefined {
+  return and(
+    searching(search),
+    attendance && eq(registration.status, 'active'),
+    attendance && (attendance === 'checked_in' ? checkedIn : not(checkedIn)),
+  )
+}
+
+function searching(filter: AttendeeFilter['search']): SQL | undefined {
   if (!filter) return undefined
   const fold = (value: Column | string): SQL => sql`replace(lower(${value}), 'ς', 'σ')`
   const has = (column: Column): SQL => sql`strpos(${fold(column)}, ${fold(filter.text)}) > 0`
@@ -737,7 +752,7 @@ export async function listOfEvent(
   orgId: string,
   shortCode: string,
   { cursor, limit }: PageRequest,
-  filter?: AttendeeFilter,
+  filter: AttendeeFilter = {},
 ): Promise<Page<AttendeeRow> & { needsRefundCount: number }> {
   const scope = eq(registration.organizationId, orgId)
   const [rows, needsRefundCount] = await Promise.all([
@@ -778,4 +793,26 @@ export async function listOfEvent(
     countNeedingRefund(db, orgId, shortCode),
   ])
   return { ...toPage(rows, limit), needsRefundCount }
+}
+
+/**
+ * How many of the active seats at the Org's Event with `shortCode` are checked in, out of
+ * all of them; null when the Org has no such Event.
+ */
+export async function countAttendance(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+): Promise<{ checkedIn: number; active: number } | null> {
+  const active = eq(registration.status, 'active')
+  const [counted] = await db
+    .select({
+      checkedIn: count(sql`case when ${and(active, checkedIn)} then 1 end`),
+      active: count(sql`case when ${active} then 1 end`),
+    })
+    .from(event)
+    .leftJoin(registration, joinItsEvent)
+    .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
+    .groupBy(event.id)
+  return counted ?? null
 }

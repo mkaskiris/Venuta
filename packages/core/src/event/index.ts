@@ -18,6 +18,7 @@ export { disconnectPayments } from './payment-account.ts'
 export { recordRefund } from './refund.ts'
 export {
   type Attendee,
+  attendanceOfEvent,
   type CancelledRegistration,
   cancelAttendeeRegistration,
   cancelRegistration,
