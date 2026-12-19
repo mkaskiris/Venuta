@@ -18,6 +18,7 @@ import {
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
+  listTicketCodes,
   listTicketTypes,
   listVisibleTickets,
   type Mailer,
@@ -111,6 +112,17 @@ export const event = {
       },
     }
   }),
+
+  /**
+   * The QR codes the signed-in Person may show at the door of the Event with short code
+   * `code`: each of their active seats, and the Buyer's unclaimed ones, while it admits
+   * Check-ins. Apart from `getPublished`, so no public or server-rendered page carries them.
+   */
+  ticketCodes: authed
+    .input(z.object({ code }))
+    .handler(({ context, input }) =>
+      listTicketCodes(context.getDb(), input.code, context.person.id),
+    ),
 
   /** Places a free Order or starts Checkout for a paid Order. */
   register: authed
