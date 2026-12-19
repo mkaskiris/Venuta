@@ -6,6 +6,7 @@ import {
   type Recipient,
   sendToEachLimited,
 } from '@venuta/core'
+import { encodedAttachments } from './attachments.ts'
 
 export interface LocalMailerOptions {
   /** Mailpit base URL, e.g. http://localhost:8025 */
@@ -39,10 +40,11 @@ export class LocalMailer implements Mailer {
         Subject: message.subject,
         HTML: message.html,
         Text: message.text ?? '',
-        Attachments: message.attachments?.map((attachment) => ({
+        Attachments: encodedAttachments(message)?.map((attachment) => ({
           Filename: attachment.filename,
           ContentType: attachment.contentType,
-          Content: base64(attachment.content),
+          ContentID: attachment.contentId,
+          Content: attachment.content,
         })),
       }),
     })
@@ -58,13 +60,6 @@ export class LocalMailer implements Mailer {
   ) {
     return sendToEachLimited((copy) => this.send(copy), message, recipients, 10)
   }
-}
-
-/** `text` as UTF-8, in base64. Workers have no Buffer, so this goes through btoa. */
-function base64(text: string) {
-  let binary = ''
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
-  return btoa(binary)
 }
 
 function toMailpit(address: EmailAddress) {

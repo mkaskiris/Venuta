@@ -1,3 +1,4 @@
+import { messageWithInlineImages } from '@venuta/core/testing'
 import { describe, expect, it, vi } from 'vitest'
 import { LocalMailer } from './local-mailer.ts'
 
@@ -39,6 +40,39 @@ describe('LocalMailer', () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(JSON.parse(init.body as string).Attachments).toEqual([
       { Filename: 'event.ics', ContentType: 'text/calendar', Content: 'Q2Fmw6kNCg==' },
+    ])
+  })
+
+  it('posts inline PNGs with their content IDs, after the calendar file and beside the text', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"ID":"1"}', { status: 200 }))
+    const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })
+
+    await mailer.send(messageWithInlineImages)
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.Text).toBe('See you there')
+    expect(body.Attachments).toEqual([
+      {
+        Filename: 'event.ics',
+        ContentType: 'text/calendar',
+        Content:
+          'QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KQkVHSU46VkVWRU5UDQpTVU1NQVJZOkNhZsOpIG5pZ2h0DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=',
+      },
+      {
+        Filename: 'logo.png',
+        ContentType: 'image/png',
+        ContentID: 'logo',
+        Content:
+          'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OMQ0AAAgDsKmZf0GIwQXhaFIBzbSvREhISEhISEhISEhISEhISEhISEhISEhISEjozgKL7GiXhJ7JqQAAAABJRU5ErkJggg==',
+      },
+      {
+        Filename: 'map.png',
+        ContentType: 'image/png',
+        ContentID: 'map',
+        Content:
+          'iVBORw0KGgoAAAANSUhEUgAAAGAAAAAwCAIAAABhdOiYAAAAVklEQVR42u3QQQkAAAgEsCtjMuNbwgb+hcESLNXDIQoECRIkSJAgQYIQJEiQIEGCBAlCkCBBggQJEiQIQYIECRIkSJAgQQgSJEiQIEGCBCFIkCBBgn5YxUEXh1Dd5x0AAAAASUVORK5CYII=',
+      },
     ])
   })
 
