@@ -649,6 +649,9 @@ describe('claiming tickets on the tickets page', () => {
       .update(schema.person)
       .set({ emailVerified: false })
       .where(eq(schema.person.email, email))
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })).items,
+    ).toEqual([])
     expect((await ticketsOf(attendee, org.code)).tickets).toEqual([])
     expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ personId: null }])
   })
@@ -1340,7 +1343,7 @@ describe('event.register', () => {
       expect(ics).toContain('DTSTART:20990520T060000Z')
       expect(ics).toContain(`SEQUENCE:${org.current.version}`)
       expect(ics).toContain(`LOCATION:${joinLink}`)
-      expect(ics).toContain(`URL:http://localhost:3000/events/${org.eventSlug}`)
+      expect(ics).toContain(`URL:http://localhost:3000/your-events/${org.eventSlug}`)
     })
 
     it('gives an in-person Event’s venue and no join link', async () => {
@@ -2137,6 +2140,73 @@ describe('event.getPublished for an attendee', () => {
   })
 })
 
+describe('event.listPersonal', () => {
+  it('claims waiting tickets across Orgs once, except a checked-in ticket', async () => {
+    const mailer = new InMemoryMailer()
+    const context = { ...(await signedInPerson('Ada')), mailer }
+    const ada = { name: 'Ada', email: await emailOf(context) }
+    const first = await orgWithPublishedEvent({ namedTickets: true })
+    const second = await orgWithPublishedEvent({ namedTickets: true })
+    const marked = await orgWithPublishedEvent({ namedTickets: true })
+    for (const org of [first, second, marked]) await orderNamedTickets(org, [ada])
+    const [ticket] = await registrationsOf(marked.owner, marked.id)
+    if (!ticket) throw new Error('Missing ticket')
+    await markCheckedIn(marked.owner, ticket.id)
+    for (let visit = 0; visit < 2; visit++) {
+      const page = await call(event.listPersonal, { section: 'upcoming' }, { context })
+      expect(page.items.map((item) => item.shortCode).sort()).toEqual(
+        [first.code, second.code].sort(),
+      )
+    }
+    expect(mailer.sent).toMatchObject([
+      { to: [{ email: ada.email }] },
+      { to: [{ email: ada.email }] },
+    ])
+    expect((await ticketsOf(first.owner, first.code)).tickets).toMatchObject([{ edit: null }])
+  })
+
+  it('lists an Event once and marks only Buyers without their own ticket', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [
+      { name: 'Ada', email: 'ada@example.com' },
+      { name: 'Lin', email: 'lin@example.com' },
+    ])
+    const mixed = await orgWithPublishedEvent({ namedTickets: true })
+    const { buyer } = await orderForOthers(mixed)
+    for (const [context, status] of [
+      [org.owner, 'others'],
+      [buyer, 'attending'],
+    ] as const) {
+      expect(await call(event.listMine, undefined, { context })).toMatchObject([{ status }])
+      expect(await call(event.listPersonal, { section: 'upcoming' }, { context })).toMatchObject({
+        items: [{ status }],
+      })
+    }
+  })
+
+  it('pages ended Events newest first across Orgs and keeps an ongoing one upcoming', async () => {
+    const context = await signedInPerson('Ada')
+    const older = await orgWithPublishedEvent()
+    const recent = await orgWithPublishedEvent()
+    const now = await orgWithPublishedEvent()
+    for (const org of [older, recent, now]) await register(context, org.code)
+    await moveEvent(older.owner, older.id, past)
+    await moveEvent(recent.owner, recent.id, {
+      startsAt: new Date('2021-01-01'),
+      endsAt: new Date('2021-01-02'),
+    })
+    await moveEvent(now.owner, now.id, { startsAt: past.startsAt, endsAt: new Date('2099-01-02') })
+    const first = await call(event.listPersonal, { section: 'past', limit: 1 }, { context })
+    expect(first).toMatchObject({ items: [{ shortCode: recent.code }], nextCursor: recent.id })
+    expect(
+      await call(event.listPersonal, { section: 'past', cursor: recent.id }, { context }),
+    ).toMatchObject({ items: [{ shortCode: older.code }], nextCursor: null })
+    expect(await call(event.listPersonal, { section: 'upcoming' }, { context })).toMatchObject({
+      items: [{ shortCode: now.code }],
+    })
+  })
+})
+
 describe('event.listMine', () => {
   it("lists the Person's active Registrations for Events that haven't ended, soonest first, across Orgs", async () => {
     const attendee = await signedInPerson('Attendee')
@@ -2160,12 +2230,18 @@ describe('event.listMine', () => {
 
     const mine = await call(event.listMine, undefined, { context: attendee })
 
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })).items,
+    ).toEqual(mine)
     expect(mine).toEqual([
       {
         title: 'Sooner',
         startsAt: new Date('2099-05-20T06:00:00Z'),
         endsAt: new Date('2099-05-20T14:00:00Z'),
         timeZone: 'Europe/Athens',
+        status: 'attending',
+        venueName: 'Megaron',
+        venueAddress: 'Vasilissis Sofias, Athens',
         shortCode: sooner.code,
         slug: sooner.eventSlug,
       },
@@ -2178,12 +2254,23 @@ describe('event.listMine', () => {
     const other = await ownedOrg()
     await register(await signedInPerson('Attendee'), org.code)
 
-    for (const context of [org.owner, other.owner]) {
+    for (const context of [
+      org.owner,
+      await signedInMember(org.orgId, 'admin'),
+      await signedInMember(org.orgId, 'staff'),
+      other.owner,
+    ]) {
       expect(await call(event.listMine, undefined, { context })).toEqual([])
+      expect((await call(event.listPersonal, { section: 'upcoming' }, { context })).items).toEqual(
+        [],
+      )
     }
   })
 
   it('refuses a signed-out visitor', async () => {
+    await expect(
+      call(event.listPersonal, { section: 'past' }, { context: signedOut() }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await expect(call(event.listMine, undefined, { context: signedOut() })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     })

@@ -67,7 +67,6 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await shot('your-events')
   await page.getByRole('link', { name: 'Tech Summit' }).click()
 
-  await page.getByRole('link', { name: 'View your tickets' }).click()
   await page
     .getByRole('button', { name: 'Cancel this General admission ticket (Your ticket)' })
     .click()

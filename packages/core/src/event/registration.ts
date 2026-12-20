@@ -76,6 +76,8 @@ export async function startCheckoutAgain(
 ): Promise<Registered | undefined> {
   const held = await checkouts.findHeldOf(db, shortCode, buyer.id)
   if (!held) return undefined
+  if ((await findRegistration(db, shortCode, buyer.id)).registered)
+    return fail('ALREADY_REGISTERED')
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
@@ -649,7 +651,7 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     hasTickets: found?.hasTickets ?? false,
     paid: found?.paid ?? false,
     paymentPending: found?.paymentPending ?? false,
-    canResumeCheckout: found?.canResumeCheckout ?? false,
+    canResumeCheckout: !!found?.canResumeCheckout && !found.registered,
     cancelled: !!found?.cancelled && !found.registered && !found.paymentPending,
   }
 }
@@ -728,10 +730,19 @@ export async function orderEmailCodes(
   return codes
 }
 
-/** The Events the Person is registered for that haven't ended, soonest first. */
-export async function listRegisteredEvents(db: Db, personId: string) {
-  const events = await registrations.listActiveOfPerson(db, personId)
-  return events.map((event) => ({ ...event, slug: eventSlug(event.title, event.shortCode) }))
+export async function listRegisteredEvents(
+  db: Db,
+  personId: string,
+  input: PageInput & { section: 'home' | 'upcoming' | 'past' },
+) {
+  const { items, nextCursor } = await registrations.listOfPerson(db, personId, input)
+  return {
+    nextCursor,
+    items: items.map(({ id: _, ...event }) => ({
+      ...event,
+      slug: eventSlug(event.title, event.shortCode),
+    })),
+  }
 }
 
 /**

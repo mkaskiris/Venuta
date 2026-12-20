@@ -281,6 +281,7 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
 
   await page.locator(`a[href$="/events/${slug}"]`).click()
   await expect(page).toHaveURL(`/events/${slug}`)
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
   await expect(page.getByText('Payment in progress')).toBeVisible()
   const startAgain = page.getByRole('button', { name: 'Pay again' })
   await expect(startAgain).toBeEnabled()

@@ -22,6 +22,7 @@ import {
   cancelEvent,
   cancelOwnTicket,
   moveEvent,
+  orderNamedTickets,
   orgWithPaidTicketType,
   type PublishedEventInput,
   past,
@@ -987,6 +988,9 @@ describe('the invoice of a paid Registration', () => {
     const returning = () =>
       call(event.getTickets, { code: org.code, orderId: second.orderId }, { context: buyer })
     expect(await returning()).toMatchObject({ checkout: { id: second.orderId, status: 'pending' } })
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toMatchObject([{ shortCode: org.code, status: 'others' }])
     const secondInvoice = org.payments.pay(org.accountId, second.checkoutId)
     await deliverStripeWebhook(
       checkoutCompleted(org.accountId, second.checkoutId, { invoiceId: secondInvoice }),
@@ -1252,9 +1256,13 @@ describe('the Stripe webhook', () => {
     const mailer = new InMemoryMailer()
     const delivery = checkoutExpired(org.accountId, checkout.checkoutId)
 
+    const upcoming = () => call(event.listPersonal, { section: 'upcoming' }, { context: buyer })
+    expect((await upcoming()).items).toMatchObject([{ shortCode: org.code, status: 'pending' }])
+    expect(await call(event.listMine, undefined, { context: buyer })).toEqual([])
     const first = await deliverStripeWebhook(delivery, mailer)
     const repeat = await deliverStripeWebhook(delivery, mailer)
 
+    expect((await upcoming()).items).toEqual([])
     expect([first.status, repeat.status]).toEqual([200, 200])
     expect(await salesOf(org)).toMatchObject({
       orders: [{ status: 'cancelled' }],
@@ -1421,6 +1429,29 @@ describe('starting a paid Checkout again', () => {
       attendees.map((a) => a.email).sort(),
     )
     expect(pending.find((row) => row.attendeeName === 'Grace')?.personId).toBeNull()
+  })
+
+  it('keeps the original Checkout payable when the Buyer has since claimed a ticket', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
+    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+    })
+    await orderNamedTickets(org, [{ name: 'Ada', email: await emailOf(buyer) }])
+    await call(event.getTickets, { code: org.code }, { context: buyer })
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      registered: true,
+      paymentPending: true,
+      canResumeCheckout: false,
+    })
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toMatchObject([{ status: 'attending' }])
+    await expect(
+      call(event.startCheckoutAgain, { code: org.code }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
+    expect(org.payments.checkouts).toMatchObject([{ status: 'open' }])
   })
 
   it('restarts the whole mixed Order with the same ticket for the Buyer', async () => {
@@ -1624,7 +1655,7 @@ describe('starting a paid Checkout again', () => {
     ['is gone', (org: PaidOrg) => org.payments.accounts.delete(org.accountId)],
     ['is disconnected', disconnectStripe],
   ])('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS and frees the place when the Org’s Stripe account %s', async (_, breakStripe) => {
-    const { org, buyer, startAgain } = await leftUnpaid({ capacity: 1 })
+    const { org, buyer, checkout, startAgain } = await leftUnpaid({ capacity: 1 })
     await breakStripe(org)
 
     await expect(startAgain()).rejects.toMatchObject({
@@ -1632,6 +1663,21 @@ describe('starting a paid Checkout again', () => {
       defined: true,
     })
 
+    expect(
+      (await call(event.getTickets, { code: org.code }, { context: buyer })).checkout,
+    ).toBeNull()
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toEqual([])
+    expect(
+      (
+        await call(
+          event.getTickets,
+          { code: org.code, orderId: checkout.orderId },
+          { context: buyer },
+        )
+      ).checkout?.status,
+    ).not.toBe('pending')
     const sales = await salesOf(org)
     expect(sales.registeredCount).toBe(0)
     expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)

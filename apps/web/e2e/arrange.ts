@@ -363,10 +363,11 @@ export async function registerAsSold(
   person: ApiPerson,
   slug: string,
   sold: { status: 'pending' | 'active' | 'cancelled'; priceCents: number },
+  guest?: { name: string; email: string },
 ) {
   const code = shortCodeOf(slug)
   if (!code) throw new Error(`No short code in ${slug}`)
-  await register(person, slug)
+  await register(person, slug, guest ? [guest] : 1)
   await inAppDb((db) =>
     db
       .update(schema.registration)
@@ -381,10 +382,11 @@ export async function registerAsSold(
               .where(eq(schema.event.shortCode, code)),
           ),
           inArray(
-            schema.registration.personId,
+            schema.registration.orderId,
             db
-              .select({ id: schema.person.id })
-              .from(schema.person)
+              .select({ id: schema.order.id })
+              .from(schema.order)
+              .innerJoin(schema.person, eq(schema.person.id, schema.order.personId))
               .where(eq(schema.person.email, person.email)),
           ),
         ),
@@ -392,11 +394,20 @@ export async function registerAsSold(
   )
 }
 
+export async function arrangePendingCheckout(buyer: ApiPerson, slug: string, priceCents: number) {
+  await registerAsSold(buyer, slug, { status: 'pending', priceCents })
+  await recordPayment(buyer, {
+    accountId: 'acct_e2e',
+    checkoutId: `cs_${randomUUID()}`,
+    amountCents: priceCents,
+  })
+}
+
 /** Records a pending Checkout or completed payment for `person`'s one Order. */
 export async function recordPayment(
   person: ApiPerson,
   payment: { accountId: string; amountCents: number } & (
-    | { paymentId: string }
+    | { paymentId: string; invoiceId?: string }
     | { checkoutId: string }
   ),
 ) {
@@ -421,6 +432,7 @@ export async function recordPayment(
       orderId: order.id,
       provider: 'stripe',
       providerAccountId: payment.accountId,
+      providerInvoiceId: 'invoiceId' in payment ? payment.invoiceId : null,
       providerPaymentId: 'paymentId' in payment ? payment.paymentId : null,
       providerCheckoutId: 'checkoutId' in payment ? payment.checkoutId : null,
       amountCents: payment.amountCents,

@@ -358,10 +358,24 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** The Events the signed-in Person is registered for that haven't ended, soonest first. */
-  listMine: authed.handler(({ context }) =>
-    listRegisteredEvents(context.getDb(), context.person.id),
+  /** Home previews live tickets only. */
+  listMine: authed.handler(
+    async ({ context }) =>
+      (
+        await listRegisteredEvents(context.getDb(), context.person.id, {
+          section: 'home',
+          limit: 5,
+        })
+      ).items,
   ),
+
+  listPersonal: authed
+    .input(pageInput.extend({ section: z.enum(['upcoming', 'past']) }))
+    .handler(async ({ context, input }) => {
+      const db = context.getDb()
+      if (!input.cursor) await claimWaitingTickets({ ...context, db }, context.person)
+      return listRegisteredEvents(db, context.person.id, input)
+    }),
 
   /** Creates a Draft Event in the Org. */
   create: orgScopedWith({ event: eventFormInput }).handler(({ context, input }) => {

@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import {
+  arrangePendingCheckout,
   priceTicketTypes,
   publishedEvent,
   register,
@@ -123,7 +124,7 @@ const states = [
     state: 'payment pending',
     arrange: async (page: Page, slug: string) => {
       const ada = await signInPage(page, 'Ada')
-      await registerAsSold(ada, slug, { status: 'pending', priceCents: 12100 })
+      await arrangePendingCheckout(ada, slug, 12100)
       await priceTicketTypes(slug, 12100)
     },
     shows: ['Payment in progress', 'Payment pending', 'Pay again', 'Prices include VAT.'],
