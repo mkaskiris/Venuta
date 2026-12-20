@@ -2,6 +2,7 @@ import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
+import { z } from 'zod'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
@@ -487,18 +488,27 @@ export type CancelledRegistration = {
 type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 
 /**
- * Whether the locked Event admits the seat at `now`: the time it was admitted already, null
- * when it may be now, or why not. A QR scan must decide with this too, as admitting by hand does.
+ * Admits `seat` at the locked Event at the server's time, unless the Event or seat refuses it;
+ * a seat admitted already answers with that earlier time. Manual and scanned Check-ins both
+ * admit here, under the Event lock, so a seat is marked once. `stale` refuses a seat not
+ * admitted yet, when it was selected at an outdated version.
  */
-function admission(
+async function admit<R extends BusinessErrorCode = never>(
+  tx: events.EventTx,
   event: events.LockedEvent,
-  seat: Pick<registrations.CheckInRow, 'status' | 'checkedInAt'>,
-  now: Date,
-): Result<Date | null, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE'> {
+  seat: registrations.CheckInRow,
+  stale?: R,
+): Promise<Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R>> {
+  // Read once the lock is held, so a Check-in that waited on another isn't dated before it.
+  const now = new Date()
   const inPerson = event.onlineUrl === null
   if (!admitsCheckIns({ ...event, inPerson }, now)) return fail('CHECK_IN_CLOSED')
   if (seat.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
-  return ok(seat.checkedInAt)
+  if (seat.checkedInAt)
+    return ok({ checkedInAt: seat.checkedInAt, version: seat.version, alreadyCheckedIn: true })
+  if (stale) return fail(stale)
+  const saved = await registrations.setCheckedIn(tx, event, seat, now)
+  return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
 }
 
 /**
@@ -519,16 +529,61 @@ export function checkInAttendee(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const seat = await registrations.findCheckIn(tx, event, registrationId)
     if (!seat) return undefined
-    // Read once the lock is held, so a Check-in that waited on another isn't dated before it.
-    const now = new Date()
-    const admitted = admission(event, seat, now)
-    if (!admitted.ok) return admitted
-    if (admitted.value)
-      return ok({ checkedInAt: admitted.value, version: seat.version, alreadyCheckedIn: true })
-    if (seat.version !== version) return fail('REGISTRATION_CONFLICT')
-    const saved = await registrations.setCheckedIn(tx, event, seat, now)
-    return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
+    return admit(tx, event, seat, seat.version === version ? undefined : 'REGISTRATION_CONFLICT')
   })
+}
+
+/** A ticket's check-in token is a UUID; anything else scanned is no ticket's. */
+const checkInToken = z.uuid()
+
+/**
+ * Checks in the seat whose QR code, as scanned, is `token` at the Org's Event with `shortCode`,
+ * as `checkInAttendee` does. The code is resolved under the Event lock, so one replaced by a
+ * new holder or a claim no longer admits. Names the seat for the door: its Attendee, or its
+ * Buyer while it is unnamed, and its Ticket Type. A code that isn't one of the Event's current
+ * ones is refused alike, whoever's it is. Undefined when the Org has no such Event. Any Member may.
+ */
+export async function checkInByCode(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  token: string,
+): Promise<
+  | Result<
+      CheckIn & ScannedSeat,
+      'TICKET_CODE_UNKNOWN' | 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE'
+    >
+  | undefined
+> {
+  const parsed = checkInToken.safeParse(token)
+  const admitted = await events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    if (!parsed.success) return fail('TICKET_CODE_UNKNOWN')
+    const seat = await registrations.findCheckInByToken(tx, event, parsed.data)
+    if (!seat) return fail('TICKET_CODE_UNKNOWN')
+    const checkIn = await admit(tx, event, seat)
+    return checkIn.ok ? ok({ ...checkIn.value, seat }) : checkIn
+  })
+  if (!admitted?.ok) return admitted
+  const { seat, ...checkIn } = admitted.value
+  const buyer =
+    seat.attendeeName === null
+      ? (await findPersonsAsShown(db, [seat.buyerId])).get(seat.buyerId)
+      : undefined
+  return ok({
+    ...checkIn,
+    registrationId: seat.id,
+    name: seat.attendeeName,
+    ...(buyer ? { buyer } : {}),
+    ticketType: seat.ticketType,
+  })
+}
+
+/** A scanned seat as the door sees it: its Attendee's name, or null and its Buyer. */
+type ScannedSeat = {
+  registrationId: string
+  name: string | null
+  buyer?: { name: string; email: string }
+  ticketType: string
 }
 
 /**

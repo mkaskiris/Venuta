@@ -131,6 +131,40 @@ export async function findCheckIn(
 }
 
 /**
+ * The Event's Registration whose code is `token` now, active or not, with who holds it, its
+ * Buyer and its Ticket Type, or undefined. `token` must be a UUID.
+ */
+export async function findCheckInByToken(
+  tx: EventTx,
+  of: LockedEvent,
+  token: string,
+): Promise<
+  | (CheckInRow & {
+      attendeeName: string | null
+      buyerId: string
+      ticketType: string
+    })
+  | undefined
+> {
+  const [found] = await tx
+    .select({
+      ...checkInFields,
+      attendeeName: registration.attendeeName,
+      buyerId: order.personId,
+      ticketType: ticketType.name,
+    })
+    .from(registration)
+    .innerJoin(order, joinItsOrder)
+    .innerJoin(ticketType, joinItsTicketType)
+    .where(and(underEvent(of, registration), eq(registration.checkInToken, token)))
+    .catch(() => {
+      // Drizzle includes all parameters in the error logged by oRPC, including the ticket code.
+      throw new Error('Ticket code lookup failed')
+    })
+  return found
+}
+
+/**
  * Marks the active Registration checked in `at`, or clears its mark with null, from its
  * `version`, keeping its status and code. Throws when it moved under the Event lock.
  */

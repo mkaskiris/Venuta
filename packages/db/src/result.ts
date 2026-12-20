@@ -29,6 +29,8 @@ export type BusinessErrorCode =
   | 'TICKET_CHECKED_IN'
   /** The Event isn't Published, in person and still running, so it admits nobody. */
   | 'CHECK_IN_CLOSED'
+  /** No ticket of the Event has the scanned code now: not a code, another Event's, or replaced. */
+  | 'TICKET_CODE_UNKNOWN'
   /** Only an active ticket nobody has claimed can have its Attendee changed. */
   | 'TICKET_NOT_EDITABLE'
   /** The ticket changed since the write's copy (docs/adr/0005). */

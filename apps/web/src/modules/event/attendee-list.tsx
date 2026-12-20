@@ -7,7 +7,7 @@ import {
   attendanceFilters,
   searchLimits,
 } from '@venuta/core/rules'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -39,6 +39,7 @@ import {
   publishedEventQuery,
 } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
+import { TicketScanner } from '#/modules/event/ticket-scanner'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -73,6 +74,7 @@ export function AttendeeList({
   canCancel: boolean
 }) {
   const queryClient = useQueryClient()
+  const searchField = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [attendance, setAttendance] = useState<AttendanceFilter>()
   const registrations = useInfiniteQuery({
@@ -80,6 +82,7 @@ export function AttendeeList({
     ...livePolling,
   })
   const totals = useQuery({ ...eventAttendanceQuery(orgSlug, event.shortCode), ...livePolling })
+  const liveCount = totals.data ? m.attendees_attendance(totals.data) : null
   const pages = registrations.data?.pages
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
   // Every page counts the whole Event; the first is always loaded.
@@ -220,7 +223,7 @@ export function AttendeeList({
                   capacity: event.capacity,
                 })}
           </p>
-          <output>{totals.data ? m.attendees_attendance(totals.data) : null}</output>
+          <output>{liveCount}</output>
         </div>
       </header>
       {needsRefundCount > 0 ? (
@@ -237,6 +240,7 @@ export function AttendeeList({
         <div className="flex w-full max-w-sm flex-col gap-2">
           <Label htmlFor="attendee-search">{m.attendees_search()}</Label>
           <Input
+            ref={searchField}
             id="attendee-search"
             type="search"
             placeholder={m.attendees_search_placeholder()}
@@ -265,6 +269,16 @@ export function AttendeeList({
             ))}
           </NativeSelect>
         </div>
+        {checkInOpen ? (
+          <TicketScanner
+            key={event.id}
+            orgSlug={orgSlug}
+            code={shortCode}
+            timeZone={timeZone}
+            totals={liveCount}
+            onSearch={() => searchField.current?.focus()}
+          />
+        ) : null}
       </div>
       {registrations.isPending ? (
         <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>

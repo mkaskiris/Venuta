@@ -23,6 +23,7 @@ export {
   cancelAttendeeRegistration,
   cancelRegistration,
   checkInAttendee,
+  checkInByCode,
   claimTickets,
   editAttendee,
   findRegistration,
