@@ -9,6 +9,7 @@ import {
   cancelRegistration,
   changeEventStatus,
   checkInAttendee,
+  checkInByCode,
   createEvent,
   deleteTicketType,
   editAttendee,
@@ -321,6 +322,19 @@ export const event = {
         input.registrationId,
         input.version,
       )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /**
+   * Checks in the seat whose QR code reads `token` at the Org's Event with short code `code`,
+   * naming it for the door. Every Member may; a seat admitted already answers with its
+   * earlier time, and any code that isn't one of the Event's current ones is refused alike.
+   */
+  checkInByCode: orgScopedWith({ code, token: z.string() })
+    .errors(errorsFor('TICKET_CODE_UNKNOWN', 'CHECK_IN_CLOSED', 'REGISTRATION_NOT_ACTIVE'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await checkInByCode(context.getDb(), context.org.id, input.code, input.token)
       if (!result) throw new ORPCError('NOT_FOUND')
       return orThrow(result, errors)
     }),

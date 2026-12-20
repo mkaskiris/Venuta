@@ -431,3 +431,35 @@ export async function addTicketType(
     ticketType: { ...ticketType, capacity: null },
   })
 }
+
+/** An in-person Event and the two codes its Buyer can show at the door. */
+export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
+  const staff = await signInPage(page, 'Sam Staff')
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', timeZone: 'Asia/Tokyo' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  const buyer = await signedInPerson(request, 'Ada Buyer')
+  await register(buyer, slug, 2)
+  const code = shortCodeOf(slug)
+  const { viewer } = await buyer.rpc<{ viewer: { tickets: { id: string; own: boolean }[] } }>(
+    'event/getPublished',
+    { code },
+  )
+  const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
+    code,
+  })
+  function token(own: boolean) {
+    const ticket = viewer.tickets.find((seat) => seat.own === own)
+    const found = codes.find(({ id }) => id === ticket?.id)
+    if (!found) throw new Error('Missing ticket code')
+    return found.checkInToken
+  }
+  return {
+    url: `/orgs/${org.slug}/events/${slug}`,
+    buyer,
+    named: token(true),
+    unnamed: token(false),
+  }
+}
