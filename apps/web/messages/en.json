@@ -385,6 +385,7 @@
   "attendees_already_checked_in": "Someone else had already checked them in.",
   "attendees_undo_check_in": "Undo",
   "attendees_undo_check_in_label": "Undo {name}'s check-in",
+  "scan_code_unknown_error": "This isn't a current ticket for this Event. Find the guest by name instead.",
   "attendees_cancel_label": "Cancel {name}'s registration",
   "attendees_cancel_title": "Cancel {name}'s registration?",
   "attendees_cancel_description": "We'll email {name} at {email} that their registration was cancelled.",
