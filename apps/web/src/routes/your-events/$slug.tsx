@@ -69,7 +69,7 @@ function TicketsPage() {
     return <Navigate to="/events/$slug" params={{ slug }} replace />
   const canEdit = new Date(event.startsAt).getTime() > Date.now()
   const orders = [...new Set(tickets.map((ticket) => ticket.orderId).filter((id) => id !== null))]
-  const paid = tickets.some((ticket) => ticket.priceCents > 0)
+  const paid = tickets.some((ticket) => ticket.priceCents > 0 && !ticket.cancelled)
   return (
     <main className="mx-auto max-w-xl space-y-5 px-4 py-8">
       {checkout?.status === 'pending' ? (
@@ -97,6 +97,9 @@ function TicketsPage() {
           <CardPerforation />
           <CardContent className="space-y-3">
             <h2 className="text-2xl wrap-anywhere">{event.title}</h2>
+            {event.status === 'cancelled' ? (
+              <p className="font-semibold">{m.events_status_cancelled()}</p>
+            ) : null}
             <p>
               {formatInZone(event.startsAt, timeZone)} – {formatInZone(event.endsAt, timeZone)}
             </p>
@@ -171,16 +174,18 @@ function YourTickets({
   const [loads, setLoads] = useState(0)
   const { data: codes } = useQuery({
     ...ticketCodesQuery(code),
-    enabled: inPerson,
+    enabled: inPerson && tickets.some((ticket) => !ticket.cancelled),
     staleTime: 0,
     gcTime: 0,
   })
   const tokenOf = (ticket: YourTicket) =>
-    inPerson ? (codes?.find((seat) => seat.id === ticket.id)?.checkInToken ?? null) : null
+    inPerson && !ticket.cancelled
+      ? (codes?.find((seat) => seat.id === ticket.id)?.checkInToken ?? null)
+      : null
   return (
     <div className="space-y-2">
       <h1 className="text-2xl">{m.registration_your_tickets()}</h1>
-      {codes?.length ? (
+      {tickets.some(tokenOf) ? (
         <p className="text-sm text-muted-foreground">{m.registration_ticket_codes_hint()}</p>
       ) : null}
       <ol className="space-y-1 text-sm">
@@ -222,6 +227,7 @@ function YourTickets({
                   </Button>
                 ) : null}
                 {canEdit &&
+                !ticket.cancelled &&
                 ticket.priceCents === 0 &&
                 !ticket.checkedIn &&
                 editing !== ticket.id ? (
@@ -229,7 +235,9 @@ function YourTickets({
                 ) : null}
               </span>
             </div>
-            {ticket.checkedIn ? (
+            {ticket.cancelled ? (
+              <p className="font-medium">{m.registration_ticket_cancelled()}</p>
+            ) : ticket.checkedIn ? (
               <p className="text-xs text-muted-foreground">{m.registration_ticket_checked_in()}</p>
             ) : null}
             <TicketCode

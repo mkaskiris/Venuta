@@ -120,9 +120,9 @@ export const event = {
       if (!published) throw new ORPCError('NOT_FOUND')
       // Someone may have bought them a ticket since they signed in.
       await claimWaitingTickets({ ...context, db }, context.person)
-      const { title, slug, shortCode, timeZone, startsAt, endsAt, location } = published
+      const { title, slug, shortCode, timeZone, startsAt, endsAt, location, status } = published
       return {
-        event: { title, slug, shortCode, timeZone, startsAt, endsAt, location },
+        event: { title, slug, shortCode, timeZone, startsAt, endsAt, location, status },
         ...(await listVisibleTickets(db, input.code, context.person.id, input.orderId)),
       }
     }),
