@@ -747,8 +747,12 @@ test('a Person who starts again is told the organizer can no longer take payment
   await shot('start-again-refused')
 })
 
-for (const outcome of ['completed', 'expired'] as const) {
-  test(`the tickets page updates without a reload when Checkout is ${outcome}`, async ({
+for (const [outcome, direct] of [
+  ['completed', false],
+  ['expired', false],
+  ['expired', true],
+] as const) {
+  test(`the tickets page updates without a reload when Checkout is ${outcome}${direct ? ' on a direct visit' : ''}`, async ({
     page,
     request,
   }) => {
@@ -767,7 +771,10 @@ for (const outcome of ['completed', 'expired'] as const) {
       amountCents: 12100,
     })
     const shot = screenshots(page)
-    await gotoHydrated(page, `/events/${slug}/tickets?orderId=${orderId}`)
+    await gotoHydrated(
+      page,
+      direct ? `/events/${slug}/tickets` : `/events/${slug}/tickets?orderId=${orderId}`,
+    )
     await expect(page.getByText('Confirming your payment…')).toBeVisible()
     await shot('confirming')
     await deliverEvent(request, `checkout.session.${outcome}`, accountId, session)

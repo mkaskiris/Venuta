@@ -97,7 +97,7 @@ export function ticketCodesQuery(code: string) {
 }
 
 /**
- * Marks what a Registration change shows stale: the Event's public page, its codes for the
+ * Marks what a Registration change shows stale: the Event's public page, its tickets, codes for the
  * door and "Your Events".
  */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {

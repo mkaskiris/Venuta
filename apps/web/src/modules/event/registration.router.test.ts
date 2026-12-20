@@ -759,10 +759,10 @@ describe('claiming tickets at sign-in', () => {
       tickets: [{ own: true, attendeeName: named.name, orderId: null }],
     })
     const buyer = await ticketsOf(active.owner, active.code)
-    expect(buyer?.tickets).toHaveLength(2)
-    expect(buyer?.tickets).toContainEqual(
+    expect(buyer.tickets).toHaveLength(2)
+    expect(buyer.tickets).toContainEqual(
       expect.objectContaining({
-        id: viewer?.tickets[0]?.id,
+        id: viewer.tickets[0]?.id,
         own: false,
         attendeeName: named.name,
       }),
@@ -1498,7 +1498,7 @@ describe('cancelling one ticket of an Order', () => {
             mailer: new InMemoryMailer(),
           }
         : undefined
-    const listed = (await ticketsOf(bea, org.code)).tickets ?? []
+    const listed = (await ticketsOf(bea, org.code)).tickets
     const own = listed.find((ticket) => ticket.own)
     const theirs = listed.find((ticket) => !ticket.own)
     if (!own || !theirs) throw new Error('No Order of two tickets')

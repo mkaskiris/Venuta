@@ -881,6 +881,9 @@ describe('event.getPublished', () => {
   ])('answers NOT_FOUND for %s, even to its owner', async (_, arrange) => {
     const { owner, code } = await arrange()
 
+    await expect(call(event.getTickets, { code }, { context: owner })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
     for (const context of [owner, (await ownedOrg()).owner, testContext(createTestAuth())]) {
       await expect(call(event.getPublished, { code }, { context })).rejects.toMatchObject({
         code: 'NOT_FOUND',

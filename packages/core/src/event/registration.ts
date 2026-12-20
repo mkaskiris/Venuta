@@ -661,7 +661,7 @@ export async function listVisibleTickets(
   orderId?: string,
 ) {
   // Read the Order first so a completed Checkout always includes the newly activated tickets.
-  const checkout = await registrations.checkoutStatus(db, shortCode, personId, orderId)
+  const checkout = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
   const rows = await registrations.listVisibleTickets(db, shortCode, personId)
   const supportEmail = rows[0] ? await supportEmailOf(db, rows[0].orgId) : null
   const joinLink = rows.find((row) => row.own)?.joinLink ?? null

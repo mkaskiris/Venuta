@@ -64,6 +64,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await expect(vip).toHaveValue('0')
   await page.getByRole('link', { name: 'View your tickets' }).click()
   await expect(tickets.getByText('Unnamed', { exact: true })).toHaveCount(5)
+  await expect(tickets.getByText('Order 2')).toBeVisible()
   await shot('another-order')
 })
 

@@ -557,14 +557,14 @@ export async function findCurrentRegistration(
 }
 
 /** Without a return address, only an outstanding Checkout matters. */
-export async function checkoutStatus(
+export async function findCheckoutOrder(
   db: Db,
   shortCode: string,
   buyerId: string,
   orderId?: string,
-): Promise<typeof order.$inferSelect.status | null> {
+): Promise<Pick<typeof order.$inferSelect, 'id' | 'status'> | null> {
   const [found] = await db
-    .select({ status: order.status })
+    .select({ id: order.id, status: order.status })
     .from(order)
     .innerJoin(
       event,
@@ -578,7 +578,7 @@ export async function checkoutStatus(
       ),
     )
     .limit(1)
-  return found?.status ?? null
+  return found ?? null
 }
 
 /**

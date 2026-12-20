@@ -32,17 +32,19 @@ export const Route = createFileRoute('/events/$slug_/tickets')({
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
     const page = await context.queryClient
-      .fetchQuery(ticketsQuery(code, deps.orderId))
+      .fetchQuery({ ...ticketsQuery(code, deps.orderId), staleTime: 0 })
       .catch((error) => {
         if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location)
         if (isCode(error, 'NOT_FOUND')) throw notFound()
         throw error
       })
-    if (page.event.slug !== slug)
+    // A direct visit must keep tracking the same Order when it stops being pending.
+    const orderId = deps.orderId ?? page.checkout?.id
+    if (page.event.slug !== slug || orderId !== deps.orderId)
       throw redirect({
         to: '/events/$slug/tickets',
         params: { slug: page.event.slug },
-        search: deps.orderId ? { orderId: deps.orderId } : {},
+        search: orderId ? { orderId } : {},
         replace: true,
       })
     return { code }
@@ -56,16 +58,18 @@ function TicketsPage() {
   const { data } = useSuspenseQuery({
     ...ticketsQuery(code, orderId),
     refetchOnMount: false,
-    refetchInterval: (query) => (query.state.data?.checkout === 'pending' ? 1500 : false),
+    refetchInterval: (query) => (query.state.data?.checkout?.status === 'pending' ? 1500 : false),
   })
   const { event, tickets, joinLink, checkout, supportEmail, invoices } = data
   const { slug, location, timeZone } = event
-  if (checkout === 'cancelled') return <Navigate to="/events/$slug" params={{ slug }} replace />
+  if (checkout?.status === 'cancelled')
+    return <Navigate to="/events/$slug" params={{ slug }} replace />
   const canEdit = new Date(event.startsAt).getTime() > Date.now()
+  const orders = [...new Set(tickets.map((ticket) => ticket.orderId).filter((id) => id !== null))]
   const paid = tickets.some((ticket) => ticket.priceCents > 0)
   return (
     <main className="mx-auto max-w-xl space-y-5 px-4 py-8">
-      {checkout === 'pending' ? <output>{m.registration_confirming()}</output> : null}
+      {checkout?.status === 'pending' ? <output>{m.registration_confirming()}</output> : null}
       {tickets.length ? (
         <Card>
           <CardContent>
@@ -73,6 +77,7 @@ function TicketsPage() {
               <YourTickets
                 key={tickets.map((ticket) => ticket.id).join()}
                 tickets={tickets}
+                orders={orders}
                 code={code}
                 canEdit={canEdit}
                 inPerson={
@@ -107,9 +112,9 @@ function TicketsPage() {
                 {m.registration_support()} <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
               </p>
             ) : null}
-            {invoices.map(({ orderId, registrationId }, index) => (
+            {invoices.map(({ orderId, registrationId }) => (
               <p key={orderId}>
-                {m.registration_order_invoice({ number: index + 1 })} ·{' '}
+                {m.registration_order_invoice({ number: orders.indexOf(orderId) + 1 })} ·{' '}
                 <Link
                   to="/registrations/$registrationId/invoice"
                   params={{ registrationId }}
@@ -122,7 +127,7 @@ function TicketsPage() {
             ))}
           </CardContent>
         </Card>
-      ) : checkout === 'pending' ? null : (
+      ) : checkout?.status === 'pending' ? null : (
         <p>{m.registration_empty()}</p>
       )}
       <Link to="/events/$slug" params={{ slug }}>
@@ -142,11 +147,13 @@ type YourTicket = Awaited<ReturnType<typeof client.event.getTickets>>['tickets']
  */
 function YourTickets({
   tickets,
+  orders,
   code,
   canEdit,
   inPerson,
 }: {
   tickets: YourTicket[]
+  orders: string[]
   code: string
   canEdit: boolean
   inPerson: boolean
@@ -154,7 +161,12 @@ function YourTickets({
   const [editing, setEditing] = useState<string | null>(null)
   // A Reload remounts the form with the refetched ticket and its version.
   const [loads, setLoads] = useState(0)
-  const { data: codes } = useQuery({ ...ticketCodesQuery(code), enabled: inPerson, gcTime: 0 })
+  const { data: codes } = useQuery({
+    ...ticketCodesQuery(code),
+    enabled: inPerson,
+    staleTime: 0,
+    gcTime: 0,
+  })
   const tokenOf = (ticket: YourTicket) =>
     inPerson ? (codes?.find((seat) => seat.id === ticket.id)?.checkInToken ?? null) : null
   return (
@@ -173,6 +185,13 @@ function YourTickets({
                 : undefined
             }
           >
+            {orders.length > 1 &&
+            ticket.orderId &&
+            tickets[index - 1]?.orderId !== ticket.orderId ? (
+              <p className="font-semibold">
+                {m.registration_order_invoice({ number: orders.indexOf(ticket.orderId) + 1 })}
+              </p>
+            ) : null}
             <div className="flex items-center justify-between gap-3">
               <span className="wrap-anywhere">{ticket.ticketType}</span>
               <span className="flex items-center gap-2">

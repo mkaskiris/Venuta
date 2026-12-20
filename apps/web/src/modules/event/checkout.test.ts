@@ -236,7 +236,7 @@ describe('choosing a paid Ticket Type', () => {
       { status: 'active' },
     ])
     const viewer = await call(event.getTickets, { code: org.code }, { context: buyer })
-    expect(viewer?.tickets).toMatchObject([
+    expect(viewer.tickets).toMatchObject([
       { ticketType: 'General admission', own: true },
       { ticketType: 'VIP', own: false },
       { ticketType: 'VIP', own: false },
@@ -986,7 +986,7 @@ describe('the invoice of a paid Registration', () => {
     })
     const returning = () =>
       call(event.getTickets, { code: org.code, orderId: second.orderId }, { context: buyer })
-    expect(await returning()).toMatchObject({ checkout: 'pending' })
+    expect(await returning()).toMatchObject({ checkout: { id: second.orderId, status: 'pending' } })
     const secondInvoice = org.payments.pay(org.accountId, second.checkoutId)
     await deliverStripeWebhook(
       checkoutCompleted(org.accountId, second.checkoutId, { invoiceId: secondInvoice }),
@@ -994,7 +994,7 @@ describe('the invoice of a paid Registration', () => {
     )
     const page = await returning()
     expect(page).toMatchObject({
-      checkout: 'completed',
+      checkout: { id: second.orderId, status: 'completed' },
       supportEmail: 'help@acme.example',
       joinLink: null,
       tickets: [{ attendeeName: 'Grace' }, { attendeeName: 'Lin' }],
@@ -1268,7 +1268,7 @@ describe('the Stripe webhook', () => {
         { code: org.code, orderId: checkout.orderId },
         { context: buyer },
       ),
-    ).toMatchObject({ checkout: 'cancelled', tickets: [] })
+    ).toMatchObject({ checkout: { id: checkout.orderId, status: 'cancelled' }, tickets: [] })
     expect(mailer.sent).toEqual([])
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
     expect(await ticketTypesOf(buyer, org.id)).toMatchObject([
