@@ -42,7 +42,7 @@ import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
 import { sendAfterCommit, sendOrderEmails } from '#/modules/event/send-after-commit'
-import { authed, orgScopedWith, pub } from '#/orpc/procedures'
+import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
 const code = z.string()
@@ -207,11 +207,18 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       const { version, invite } = orThrow(result, errors)
       if (invite) {
-        await sendAfterCommit(`Named ticket email for Event ${input.code}`, async (emails) =>
-          context.mailer.sendToEach(
-            await emails.namedTicketEmail(invite.event, invite.buyer, context.baseUrl),
-            [{ id: input.registrationId, email: invite.email }],
-          ),
+        await sendAfterCommit(
+          `Named ticket email for Event ${input.code}`,
+          async (emails) => {
+            await context.mailer.send(
+              await emails.namedTicketEmail({
+                ...invite,
+                to: invite.email,
+                baseUrl: context.baseUrl,
+              }),
+            )
+          },
+          input.registrationId,
         )
       }
       return { version }
@@ -544,7 +551,7 @@ async function sendCancelledEmail(
 
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
 async function answerRegistration(
-  context: { mailer: Mailer; baseUrl: string },
+  context: ORPCContext,
   code: string,
   result: Awaited<ReturnType<typeof registerForEvent>>,
   errors: ORPCErrorConstructorMap<typeof registeringErrors>,
@@ -561,6 +568,10 @@ async function answerRegistration(
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
-  await sendOrderEmails(context, `Registration email for Event ${code}`, registered)
+  await sendOrderEmails(
+    { ...context, db: context.getDb() },
+    `Registration email for Event ${code}`,
+    registered,
+  )
   return { checkoutUrl: null }
 }

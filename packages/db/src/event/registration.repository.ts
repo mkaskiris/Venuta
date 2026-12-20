@@ -636,6 +636,16 @@ export async function listVisibleTickets(
   }))
 }
 
+const codeFields = {
+  id: registration.id,
+  checkInToken: registration.checkInToken,
+  event: { status: event.status, endsAt: event.endsAt, onlineUrl: event.onlineUrl },
+} as const
+
+type TicketCodeRow = Pick<typeof registration.$inferSelect, 'id' | 'checkInToken'> & {
+  event: RowOf<typeof codeFields.event>
+}
+
 /**
  * The active seats whose QR code `personId` may show: those linked to them, and the unclaimed
  * ones of their Orders. Each carries its Event's state, to decide whether it admits Check-ins.
@@ -644,17 +654,9 @@ export function listTicketCodes(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<
-  (Pick<typeof registration.$inferSelect, 'id' | 'checkInToken'> & {
-    event: Pick<typeof event.$inferSelect, 'status' | 'endsAt' | 'onlineUrl'>
-  })[]
-> {
+): Promise<TicketCodeRow[]> {
   return db
-    .select({
-      id: registration.id,
-      checkInToken: registration.checkInToken,
-      event: { status: event.status, endsAt: event.endsAt, onlineUrl: event.onlineUrl },
-    })
+    .select(codeFields)
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
@@ -666,6 +668,39 @@ export function listTicketCodes(
           eq(registration.personId, personId),
           and(eq(order.personId, personId), isNull(registration.personId)),
         ),
+      ),
+    )
+}
+
+/** Active seats addressed to this recipient, limited to the Order's Registrations. */
+export function ticketsForEmail(
+  db: Db,
+  of: { organizationId: string; id: string },
+  buyerId: string,
+  ids: string[],
+  guestEmail: string | null,
+): Promise<(TicketCodeRow & Pick<TicketHolder, 'personId' | 'attendeeEmail'>)[]> {
+  return db
+    .select({
+      ...codeFields,
+      personId: registration.personId,
+      attendeeEmail: registration.attendeeEmail,
+    })
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
+    .where(
+      and(
+        eq(registration.organizationId, of.organizationId),
+        eq(registration.eventId, of.id),
+        eq(order.personId, buyerId),
+        inArray(registration.id, ids),
+        eq(registration.status, 'active'),
+        // Reassignment supersedes the initial invitation even if the address changes back.
+        eq(registration.attendeeEmailChanges, 0),
+        guestEmail === null
+          ? or(eq(registration.personId, buyerId), isNull(registration.attendeeEmail))
+          : eq(registration.attendeeEmail, guestEmail),
       ),
     )
 }

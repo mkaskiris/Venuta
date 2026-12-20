@@ -249,6 +249,7 @@ describe('choosing a paid Ticket Type', () => {
     })
     const messages = sentTo(org.mailer, await emailOf(buyer))
     expect(messages).toHaveLength(1)
+    expect(messages[0]?.inlineImages).toHaveLength(3)
     const text = messages[0]?.text
     expect(text).toContain('General admission · Your ticket')
     expect(text?.match(/VIP · Unnamed/g)).toHaveLength(2)
@@ -1158,6 +1159,7 @@ describe('the Stripe webhook', () => {
     await deliverStripeWebhook(delivery, mailer)
     await deliverStripeWebhook(delivery, mailer)
     expect(mailer.sent).toHaveLength(2)
+    expect(mailer.sent.flatMap((message) => message.inlineImages ?? [])).toEqual([])
     const [message] = sentTo(mailer, 'grace@example.com')
     expect(message?.text).toContain('Ada King')
     expect(message?.text).toContain('Tech Summit')
@@ -1237,6 +1239,9 @@ describe('the Stripe webhook', () => {
       { status: first === 'completed' ? 'succeeded' : 'expired' },
     ])
     expect(mailer.sent).toHaveLength(sentBefore)
+    expect(mailer.sent.flatMap((message) => message.inlineImages ?? [])).toHaveLength(
+      first === 'completed' ? 1 : 0,
+    )
   })
 
   it('counts the seat exactly once when completion and expiry arrive together', async () => {

@@ -105,7 +105,7 @@ type Registered =
   | Result<
       | {
           checkoutUrl: null
-          buyer: { name: string; email: string }
+          buyer: { id: string; name: string; email: string }
           event: RegisteredEvent
           tickets: OrderTicket[]
         }
@@ -252,7 +252,7 @@ async function register(
   }
   return ok({
     checkoutUrl: null,
-    buyer: shown,
+    buyer: { ...shown, id: buyer.id },
     tickets: taken.value.ordered,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   })
@@ -655,6 +655,42 @@ export async function listTicketCodes(db: Db, shortCode: string, personId: strin
   return seats
     .filter(({ event }) => admitsCheckIns({ ...event, inPerson: event.onlineUrl === null }, now))
     .map(({ event: _, ...seat }) => seat)
+}
+
+/**
+ * Recheck the recipient after commit. Skip a stale address entirely. A null code still
+ * allows the invitation, e.g. for an online Event.
+ */
+export async function orderEmailCodes(
+  db: Db,
+  event: RegisteredEvent,
+  buyer: { id: string; email: string },
+  tickets: OrderTicket[],
+  guestEmail: string | null,
+) {
+  const seats = await registrations.ticketsForEmail(
+    db,
+    event,
+    buyer.id,
+    tickets.map((ticket) => ticket.id),
+    guestEmail,
+  )
+  const recipient = guestEmail ?? buyer.email.toLowerCase()
+  // A guest address is unique among the Event's live seats. The Buyer can hold many unnamed ones.
+  const recipientId = guestEmail === null ? buyer.id : seats[0]?.personId
+  if (recipientId) {
+    const current = (await findPersonsAsShown(db, [recipientId])).get(recipientId)
+    if (current?.email.toLowerCase() !== recipient) return undefined
+  }
+  const codes = new Map<string, string | null>()
+  const now = new Date()
+  for (const seat of seats) {
+    const ticket = tickets.find((ticket) => ticket.id === seat.id)
+    if (ticket?.attendeeEmail !== seat.attendeeEmail) continue
+    const admits = admitsCheckIns({ ...seat.event, inPerson: seat.event.onlineUrl === null }, now)
+    codes.set(seat.id, admits ? seat.checkInToken : null)
+  }
+  return codes
 }
 
 /** The Events the Person is registered for that haven't ended, soonest first. */

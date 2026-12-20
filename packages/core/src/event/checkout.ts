@@ -101,7 +101,7 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
   if (!confirmed) return undefined
   const event = toEvent<events.EventRow>(done.event)
   return {
-    buyer,
+    buyer: { ...buyer, id: done.buyerId },
     tickets,
     payment: { invoicedRegistrationId: completed.invoiceId ? confirmed.id : null },
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },

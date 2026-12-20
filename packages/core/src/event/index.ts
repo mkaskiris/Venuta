@@ -32,6 +32,7 @@ export {
   listTicketCodes,
   listVisibleTickets,
   type OrderTicket,
+  orderEmailCodes,
   type RegisteredEvent,
   registerForEvent,
   startCheckoutAgain,

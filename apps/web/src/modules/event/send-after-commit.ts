@@ -1,4 +1,11 @@
-import type { Mailer, OrderTicket, Recipient, RegisteredEvent } from '@venuta/core'
+import {
+  type Mailer,
+  type OrderTicket,
+  orderEmailCodes,
+  type Recipient,
+  type RegisteredEvent,
+} from '@venuta/core'
+import type { Db } from '@venuta/db'
 import type * as registrationEmails from '#/modules/event/registration-email.server'
 
 /**
@@ -8,6 +15,7 @@ import type * as registrationEmails from '#/modules/event/registration-email.ser
 export async function sendAfterCommit(
   what: string,
   deliver: (emails: typeof registrationEmails) => Promise<{ failed: Recipient[] } | undefined>,
+  recipientId?: string,
 ): Promise<void> {
   try {
     // Loaded here so a Worker cold start for any other procedure skips React Email
@@ -21,12 +29,18 @@ export async function sendAfterCommit(
       )
     }
   } catch (error) {
-    console.error(`${what} failed`, error)
+    // A provider error can echo the payload, including admission images.
+    console.error(`${what} failed`, recipientId ? [recipientId] : error)
   }
 }
 
+/**
+ * Confirms an Order that became active to its Buyer, and tells each named guest about their
+ * ticket. Each seat's code goes only to its holder: a guest's to that guest, the Buyer's own
+ * and unnamed ones to the Buyer.
+ */
 export async function sendOrderEmails(
-  { mailer, baseUrl }: { mailer: Mailer; baseUrl: string },
+  { db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
   what: string,
   {
     buyer,
@@ -34,32 +48,51 @@ export async function sendOrderEmails(
     tickets,
     payment,
   }: {
-    buyer: { name: string; email: string }
+    buyer: { id: string; name: string; email: string }
     event: RegisteredEvent
     tickets: OrderTicket[]
     payment?: { invoicedRegistrationId: string | null }
   },
 ) {
-  await sendAfterCommit(what, async (emails) => {
-    await mailer.send(
-      await emails.registrationEmail({
-        to: buyer.email,
-        event,
-        tickets,
-        paid: !!payment,
-        invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
-        baseUrl,
-      }),
-    )
-  })
-  const guests = tickets.flatMap(({ id, own, attendeeEmail }) =>
-    !own && attendeeEmail && attendeeEmail !== buyer.email.toLowerCase()
-      ? [{ id, email: attendeeEmail }]
-      : [],
+  await sendAfterCommit(
+    what,
+    async (emails) => {
+      const codes = await orderEmailCodes(db, event, buyer, tickets, null)
+      if (!codes) return
+      await mailer.send(
+        await emails.registrationEmail({
+          to: buyer.email,
+          event,
+          tickets,
+          codes,
+          paid: !!payment,
+          invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
+          baseUrl,
+        }),
+      )
+    },
+    buyer.id,
   )
-  if (guests.length) {
-    await sendAfterCommit(what, async (emails) =>
-      mailer.sendToEach(await emails.namedTicketEmail(event, buyer.name, baseUrl), guests),
+  for (const [index, ticket] of tickets.entries()) {
+    const email = ticket.attendeeEmail
+    if (ticket.own || !email || email === buyer.email.toLowerCase()) continue
+    await sendAfterCommit(
+      what,
+      async (emails) => {
+        const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
+        const token = codes?.get(ticket.id)
+        if (token === undefined) return
+        await mailer.send(
+          await emails.namedTicketEmail({
+            to: email,
+            event,
+            buyer: buyer.name,
+            baseUrl,
+            ticket: { ...ticket, number: index + 1, token },
+          }),
+        )
+      },
+      ticket.id,
     )
   }
 }

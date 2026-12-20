@@ -8,6 +8,7 @@ import {
   type OrderTicket,
   type RegisteredEvent,
 } from '@venuta/core'
+import { toBuffer } from 'qrcode'
 import type { ReactNode } from 'react'
 import {
   Body,
@@ -16,6 +17,7 @@ import {
   Head,
   Heading,
   Html,
+  Img,
   Link,
   Preview,
   render,
@@ -90,6 +92,28 @@ function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) 
   )
 }
 
+function holderOf(ticket: OrderTicket) {
+  return ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed())
+}
+
+async function codeOf(ticket: OrderTicket, number: number, token: string | null | undefined) {
+  if (!token) return undefined
+  return {
+    image: { contentId: `ticket-${number}`, content: await toBuffer(token, { scale: 6 }) },
+    label: m.registration_ticket_code_label({
+      ticket: number,
+      type: ticket.ticketType,
+      holder: holderOf(ticket),
+    }),
+  }
+}
+
+type TicketCodeImage = NonNullable<Awaited<ReturnType<typeof codeOf>>>
+
+function TicketCode({ code }: { code: TicketCodeImage }) {
+  return <Img src={`cid:${code.image.contentId}`} alt={code.label} width={200} height={200} />
+}
+
 /**
  * Confirms a Registration, with the Event as an .ics file for the attendee's
  * calendar, and a link to the invoice when Stripe issued one for it.
@@ -98,6 +122,7 @@ export async function registrationEmail({
   to,
   event,
   tickets,
+  codes,
   paid,
   invoicedRegistrationId,
   baseUrl,
@@ -105,6 +130,7 @@ export async function registrationEmail({
   to: string
   event: RegisteredEvent
   tickets: OrderTicket[]
+  codes: ReadonlyMap<string, string | null>
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
@@ -115,12 +141,18 @@ export async function registrationEmail({
   const subject = guestsOnly
     ? m.registration_order_subject({ title: event.title })
     : m.registration_email_subject({ title: event.title })
+  const coded = await Promise.all(
+    tickets.map(async (ticket, index) => ({
+      ...ticket,
+      code: await codeOf(ticket, index + 1, codes.get(ticket.id)),
+    })),
+  )
   const email = (
     <RegistrationEmail
       guestsOnly={guestsOnly}
       event={event}
       paid={paid}
-      tickets={tickets}
+      tickets={coded}
       place={placeOf(event.location)}
       url={url}
       invoiceUrl={
@@ -129,6 +161,7 @@ export async function registrationEmail({
       }
     />
   )
+  const images = coded.flatMap(({ code }) => (code ? [code.image] : []))
   return {
     from: sender,
     to: [{ email: to }],
@@ -136,6 +169,7 @@ export async function registrationEmail({
     html: await render(email),
     text: await render(email, { plainText: true }),
     ...(guestsOnly ? {} : { attachments: [calendarFile(event, baseUrl)] }),
+    ...(images.length ? { inlineImages: images } : {}),
   }
 }
 
@@ -150,7 +184,7 @@ function RegistrationEmail({
 }: {
   event: RegisteredEvent
   paid: boolean
-  tickets: OrderTicket[]
+  tickets: (OrderTicket & { code: TicketCodeImage | undefined })[]
   place: string
   url: string
   invoiceUrl: string | null
@@ -165,11 +199,19 @@ function RegistrationEmail({
       <ol>
         {tickets.map((ticket) => (
           <li key={ticket.id}>
-            {ticket.ticketType} ·{' '}
-            {ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed())}
+            {ticket.ticketType} · {holderOf(ticket)}
+            {ticket.code ? (
+              <>
+                <br />
+                <TicketCode code={ticket.code} />
+              </>
+            ) : null}
           </li>
         ))}
       </ol>
+      {tickets.some((ticket) => ticket.code) ? (
+        <Text>{m.registration_ticket_codes_hint()}</Text>
+      ) : null}
       <EventStart event={event} />
       {guestsOnly ? null : location.kind === 'online' ? (
         <Text>
@@ -197,24 +239,51 @@ function RegistrationEmail({
   )
 }
 
-export async function namedTicketEmail(
-  event: Pick<RegisteredEvent, 'slug' | 'title' | 'startsAt' | 'timeZone'>,
-  buyer: string,
-  baseUrl: string,
-): Promise<MessageToEach> {
+export async function namedTicketEmail({
+  to,
+  event,
+  buyer,
+  baseUrl,
+  ticket,
+}: {
+  to: string
+  event: Pick<RegisteredEvent, 'slug' | 'title' | 'startsAt' | 'timeZone'>
+  buyer: string
+  baseUrl: string
+  ticket?: OrderTicket & { number: number; token: string | null }
+}): Promise<EmailMessage> {
+  const code = ticket && (await codeOf(ticket, ticket.number, ticket.token))
   const url = eventUrl(event.slug, baseUrl)
   const email = (
-    <EventEmailFrame event={event} intro={m.named_ticket_intro({ buyer, title: event.title })}>
+    <EventEmailFrame
+      event={event}
+      intro={
+        code
+          ? m.named_ticket_code_intro({ buyer, title: event.title })
+          : m.named_ticket_intro({ buyer, title: event.title })
+      }
+    >
       <EventStart event={event} />
+      {ticket && code ? (
+        <>
+          <Text>
+            {ticket.ticketType} · {holderOf(ticket)}
+          </Text>
+          <TicketCode code={code} />
+          <Text>{m.named_ticket_claim_hint()}</Text>
+        </>
+      ) : null}
       <Button href={url}>{m.registration_email_view()}</Button>
       <Text>{url}</Text>
     </EventEmailFrame>
   )
   return {
     from: sender,
+    to: [{ email: to }],
     subject: m.named_ticket_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
+    ...(code ? { inlineImages: [code.image] } : {}),
   }
 }
 
