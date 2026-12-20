@@ -14,6 +14,7 @@ import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PrototypeEventRouteImport } from './routes/prototype-event'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
@@ -57,6 +58,11 @@ const NewRoute = NewRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrototypeEventRoute = PrototypeEventRouteImport.update({
+  id: '/prototype-event',
+  path: '/prototype-event',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/new': typeof NewRoute
   '/profile': typeof ProfileRoute
+  '/prototype-event': typeof PrototypeEventRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/new': typeof NewRoute
   '/profile': typeof ProfileRoute
+  '/prototype-event': typeof PrototypeEventRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -215,6 +223,7 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/new': typeof NewRoute
   '/profile': typeof ProfileRoute
+  '/prototype-event': typeof PrototypeEventRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -243,6 +252,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/new'
     | '/profile'
+    | '/prototype-event'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
@@ -269,6 +279,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/new'
     | '/profile'
+    | '/prototype-event'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
@@ -295,6 +306,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/new'
     | '/profile'
+    | '/prototype-event'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
@@ -322,6 +334,7 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   NewRoute: typeof NewRoute
   ProfileRoute: typeof ProfileRoute
+  PrototypeEventRoute: typeof PrototypeEventRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
@@ -378,6 +391,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/prototype-event': {
+      id: '/prototype-event'
+      path: '/prototype-event'
+      fullPath: '/prototype-event'
+      preLoaderRoute: typeof PrototypeEventRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -522,6 +542,7 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   NewRoute: NewRoute,
   ProfileRoute: ProfileRoute,
+  PrototypeEventRoute: PrototypeEventRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
