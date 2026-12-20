@@ -988,6 +988,9 @@ describe('the invoice of a paid Registration', () => {
     const returning = () =>
       call(event.getTickets, { code: org.code, orderId: second.orderId }, { context: buyer })
     expect(await returning()).toMatchObject({ checkout: { id: second.orderId, status: 'pending' } })
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toMatchObject([{ shortCode: org.code, status: 'others' }])
     const secondInvoice = org.payments.pay(org.accountId, second.checkoutId)
     await deliverStripeWebhook(
       checkoutCompleted(org.accountId, second.checkoutId, { invoiceId: secondInvoice }),
@@ -1652,7 +1655,7 @@ describe('starting a paid Checkout again', () => {
     ['is gone', (org: PaidOrg) => org.payments.accounts.delete(org.accountId)],
     ['is disconnected', disconnectStripe],
   ])('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS and frees the place when the Org’s Stripe account %s', async (_, breakStripe) => {
-    const { org, buyer, startAgain } = await leftUnpaid({ capacity: 1 })
+    const { org, buyer, checkout, startAgain } = await leftUnpaid({ capacity: 1 })
     await breakStripe(org)
 
     await expect(startAgain()).rejects.toMatchObject({
@@ -1666,6 +1669,15 @@ describe('starting a paid Checkout again', () => {
     expect(
       (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
     ).toEqual([])
+    expect(
+      (
+        await call(
+          event.getTickets,
+          { code: org.code, orderId: checkout.orderId },
+          { context: buyer },
+        )
+      ).checkout?.status,
+    ).not.toBe('pending')
     const sales = await salesOf(org)
     expect(sales.registeredCount).toBe(0)
     expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)

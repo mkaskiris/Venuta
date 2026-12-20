@@ -2254,7 +2254,12 @@ describe('event.listMine', () => {
     const other = await ownedOrg()
     await register(await signedInPerson('Attendee'), org.code)
 
-    for (const context of [org.owner, other.owner]) {
+    for (const context of [
+      org.owner,
+      await signedInMember(org.orgId, 'admin'),
+      await signedInMember(org.orgId, 'staff'),
+      other.owner,
+    ]) {
       expect(await call(event.listMine, undefined, { context })).toEqual([])
       expect((await call(event.listPersonal, { section: 'upcoming' }, { context })).items).toEqual(
         [],
