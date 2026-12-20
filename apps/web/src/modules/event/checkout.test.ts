@@ -1674,9 +1674,11 @@ describe('starting a paid Checkout again', () => {
       defined: true,
     })
 
-    expect(
-      (await call(event.getTickets, { code: org.code }, { context: buyer })).checkout,
-    ).toBeNull()
+    expect(await call(event.getTickets, { code: org.code }, { context: buyer })).toMatchObject({
+      checkout: null,
+      tickets: [],
+      supportEmail: null,
+    })
     expect(
       (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
     ).toEqual([])

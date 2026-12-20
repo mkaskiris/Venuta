@@ -164,4 +164,9 @@ test('an Attendee opens a cancelled Event and finds support without a code or ac
   await expect(tickets.getByRole('img')).toHaveCount(0)
   await expect(tickets.getByRole('button')).toHaveCount(0)
   await shot('cancelled-tickets')
+  await page.getByRole('link', { name: 'View the Event' }).click()
+  await expect(page.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
+    'href',
+    `/your-events/${slug}`,
+  )
 })

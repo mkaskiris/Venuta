@@ -2288,9 +2288,9 @@ describe('event.listMine', () => {
 
     const mine = await call(event.listMine, undefined, { context: attendee })
 
-    expect(
-      (await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })).items,
-    ).toEqual(
+    const upcoming = await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })
+    expect(upcoming.items).toHaveLength(4)
+    expect(upcoming.items).toEqual(
       expect.arrayContaining([
         ...mine,
         expect.objectContaining({ shortCode: cancelled.code, status: 'ticket_cancelled' }),
@@ -2317,6 +2317,9 @@ describe('event.listMine', () => {
     const org = await orgWithPublishedEvent()
     const other = await ownedOrg()
     await register(await signedInPerson('Attendee'), org.code)
+    const cancelled = await signedInPerson('Cancelled')
+    await register(cancelled, org.code)
+    await cancelOwnTicket(cancelled, org.code)
 
     for (const context of [
       org.owner,
@@ -2325,6 +2328,7 @@ describe('event.listMine', () => {
       other.owner,
     ]) {
       expect(await call(event.listMine, undefined, { context })).toEqual([])
+      expect(await ticketsOf(context, org.code)).toMatchObject({ tickets: [], supportEmail: null })
       expect((await call(event.listPersonal, { section: 'upcoming' }, { context })).items).toEqual(
         [],
       )
