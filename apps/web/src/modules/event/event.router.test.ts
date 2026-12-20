@@ -799,15 +799,13 @@ describe('event.getPublished', () => {
 
   const stranger = {
     member: false,
-    tickets: [],
+    hasTickets: false,
     registered: false,
     paymentPending: false,
     canResumeCheckout: false,
     cancelled: false,
     paid: false,
-    invoicedRegistrationId: null,
     joinLink: null,
-    supportEmail: null,
   }
 
   it.each([
@@ -816,15 +814,13 @@ describe('event.getPublished', () => {
       'owner',
       {
         member: true,
-        tickets: [],
+        hasTickets: false,
         registered: false,
         paymentPending: false,
         canResumeCheckout: false,
         cancelled: false,
         paid: false,
-        invoicedRegistrationId: null,
         joinLink,
-        supportEmail: null,
       },
     ],
     [
@@ -832,15 +828,13 @@ describe('event.getPublished', () => {
       'staff',
       {
         member: true,
-        tickets: [],
+        hasTickets: false,
         registered: false,
         paymentPending: false,
         canResumeCheckout: false,
         cancelled: false,
         paid: false,
-        invoicedRegistrationId: null,
         joinLink,
-        supportEmail: null,
       },
     ],
     ['a signed-in non-Member', 'non-Member', stranger],

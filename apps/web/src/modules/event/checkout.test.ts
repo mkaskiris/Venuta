@@ -99,7 +99,8 @@ describe('choosing a paid Ticket Type', () => {
       items: [{ name: 'Tech Summit: VIP', priceCents: 12100, vatRateBp: 2100 }],
       currency: 'EUR',
       buyerEmail: email,
-      returnUrl: `http://localhost:3000/events/${org.eventSlug}`,
+      cancelUrl: `http://localhost:3000/events/${org.eventSlug}`,
+      successUrl: `http://localhost:3000/events/${org.eventSlug}/tickets?orderId=${checkout.orderId}`,
       termsAgreement: null,
       needsInvoice: false,
     })
@@ -149,15 +150,13 @@ describe('choosing a paid Ticket Type', () => {
     expect(buyer.mailer.sent).toEqual([])
     expect((await viewOf(buyer, org.code)).viewer).toEqual({
       member: false,
-      tickets: [],
+      hasTickets: false,
       registered: false,
       paymentPending: true,
       canResumeCheckout: true,
       cancelled: false,
       paid: false,
-      invoicedRegistrationId: null,
       joinLink: null,
-      supportEmail: null,
     })
   })
 
@@ -198,7 +197,7 @@ describe('choosing a paid Ticket Type', () => {
     ])
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       paymentPending: true,
-      tickets: [],
+      hasTickets: false,
     })
   })
 
@@ -236,13 +235,14 @@ describe('choosing a paid Ticket Type', () => {
       { status: 'active' },
       { status: 'active' },
     ])
-    const viewer = (await viewOf(buyer, org.code)).viewer
+    const viewer = await call(event.getTickets, { code: org.code }, { context: buyer })
     expect(viewer?.tickets).toMatchObject([
       { ticketType: 'General admission', own: true },
       { ticketType: 'VIP', own: false },
       { ticketType: 'VIP', own: false },
     ])
-    const registrationId = viewer?.invoicedRegistrationId
+    expect(viewer.invoices).toHaveLength(1)
+    const registrationId = viewer.invoices[0]?.registrationId
     if (!registrationId) throw new Error('No invoice')
     expect(await call(event.invoiceUrl, { registrationId }, { context: buyer })).toEqual({
       url: `https://invoice.stripe.test/i/${invoiceId}`,
@@ -908,14 +908,17 @@ describe('a paid Order after a cancel', () => {
 })
 
 describe('the invoice of a paid Registration', () => {
-  it('is linked on the Event page and in the confirmation email, and only its attendee can open it', async () => {
+  it('is linked on the tickets page and in the confirmation email, and only its attendee can open it', async () => {
     const org = await orgWithPaidTicketType()
     const mailer = new InMemoryMailer()
     const buyer = await signedInPerson('Buyer')
     const { invoiceId, registrationId } = await buyInvoiced(buyer, org, mailer)
 
     expect((await salesOf(org)).payments).toMatchObject([{ providerInvoiceId: invoiceId }])
-    expect((await viewOf(buyer, org.code)).viewer?.invoicedRegistrationId).toBe(registrationId)
+    expect(
+      (await call(event.getTickets, { code: org.code }, { context: buyer })).invoices[0]
+        ?.registrationId,
+    ).toBe(registrationId)
     const [sent] = sentTo(mailer, await emailOf(buyer))
     expect(sent?.text).toContain(`http://localhost:3000/registrations/${registrationId}/invoice`)
 
@@ -932,8 +935,11 @@ describe('the invoice of a paid Registration', () => {
     }
   })
 
-  it('lets the Buyer open their invoice from the confirmation when all tickets are for others', async () => {
-    const org = await orgWithPaidTicketType({ namedTickets: true })
+  it('shows invoices per Order and support to a Buyer who holds no ticket', async () => {
+    const org = await orgWithPaidTicketType({
+      namedTickets: true,
+      location: { kind: 'online', url: 'https://meet.example.com/live' },
+    })
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
     const services = createTestAuth()
     const input = newSignUp('Grace')
@@ -963,8 +969,52 @@ describe('the invoice of a paid Registration', () => {
     expect((await viewOf(guest, org.code)).viewer).toMatchObject({
       paid: true,
       registered: true,
-      invoicedRegistrationId: null,
+      hasTickets: true,
+    })
+    expect(await call(event.getTickets, { code: org.code }, { context: guest })).toMatchObject({
+      joinLink: 'https://meet.example.com/live',
+      invoices: [],
       tickets: [{ id: ticket.id, own: true }],
+    })
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      registered: false,
+      hasTickets: true,
+    })
+    const second = await buy(buyer, org, {
+      needsInvoice: true,
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [newSignUp('Lin')] }],
+    })
+    const returning = () =>
+      call(event.getTickets, { code: org.code, orderId: second.orderId }, { context: buyer })
+    expect(await returning()).toMatchObject({ checkout: 'pending' })
+    const secondInvoice = org.payments.pay(org.accountId, second.checkoutId)
+    await deliverStripeWebhook(
+      checkoutCompleted(org.accountId, second.checkoutId, { invoiceId: secondInvoice }),
+      mailer,
+    )
+    const page = await returning()
+    expect(page).toMatchObject({
+      checkout: 'completed',
+      supportEmail: 'help@acme.example',
+      joinLink: null,
+      tickets: [{ attendeeName: 'Grace' }, { attendeeName: 'Lin' }],
+      invoices: [
+        { orderId: checkout.orderId, registrationId: ticket.id },
+        { orderId: second.orderId },
+      ],
+    })
+    expect(
+      await call(
+        event.getTickets,
+        { code: org.code, orderId: second.orderId },
+        { context: org.owner },
+      ),
+    ).toMatchObject({
+      checkout: null,
+      tickets: [],
+      invoices: [],
+      supportEmail: null,
+      joinLink: null,
     })
     const invoice = { registrationId: ticket.id }
     await expect(call(event.invoiceUrl, invoice, { context: buyer })).resolves.toEqual({
@@ -999,8 +1049,10 @@ describe('the invoice of a paid Registration', () => {
 
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       paid: true,
-      invoicedRegistrationId: null,
     })
+    expect((await call(event.getTickets, { code: org.code }, { context: buyer })).invoices).toEqual(
+      [],
+    )
     expect(sentTo(mailer, await emailOf(buyer))[0]?.text).not.toContain('/invoice')
     const registrationId = (await salesOf(org)).registrations[0]?.id ?? ''
     await expect(
@@ -1130,7 +1182,7 @@ describe('the Stripe webhook', () => {
     expect(sent?.subject).toBe("You're registered for Tech Summit")
     expect(sent?.text).toContain('help@acme.example')
     expect(sent?.text).toContain('To cancel a paid registration, write to the organizers.')
-    expect(sent?.text).not.toContain("Cancel your registration on the Event's page")
+    expect(sent?.text).not.toContain('Cancel your registration on your tickets page')
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       registered: true,
       paymentPending: false,
@@ -1210,6 +1262,13 @@ describe('the Stripe webhook', () => {
       payments: [{ status: 'expired', providerPaymentId: null }],
       registeredCount: 0,
     })
+    expect(
+      await call(
+        event.getTickets,
+        { code: org.code, orderId: checkout.orderId },
+        { context: buyer },
+      ),
+    ).toMatchObject({ checkout: 'cancelled', tickets: [] })
     expect(mailer.sent).toEqual([])
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
     expect(await ticketTypesOf(buyer, org.id)).toMatchObject([

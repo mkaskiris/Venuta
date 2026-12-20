@@ -167,7 +167,7 @@ describe('ticket codes in Order emails', () => {
       override async send(message: EmailMessage) {
         await super.send(message)
         if (message.to[0]?.email !== buyerEmail) return
-        const { viewer } = await call(event.getPublished, { code: org.code }, { context: buyer })
+        const viewer = await call(event.getTickets, { code: org.code }, { context: buyer })
         const seat = viewer?.tickets[0]
         if (!seat?.edit) throw new Error('No editable seat')
         if (!replacements.length) await cancelTicket(buyer, org.code, seat.id)

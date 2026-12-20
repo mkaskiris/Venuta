@@ -135,7 +135,7 @@ export async function registrationEmail({
   invoicedRegistrationId: string | null
   baseUrl: string
 }): Promise<EmailMessage> {
-  const url = eventUrl(event.slug, baseUrl)
+  const url = `${eventUrl(event.slug, baseUrl)}/tickets`
   const guestsOnly =
     !tickets.some((ticket) => ticket.own) && tickets.some((ticket) => ticket.attendeeEmail)
   const subject = guestsOnly
@@ -220,7 +220,7 @@ function RegistrationEmail({
       ) : (
         <Text>{m.registration_email_where({ place })}</Text>
       )}
-      <Button href={url}>{m.registration_email_view()}</Button>
+      <Button href={url}>{m.registration_view_tickets()}</Button>
       <Text>{url}</Text>
       {guestsOnly ? null : <Text>{m.registration_email_calendar()}</Text>}
       {invoiceUrl ? (
@@ -253,7 +253,7 @@ export async function namedTicketEmail({
   ticket: OrderTicket & { number: number; token: string | null }
 }): Promise<EmailMessage> {
   const code = await codeOf(ticket, ticket.number, ticket.token)
-  const url = eventUrl(event.slug, baseUrl)
+  const url = `${eventUrl(event.slug, baseUrl)}/tickets`
   const email = (
     <EventEmailFrame
       event={event}
@@ -275,7 +275,7 @@ export async function namedTicketEmail({
           {buyer !== null ? <Text>{m.named_ticket_claim_hint()}</Text> : null}
         </>
       ) : null}
-      <Button href={url}>{m.registration_email_view()}</Button>
+      <Button href={url}>{m.registration_view_tickets()}</Button>
       <Text>{url}</Text>
     </EventEmailFrame>
   )
@@ -380,7 +380,7 @@ export async function eventUpdatedEmail({
   change: EventChange
   baseUrl: string
 }): Promise<MessageToEach> {
-  const url = eventUrl(event.slug, baseUrl)
+  const url = `${eventUrl(event.slug, baseUrl)}/tickets`
   const intro = m.event_updated_email_intro({ title: event.title })
   const email = (
     <EventEmailFrame event={event} intro={intro}>
@@ -400,7 +400,7 @@ export async function eventUpdatedEmail({
           })}
         </Text>
       ) : null}
-      <Button href={url}>{m.registration_email_view()}</Button>
+      <Button href={url}>{m.registration_view_tickets()}</Button>
       <Text>{url}</Text>
       <Text>{m.event_updated_email_calendar()}</Text>
     </EventEmailFrame>
