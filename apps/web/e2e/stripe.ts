@@ -30,7 +30,7 @@ const readSession = (checkoutId: string, accountId: string) =>
  * endpoint, as `stripe listen` would: signed with the app's STRIPE_WEBHOOK_SECRET.
  * Stripe can't reach a local app, and CI has no Stripe CLI.
  */
-async function deliverEvent(
+export async function deliverEvent(
   request: APIRequestContext,
   type: string,
   accountId: string,

@@ -9,6 +9,9 @@ import {
   newEmail,
   password,
   publishEvent,
+  publishedEvent,
+  recordPayment,
+  registerAsSold,
   signedInPerson,
   signInPage,
   supportEmail,
@@ -18,7 +21,7 @@ import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
-import { deliverCheckoutCompleted, refundInStripe } from './stripe'
+import { deliverCheckoutCompleted, deliverEvent, refundInStripe } from './stripe'
 
 // Stripe's card form is an Elements iframe on its hosted page.
 const cardForm = (page: Page) => page.frameLocator('iframe[title="Secure embedded form frame"]')
@@ -743,3 +746,40 @@ test('a Person who starts again is told the organizer can no longer take payment
   await expect(buy).toBeEnabled()
   await shot('start-again-refused')
 })
+
+for (const outcome of ['completed', 'expired'] as const) {
+  test(`the tickets page updates without a reload when Checkout is ${outcome}`, async ({
+    page,
+    request,
+  }) => {
+    const slug = await publishedEvent(request, { title: 'Tech Summit' })
+    const buyer = await signInPage(page, 'Ada King')
+    await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
+    const accountId = 'acct_e2e'
+    const session = {
+      id: `cs_${crypto.randomUUID()}`,
+      payment_intent: `pi_${crypto.randomUUID()}`,
+      invoice: `in_${crypto.randomUUID()}`,
+    }
+    const orderId = await recordPayment(buyer, {
+      accountId,
+      checkoutId: session.id,
+      amountCents: 12100,
+    })
+    const shot = screenshots(page)
+    await gotoHydrated(page, `/events/${slug}/tickets?orderId=${orderId}`)
+    await expect(page.getByText('Confirming your payment…')).toBeVisible()
+    await shot('confirming')
+    await deliverEvent(request, `checkout.session.${outcome}`, accountId, session)
+    if (outcome === 'expired') {
+      await expect(page).toHaveURL(`/events/${slug}`)
+      await expect(page.getByRole('button', { name: 'Register' })).toBeEnabled()
+      await shot('try-again')
+    } else {
+      await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'View invoice' })).toBeVisible()
+      await expect(page.getByText('Confirming your payment…')).toHaveCount(0)
+      await shot('confirmed')
+    }
+  })
+}

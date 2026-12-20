@@ -4,6 +4,7 @@ import {
   checkIn,
   createEvent,
   createOrg,
+  endEvent,
   newEmail,
   publishEvent,
   publishedEvent,
@@ -384,4 +385,22 @@ test('a Buyer sees a checked-in ticket locked, with the rest of the Order editab
   ).toBeVisible()
   await grace.getByText('Checked in').scrollIntoViewIfNeeded()
   await shot('checked-in-ticket')
+})
+
+test('a Buyer can still read tickets after the Event ends, without codes or actions', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  const buyer = await signInPage(page, 'Ada King')
+  await register(buyer, slug, 2)
+  await endEvent(slug)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  await expect(tickets.getByRole('listitem')).toHaveCount(2)
+  await expect(tickets.getByRole('img')).toHaveCount(0)
+  await expect(tickets.getByRole('button')).toHaveCount(0)
+  await shot('ended')
 })
