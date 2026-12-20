@@ -27,7 +27,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   const tickets = page.getByRole('region', { name: 'Tickets' })
   const codes = tickets.getByRole('img', { name: /^QR code for ticket/ })
   const code = (name: string) => tickets.getByRole('img', { name, exact: true })
-  await gotoHydrated(page, `/events/${slug}/tickets`)
+  await gotoHydrated(page, `/your-events/${slug}`)
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(page.getByText(/May 20, 2099.*9:00 AM GMT\+3/)).toBeVisible()
   await expect(code('QR code for ticket 1: General admission, Your ticket')).toBeVisible()
@@ -59,7 +59,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
     await inbox.goto(`${mailpitUrl}/view/${email.ID}.html`)
     await expect(inbox.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
       'href',
-      new RegExp(`/events/${slug}/tickets$`),
+      new RegExp(`/your-events/${slug}$`),
     )
     return scan(inbox.getByRole('img', { name: /^QR code for ticket/ }))
   }
@@ -68,7 +68,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
 
   // Signing up with the named address claims the ticket.
   await signedInPerson(request, 'Grace Hopper', undefined, guest)
-  await gotoHydrated(page, `/events/${slug}/tickets`)
+  await gotoHydrated(page, `/your-events/${slug}`)
   const claimed = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(claimed.getByText('Claimed', { exact: true })).toBeVisible()
   await expect(codes).toHaveCount(2)
@@ -81,7 +81,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await page.getByRole('link', { name: 'Sign in' }).click()
   await signIn(page, guest, password)
   await expect(page.getByRole('button', { name: 'Grace Hopper' })).toBeVisible()
-  await gotoHydrated(page, `/events/${slug}/tickets`)
+  await gotoHydrated(page, `/your-events/${slug}`)
   const own = code('QR code for ticket 1: General admission, Your ticket')
   await expect(own).toBeVisible()
   await expect(codes).toHaveCount(1)

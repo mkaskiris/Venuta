@@ -41,13 +41,13 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
   ] as const) {
     const own = address === buyer.email
     const email = await emailTo(address, subject)
-    expect(email.Text).toContain(`/events/${slug}`)
+    expect(email.Text).toContain(`/your-events/${slug}`)
     expect(email.Attachments.map((part) => part.FileName)).toEqual(own ? [`${slug}.ics`] : [])
     expect(email.Inline.map((part) => part.ContentType)).toEqual(['image/png'])
     await page.goto(`${mailpitUrl}/view/${email.ID}.html`)
     await expect(page.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
       'href',
-      new RegExp(`/events/${slug}/tickets$`),
+      new RegExp(`/your-events/${slug}$`),
     )
     if (!own) await expect(page.getByText('General admission · Grace Hopper')).toBeVisible()
     const token = await scan(page.getByAltText(label, { exact: true }))

@@ -204,7 +204,7 @@ describe('Name every ticket', () => {
       expect(message?.to).toEqual([{ email: to }])
       expect(message?.subject).toContain('Tech Summit')
       expect(message?.text).toContain('Ada King')
-      expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}/tickets`)
+      expect(message?.text).toContain(`${buyer.baseUrl}/your-events/${org.eventSlug}`)
       expect(message?.html).not.toContain(joinLink)
       expect(message?.attachments).toBeUndefined()
     }
@@ -373,7 +373,7 @@ describe('editing an unclaimed ticket', () => {
     expect(message?.inlineImages).toHaveLength(1)
     expect(message?.subject).toBe('You have a ticket for Tech Summit')
     expect(message?.text).toContain('Ada King')
-    expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}/tickets`)
+    expect(message?.text).toContain(`${buyer.baseUrl}/your-events/${org.eventSlug}`)
   })
 
   it('moves a named ticket to a new address, which alone can claim it', async () => {
@@ -1284,7 +1284,7 @@ describe('event.register', () => {
       expect(sent?.subject).toBe("You're registered for Tech Summit")
       expect(sent?.text).toContain(joinLink)
       expect(sent?.html).toContain(joinLink)
-      expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}/tickets`)
+      expect(sent?.text).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
       expect(sent?.text).toContain('help@acme.example')
       expect(sent?.html).toContain('mailto:help@acme.example')
       expect(sent?.text).toContain('Cancel your registration on your tickets page')
@@ -1859,7 +1859,7 @@ describe('event.cancelAttendeeRegistration', () => {
     expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
     expect(sent?.text).toContain('May 20, 2099')
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
-    expect(sent?.text).not.toContain('/tickets')
+    expect(sent?.text).not.toContain('/your-events/')
     expect(sent?.html).toContain(`http://localhost:3000/events/${org.eventSlug}`)
     expect(sent?.text).not.toContain('refund')
 
@@ -2262,7 +2262,7 @@ describe('event.cancel', () => {
     expect(sent?.subject).toBe('Tech Summit was cancelled')
     expect(sent?.text).toContain('May 20, 2099')
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
-    expect(sent?.text).not.toContain('/tickets')
+    expect(sent?.text).not.toContain('/your-events/')
     expect(await call(event.listMine, undefined, { context: ada })).toEqual([])
     expect((await viewOf(ada, org.code)).viewer).toMatchObject({ registered: false })
   })
@@ -2493,7 +2493,7 @@ describe('event.update with Registrations', () => {
       'When: May 20, 2099, 9:00 AM GMT+3 to May 20, 2099, 5:00 PM GMT+3 (Europe/Athens) → May 21, 2099, 10:00 AM GMT+3 to May 21, 2099, 6:00 PM GMT+3 (Europe/Helsinki)',
     )
     expect(sent?.text).not.toContain('Where:')
-    expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}/tickets`)
+    expect(sent?.text).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
     expect(sent?.attachments).toEqual([
       {
         filename: `${org.eventSlug}.ics`,

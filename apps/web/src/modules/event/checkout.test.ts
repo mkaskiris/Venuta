@@ -100,7 +100,7 @@ describe('choosing a paid Ticket Type', () => {
       currency: 'EUR',
       buyerEmail: email,
       cancelUrl: `http://localhost:3000/events/${org.eventSlug}`,
-      successUrl: `http://localhost:3000/events/${org.eventSlug}/tickets?orderId=${checkout.orderId}`,
+      successUrl: `http://localhost:3000/your-events/${org.eventSlug}?orderId=${checkout.orderId}`,
       termsAgreement: null,
       needsInvoice: false,
     })

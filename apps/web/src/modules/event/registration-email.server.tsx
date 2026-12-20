@@ -31,6 +31,10 @@ function eventUrl(slug: string, baseUrl: string) {
   return new URL(`/events/${slug}`, baseUrl).toString()
 }
 
+function ticketsUrl(slug: string, baseUrl: string) {
+  return new URL(`/your-events/${slug}`, baseUrl).toString()
+}
+
 type Location = Event['location']
 
 /** Where `location` is, as one line. */
@@ -135,7 +139,7 @@ export async function registrationEmail({
   invoicedRegistrationId: string | null
   baseUrl: string
 }): Promise<EmailMessage> {
-  const url = `${eventUrl(event.slug, baseUrl)}/tickets`
+  const url = ticketsUrl(event.slug, baseUrl)
   const guestsOnly =
     !tickets.some((ticket) => ticket.own) && tickets.some((ticket) => ticket.attendeeEmail)
   const subject = guestsOnly
@@ -253,7 +257,7 @@ export async function namedTicketEmail({
   ticket: OrderTicket & { number: number; token: string | null }
 }): Promise<EmailMessage> {
   const code = await codeOf(ticket, ticket.number, ticket.token)
-  const url = `${eventUrl(event.slug, baseUrl)}/tickets`
+  const url = ticketsUrl(event.slug, baseUrl)
   const email = (
     <EventEmailFrame
       event={event}
@@ -380,7 +384,7 @@ export async function eventUpdatedEmail({
   change: EventChange
   baseUrl: string
 }): Promise<MessageToEach> {
-  const url = `${eventUrl(event.slug, baseUrl)}/tickets`
+  const url = ticketsUrl(event.slug, baseUrl)
   const intro = m.event_updated_email_intro({ title: event.title })
   const email = (
     <EventEmailFrame event={event} intro={intro}>

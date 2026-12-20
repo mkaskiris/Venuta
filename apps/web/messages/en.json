@@ -266,6 +266,7 @@
   "registration_view_tickets": "View your tickets",
   "registration_empty": "This account has no tickets for this Event.",
   "registration_confirming": "Confirming your payment…",
+  "registration_payment_unfinished": "You have a payment in progress for this Event. If you just paid, your tickets will appear here soon. If you didn't finish paying, go back to the Event page.",
   "registration_order_invoice": "Order {number}",
   "registration_payment_pending": "Payment in progress",
   "registration_pay_again": "Pay again",

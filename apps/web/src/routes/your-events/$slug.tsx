@@ -21,7 +21,7 @@ import { formatInZone } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-export const Route = createFileRoute('/events/$slug_/tickets')({
+export const Route = createFileRoute('/your-events/$slug')({
   ssr: 'data-only',
   validateSearch: (search): { orderId?: string } =>
     typeof search.orderId === 'string' && search.orderId && search.orderId.length <= 100
@@ -38,13 +38,11 @@ export const Route = createFileRoute('/events/$slug_/tickets')({
         if (isCode(error, 'NOT_FOUND')) throw notFound()
         throw error
       })
-    // A direct visit must keep tracking the same Order when it stops being pending.
-    const orderId = deps.orderId ?? page.checkout?.id
-    if (page.event.slug !== slug || orderId !== deps.orderId)
+    if (page.event.slug !== slug)
       throw redirect({
-        to: '/events/$slug/tickets',
+        to: '/your-events/$slug',
         params: { slug: page.event.slug },
-        search: orderId ? { orderId } : {},
+        search: deps.orderId ? { orderId: deps.orderId } : {},
         replace: true,
       })
     return { code }
@@ -57,7 +55,6 @@ function TicketsPage() {
   const { orderId } = Route.useSearch()
   const { data } = useSuspenseQuery({
     ...ticketsQuery(code, orderId),
-    refetchOnMount: false,
     refetchInterval: (query) => (query.state.data?.checkout?.status === 'pending' ? 1500 : false),
   })
   const { event, tickets, joinLink, checkout, supportEmail, invoices } = data
@@ -69,7 +66,12 @@ function TicketsPage() {
   const paid = tickets.some((ticket) => ticket.priceCents > 0)
   return (
     <main className="mx-auto max-w-xl space-y-5 px-4 py-8">
-      {checkout?.status === 'pending' ? <output>{m.registration_confirming()}</output> : null}
+      {checkout?.status === 'pending' ? (
+        // Only Stripe's return after paying names the Order; on any other visit it may be unpaid.
+        <output className="block">
+          {orderId ? m.registration_confirming() : m.registration_payment_unfinished()}
+        </output>
+      ) : null}
       {tickets.length ? (
         <Card>
           <CardContent>

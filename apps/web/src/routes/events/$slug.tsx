@@ -46,11 +46,7 @@ export const Route = createFileRoute('/events/$slug')({
 
 function PublicEvent() {
   const { slug } = Route.useParams()
-  const { data } = useSuspenseQuery({
-    ...publishedEventQuery(shortCodeOf(slug) ?? ''),
-    // The loader just fetched it.
-    refetchOnMount: false,
-  })
+  const { data } = useSuspenseQuery(publishedEventQuery(shortCodeOf(slug) ?? ''))
   const { event, viewer } = data
   const { location, timeZone } = event
   const cancelled = event.status === 'cancelled'
@@ -222,7 +218,7 @@ function TicketsLink({ slug, registered }: { slug: string; registered: boolean }
           <span>{m.registration_registered()}</span> ·{' '}
         </>
       ) : null}
-      <Link to="/events/$slug/tickets" params={{ slug }}>
+      <Link to="/your-events/$slug" params={{ slug }}>
         {m.registration_view_tickets()}
       </Link>
     </p>

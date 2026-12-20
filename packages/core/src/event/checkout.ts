@@ -47,7 +47,7 @@ export async function startCheckout(
     expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
     buyerEmail: buyer.email,
     cancelUrl: `${baseUrl}/events/${event.slug}`,
-    successUrl: `${baseUrl}/events/${event.slug}/tickets?orderId=${held.orderId}`,
+    successUrl: `${baseUrl}/your-events/${event.slug}?orderId=${held.orderId}`,
     termsAgreement: held.termsAgreement,
     needsInvoice: buyer.needsInvoice,
   }).catch(async (error: unknown) => {

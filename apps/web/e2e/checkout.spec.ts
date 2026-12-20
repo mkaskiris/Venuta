@@ -79,7 +79,7 @@ async function payAndExpectRegistered(
   // Stripe sometimes drops the first Pay click on a form with billing address fields.
   await expect(async () => {
     await pay.click({ timeout: 5_000 })
-    await page.waitForURL(new RegExp(`/events/${slug}/tickets[?]orderId=`), { timeout: 15_000 })
+    await page.waitForURL(new RegExp(`/your-events/${slug}[?]orderId=`), { timeout: 15_000 })
   }).toPass({ timeout: 60_000 })
   await expect(page.getByText('Confirming your payment…')).toBeVisible()
   const paymentId = await deliverCheckoutCompleted(request, checkoutUrl, accountId)
@@ -750,6 +750,7 @@ test('a Person who starts again is told the organizer can no longer take payment
 for (const [outcome, direct] of [
   ['completed', false],
   ['expired', false],
+  ['completed', true],
   ['expired', true],
 ] as const) {
   test(`the tickets page updates without a reload when Checkout is ${outcome}${direct ? ' on a direct visit' : ''}`, async ({
@@ -773,19 +774,26 @@ for (const [outcome, direct] of [
     const shot = screenshots(page)
     await gotoHydrated(
       page,
-      direct ? `/events/${slug}/tickets` : `/events/${slug}/tickets?orderId=${orderId}`,
+      direct ? `/your-events/${slug}` : `/your-events/${slug}?orderId=${orderId}`,
     )
-    await expect(page.getByText('Confirming your payment…')).toBeVisible()
-    await shot('confirming')
+    const confirming = page.getByText('Confirming your payment…')
+    const unfinished = page.getByText('You have a payment in progress for this Event.')
+    await expect(direct ? unfinished : confirming).toBeVisible()
+    await expect(direct ? confirming : unfinished).toHaveCount(0)
+    await shot(direct ? 'unfinished' : 'confirming')
     await deliverEvent(request, `checkout.session.${outcome}`, accountId, session)
     if (outcome === 'expired') {
+      if (direct) {
+        await expect(page.getByText('This account has no tickets for this Event.')).toBeVisible()
+        await page.getByRole('link', { name: 'View the Event' }).click()
+      }
       await expect(page).toHaveURL(`/events/${slug}`)
       await expect(page.getByRole('button', { name: 'Register' })).toBeEnabled()
       await shot('try-again')
     } else {
       await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible()
       await expect(page.getByRole('link', { name: 'View invoice' })).toBeVisible()
-      await expect(page.getByText('Confirming your payment…')).toHaveCount(0)
+      await expect(direct ? unfinished : confirming).toHaveCount(0)
       await shot('confirmed')
     }
   })
