@@ -1,20 +1,34 @@
 import { currencies } from '@venuta/core/rules'
+import { cn } from 'cn'
 import { ArrowRight, ImagePlus } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
 import { Button } from '#/components/ui/button'
+import { StubPanel } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { Textarea } from '#/components/ui/textarea'
+import { formatInZone, toInstant, wallClockPattern } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
+
+const layouts = [
+  { id: 'split', label: m.prototype_split },
+  { id: 'wide', label: m.prototype_wide },
+  { id: 'live', label: m.prototype_live },
+] as const
+
+type Layout = (typeof layouts)[number]['id']
+type PreviewDetails = { title: string; startsAt: Date; timeZone: string }
 
 export default function PrototypeEvent() {
-  const [cover, setCover] = useState(false)
+  const [event, setEvent] = useState<PreviewDetails>()
+  const [layout, setLayout] = useState<Layout>('split')
   const heading = useRef<HTMLHeadingElement>(null)
-  function switchStep() {
-    setCover(!cover)
+  function switchStep(details?: PreviewDetails) {
+    setEvent(details)
     heading.current?.focus()
     window.scrollTo(0, 0)
   }
@@ -31,7 +45,7 @@ export default function PrototypeEvent() {
           {[m.prototype_details(), m.prototype_cover()].map((step, index) => (
             <span
               key={step}
-              aria-current={index === Number(cover) ? 'step' : undefined}
+              aria-current={index === (event ? 1 : 0) ? 'step' : undefined}
               className="border-b-2 py-2 text-muted-foreground aria-current:border-primary aria-current:text-foreground"
             >
               {step}
@@ -39,21 +53,48 @@ export default function PrototypeEvent() {
           ))}
         </h2>
       </header>
-      <div hidden={cover}>
+      <div hidden={!!event}>
         <Details next={switchStep} />
       </div>
-      {cover && (
-        <div className="grid items-start gap-8 md:grid-cols-[2fr_1fr]">
-          <section className="min-w-0 space-y-5">
-            <Picker title={m.prototype_event_cover()} slot="cover" />
-            <div className="flex justify-end gap-2 border-t pt-4">
-              <Button variant="ghost" onClick={switchStep}>
-                {m.prototype_skip()}
+      {event && (
+        <div
+          className={cn('grid items-start gap-6', layout === 'split' && 'md:grid-cols-[2fr_1fr]')}
+        >
+          <fieldset className="col-span-full grid min-w-0 grid-cols-3 gap-1 rounded-lg bg-card p-1">
+            <legend className="sr-only">{m.prototype_layout()}</legend>
+            {layouts.map(({ id, label }) => (
+              <Button
+                key={id}
+                variant={layout === id ? 'default' : 'ghost'}
+                aria-pressed={layout === id}
+                onClick={() => setLayout(id)}
+              >
+                {label()}
               </Button>
-              <Button onClick={switchStep}>{m.prototype_done()}</Button>
-            </div>
+            ))}
+          </fieldset>
+          <section
+            className={cn(
+              'grid min-w-0 items-start gap-5',
+              layout === 'live' && 'md:grid-cols-[3fr_2fr]',
+            )}
+          >
+            <Picker
+              title={m.prototype_event_cover()}
+              slot="cover"
+              finish={() => switchStep()}
+              event={event}
+              layout={layout}
+            />
           </section>
-          <aside className="min-w-0 space-y-2 border-t pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+          <aside
+            className={cn(
+              'min-w-0 space-y-2 border-t pt-5',
+              layout === 'split'
+                ? 'md:border-t-0 md:border-l md:pt-0 md:pl-6'
+                : 'mx-auto w-full max-w-xs',
+            )}
+          >
             <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
               {m.prototype_demo()}
             </p>
@@ -73,7 +114,7 @@ function Field({ id, label, children }: { id: string; label: string; children?: 
     </div>
   )
 }
-function Details({ next }: { next: () => void }) {
+function Details({ next }: { next: (details: PreviewDetails) => void }) {
   const [online, setOnline] = useState(false)
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const zones = new Set([zone, ...Intl.supportedValuesOf('timeZone')])
@@ -83,24 +124,33 @@ function Details({ next }: { next: () => void }) {
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        next()
+        const fields = new FormData(event.currentTarget)
+        const start = String(fields.get('start'))
+        const timeZone = String(fields.get('zone'))
+        next({
+          title: String(fields.get('title')).trim() || m.prototype_sample_title(),
+          startsAt: toInstant(wallClockPattern.test(start) ? start : '2027-06-18T18:30', timeZone),
+          timeZone,
+        })
       }}
     >
-      <Field id="title" label={m.events_field_title()} />
+      <Field id="title" label={m.events_field_title()}>
+        <Input id="title" name="title" />
+      </Field>
       <Field id="category" label={m.events_field_category()} />
       <Field id="description" label={m.events_field_description()}>
         <Textarea id="description" />
       </Field>
       <div className="grid gap-4 border-t pt-4 md:grid-cols-3">
         <Field id="start" label={m.events_field_starts_at()}>
-          <Input id="start" type="datetime-local" />
+          <Input id="start" name="start" type="datetime-local" />
           <p className="text-sm text-muted-foreground">{m.events_field_times_hint()}</p>
         </Field>
         <Field id="end" label={m.events_field_ends_at()}>
           <Input id="end" type="datetime-local" />
         </Field>
         <Field id="zone" label={m.events_field_time_zone()}>
-          <NativeSelect id="zone" defaultValue={zone}>
+          <NativeSelect id="zone" name="zone" defaultValue={zone}>
             {[...zones].map((value) => (
               <NativeSelectOption key={value}>{value}</NativeSelectOption>
             ))}
@@ -174,7 +224,64 @@ function useObjectUrl(blob: Blob | null) {
   return url
 }
 
-function Picker({ title, slot }: { title: string; slot: keyof typeof formats }) {
+function EventPreview({
+  event,
+  src,
+  crop,
+}: {
+  event: PreviewDetails
+  src: string
+  crop: Area | undefined
+}) {
+  const { title, startsAt, timeZone } = event
+  return (
+    <aside className="min-w-0 space-y-3">
+      <h3 className="text-xl">{m.prototype_preview()}</h3>
+      <article className="overflow-hidden rounded-lg border bg-card">
+        <div className="relative grid aspect-video overflow-hidden">
+          {src ? (
+            <img
+              src={src}
+              alt=""
+              className="absolute w-full max-w-none"
+              style={
+                crop && {
+                  width: `${10000 / crop.width}%`,
+                  left: `${(-100 * crop.x) / crop.width}%`,
+                  top: `${(-100 * crop.y) / crop.height}%`,
+                }
+              }
+            />
+          ) : (
+            <StubPanel barcode>
+              <p className="my-auto text-center font-display text-5xl uppercase">
+                {startsAt.toLocaleDateString(getLocale(), {
+                  timeZone,
+                  day: 'numeric',
+                  month: 'short',
+                })}
+              </p>
+            </StubPanel>
+          )}
+        </div>
+        <div className="space-y-2 p-4">
+          <p className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase before:h-2 before:w-5 before:bg-gold">
+            {formatInZone(startsAt, timeZone)}
+          </p>
+          <h3 className="text-3xl leading-tight wrap-anywhere">{title}</h3>
+        </div>
+      </article>
+    </aside>
+  )
+}
+
+type PickerProps =
+  | { slot: 'square'; title: string }
+  | { slot: 'cover'; title: string; finish: () => void; event: PreviewDetails; layout: Layout }
+
+function Picker(props: PickerProps) {
+  const { title, slot } = props
+  const wide = slot === 'cover' && props.layout === 'wide'
   const { width, height, quality } = formats[slot]
   const input = useRef<HTMLInputElement>(null)
   const image = useRef<RefObject<HTMLImageElement> | null>(null)
@@ -182,7 +289,8 @@ function Picker({ title, slot }: { title: string; slot: keyof typeof formats }) 
   const [result, setResult] = useState<Blob | null>(null)
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
-  const [area, setArea] = useState<Area>()
+  const [selection, setSelection] = useState<{ percentages: Area; pixels: Area }>()
+  const area = selection?.pixels
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
   const source = useObjectUrl(file)
@@ -214,10 +322,10 @@ function Picker({ title, slot }: { title: string; slot: keyof typeof formats }) 
       quality,
     )
   }
-  return (
-    <div className="space-y-3">
-      <div>
-        <h3 className="font-bold">{title}</h3>
+  const editor = (
+    <div className="min-w-0 space-y-3">
+      <div className={wide ? 'space-y-1 text-center' : undefined}>
+        <h3 className={wide ? 'text-3xl' : 'text-xl'}>{title}</h3>
         <p className="text-sm text-muted-foreground">
           {slot === 'cover' ? '16:9' : '1:1'} · {width} × {height}
         </p>
@@ -234,13 +342,16 @@ function Picker({ title, slot }: { title: string; slot: keyof typeof formats }) 
           if (!selected) return
           setCrop({ x: 0, y: 0 })
           setZoom(1)
-          setArea(undefined)
+          setSelection(undefined)
           setError(false)
           setFile(selected)
         }}
       />
       <div
-        className="relative grid place-items-center overflow-hidden rounded-lg bg-muted"
+        className={cn(
+          'relative grid place-items-center overflow-hidden rounded-lg bg-muted',
+          wide && 'max-sm:-mx-4',
+        )}
         style={{ aspectRatio: width / height }}
       >
         {file ? (
@@ -253,7 +364,7 @@ function Picker({ title, slot }: { title: string; slot: keyof typeof formats }) 
               onCropChange={setCrop}
               zoom={zoom}
               onZoomChange={setZoom}
-              onCropAreaChange={(_, pixels) => setArea(pixels)}
+              onCropAreaChange={(percentages, pixels) => setSelection({ percentages, pixels })}
               setImageRef={(ref) => {
                 image.current = ref
               }}
@@ -320,5 +431,29 @@ function Picker({ title, slot }: { title: string; slot: keyof typeof formats }) 
         )
       )}
     </div>
+  )
+  return (
+    <>
+      {editor}
+      {slot === 'cover' && props.layout === 'live' && (
+        <EventPreview
+          event={props.event}
+          src={file && selection ? source : preview}
+          crop={file ? selection?.percentages : undefined}
+        />
+      )}
+      {slot === 'cover' && (
+        <div className="col-span-full flex justify-end gap-2 border-t pt-4">
+          {!file && !result && (
+            <Button variant="ghost" onClick={props.finish}>
+              {m.prototype_skip()}
+            </Button>
+          )}
+          <Button disabled={!!file} onClick={props.finish}>
+            {m.prototype_done()}
+          </Button>
+        </div>
+      )}
+    </>
   )
 }
