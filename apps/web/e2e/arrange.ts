@@ -362,12 +362,20 @@ export async function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string,
 export async function registerAsSold(
   person: ApiPerson,
   slug: string,
-  sold: { status: 'pending' | 'active' | 'cancelled'; priceCents: number },
+  sold: { status: 'active' | 'cancelled'; priceCents: number },
   guest?: { name: string; email: string },
+) {
+  await register(person, slug, guest ? [guest] : 1)
+  await setRegistrations(person, slug, sold)
+}
+
+async function setRegistrations(
+  person: ApiPerson,
+  slug: string,
+  sold: { status: 'pending' | 'active' | 'cancelled'; priceCents: number },
 ) {
   const code = shortCodeOf(slug)
   if (!code) throw new Error(`No short code in ${slug}`)
-  await register(person, slug, guest ? [guest] : 1)
   await inAppDb((db) =>
     db
       .update(schema.registration)
@@ -394,13 +402,14 @@ export async function registerAsSold(
   )
 }
 
+/** An unpaid Checkout: the Order, its Registration and its payment are all pending. */
 export async function arrangePendingCheckout(buyer: ApiPerson, slug: string, priceCents: number) {
-  await registerAsSold(buyer, slug, { status: 'pending', priceCents })
-  await recordPayment(buyer, {
-    accountId: 'acct_e2e',
-    checkoutId: `cs_${randomUUID()}`,
-    amountCents: priceCents,
-  })
+  const accountId = 'acct_e2e'
+  const checkoutId = `cs_${randomUUID()}`
+  await register(buyer, slug)
+  await setRegistrations(buyer, slug, { status: 'pending', priceCents })
+  const orderId = await recordPayment(buyer, { accountId, checkoutId, amountCents: priceCents })
+  return { accountId, checkoutId, orderId }
 }
 
 /** Records a pending Checkout or completed payment for `person`'s one Order. */

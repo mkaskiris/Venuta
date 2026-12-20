@@ -17,7 +17,7 @@ The active discipline of keeping `docs/CONTEXT.md` (the glossary) and `docs/adr/
 ## Write it down at once
 
 - **CONTEXT.md**: add or update the row in its table when a term settles. Move a resolved open question into the table. Glossary only: no implementation detail.
-- **ADR**: offer one only when the decision is hard to reverse, surprising without context, and a real trade-off. File `docs/adr/NNNN-slug.md` (next number, create the folder lazily):
+- **ADR**: offer one only when the decision is hard to reverse, surprising without context, and a real trade-off. File `docs/adr/NNNN-slug.md` (next number):
 
   ```md
   # <Short title of the decision>

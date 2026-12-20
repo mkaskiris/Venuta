@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "sh ../../scripts/with-env.sh drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

@@ -13,6 +13,12 @@ Put the saved value into the query cache with `queryClient.setQueryData`, then n
 
 **Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. The bug is intermittent, and only an e2e test catches it.
 
+## Let a page refetch stale data when it opens
+
+Leave `refetchOnMount` at its default. The 30-second `staleTime` in `apps/web/src/integrations/tanstack-query/query-client.ts` already spares a second fetch of what the loader just loaded. The pages that still set `refetchOnMount: false` aren't prior art.
+
+**Why:** when the loader's fetch is cancelled, the query reverts to its old data, and with the option off the page never corrects it. Seen on the dev server, where StrictMode unmounts the page once and cancels a hover preload's fetch.
+
 ## Cross-cutting procedure behaviour goes in middleware on `base`
 
 A procedure has three callers: `/api/rpc` (the app's client), `/api` (REST) and, during server rendering, an in-process client (`apps/web/src/orpc/client.ts`) that bypasses both HTTP handlers. Logging, auth and anything else every call needs goes in middleware on `base` in `apps/web/src/orpc/procedures.ts`, which all three pass through.
