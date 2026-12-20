@@ -15,11 +15,7 @@ async function openScanner(page: Page, url: string) {
   return dialog
 }
 
-test('staff scan an unassigned ticket, undo, rescan and see the first time on a deliberate repeat', async ({
-  page,
-  request,
-}) => {
-  const { url, buyer, unnamed } = await ticketsAtDoor(page, request)
+async function showCode(page: Page, text: string) {
   // A real QR image stays in view across many frames, with no native detector.
   await page.addInitScript(
     (src) => {
@@ -35,8 +31,16 @@ test('staff scan an unassigned ticket, undo, rescan and see the first time on a 
         return stream
       }
     },
-    await QRCode.toDataURL(unnamed, { width: 400 }),
+    await QRCode.toDataURL(text, { width: 400 }),
   )
+}
+
+test('staff scan an unassigned ticket, undo, rescan and see the first time on a deliberate repeat', async ({
+  page,
+  request,
+}) => {
+  const { url, buyer, unnamed } = await ticketsAtDoor(page, request)
+  await showCode(page, unnamed)
   const shot = screenshots(page)
   let attempts = 0
   page.on('request', (req) => {
@@ -160,4 +164,23 @@ test('staff see an offline failure and have to rescan the named ticket after rec
   await expect(dialog.getByRole('alert')).not.toContainText('Unassigned')
   expect(sent).toBe(1)
   await shot('confirmed')
+})
+
+test('staff get a refusal without opening, displaying or logging a scanned URL', async ({
+  page,
+  request,
+}) => {
+  const { url } = await ticketsAtDoor(page, request)
+  const payload = 'https://example.invalid/this-is-no-ticket'
+  await showCode(page, payload)
+  const shot = screenshots(page)
+  const logged: string[] = []
+  page.on('console', (message) => logged.push(message.text()))
+  const dialog = await openScanner(page, url)
+  await expect(dialog.getByRole('alert')).toContainText("This isn't a current ticket")
+  await expect(dialog).not.toContainText(payload)
+  await expect(dialog).toContainText('0 of 2 checked in')
+  await expect(page).toHaveURL(url)
+  expect(logged.join(' ')).not.toContain(payload)
+  await shot('refused')
 })

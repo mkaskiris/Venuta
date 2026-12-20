@@ -310,15 +310,18 @@ describe('event.checkInByCode', () => {
     await orderNamedTickets(org, [{ name: 'Lin', email }])
     const seat = await seatOf(org.owner, org.id, 'Lin')
 
-    const [scanned] = await Promise.allSettled([
+    const personId = await idOf(lin)
+    const [scanned, claimed] = await Promise.allSettled([
       scan(onOwnConnection(org.owner), org, seat.token),
-      claimTickets(onOwnConnection(org.owner).getDb(), await idOf(lin), email),
+      claimTickets(org.owner.getDb(), personId, email),
     ])
 
+    expect(claimed.status).toBe('fulfilled')
     const after = await seatOf(org.owner, org.id, 'Lin')
     // A checked-in ticket keeps the holder and code it was admitted with.
-    if (scanned.status === 'fulfilled') expect(after.token).toBe(seat.token)
-    else {
+    if (scanned.status === 'fulfilled') {
+      expect(after).toMatchObject({ token: seat.token, checkedInAt: scanned.value.checkedInAt })
+    } else {
       expect(scanned.reason).toMatchObject({ code: 'TICKET_CODE_UNKNOWN' })
       expect(after).toMatchObject({ checkedInAt: null })
       expect(after.token).not.toBe(seat.token)
