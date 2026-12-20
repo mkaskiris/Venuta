@@ -104,7 +104,7 @@ type Registered =
   | Result<
       | {
           checkoutUrl: null
-          buyer: { name: string; email: string }
+          buyer: { id: string; name: string; email: string }
           event: RegisteredEvent
           tickets: OrderTicket[]
         }
@@ -251,7 +251,7 @@ async function register(
   }
   return ok({
     checkoutUrl: null,
-    buyer: shown,
+    buyer: { ...shown, id: buyer.id },
     tickets: taken.value.ordered,
     event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
   })
@@ -600,6 +600,41 @@ export async function listTicketCodes(db: Db, shortCode: string, personId: strin
   return seats
     .filter(({ event }) => admitsCheckIns({ ...event, inPerson: event.onlineUrl === null }, now))
     .map(({ event: _, ...seat }) => seat)
+}
+
+/**
+ * Recheck the holder after commit, before each send. A missing seat no longer belongs in
+ * this email. A null code still allows the invitation, e.g. for an online Event.
+ */
+export async function orderEmailCodes(
+  db: Db,
+  event: RegisteredEvent,
+  buyer: { id: string; email: string },
+  tickets: OrderTicket[],
+  guestEmail: string | null,
+) {
+  const seats = await registrations.ticketsForEmail(
+    db,
+    event,
+    buyer.id,
+    tickets.map((ticket) => ticket.id),
+    guestEmail,
+  )
+  const recipient = guestEmail ?? buyer.email.toLowerCase()
+  const holders = await findPersonsAsShown(
+    db,
+    seats.flatMap((seat) => (seat.personId ? [seat.personId] : [])),
+  )
+  const codes = new Map<string, string | null>()
+  const now = new Date()
+  for (const seat of seats) {
+    const ticket = tickets.find((ticket) => ticket.id === seat.id)
+    if (ticket?.attendeeEmail !== seat.attendeeEmail) continue
+    if (seat.personId && holders.get(seat.personId)?.email.toLowerCase() !== recipient) continue
+    const admits = admitsCheckIns({ ...seat.event, inPerson: seat.event.onlineUrl === null }, now)
+    codes.set(seat.id, admits ? seat.checkInToken : null)
+  }
+  return codes
 }
 
 /** The Events the Person is registered for that haven't ended, soonest first. */

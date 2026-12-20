@@ -1,0 +1,248 @@
+import { call } from '@orpc/server'
+import type { EmailMessage } from '@venuta/core'
+import { InMemoryMailer } from '@venuta/core/testing'
+import { schema } from '@venuta/db'
+import { eq } from 'drizzle-orm'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createTestAuth,
+  emailOf,
+  newSignUp,
+  sentTo,
+  signedInPerson,
+  signUpVerifiedAndSignIn,
+} from '#/testing/auth'
+import { buy, moveEvent, orgWithPaidTicketType, orgWithPublishedEvent, past } from '#/testing/event'
+import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
+import { event } from './event.router'
+
+/** Each inline part’s label in this recipient’s HTML, matched by content ID. */
+function labelsIn(message: EmailMessage | undefined) {
+  if (!message) throw new Error('Missing email')
+  const images = message.inlineImages ?? []
+  return images.map(({ contentId }) => {
+    const image = message.html.match(new RegExp(`<img [^>]*src="cid:${contentId}"[^>]*>`))?.[0]
+    return image?.match(/alt="([^"]*)"/)?.[1]
+  })
+}
+
+describe('ticket codes in Order emails', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("sends each named seat's code to its Attendee and the Buyer only their own on a free Order", async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const buyerEmail = await emailOf(buyer)
+    const attendees = [
+      { name: 'Ada', email: buyerEmail },
+      { name: 'Grace', email: 'grace@example.com' },
+      { name: 'Lin', email: 'lin@example.com' },
+    ]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }]
+
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+
+    expect(labelsIn(sentTo(mailer, buyerEmail)[0])).toEqual([
+      'QR code for ticket 1: General admission, Your ticket',
+    ])
+    expect(labelsIn(sentTo(mailer, 'grace@example.com')[0])).toEqual([
+      'QR code for ticket 2: General admission, Grace',
+    ])
+    expect(labelsIn(sentTo(mailer, 'lin@example.com')[0])).toEqual([
+      'QR code for ticket 3: General admission, Lin',
+    ])
+    expect(mailer.sent).toHaveLength(3)
+  })
+
+  it.each([
+    true,
+    false,
+  ])('sends each paid seat once across retries (Buyer attending: %s)', async (attending) => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const mailer = new InMemoryMailer()
+    const buyer = await signedInPerson('Ada')
+    const grace = newSignUp('Grace')
+    const attendees = [
+      { name: 'Grace', email: grace.email },
+      { name: 'Lin', email: 'lin@example.com' },
+    ]
+    if (attending) attendees.push({ name: 'Ada', email: await emailOf(buyer) })
+    const checkout = await buy({ ...buyer, mailer }, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }],
+    })
+    expect(mailer.sent).toHaveLength(0)
+    // Grace claims her ticket while it is still pending, which gives it a new code.
+    const services = createTestAuth()
+    await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
+    const delivery = checkoutCompleted(org.accountId, checkout.checkoutId)
+
+    await deliverStripeWebhook(delivery, mailer)
+    await deliverStripeWebhook(delivery, mailer)
+
+    const [confirmation] = sentTo(mailer, await emailOf(buyer))
+    expect(confirmation?.text).toContain('Grace')
+    if (!attending) expect(confirmation?.attachments).toBeUndefined()
+    expect(labelsIn(confirmation)).toEqual(
+      attending ? [expect.stringMatching(/VIP, Your ticket$/)] : [],
+    )
+    expect(labelsIn(sentTo(mailer, grace.email)[0])).toEqual([expect.stringMatching(/VIP, Grace$/)])
+    expect(labelsIn(sentTo(mailer, 'lin@example.com')[0])).toEqual([
+      expect.stringMatching(/VIP, Lin$/),
+    ])
+    expect(mailer.sent).toHaveLength(3)
+  })
+
+  it('excludes the stored Attendee address when it no longer belongs to the claimant', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = await signedInPerson('Ada')
+    const grace = newSignUp('Grace')
+    const attendees = [{ name: grace.name, email: grace.email }]
+    const checkout = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+    })
+    const services = createTestAuth()
+    await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
+    await services.db
+      .update(schema.person)
+      .set({ email: newSignUp().email })
+      .where(eq(schema.person.email, grace.email))
+    const mailer = new InMemoryMailer()
+
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), mailer)
+
+    expect(mailer.sent).toHaveLength(1)
+    expect(labelsIn(sentTo(mailer, await emailOf(buyer))[0])).toEqual([])
+  })
+
+  it('skips an obsolete invitation when the Buyer reassigns a seat during confirmation', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const buyer = await signedInPerson('Ada')
+    const buyerEmail = await emailOf(buyer)
+    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }]
+    const mailer = new (class extends InMemoryMailer {
+      override async send(message: EmailMessage) {
+        await super.send(message)
+        if (message.to[0]?.email !== buyerEmail) return
+        const { viewer } = await call(event.getPublished, { code: org.code }, { context: buyer })
+        const seat = viewer?.tickets[0]
+        if (!seat?.edit) throw new Error('No editable seat')
+        await call(
+          event.editAttendee,
+          {
+            code: org.code,
+            registrationId: seat.id,
+            version: seat.edit.version,
+            attendee: { name: 'Lin', email: 'lin@example.com' },
+          },
+          { context: { ...buyer, mailer: this } },
+        )
+      }
+    })()
+
+    await call(event.register, { code: org.code, tickets }, { context: { ...buyer, mailer } })
+
+    expect(mailer.sent.map((message) => message.to[0]?.email)).toEqual([
+      buyerEmail,
+      'lin@example.com',
+    ])
+  })
+
+  const noCodes = {
+    'an online Event': async (mailer: InMemoryMailer) => {
+      const org = await orgWithPublishedEvent({
+        namedTickets: true,
+        location: { kind: 'online', url: 'https://meet.example.com/summit' },
+      })
+      const buyer = { ...(await signedInPerson('Ada')), mailer }
+      const attendees = [
+        { name: 'Ada', email: await emailOf(buyer) },
+        { name: 'Grace', email: 'grace@example.com' },
+      ]
+      await call(
+        event.register,
+        { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 2, attendees }] },
+        { context: buyer },
+      )
+      return 2
+    },
+    'a payment that arrives after the Event ended': async (mailer: InMemoryMailer) => {
+      const org = await orgWithPaidTicketType()
+      const checkout = await buy(await signedInPerson('Ada'), org)
+      await moveEvent(org.owner, org.id, past)
+      await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), mailer)
+      return 1
+    },
+  }
+
+  it.each(Object.entries(noCodes))('sends no code for %s', async (_, arrange) => {
+    const mailer = new InMemoryMailer()
+
+    const emails = await arrange(mailer)
+
+    expect(mailer.sent).toHaveLength(emails)
+    expect(mailer.sent.flatMap((message) => message.inlineImages ?? [])).toEqual([])
+  })
+
+  it('keeps payment final, sends the guest code and omits provider details when confirmation fails', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = await signedInPerson('Ada')
+    const email = await emailOf(buyer)
+    const attendees = [
+      { name: 'Ada', email },
+      { name: 'Grace', email: 'grace@example.com' },
+    ]
+    const checkout = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 2, attendees }],
+    })
+    const mailer = new (class extends InMemoryMailer {
+      override async send(message: EmailMessage) {
+        if (message.to[0]?.email === email) throw new Error('sensitive provider response')
+        await super.send(message)
+      }
+    })()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const delivery = checkoutCompleted(org.accountId, checkout.checkoutId)
+
+    const response = await deliverStripeWebhook(delivery, mailer)
+    await deliverStripeWebhook(delivery, mailer)
+
+    expect(response.status).toBe(200)
+    const { viewer } = await call(event.getPublished, { code: org.code }, { context: buyer })
+    expect(viewer?.registered).toBe(true)
+    expect(viewer?.paid).toBe(true)
+    expect(sentTo(mailer, 'grace@example.com').map(labelsIn)).toEqual([
+      [expect.stringMatching(/VIP, Grace$/)],
+    ])
+    expect(log).toHaveBeenCalledOnce()
+    expect(log.mock.calls.flat().map(String).join(' ')).not.toContain('sensitive provider response')
+  })
+
+  it("keeps the Order and logs the guest's seat, never its code, when their email fails", async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    mailer.failFor('grace@example.com')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await call(
+      event.register,
+      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }] },
+      { context: buyer },
+    )
+
+    const [seat] = await org.owner
+      .getDb()
+      .select()
+      .from(schema.registration)
+      .where(eq(schema.registration.eventId, org.id))
+    expect(seat?.status).toBe('active')
+    expect(sentTo(mailer, await emailOf(buyer))).toHaveLength(1)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), [seat?.id])
+    expect(JSON.stringify(log.mock.calls)).not.toContain(seat?.checkInToken)
+  })
+})

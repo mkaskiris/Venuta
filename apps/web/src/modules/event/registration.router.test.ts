@@ -1183,7 +1183,9 @@ describe('event.register', () => {
       await call(event.register, { code: org.code, tickets }, { context: buyer })
       expect(buyer.mailer.sent).toHaveLength(1)
       const [sent] = sentTo(buyer.mailer, await emailOf(buyer))
-      for (const body of [sent?.html, sent?.text]) {
+      expect(sent?.inlineImages).toHaveLength(5)
+      expect(new Set(sent?.inlineImages?.map((image) => image.contentId)).size).toBe(5)
+      for (const body of [sent?.html.replace(/<img[^>]*>/g, ''), sent?.text]) {
         expect(body?.match(/General admission/g)).toHaveLength(3)
         expect(body?.match(/VIP/g)).toHaveLength(2)
         expect(body?.match(/Unnamed/g)).toHaveLength(4)
@@ -1199,6 +1201,7 @@ describe('event.register', () => {
       )
       expect(buyer.mailer.sent).toHaveLength(2)
       const additional = buyer.mailer.sent[1]
+      expect(additional?.inlineImages).toHaveLength(1)
       expect(additional?.text).toContain('VIP')
       expect(additional?.text).toContain('Unnamed')
       expect(additional?.text).not.toContain('General admission')
@@ -1258,8 +1261,9 @@ describe('event.register', () => {
 
       await register(attendee, org.code)
 
-      expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ status: 'active' }])
-      expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), expect.any(Error))
+      const seats = await registrationsOf(org.owner, org.id)
+      expect(seats).toMatchObject([{ status: 'active' }])
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), [seats[0]?.personId])
     })
 
     it('is not sent when registering is refused or a Registration is cancelled', async () => {
