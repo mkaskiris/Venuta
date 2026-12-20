@@ -31,7 +31,7 @@ export function useQrCamera(scanning: boolean, onCode: (token: string) => void) 
     function stop() {
       worker?.terminate()
       for (const track of stream?.getTracks() ?? []) track.stop()
-      if (element) element.srcObject = null
+      if (element && element.srcObject === stream) element.srcObject = null
     }
     async function start(video: HTMLVideoElement) {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
@@ -51,7 +51,10 @@ export function useQrCamera(scanning: boolean, onCode: (token: string) => void) 
             const result = await QrScanner.scanImage(video, { qrEngine, canvas })
             return result.data
           } catch (error) {
-            if (error === QrScanner.NO_QR_CODE_FOUND) return null
+            // qr-scanner prefixes errors from BarcodeDetector, including an empty frame.
+            const empty = QrScanner.NO_QR_CODE_FOUND
+            if (error === empty || error === `Scanner error: ${empty}`) return null
+            stop()
             throw error
           }
         },
