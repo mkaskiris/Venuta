@@ -1,4 +1,5 @@
 import {
+  arrangePendingCheckout,
   createEvent,
   createOrg,
   endEvent,
@@ -121,12 +122,7 @@ test('opening Your Events claims a newly named ticket and emails one replacement
 test('a Buyer opens a pending payment on the Event page', async ({ page, request }) => {
   const slug = await publishedEvent(request, { title: 'Tech Summit' })
   const buyer = await signInPage(page, 'Ada King')
-  await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
-  await recordPayment(buyer, {
-    accountId: 'acct_e2e',
-    checkoutId: `cs_${crypto.randomUUID()}`,
-    amountCents: 12100,
-  })
+  await arrangePendingCheckout(buyer, slug, 12100)
   const shot = screenshots(page)
   await gotoHydrated(page, '/your-events')
   await expect(page.getByText('Payment in progress')).toBeVisible()

@@ -394,6 +394,15 @@ export async function registerAsSold(
   )
 }
 
+export async function arrangePendingCheckout(buyer: ApiPerson, slug: string, priceCents: number) {
+  await registerAsSold(buyer, slug, { status: 'pending', priceCents })
+  await recordPayment(buyer, {
+    accountId: 'acct_e2e',
+    checkoutId: `cs_${randomUUID()}`,
+    amountCents: priceCents,
+  })
+}
+
 /** Records a pending Checkout or completed payment for `person`'s one Order. */
 export async function recordPayment(
   person: ApiPerson,
