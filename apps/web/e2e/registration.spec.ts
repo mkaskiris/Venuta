@@ -252,7 +252,7 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await shot('your-events')
 })
 
-test('a Person whose ticket arrived after sign-in sees how to claim it when registering', async ({
+test('a Person whose ticket arrived after sign-in claims it on their tickets page', async ({
   page,
   request,
 }) => {
@@ -267,9 +267,14 @@ test('a Person whose ticket arrived after sign-in sees how to claim it when regi
   await expect(page.getByRole('group', { name: /Ticket 1/ }).getByLabel('Email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Register', exact: true }).click()
   const alert = page.getByRole('alert')
-  await expect(alert).toContainText('Sign in again to claim it.')
+  await expect(alert).toContainText('Open your tickets to claim it.')
   await alert.scrollIntoViewIfNeeded()
-  await shot('sign-in-to-claim')
+  await shot('open-tickets-to-claim')
+  await alert.getByRole('link', { name: 'View your tickets' }).click()
+  await expect(page.getByText('Your ticket', { exact: true })).toBeVisible()
+  await shot('claimed-on-tickets-page')
+  await page.getByRole('link', { name: 'View the Event' }).click()
+  await expect(page.getByText("You're registered")).toBeVisible()
 })
 
 test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads after a newer change', async ({

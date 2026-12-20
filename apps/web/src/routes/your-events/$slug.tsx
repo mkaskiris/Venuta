@@ -13,6 +13,7 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import {
   invalidateRegistration,
+  publishedEventQuery,
   ticketCodesQuery,
   ticketsQuery,
 } from '#/modules/event/event.queries'
@@ -38,6 +39,11 @@ export const Route = createFileRoute('/your-events/$slug')({
         if (isCode(error, 'NOT_FOUND')) throw notFound()
         throw error
       })
+    // Reading the tickets may have claimed one, which the Event page shows.
+    void context.queryClient.invalidateQueries({
+      queryKey: publishedEventQuery(code).queryKey,
+      refetchType: 'none',
+    })
     if (page.event.slug !== slug)
       throw redirect({
         to: '/your-events/$slug',

@@ -614,6 +614,46 @@ describe('editing an unclaimed ticket', () => {
   })
 })
 
+describe('claiming tickets on the tickets page', () => {
+  it('claims a ticket named since sign-in, emails its new code once and locks it for the Buyer', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const services = createTestAuth()
+    const grace = newSignUp('Grace')
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
+    const attendee = testContext(services, headers)
+    await orderNamedTickets(org, [grace])
+    const [before] = await registrationsOf(org.owner, org.id)
+    services.mailer.clear()
+
+    for (let visit = 0; visit < 2; visit++) {
+      expect((await ticketsOf(attendee, org.code)).tickets).toMatchObject([{ own: true }])
+    }
+
+    const [after] = await registrationsOf(org.owner, org.id)
+    expect(after?.checkInToken).not.toBe(before?.checkInToken)
+    expect(services.mailer.sent).toMatchObject([{ to: [{ email: grace.email }] }])
+    expect((await ticketsOf(org.owner, org.code)).tickets).toMatchObject([
+      { claimed: true, edit: null },
+    ])
+  })
+
+  it("leaves another address's ticket, and their own while their email is unverified", async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const attendee = await signedInPerson('Grace')
+    const email = await emailOf(attendee)
+    await orderNamedTickets(org, [{ name: 'Grace', email }])
+
+    expect((await ticketsOf(await signedInPerson('Lin'), org.code)).tickets).toEqual([])
+    await attendee
+      .getDb()
+      .update(schema.person)
+      .set({ emailVerified: false })
+      .where(eq(schema.person.email, email))
+    expect((await ticketsOf(attendee, org.code)).tickets).toEqual([])
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ personId: null }])
+  })
+})
+
 describe('claiming tickets at sign-in', () => {
   it('does not claim for an unverified session', async () => {
     const { auth, db } = createTestAuth()
@@ -1119,7 +1159,7 @@ describe('event.register', () => {
     ).rejects.toMatchObject({
       code: 'TICKET_UNCLAIMED',
       defined: true,
-      message: expect.stringMatching(/sign in.*claim/i),
+      message: expect.stringMatching(/open your tickets.*claim/i),
     })
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })

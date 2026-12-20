@@ -428,6 +428,9 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
             <Alert variant="destructive">
               <AlertDescription>
                 <span className="wrap-anywhere">{error}</span>
+                {isCode(register.error, 'TICKET_UNCLAIMED') ? (
+                  <TicketsLink slug={event.slug} registered={false} />
+                ) : null}
               </AlertDescription>
             </Alert>
           ) : null}

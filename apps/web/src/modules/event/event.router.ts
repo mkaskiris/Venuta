@@ -42,6 +42,7 @@ import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
 import {
+  claimWaitingTickets,
   sendAfterCommit,
   sendChangedTicket,
   sendOrderEmails,
@@ -117,6 +118,8 @@ export const event = {
       const db = context.getDb()
       const published = await findPublishedEvent(db, input.code)
       if (!published) throw new ORPCError('NOT_FOUND')
+      // Someone may have bought them a ticket since they signed in.
+      await claimWaitingTickets({ ...context, db }, context.person)
       const { title, slug, shortCode, timeZone, startsAt, endsAt, location } = published
       return {
         event: { title, slug, shortCode, timeZone, startsAt, endsAt, location },

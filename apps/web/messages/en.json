@@ -288,7 +288,7 @@
   "registration_ticket_required": "Ticket {ticket} needs a name and email.",
   "registration_ticket_duplicate": "Ticket {ticket} uses an email already on another ticket for this Event.",
   "registration_already": "You're already registered for this Event.",
-  "registration_unclaimed": "You have an unclaimed ticket for this Event. Sign in again to claim it.",
+  "registration_unclaimed": "You have an unclaimed ticket for this Event. Open your tickets to claim it.",
   "registration_ticket_checked_in_error": "This ticket has been checked in, so it can't be changed or cancelled.",
   "registration_ticket_checked_in": "Checked in, so it can't be changed or cancelled",
   "registration_ticket_not_editable": "This ticket can't be changed any more. It was claimed or cancelled, or its payment isn't complete.",
