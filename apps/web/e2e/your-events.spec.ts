@@ -1,7 +1,10 @@
 import {
+  createEvent,
+  createOrg,
   endEvent,
   newEmail,
   password,
+  publishEvent,
   publishedEvent,
   recordPayment,
   register,
@@ -10,6 +13,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { emailTo, messagesTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
@@ -90,4 +94,45 @@ test('a Buyer finds tickets for others and their invoice without being registere
   await expect(tickets).toHaveAttribute('href', `/your-events/${slug}`)
   await expect(page.getByText("You're registered")).toHaveCount(0)
   await shot('event')
+})
+
+test('opening Your Events claims a newly named ticket and emails one replacement code', async ({
+  page,
+  request,
+}) => {
+  const buyer = await signedInPerson(request, 'Buyer')
+  const org = await createOrg(buyer, { name: 'Acme' })
+  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
+  await publishEvent(buyer, org, slug)
+  const { email } = await signInPage(page, 'Grace Hopper')
+  await register(buyer, slug, [{ name: 'Grace Hopper', email }])
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/your-events')
+  await expect(page.getByRole('link', { name: 'Tech Summit' })).toHaveAttribute(
+    'href',
+    `/your-events/${slug}`,
+  )
+  await shot('claimed')
+  const subject = 'Your new ticket code for Tech Summit'
+  expect((await emailTo(email, subject)).Inline).toMatchObject([{ ContentType: 'image/png' }])
+  expect(await messagesTo(email, subject)).toHaveLength(1)
+})
+
+test('a Buyer opens a pending payment on the Event page', async ({ page, request }) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  const buyer = await signInPage(page, 'Ada King')
+  await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
+  await recordPayment(buyer, {
+    accountId: 'acct_e2e',
+    checkoutId: `cs_${crypto.randomUUID()}`,
+    amountCents: 12100,
+  })
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/your-events')
+  await expect(page.getByText('Payment in progress')).toBeVisible()
+  await shot('pending')
+  await page.getByRole('link', { name: 'Tech Summit' }).click()
+  await expect(page).toHaveURL(`/events/${slug}`)
+  await expect(page.getByRole('button', { name: 'Pay again' })).toBeVisible()
+  await shot('pay-again')
 })
