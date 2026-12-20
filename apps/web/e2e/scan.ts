@@ -6,10 +6,12 @@ export async function scan(image: Locator) {
   await expect(image).toBeVisible()
   const { pixels, width, height } = await image.evaluate(async (element) => {
     const img = new Image()
-    if (element instanceof HTMLImageElement) img.src = element.src
-    else
-      img.src =
-        'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(element))
+    if (element instanceof HTMLImageElement) {
+      img.src = element.src
+    } else {
+      const svg = new XMLSerializer().serializeToString(element)
+      img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`
+    }
     await img.decode()
     const canvas = document.createElement('canvas')
     canvas.width = 300
