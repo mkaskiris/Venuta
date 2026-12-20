@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { imageUrl } from '../image-url.ts'
 
 /** An optional text field: trimmed, and blank or missing becomes null. */
 function optional(schema: z.ZodType<string, string>) {
@@ -20,14 +19,12 @@ export const profileLimits = {
 }
 
 const name = z.string().trim().min(1).max(profileLimits.name)
-const avatarUrl = optional(imageUrl)
 
 /** What a Person may change on their own Profile. */
 export const profileInput = z.object({
   name,
   headline: optional(z.string().max(profileLimits.headline)),
   company: optional(z.string().max(profileLimits.company)),
-  avatarUrl,
 })
 
 /** Trims `text` and cuts it to `max` characters, without splitting a character in two. */
@@ -42,16 +39,12 @@ function cap(text: string, max: number) {
 /**
  * A new Person's Profile values, cleaned to the Profile's rules from what they
  * signed up with. Never fails, so sign-up never rejects a name: a blank name
- * becomes the email's local part, a long one is cut, a bad photo is dropped.
+ * becomes the email's local part, a long one is cut.
  */
-export function startingProfile(person: {
-  name: string
-  email: string
-  image?: string | null | undefined
-}) {
+export function startingProfile(person: { name: string; email: string }) {
   const localPart = person.email.split('@')[0] ?? ''
   const name = cap(person.name, profileLimits.name) || cap(localPart, profileLimits.name)
-  return { name, avatarUrl: avatarUrl.catch(null).parse(person.image) }
+  return { name }
 }
 
 export type ProfileInput = z.input<typeof profileInput>

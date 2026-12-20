@@ -19,18 +19,14 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await page.getByLabel('Name').fill('Grace Brewster Hopper')
   await page.getByLabel('Headline').fill('Rear admiral')
   await page.getByLabel('Company').fill('US Navy')
-  await page.getByLabel('Photo URL').fill('javascript:alert(1)')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('Enter a link starting with http:// or https://')).toBeVisible()
-  await shot('invalid-photo-rejected')
-
-  await page.getByLabel('Photo URL').fill('https://example.com/grace.png')
+  await expect(page.getByLabel('Photo URL')).toHaveCount(0)
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Profile saved.')).toBeVisible()
   await shot('profile-saved')
 
   await page.getByRole('link', { name: 'Back to home' }).click()
   await expect(page.getByText('Signed in as Grace Brewster Hopper')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Grace Brewster Hopper' })).toContainText('GH')
   await shot('home-shows-new-name')
 
   await page.getByRole('button', { name: 'Grace Brewster Hopper' }).click()
@@ -39,6 +35,5 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await expect(page.getByLabel('Name')).toHaveValue('Grace Brewster Hopper')
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
-  await expect(page.getByLabel('Photo URL')).toHaveValue('https://example.com/grace.png')
   await shot('saved-after-reload')
 })

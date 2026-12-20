@@ -131,8 +131,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       },
       user: {
         create: {
-          // The Profile is what the app shows. It starts from the name and
-          // photo the Person signed up with, cleaned to the Profile's rules.
+          // Only the sign-up name seeds the Profile.
           after: async (person) => {
             try {
               await createProfile(db, person)
@@ -256,7 +255,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // else's password. Resending is a sign-in instead (sendOnSignIn).
       '/send-verification-email',
       // The app never writes `person` (Better Auth's table). A Person edits
-      // their name and photo on their Profile, through profile.update (oRPC).
+      // their name on their Profile, through profile.update (oRPC).
       '/update-user',
     ],
     rateLimit: {

@@ -10,7 +10,6 @@ const changes = {
   name: 'Grace Hopper',
   headline: 'Rear admiral',
   company: 'US Navy',
-  avatarUrl: 'https://example.com/grace.png',
 }
 
 describe('profile', () => {
@@ -28,7 +27,6 @@ describe('profile', () => {
       name: 'Katherine Johnson',
       headline: null,
       company: null,
-      avatarUrl: null,
     })
   })
 
@@ -63,7 +61,6 @@ describe('profile', () => {
   })
 
   it.each([
-    ['a javascript: avatar URL', { avatarUrl: 'javascript:alert(1)' }, 'avatarUrl'],
     ['a name over 100 characters', { name: 'a'.repeat(101) }, 'name'],
   ])('rejects %s and keeps the Profile', async (_, change, field) => {
     const context = await signedInPerson('Dorothy Vaughan')
@@ -95,7 +92,6 @@ describe('a Person without a Profile row', () => {
       name: 'Grace Hopper',
       headline: null,
       company: null,
-      avatarUrl: null,
     })
     await expect(
       call(profile.update, { name: 'Admiral Hopper' }, { context }),
@@ -107,7 +103,6 @@ describe('a Person without a Profile row', () => {
 
     expect(await call(me, undefined, { context })).toMatchObject({
       name: 'Katherine Johnson',
-      avatarUrl: null,
     })
   })
 })

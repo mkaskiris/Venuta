@@ -10,6 +10,6 @@ export const profile = pgTable('profile', {
   name: text('name').notNull(),
   headline: text('headline'),
   company: text('company'),
-  avatarUrl: text('avatar_url'),
+  photoKey: text('photo_key'),
   ...timestamps,
 })

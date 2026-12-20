@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from '@tanstack/react-router'
-import { ChevronDown, UserRound } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import type { ReactNode } from 'react'
 import { authClient } from '#/auth/auth-client'
@@ -73,12 +73,20 @@ function PublicAccount() {
       </div>
     )
   }
+  const words = me.data.name.split(/\s+/)
+  const initials = words
+    .filter((_, index) => index === 0 || index === words.length - 1)
+    .map((word) => [...word][0])
+    .join('')
+    .toUpperCase()
   return (
     <HeaderMenu
       label={me.data.name}
       trigger={
         <>
-          <UserRound aria-hidden className="size-5 shrink-0 text-gold" />
+          <span aria-hidden className="shrink-0 text-gold">
+            {initials}
+          </span>
           <span className="truncate">{me.data.name}</span>
         </>
       }

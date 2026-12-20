@@ -3,18 +3,14 @@ import type { Db } from '../index.ts'
 import { person } from './auth.schema.ts'
 import { profile } from './profile.schema.ts'
 
-const fields: Pick<typeof profile, 'name' | 'headline' | 'company' | 'avatarUrl'> = {
+const fields: Pick<typeof profile, 'name' | 'headline' | 'company'> = {
   name: profile.name,
   headline: profile.headline,
   company: profile.company,
-  avatarUrl: profile.avatarUrl,
 }
 
 /** The fields of a Profile others see. */
-export type ProfileFields = Pick<
-  typeof profile.$inferSelect,
-  'name' | 'headline' | 'company' | 'avatarUrl'
->
+export type ProfileFields = Pick<typeof profile.$inferSelect, 'name' | 'headline' | 'company'>
 
 export async function findByPersonId(db: Db, personId: string): Promise<ProfileFields | undefined> {
   const [row] = await db.select(fields).from(profile).where(eq(profile.personId, personId))
@@ -25,7 +21,7 @@ export async function findByPersonId(db: Db, personId: string): Promise<ProfileF
 export async function insertIfMissing(
   db: Db,
   personId: string,
-  values: Pick<ProfileFields, 'name' | 'avatarUrl'>,
+  values: Pick<ProfileFields, 'name'>,
 ): Promise<void> {
   await db
     .insert(profile)

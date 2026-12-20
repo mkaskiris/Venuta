@@ -3,7 +3,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createDb } from '../index.ts'
+import { createDb, type Db } from '../index.ts'
 import { order, registration } from '../schema/index.ts'
 import {
   createEmptyTestDatabase,
@@ -85,24 +85,59 @@ function insertOrder(values: { id?: string; total_cents?: number; status?: strin
   )
 }
 
+async function applyMigrations(db: Db, from: number, to?: number) {
+  const migrations = readMigrationFiles({ migrationsFolder })
+  for (const { sql } of migrations.slice(from, to)) await db.$client.query(sql.join('\n'))
+}
+
+it('replaces pasted image URLs with empty image keys', async () => {
+  const upgrade = await createEmptyTestDatabase()
+  const db = createDb(upgrade.url)
+  try {
+    const imageMigration = 23
+    await applyMigrations(db, 0, imageMigration)
+    await db.$client.query(eventFixture)
+    await db.$client.query(`
+      insert into profile (person_id, name, avatar_url) values ('ada', 'Ada', 'https://example.com/ada.png');
+      update organization set logo = 'https://example.com/org.png' where id = 'org';
+    `)
+    await applyMigrations(db, imageMigration)
+    const columns = await db.$client.query(`
+      select table_name, column_name, data_type, is_nullable from information_schema.columns
+      where table_schema = 'public' and (
+        (table_name = 'profile' and column_name in ('avatar_url', 'photo_key'))
+        or (table_name = 'event' and column_name = 'cover_key')
+      ) order by table_name
+    `)
+    expect(columns.rows).toEqual([
+      { table_name: 'event', column_name: 'cover_key', data_type: 'text', is_nullable: 'YES' },
+      { table_name: 'profile', column_name: 'photo_key', data_type: 'text', is_nullable: 'YES' },
+    ])
+    const images = await db.$client.query(`
+      select photo_key, cover_key, logo from profile, event join organization on event.org_id = organization.id
+      where person_id = 'ada' and org_id = 'org'
+    `)
+    expect(images.rows).toEqual([{ photo_key: null, cover_key: null, logo: null }])
+  } finally {
+    await db.$client.end()
+    await upgrade.drop()
+  }
+})
+
 describe('a Registration', () => {
   it('gives each seat in existing and new group Orders its own token and no Check-in', async () => {
     const upgrade = await createEmptyTestDatabase()
     const db = createDb(upgrade.url)
     try {
       const checkInMigration = 21
-      const migrations = readMigrationFiles({ migrationsFolder })
-      const apply = async (from: number, to?: number) => {
-        for (const { sql } of migrations.slice(from, to)) await db.$client.query(sql.join('\n'))
-      }
-      await apply(0, checkInMigration)
+      await applyMigrations(db, 0, checkInMigration)
       await db.$client.query(eventFixture)
       await db.$client.query(`
         insert into registration (id, org_id, event_id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents, version)
         values ('old-1', 'org', 'event', 'tt', 'order', 0, 0, 0, 3),
                ('old-2', 'org', 'event', 'tt', 'order', 0, 0, 0, 0)
       `)
-      await apply(checkInMigration)
+      await applyMigrations(db, checkInMigration)
 
       const line = {
         id: 'tt',
