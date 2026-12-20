@@ -1,8 +1,9 @@
+import { inspect } from 'node:util'
 import { call } from '@orpc/server'
 import { claimTickets } from '@venuta/core'
-import { schema } from '@venuta/db'
-import { inArray } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { openRequestDb, schema } from '@venuta/db'
+import { inArray, sql } from 'drizzle-orm'
+import { describe, expect, inject, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
@@ -121,7 +122,27 @@ describe('event.checkInByCode', () => {
     expect(await seatOf(org.owner, org.id, 'Ada')).toEqual(marked)
   })
 
+  it('keeps the token out of the error log when the lookup fails', async () => {
+    const { org, seat } = await withAda()
+    const { db, close } = openRequestDb(inject('databaseUrl'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // Shadow only this connection's table so the lookup fails inside Postgres.
+      await db.execute(sql`create temporary table registration (id text)`)
+      await expect(scan({ ...org.owner, getDb: () => db }, org, seat.token)).rejects.toThrow()
+      expect(log).toHaveBeenCalled()
+      expect(inspect(log.mock.calls)).not.toContain(seat.token)
+    } finally {
+      log.mockRestore()
+      await close()
+    }
+  })
+
   const unknown = {
+    'a long QR payload': async () => {
+      const { org } = await withAda()
+      return { org, token: 'x'.repeat(512), events: [org.id] }
+    },
     'text that is no code': async () => {
       const { org } = await withAda()
       return { org, token: 'https://evil.example/', events: [org.id] }

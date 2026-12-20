@@ -157,6 +157,10 @@ export async function findCheckInByToken(
     .innerJoin(order, joinItsOrder)
     .innerJoin(ticketType, joinItsTicketType)
     .where(and(underEvent(of, registration), eq(registration.checkInToken, token)))
+    .catch(() => {
+      // Drizzle includes all parameters in the error logged by oRPC, including the ticket code.
+      throw new Error('Ticket code lookup failed')
+    })
   return found
 }
 
