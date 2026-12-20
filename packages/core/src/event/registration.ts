@@ -730,10 +730,19 @@ export async function orderEmailCodes(
   return codes
 }
 
-/** The Events the Person is registered for that haven't ended, soonest first. */
-export async function listRegisteredEvents(db: Db, personId: string) {
-  const events = await registrations.listActiveOfPerson(db, personId)
-  return events.map((event) => ({ ...event, slug: eventSlug(event.title, event.shortCode) }))
+export async function listRegisteredEvents(
+  db: Db,
+  personId: string,
+  input: PageInput & { section: 'home' | 'upcoming' | 'past' },
+) {
+  const { items, nextCursor } = await registrations.listOfPerson(db, personId, input)
+  return {
+    nextCursor,
+    items: items.map(({ id: _, ...event }) => ({
+      ...event,
+      slug: eventSlug(event.title, event.shortCode),
+    })),
+  }
 }
 
 /**

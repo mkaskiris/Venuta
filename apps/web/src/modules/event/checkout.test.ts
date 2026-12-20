@@ -1253,9 +1253,13 @@ describe('the Stripe webhook', () => {
     const mailer = new InMemoryMailer()
     const delivery = checkoutExpired(org.accountId, checkout.checkoutId)
 
+    const upcoming = () => call(event.listPersonal, { section: 'upcoming' }, { context: buyer })
+    expect((await upcoming()).items).toMatchObject([{ shortCode: org.code, status: 'pending' }])
+    expect(await call(event.listMine, undefined, { context: buyer })).toEqual([])
     const first = await deliverStripeWebhook(delivery, mailer)
     const repeat = await deliverStripeWebhook(delivery, mailer)
 
+    expect((await upcoming()).items).toEqual([])
     expect([first.status, repeat.status]).toEqual([200, 200])
     expect(await salesOf(org)).toMatchObject({
       orders: [{ status: 'cancelled' }],
@@ -1438,6 +1442,9 @@ describe('starting a paid Checkout again', () => {
       paymentPending: true,
       canResumeCheckout: false,
     })
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toMatchObject([{ status: 'attending' }])
     await expect(
       call(event.startCheckoutAgain, { code: org.code }, { context: buyer }),
     ).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
@@ -1656,6 +1663,9 @@ describe('starting a paid Checkout again', () => {
     expect(
       (await call(event.getTickets, { code: org.code }, { context: buyer })).checkout,
     ).toBeNull()
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toEqual([])
     const sales = await salesOf(org)
     expect(sales.registeredCount).toBe(0)
     expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)

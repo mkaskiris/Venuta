@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   not,
   or,
@@ -580,24 +581,68 @@ export async function findCheckoutOrder(
   return found ?? null
 }
 
-/**
- * The Events the Person has an active Registration for, in any Org, that
- * haven't ended and aren't cancelled, soonest first.
- */
-export function listActiveOfPerson(db: Db, personId: string): Promise<ListedEventRow[]> {
-  return db
-    .select(listedFields)
+type PersonalStatus = 'attending' | 'others' | 'pending'
+
+export async function listOfPerson(
+  db: Db,
+  personId: string,
+  { section, cursor, limit }: PageRequest & { section: 'home' | 'upcoming' | 'past' },
+): Promise<
+  Page<
+    ListedEventRow &
+      Pick<typeof event.$inferSelect, 'id' | 'venueName' | 'venueAddress'> & {
+        status: PersonalStatus
+      }
+  >
+> {
+  const past = section === 'past'
+  const active = eq(registration.status, 'active')
+  const held = eq(registration.personId, personId)
+  const scope = and(
+    eq(event.status, 'published'),
+    past ? lte(event.endsAt, sql`now()`) : gt(event.endsAt, sql`now()`),
+    or(
+      and(active, or(held, eq(order.personId, personId))),
+      section === 'upcoming' ? pendingOrderOf(personId) : undefined,
+    ),
+  )
+  const direction = past ? desc : asc
+  const after = past ? lt : gt
+  const at = cursor
+    ? db
+        .select({ startsAt: event.startsAt })
+        .from(registration)
+        .innerJoin(event, joinItsEvent)
+        .innerJoin(order, joinItsOrder)
+        .where(and(scope, eq(event.id, cursor)))
+        .limit(1)
+    : undefined
+  const rows = await db
+    .select({
+      ...listedFields,
+      id: event.id,
+      venueName: event.venueName,
+      venueAddress: event.venueAddress,
+      status: sql<PersonalStatus>`case
+      when bool_or(${active} and ${held}) then 'attending'
+      when bool_or(${active}) then 'others'
+      else 'pending' end`,
+    })
     .from(registration)
     .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
     .where(
       and(
-        eq(registration.personId, personId),
-        eq(registration.status, 'active'),
-        gt(event.endsAt, sql`now()`),
-        ne(event.status, 'cancelled'),
+        scope,
+        cursor && at
+          ? or(after(event.startsAt, at), and(eq(event.startsAt, at), after(event.id, cursor)))
+          : undefined,
       ),
     )
-    .orderBy(asc(event.startsAt), asc(event.id))
+    .groupBy(event.id)
+    .orderBy(direction(event.startsAt), direction(event.id))
+    .limit(limit + 1)
+  return toPage(rows, limit)
 }
 
 const ticketFields = {
