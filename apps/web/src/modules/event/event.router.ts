@@ -457,16 +457,21 @@ export const event = {
       if (attendees.length) {
         await sendAfterCommit(`Event cancelled emails for Event ${input.code}`, async (emails) => {
           const sent = await Promise.all(
-            [true, false].map(async (paid) => {
-              const holders = attendees.filter((attendee) => attendee.paid === paid)
-              if (!holders.length) return []
-              const message = await emails.eventCancelledEmail({
-                event: cancelled,
-                paid,
-                baseUrl: context.baseUrl,
-              })
-              return (await context.mailer.sendToEach(message, holders)).failed
-            }),
+            [true, false].flatMap((paid) =>
+              [true, false].map(async (hasTickets) => {
+                const holders = attendees.filter(
+                  (attendee) => attendee.paid === paid && attendee.hasTickets === hasTickets,
+                )
+                if (!holders.length) return []
+                const message = await emails.eventCancelledEmail({
+                  event: cancelled,
+                  paid,
+                  hasTickets,
+                  baseUrl: context.baseUrl,
+                })
+                return (await context.mailer.sendToEach(message, holders)).failed
+              }),
+            ),
           )
           return { failed: sent.flat() }
         })

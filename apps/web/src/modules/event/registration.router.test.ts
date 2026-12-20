@@ -1626,6 +1626,8 @@ describe('cancelling one ticket of an Order', () => {
       expect(message?.subject).toBe('Your registration for Tech Summit was cancelled')
       expect(message?.text).toContain('Bea cancelled your ticket for Tech Summit.')
       expect(message?.text).not.toContain('organizers')
+      const path = other === 'claimed' ? 'your-events' : 'events'
+      expect(message?.text).toContain(`/${path}/${org.eventSlug}`)
     }
   })
 
@@ -1942,9 +1944,8 @@ describe('event.cancelAttendeeRegistration', () => {
     const [sent] = sentTo(org.mailer, email)
     expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
     expect(sent?.text).toContain('May 20, 2099')
-    expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
-    expect(sent?.text).not.toContain('/your-events/')
-    expect(sent?.html).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.text).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
+    expect(sent?.html).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
     expect(sent?.text).not.toContain('refund')
 
     await register(attendee, org.code)
@@ -2451,8 +2452,7 @@ describe('event.cancel', () => {
     const [sent] = sentTo(org.mailer, adaEmail ?? '')
     expect(sent?.subject).toBe('Tech Summit was cancelled')
     expect(sent?.text).toContain('May 20, 2099')
-    expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
-    expect(sent?.text).not.toContain('/your-events/')
+    expect(sent?.text).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
     expect(await call(event.listMine, undefined, { context: ada })).toEqual([])
     expect((await viewOf(ada, org.code)).viewer).toMatchObject({ registered: false })
   })
@@ -2647,6 +2647,10 @@ describe('event.update with Registrations', () => {
     org.mailer.clear()
     await cancelEvent(org.owner, org, changed.version)
     expect(recipients()).toEqual(expected)
+    expect(sentTo(org.mailer, guest.email)[0]?.text).toContain(`/events/${org.eventSlug}`)
+    expect(sentTo(org.mailer, await emailOf(buyer))[0]?.text).toContain(
+      `/your-events/${org.eventSlug}`,
+    )
     expect(await registrationsOf(org.owner, org.id)).toMatchObject(
       Array(8).fill({ status: 'cancelled' }),
     )

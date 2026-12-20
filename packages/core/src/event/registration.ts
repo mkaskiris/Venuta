@@ -512,7 +512,7 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
  * who cancelled it, null when the organizers did.
  */
 export type CancelledRegistration = {
-  to: { id: string; email: string }
+  to: NonNullable<ReturnType<typeof recipientOf>>
   paid: boolean
   cancelledBy: string | null
   event: registrations.ListedEventRow & { slug: string }
