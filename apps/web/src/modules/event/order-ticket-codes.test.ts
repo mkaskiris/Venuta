@@ -12,7 +12,14 @@ import {
   signedInPerson,
   signUpVerifiedAndSignIn,
 } from '#/testing/auth'
-import { buy, moveEvent, orgWithPaidTicketType, orgWithPublishedEvent, past } from '#/testing/event'
+import {
+  buy,
+  cancelTicket,
+  moveEvent,
+  orgWithPaidTicketType,
+  orgWithPublishedEvent,
+  past,
+} from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 import { sendOrderEmails } from './send-after-commit'
@@ -143,12 +150,17 @@ describe('ticket codes in Order emails', () => {
     expect(labelsIn(sentTo(mailer, await emailOf(buyer))[0])).toEqual([])
   })
 
-  it('skips an obsolete invitation when the Buyer reassigns a seat during confirmation', async () => {
+  const original = { name: 'Grace', email: 'grace@example.com' }
+  const other = { name: 'Lin', email: 'lin@example.com' }
+  it.each([
+    { change: 'cancellation', replacements: [] },
+    { change: 'reassignment', replacements: [other] },
+    { change: 'reassignment back to the original address', replacements: [other, original] },
+  ])('skips an obsolete invitation after $change during confirmation', async ({ replacements }) => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const buyer = await signedInPerson('Ada')
     const buyerEmail = await emailOf(buyer)
-    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [original] }]
     const mailer = new (class extends InMemoryMailer {
       override async send(message: EmailMessage) {
         await super.send(message)
@@ -156,16 +168,16 @@ describe('ticket codes in Order emails', () => {
         const { viewer } = await call(event.getPublished, { code: org.code }, { context: buyer })
         const seat = viewer?.tickets[0]
         if (!seat?.edit) throw new Error('No editable seat')
-        await call(
-          event.editAttendee,
-          {
-            code: org.code,
-            registrationId: seat.id,
-            version: seat.edit.version,
-            attendee: { name: 'Lin', email: 'lin@example.com' },
-          },
-          { context: { ...buyer, mailer: this } },
-        )
+        if (!replacements.length) await cancelTicket(buyer, org.code, seat.id)
+        let version = seat.edit.version
+        for (const attendee of replacements) {
+          const saved = await call(
+            event.editAttendee,
+            { code: org.code, registrationId: seat.id, version, attendee },
+            { context: { ...buyer, mailer: this } },
+          )
+          version = saved.version
+        }
       }
     })()
 
@@ -173,7 +185,7 @@ describe('ticket codes in Order emails', () => {
 
     expect(mailer.sent.map((message) => message.to[0]?.email)).toEqual([
       buyerEmail,
-      'lin@example.com',
+      ...replacements.map(({ email }) => email),
     ])
   })
 

@@ -662,6 +662,8 @@ export function ticketsForEmail(
         eq(order.personId, buyerId),
         inArray(registration.id, ids),
         eq(registration.status, 'active'),
+        // Reassignment supersedes the initial invitation even if the address changes back.
+        eq(registration.attendeeEmailChanges, 0),
         guestEmail === null
           ? or(eq(registration.personId, buyerId), isNull(registration.attendeeEmail))
           : eq(registration.attendeeEmail, guestEmail),
