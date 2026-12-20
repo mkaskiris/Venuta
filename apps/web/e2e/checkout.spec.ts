@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import {
   type ApiOrg,
   addTicketType,
+  arrangePendingCheckout,
   connectStripe,
   createEvent,
   createOrg,
@@ -10,8 +11,6 @@ import {
   password,
   publishEvent,
   publishedEvent,
-  recordPayment,
-  registerAsSold,
   signedInPerson,
   signInPage,
   supportEmail,
@@ -760,18 +759,12 @@ for (const [outcome, direct] of [
   }) => {
     const slug = await publishedEvent(request, { title: 'Tech Summit' })
     const buyer = await signInPage(page, 'Ada King')
-    await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
-    const accountId = 'acct_e2e'
+    const { accountId, checkoutId, orderId } = await arrangePendingCheckout(buyer, slug, 12100)
     const session = {
-      id: `cs_${crypto.randomUUID()}`,
+      id: checkoutId,
       payment_intent: `pi_${crypto.randomUUID()}`,
       invoice: `in_${crypto.randomUUID()}`,
     }
-    const orderId = await recordPayment(buyer, {
-      accountId,
-      checkoutId: session.id,
-      amountCents: 12100,
-    })
     const shot = screenshots(page)
     await gotoHydrated(
       page,

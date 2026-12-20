@@ -1,11 +1,11 @@
 import { shortCodeOf } from '@venuta/core'
 import {
+  arrangePendingCheckout,
   createEvent,
   createOrg,
   endEvent,
   publishEvent,
   publishedEvent,
-  registerAsSold,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -81,7 +81,7 @@ test('an owner cannot move an Event back to Draft while a buyer’s payment is p
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await publishEvent(owner, org, slug)
   const buyer = await signedInPerson(request, 'Pia Pending')
-  await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
+  await arrangePendingCheckout(buyer, slug, 12100)
   const shot = screenshots(page)
   const row = page.getByRole('row', { name: /Pia Pending/ })
   const published = page.locator('main > header').getByText('Published', { exact: true })

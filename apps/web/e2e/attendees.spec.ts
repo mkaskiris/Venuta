@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
+  arrangePendingCheckout,
   checkIn,
   createEvent,
   createOrg,
@@ -157,7 +158,9 @@ test('a Member sees pending, active and cancelled Registrations, each with the p
     },
   ] as const
   for (const { name, status, priceCents } of sales) {
-    await registerAsSold(await signedInPerson(request, name), slug, { status, priceCents })
+    const buyer = await signedInPerson(request, name)
+    if (status === 'pending') await arrangePendingCheckout(buyer, slug, priceCents)
+    else await registerAsSold(buyer, slug, { status, priceCents })
   }
   const shot = screenshots(page)
 
@@ -377,10 +380,7 @@ test('staff see how many have arrived and filter the seats still expected, toget
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await publishEvent(owner, org, slug)
   await addMember(owner, org, staff, 'staff')
-  await registerAsSold(await signedInPerson(request, 'Pia Pending'), slug, {
-    status: 'pending',
-    priceCents: 0,
-  })
+  await arrangePendingCheckout(await signedInPerson(request, 'Pia Pending'), slug, 12100)
   await registerAsSold(await signedInPerson(request, 'Cas Cancelled'), slug, {
     status: 'cancelled',
     priceCents: 0,

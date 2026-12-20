@@ -1,4 +1,5 @@
 import {
+  arrangePendingCheckout,
   cancelEvent,
   createEvent,
   createOrg,
@@ -19,10 +20,7 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
   const slug = await createEvent(owner, org, { title, capacity: 12 })
   await publishEvent(owner, org, slug)
   await register(await signedInPerson(request, 'Ada Green'), slug)
-  await registerAsSold(await signedInPerson(request, 'Pia Martin'), slug, {
-    status: 'pending',
-    priceCents: 2500,
-  })
+  await arrangePendingCheckout(await signedInPerson(request, 'Pia Martin'), slug, 2500)
   await registerAsSold(await signedInPerson(request, 'Sam Ellis'), slug, {
     status: 'active',
     priceCents: 2500,
