@@ -1,4 +1,3 @@
-import type { Locator } from '@playwright/test'
 import {
   createEvent,
   createOrg,
@@ -10,13 +9,10 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { emailTo, mailpitUrl, messagesTo } from './mailpit'
+import { scan } from './scan'
 import { gotoHydrated, signIn } from './session'
 import { screenshots } from './shots'
-
-/** What each QR code draws, to tell codes apart without decoding them. */
-function drawingsOf(codes: Locator) {
-  return codes.locator('path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d')))
-}
 
 test("a Buyer shows a code per ticket, a new one once a ticket is named, and loses a guest's once claimed", async ({
   page,
@@ -36,8 +32,8 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await expect(code('QR code for ticket 2: General admission, Unnamed')).toBeVisible()
   await expect(code('QR code for ticket 3: General admission, Unnamed')).toBeVisible()
   await expect(codes).toHaveCount(3)
-  const [, unnamedDrawing] = await drawingsOf(codes)
-  expect(new Set(await drawingsOf(codes)).size).toBe(3)
+  const original = await Promise.all((await codes.all()).map(scan))
+  expect(new Set(original).size).toBe(3)
   await expect(tickets).toContainText('Staff can also find a ticket by name.')
   await shot('codes')
 
@@ -49,10 +45,24 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await unnamed.getByRole('button', { name: 'Save' }).click()
   const guestCode = code('QR code for ticket 2: General admission, Grace Hopper')
   await expect(guestCode).toBeVisible()
-  const [namedDrawing] = await drawingsOf(guestCode)
-  expect(namedDrawing).not.toBe(unnamedDrawing)
+  const namedToken = await scan(guestCode)
+  expect(original).not.toContain(namedToken)
   await guestCode.scrollIntoViewIfNeeded()
   await shot('named')
+
+  const inbox = await page.context().newPage()
+  async function emailCode(subject: string) {
+    const email = await emailTo(guest, subject)
+    expect(email.Inline.map((part) => part.ContentType)).toEqual(['image/png'])
+    await inbox.goto(`${mailpitUrl}/view/${email.ID}.html`)
+    await expect(inbox.getByRole('link', { name: 'View the Event' })).toHaveAttribute(
+      'href',
+      new RegExp(`/events/${slug}$`),
+    )
+    return scan(inbox.getByRole('img', { name: /^QR code for ticket/ }))
+  }
+  expect(await emailCode('You have a ticket for Tech Summit')).toBe(namedToken)
+  await shot('assignment-email', inbox)
 
   // Signing up with the named address claims the ticket.
   await signedInPerson(request, 'Grace Hopper', undefined, guest)
@@ -73,8 +83,11 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   const own = code('QR code for ticket 1: General admission, Your ticket')
   await expect(own).toBeVisible()
   await expect(codes).toHaveCount(1)
-  const [claimedDrawing] = await drawingsOf(own)
-  expect(claimedDrawing).not.toBe(namedDrawing)
+  const claimedToken = await scan(own)
+  expect(claimedToken).not.toBe(namedToken)
   await own.scrollIntoViewIfNeeded()
   await shot('claimant-code')
+  expect(await emailCode('Your new ticket code for Tech Summit')).toBe(claimedToken)
+  await shot('claim-email', inbox)
+  expect(await messagesTo(guest, 'Tech Summit')).toHaveLength(2)
 })
