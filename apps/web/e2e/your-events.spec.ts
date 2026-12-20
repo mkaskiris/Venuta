@@ -1,5 +1,7 @@
 import {
   arrangePendingCheckout,
+  cancelEvent,
+  checkIn,
   createEvent,
   createOrg,
   endEvent,
@@ -12,6 +14,7 @@ import {
   registerAsSold,
   signedInPerson,
   signInPage,
+  supportEmail,
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo, messagesTo } from './mailpit'
@@ -36,6 +39,7 @@ test('an Attendee opens past tickets from home and the account menu', async ({ p
   const slug = await publishedEvent(request, { title: 'Design Assembly' })
   const person = await signInPage(page, 'Ada King')
   await register(person, slug)
+  await checkIn(person.email)
   await endEvent(slug)
   const shot = screenshots(page)
   await gotoHydrated(page, '/')
@@ -44,6 +48,7 @@ test('an Attendee opens past tickets from home and the account menu', async ({ p
   await shot('home')
   await link.click()
   await expect(page.getByText('Megaron', { exact: false })).toBeVisible()
+  await expect(page.getByText('Checked in', { exact: true })).toBeVisible()
   await shot('past')
   await page.getByRole('link', { name: 'Design Assembly' }).click()
   await expect(page).toHaveURL(`/your-events/${slug}`)
@@ -131,4 +136,37 @@ test('a Buyer opens a pending payment on the Event page', async ({ page, request
   await expect(page).toHaveURL(`/events/${slug}`)
   await expect(page.getByRole('button', { name: 'Pay again' })).toBeVisible()
   await shot('pay-again')
+})
+
+test('an Attendee opens a cancelled Event and finds support without a code or actions', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const attendee = await signInPage(page, 'Ada King')
+  await register(attendee, slug)
+  await cancelEvent(owner, org, slug)
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/your-events')
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
+  await shot('cancelled-event')
+  await page.getByRole('link', { name: 'Tech Summit' }).click()
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.getByText('Ticket cancelled')).toBeVisible()
+  await expect(page.getByRole('link', { name: supportEmail })).toHaveAttribute(
+    'href',
+    `mailto:${supportEmail}`,
+  )
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  await expect(tickets.getByRole('img')).toHaveCount(0)
+  await expect(tickets.getByRole('button')).toHaveCount(0)
+  await shot('cancelled-tickets')
+  await page.getByRole('link', { name: 'View the Event' }).click()
+  await expect(page.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
+    'href',
+    `/your-events/${slug}`,
+  )
 })

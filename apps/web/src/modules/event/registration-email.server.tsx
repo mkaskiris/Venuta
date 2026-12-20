@@ -298,7 +298,7 @@ export async function namedTicketEmail({
 
 /**
  * Tells a ticket's holder that the organizers, or the Buyer `cancelledBy`, cancelled it,
- * linking back to register again, and for a paid one that the organizer handles refunds.
+ * and for a paid one that the organizer handles refunds.
  */
 export async function registrationCancelledEmail({
   to,
@@ -307,7 +307,7 @@ export async function registrationCancelledEmail({
   cancelledBy,
   baseUrl,
 }: CancelledRegistration & { baseUrl: string }): Promise<EmailMessage> {
-  const url = eventUrl(event.slug, baseUrl)
+  const url = to.hasTickets ? ticketsUrl(event.slug, baseUrl) : eventUrl(event.slug, baseUrl)
   const intro =
     cancelledBy === null
       ? m.registration_cancelled_email_intro({ title: event.title })
@@ -317,7 +317,9 @@ export async function registrationCancelledEmail({
       <EventStart event={event} />
       {paid ? <Text>{m.registration_cancelled_email_refund()}</Text> : null}
       <Text>{m.registration_cancelled_email_again()}</Text>
-      <Button href={url}>{m.registration_email_view()}</Button>
+      <Button href={url}>
+        {to.hasTickets ? m.registration_view_tickets() : m.registration_email_view()}
+      </Button>
       <Text>{url}</Text>
     </EventEmailFrame>
   )
@@ -337,20 +339,24 @@ export async function registrationCancelledEmail({
 export async function eventCancelledEmail({
   event,
   paid,
+  hasTickets,
   baseUrl,
 }: {
   event: Event
   paid: boolean
+  hasTickets: boolean
   baseUrl: string
 }): Promise<MessageToEach> {
-  const url = eventUrl(event.slug, baseUrl)
+  const url = hasTickets ? ticketsUrl(event.slug, baseUrl) : eventUrl(event.slug, baseUrl)
   const intro = m.event_cancelled_email_intro({ title: event.title })
   const email = (
     <EventEmailFrame event={event} intro={intro}>
       <EventStart event={event} />
       <Text>{m.event_cancelled_email_registration()}</Text>
       {paid ? <Text>{m.registration_cancelled_email_refund()}</Text> : null}
-      <Button href={url}>{m.registration_email_view()}</Button>
+      <Button href={url}>
+        {hasTickets ? m.registration_view_tickets() : m.registration_email_view()}
+      </Button>
       <Text>{url}</Text>
     </EventEmailFrame>
   )

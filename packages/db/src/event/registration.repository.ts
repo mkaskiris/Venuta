@@ -539,10 +539,10 @@ export async function findCurrentRegistration(
     .select({
       registered: sql<boolean>`bool_or(coalesce(${held}, false) and ${active})`,
       paid: sql<boolean>`bool_or(coalesce(${held}, false) and ${active} and ${registration.priceCents} > 0)`,
-      hasTickets: sql<boolean>`bool_or(${active})`,
+      hasTickets: sql<boolean>`bool_or(${order.status} = 'completed')`,
       paymentPending: sql<boolean>`bool_or(${registration.status} = 'pending')`,
       canResumeCheckout: sql<boolean>`bool_or(${pendingOrderOf(personId)})`,
-      cancelled: sql<boolean>`bool_or(coalesce(${held}, false) and ${registration.status} = 'cancelled')`,
+      cancelled: sql<boolean>`bool_or(coalesce(${held}, false) and ${registration.status} = 'cancelled' and ${order.status} = 'completed')`,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -581,7 +581,13 @@ export async function findCheckoutOrder(
   return found ?? null
 }
 
-type PersonalStatus = 'attending' | 'others' | 'pending'
+type PersonalStatus =
+  | 'attending'
+  | 'others'
+  | 'pending'
+  | 'ticket_cancelled'
+  | 'cancelled'
+  | 'checked_in'
 
 export async function listOfPerson(
   db: Db,
@@ -599,10 +605,15 @@ export async function listOfPerson(
   const active = eq(registration.status, 'active')
   const held = eq(registration.personId, personId)
   const scope = and(
-    eq(event.status, 'published'),
+    section === 'home'
+      ? eq(event.status, 'published')
+      : inArray(event.status, ['published', 'cancelled']),
     past ? lte(event.endsAt, sql`now()`) : gt(event.endsAt, sql`now()`),
     or(
-      and(active, or(held, eq(order.personId, personId))),
+      and(
+        section === 'home' ? active : eq(order.status, 'completed'),
+        or(held, eq(order.personId, personId)),
+      ),
       section === 'upcoming' ? pendingOrderOf(personId) : undefined,
     ),
   )
@@ -624,9 +635,12 @@ export async function listOfPerson(
       venueName: event.venueName,
       venueAddress: event.venueAddress,
       status: sql<PersonalStatus>`case
+      when ${event.status} = 'cancelled' then 'cancelled'
+      when ${past} and bool_or(${active} and ${held} and ${checkedIn}) then 'checked_in'
       when bool_or(${active} and ${held}) then 'attending'
       when bool_or(${active}) then 'others'
-      else 'pending' end`,
+      when bool_or(${registration.status} = 'pending') then 'pending'
+      else 'ticket_cancelled' end`,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -646,6 +660,7 @@ export async function listOfPerson(
 }
 
 const ticketFields = {
+  cancelled: sql<boolean>`${registration.status} = 'cancelled'`,
   attendeeName: registration.attendeeName,
   id: registration.id,
   ticketType: ticketType.name,
@@ -674,16 +689,17 @@ export async function listVisibleTickets(
 > {
   const bought = eq(order.personId, personId)
   const claimed = eq(registration.personId, personId)
+  const active = eq(registration.status, 'active')
   const own = sql<boolean>`coalesce(${claimed}, false)`
   const rows = await db
     .select({
       ...ticketFields,
       orgId: event.organizationId,
-      joinLink: sql<string | null>`case when ${claimed} then ${event.onlineUrl} end`,
-      invoiced: sql<boolean>`${bought} and ${payment.providerInvoiceId} is not null`,
+      joinLink: sql<string | null>`case when ${active} and ${claimed} then ${event.onlineUrl} end`,
+      invoiced: sql<boolean>`${active} and ${bought} and ${payment.providerInvoiceId} is not null`,
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
-      editable: sql<boolean>`${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,
+      editable: sql<boolean>`${active} and ${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,
       attendeeEmail: registration.attendeeEmail,
       version: registration.version,
     })
@@ -698,9 +714,7 @@ export async function listVisibleTickets(
         eq(payment.orderId, registration.orderId),
       ),
     )
-    .where(
-      and(eq(event.shortCode, shortCode), or(bought, claimed), eq(registration.status, 'active')),
-    )
+    .where(and(eq(event.shortCode, shortCode), or(bought, claimed), eq(order.status, 'completed')))
     .orderBy(
       asc(order.createdAt),
       asc(order.id),

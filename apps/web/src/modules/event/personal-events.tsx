@@ -5,6 +5,14 @@ import { formatInZone } from './wall-clock'
 
 type Items = Awaited<ReturnType<typeof client.event.listPersonal>>['items']
 
+const labels = {
+  pending: m.registration_payment_pending,
+  others: m.your_events_others,
+  cancelled: m.events_status_cancelled,
+  ticket_cancelled: m.registration_ticket_cancelled,
+  checked_in: m.attendees_attendance_checked_in,
+}
+
 export function PersonalEvents({ items }: { items: Items }) {
   return (
     <ul className="divide-y">
@@ -20,11 +28,7 @@ export function PersonalEvents({ items }: { items: Items }) {
               {event.title}
             </Link>
             {event.status !== 'attending' ? (
-              <span className="text-sm font-medium">
-                {event.status === 'pending'
-                  ? m.registration_payment_pending()
-                  : m.your_events_others()}
-              </span>
+              <span className="text-sm font-medium">{labels[event.status]()}</span>
             ) : null}
           </div>
           <p className="text-sm text-muted-foreground">

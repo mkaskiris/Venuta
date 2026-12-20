@@ -174,7 +174,7 @@ export async function updateEvent(
   return ok({ ...rest, attendees: await ticketRecipients(db, holders) })
 }
 
-type Addressee = { id: string; email: string; paid: boolean }
+type Addressee = NonNullable<ReturnType<typeof recipientOf>> & { paid: boolean }
 
 async function ticketRecipients(db: Db, holders: TicketHolder[]) {
   const buyerIds = new Set(holders.filter((row) => !row.attendeeEmail).map((row) => row.buyerId))
@@ -183,8 +183,9 @@ async function ticketRecipients(db: Db, holders: TicketHolder[]) {
   for (const holder of holders) {
     const to = recipientOf(holder, buyers)
     if (!to) continue
-    const paid = holder.priceCents > 0 || recipients.get(to.email)?.paid === true
-    recipients.set(to.email, { ...to, paid })
+    const previous = recipients.get(to.email)
+    const paid = holder.priceCents > 0 || previous?.paid === true
+    recipients.set(to.email, { ...(previous?.hasTickets ? previous : to), paid })
   }
   return [...recipients.values()]
 }
@@ -199,7 +200,11 @@ export function recipientOf(
 ) {
   const email = (attendeeEmail ?? buyers.get(buyerId)?.email)?.toLowerCase()
   if (!email) return undefined
-  return { id: attendeeEmail ? (personId ?? id) : buyerId, email }
+  return {
+    id: attendeeEmail ? (personId ?? id) : buyerId,
+    email,
+    hasTickets: !attendeeEmail || personId !== null,
+  }
 }
 
 /** The Org's Event with `shortCode`, or undefined when the Org has none. */

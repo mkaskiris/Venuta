@@ -64,7 +64,7 @@ function PublicEvent() {
           <PosterHeadline>{event.title}</PosterHeadline>
           {cancelled ? <StatusText variant="cancelled" /> : null}
           {ended ? <p className="font-semibold">{m.events_public_ended()}</p> : null}
-          {ended && viewer?.hasTickets ? (
+          {(ended || cancelled) && viewer?.hasTickets ? (
             <TicketsLink slug={event.slug} registered={viewer.registered} />
           ) : null}
         </div>

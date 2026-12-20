@@ -1039,6 +1039,13 @@ describe('the invoice of a paid Registration', () => {
       { context: org.owner },
     )
 
+    expect(await call(event.getTickets, { code: org.code }, { context: buyer })).toMatchObject({
+      invoices: [],
+      tickets: [{ id: registrationId, cancelled: true }],
+    })
+    expect(
+      (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
+    ).toMatchObject([{ status: 'ticket_cancelled' }])
     expect(await call(event.invoiceUrl, { registrationId }, { context: buyer })).toEqual({
       url: `https://invoice.stripe.test/i/${invoiceId}`,
     })
@@ -1278,6 +1285,10 @@ describe('the Stripe webhook', () => {
       ),
     ).toMatchObject({ checkout: { id: checkout.orderId, status: 'cancelled' }, tickets: [] })
     expect(mailer.sent).toEqual([])
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      hasTickets: false,
+      cancelled: false,
+    })
     expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
     expect(await ticketTypesOf(buyer, org.id)).toMatchObject([
       { registeredCount: 0 },
@@ -1663,9 +1674,11 @@ describe('starting a paid Checkout again', () => {
       defined: true,
     })
 
-    expect(
-      (await call(event.getTickets, { code: org.code }, { context: buyer })).checkout,
-    ).toBeNull()
+    expect(await call(event.getTickets, { code: org.code }, { context: buyer })).toMatchObject({
+      checkout: null,
+      tickets: [],
+      supportEmail: null,
+    })
     expect(
       (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
     ).toEqual([])

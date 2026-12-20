@@ -280,6 +280,7 @@
   "registration_ticket_cancel_confirm": "Cancel ticket",
   "registration_cancelling": "Cancelling…",
   "registration_closed": "Registration closed",
+  "registration_ticket_cancelled": "Ticket cancelled",
   "registration_cancelled": "Your registration was cancelled",
   "registration_prices_include_vat": "Prices include VAT.",
   "registration_sold_out": "Sold out",

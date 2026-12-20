@@ -60,7 +60,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await shot('cancelled')
 
   const email = await emailTo(attendee.email, 'Your registration for Tech Summit was cancelled')
-  expect(email.Text).toContain(`/events/${slug}`)
+  expect(email.Text).toContain(`/your-events/${slug}`)
 
   await register(attendee, slug)
   await page.reload()
