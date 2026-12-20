@@ -63,7 +63,7 @@ async function fillTestCard(page: Page) {
 }
 
 /**
- * Pays the filled-in Checkout, delivers its webhook and expects the Event page
+ * Pays the filled-in Checkout, delivers its webhook and expects the tickets page
  * to say so. Returns the payment's id.
  */
 async function payAndExpectRegistered(
@@ -76,11 +76,11 @@ async function payAndExpectRegistered(
   // Stripe sometimes drops the first Pay click on a form with billing address fields.
   await expect(async () => {
     await pay.click({ timeout: 5_000 })
-    await page.waitForURL(new RegExp(`/events/${slug}$`), { timeout: 15_000 })
+    await page.waitForURL(new RegExp(`/events/${slug}/tickets[?]orderId=`), { timeout: 15_000 })
   }).toPass({ timeout: 60_000 })
+  await expect(page.getByText('Confirming your payment…')).toBeVisible()
   const paymentId = await deliverCheckoutCompleted(request, checkoutUrl, accountId)
-  await gotoHydrated(page, `/events/${slug}`)
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(page.getByText('Your ticket', { exact: true })).toBeVisible()
   return paymentId
 }
 
@@ -276,7 +276,8 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   const firstCheckoutUrl = await checkoutLoaded(page)
   await shot('first-checkout')
 
-  await gotoHydrated(page, `/events/${slug}`)
+  await page.locator(`a[href$="/events/${slug}"]`).click()
+  await expect(page).toHaveURL(`/events/${slug}`)
   await expect(page.getByText('Payment in progress')).toBeVisible()
   const startAgain = page.getByRole('button', { name: 'Pay again' })
   await expect(startAgain).toBeEnabled()
@@ -412,7 +413,7 @@ test('a Person who ticks "I need an invoice" can’t pay on Checkout without a c
   await shot('checkout-requires-company-and-address')
 })
 
-test('a Person who bought with an invoice opens the paid invoice from the Event page', async ({
+test('a Person who bought with an invoice opens the paid invoice from the tickets page', async ({
   page,
   request,
 }) => {
@@ -439,6 +440,9 @@ test('a Person who bought with an invoice opens the paid invoice from the Event 
   await expect(invoice.getByText(/VAT.*21%/).first()).toBeVisible()
   await expect(invoice.getByText('€21.00').first()).toBeVisible()
   await shot('hosted-invoice', invoice)
+  await page.getByRole('link', { name: 'View the Event' }).click()
+  await expect(invoiceLink).toHaveCount(0)
+  await expect(page.getByText(supportEmail)).toHaveCount(0)
 })
 
 test('a signed-out buyer opening the invoice link in their email signs in first, and another Person can’t open it', async ({

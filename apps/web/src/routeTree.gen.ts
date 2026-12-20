@@ -25,6 +25,7 @@ import { Route as OrgsOrgSlugRouteImport } from './routes/orgs/$orgSlug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as EventsSlugTicketsRouteImport } from './routes/events/$slug_.tickets'
 import { Route as OrgsOrgSlugMembersRouteImport } from './routes/orgs/$orgSlug_/members'
 import { Route as OrgsOrgSlugSettingsRouteImport } from './routes/orgs/$orgSlug_/settings'
 import { Route as RegistrationsRegistrationIdInvoiceRouteImport } from './routes/registrations/$registrationId/invoice'
@@ -112,6 +113,11 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventsSlugTicketsRoute = EventsSlugTicketsRouteImport.update({
+  id: '/events/$slug_/tickets',
+  path: '/events/$slug/tickets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrgsOrgSlugMembersRoute = OrgsOrgSlugMembersRouteImport.update({
   id: '/orgs/$orgSlug_/members',
   path: '/orgs/$orgSlug/members',
@@ -161,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/events/$slug/tickets': typeof EventsSlugTicketsRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
   '/registrations/$registrationId/invoice': typeof RegistrationsRegistrationIdInvoiceRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/events/$slug/tickets': typeof EventsSlugTicketsRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
   '/registrations/$registrationId/invoice': typeof RegistrationsRegistrationIdInvoiceRoute
@@ -210,6 +218,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/events/$slug_/tickets': typeof EventsSlugTicketsRoute
   '/orgs/$orgSlug_/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug_/settings': typeof OrgsOrgSlugSettingsRoute
   '/registrations/$registrationId/invoice': typeof RegistrationsRegistrationIdInvoiceRoute
@@ -236,6 +245,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
+    | '/events/$slug/tickets'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
     | '/registrations/$registrationId/invoice'
@@ -260,6 +270,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
+    | '/events/$slug/tickets'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
     | '/registrations/$registrationId/invoice'
@@ -284,6 +295,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
+    | '/events/$slug_/tickets'
     | '/orgs/$orgSlug_/members'
     | '/orgs/$orgSlug_/settings'
     | '/registrations/$registrationId/invoice'
@@ -309,6 +321,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  EventsSlugTicketsRoute: typeof EventsSlugTicketsRoute
   OrgsOrgSlugMembersRoute: typeof OrgsOrgSlugMembersRoute
   OrgsOrgSlugSettingsRoute: typeof OrgsOrgSlugSettingsRoute
   RegistrationsRegistrationIdInvoiceRoute: typeof RegistrationsRegistrationIdInvoiceRoute
@@ -431,6 +444,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/events/$slug_/tickets': {
+      id: '/events/$slug_/tickets'
+      path: '/events/$slug/tickets'
+      fullPath: '/events/$slug/tickets'
+      preLoaderRoute: typeof EventsSlugTicketsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orgs/$orgSlug_/members': {
       id: '/orgs/$orgSlug_/members'
       path: '/orgs/$orgSlug/members'
@@ -493,6 +513,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  EventsSlugTicketsRoute: EventsSlugTicketsRoute,
   OrgsOrgSlugMembersRoute: OrgsOrgSlugMembersRoute,
   OrgsOrgSlugSettingsRoute: OrgsOrgSlugSettingsRoute,
   RegistrationsRegistrationIdInvoiceRoute:

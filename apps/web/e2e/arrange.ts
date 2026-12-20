@@ -443,10 +443,9 @@ export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
   const buyer = await signedInPerson(request, 'Ada Buyer')
   await register(buyer, slug, 2)
   const code = shortCodeOf(slug)
-  const { viewer } = await buyer.rpc<{ viewer: { tickets: { id: string; own: boolean }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const viewer = await buyer.rpc<{ tickets: { id: string; own: boolean }[] }>('event/getTickets', {
+    code,
+  })
   const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
     code,
   })
