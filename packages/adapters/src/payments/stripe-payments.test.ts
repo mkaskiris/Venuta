@@ -173,7 +173,8 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       currency: 'EUR',
       expiresAt,
       buyerEmail: 'ada@example.com',
-      returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+      successUrl: 'http://localhost:3000/your-events/tech-summit-abcd2345',
+      cancelUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
       termsAgreement: 'By paying you agree to the [terms](https://acme.example/terms).',
       needsInvoice: false,
     })
@@ -198,7 +199,8 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       adaptive_pricing: { enabled: false },
       customer_email: 'ada@example.com',
       client_reference_id: 'order-adapter-test',
-      success_url: 'http://localhost:3000/events/tech-summit-abcd2345',
+      success_url: 'http://localhost:3000/your-events/tech-summit-abcd2345',
+      cancel_url: 'http://localhost:3000/events/tech-summit-abcd2345',
       custom_text: {
         submit: { message: 'By paying you agree to the [terms](https://acme.example/terms).' },
       },
@@ -236,7 +238,8 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       currency: 'EUR',
       expiresAt: new Date(Date.now() + 30 * 60_000),
       buyerEmail: 'ada@example.com',
-      returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+      successUrl: 'http://localhost:3000/your-events/tech-summit-abcd2345',
+      cancelUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
       termsAgreement: null,
       needsInvoice: true,
     })
@@ -280,7 +283,8 @@ describe.skipIf(!secretKey || !onboarded)('StripePayments in test mode', () => {
       currency: 'EUR',
       expiresAt: new Date(Date.now() + 30 * 60_000),
       buyerEmail: 'ada@example.com',
-      returnUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
+      successUrl: 'http://localhost:3000/your-events/tech-summit-abcd2345',
+      cancelUrl: 'http://localhost:3000/events/tech-summit-abcd2345',
       termsAgreement: null,
       needsInvoice: false,
     })

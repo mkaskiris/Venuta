@@ -352,10 +352,7 @@ test('an owner sees the refusal when a seat was cancelled after the list loaded'
   const checkIn = row.getByRole('button', { name: 'Check in Ada Attendee' })
   await expect(checkIn).toBeVisible()
   const code = shortCodeOf(slug)
-  const { viewer } = await attendee.rpc<{ viewer: { tickets: { id: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const viewer = await attendee.rpc<{ tickets: { id: string }[] }>('event/getTickets', { code })
   const [ticket] = viewer.tickets
   if (!ticket) throw new Error('No ticket')
   await attendee.rpc('event/cancelRegistration', { code, registrationId: ticket.id })

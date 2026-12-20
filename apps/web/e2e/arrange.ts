@@ -231,10 +231,10 @@ export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string)
 }
 
 /** Runs `write` on the app's database, for state no procedure arranges. */
-async function inAppDb(write: (db: ReturnType<typeof openRequestDb>['db']) => Promise<unknown>) {
+async function inAppDb<T>(write: (db: ReturnType<typeof openRequestDb>['db']) => Promise<T>) {
   const { db, close } = openRequestDb(process.env.DATABASE_URL ?? '')
   try {
-    await write(db)
+    return await write(db)
   } finally {
     await close()
   }
@@ -392,29 +392,42 @@ export async function registerAsSold(
   )
 }
 
-/** Records the payment `paymentId` on the Stripe account `accountId` for `person`'s one Order, as sold. */
+/** Records a pending Checkout or completed payment for `person`'s one Order. */
 export async function recordPayment(
   person: ApiPerson,
-  paid: { accountId: string; paymentId: string; amountCents: number },
+  payment: { accountId: string; amountCents: number } & (
+    | { paymentId: string }
+    | { checkoutId: string }
+  ),
 ) {
-  await inAppDb(async (db) => {
+  return inAppDb(async (db) => {
     const [order] = await db
       .select({ id: schema.order.id, organizationId: schema.order.organizationId })
       .from(schema.order)
       .innerJoin(schema.person, eq(schema.person.id, schema.order.personId))
       .where(eq(schema.person.email, person.email))
     if (!order) throw new Error(`No Order of ${person.email}`)
+    if ('checkoutId' in payment) {
+      await db
+        .update(schema.order)
+        .set({ status: 'pending', totalCents: payment.amountCents })
+        .where(
+          and(eq(schema.order.organizationId, order.organizationId), eq(schema.order.id, order.id)),
+        )
+    }
     await db.insert(schema.payment).values({
       id: randomUUID(),
       organizationId: order.organizationId,
       orderId: order.id,
       provider: 'stripe',
-      providerAccountId: paid.accountId,
-      providerPaymentId: paid.paymentId,
-      amountCents: paid.amountCents,
+      providerAccountId: payment.accountId,
+      providerPaymentId: 'paymentId' in payment ? payment.paymentId : null,
+      providerCheckoutId: 'checkoutId' in payment ? payment.checkoutId : null,
+      amountCents: payment.amountCents,
       currency: defaultEvent.currency,
-      status: 'succeeded',
+      status: 'checkoutId' in payment ? 'pending' : 'succeeded',
     })
+    return order.id
   })
 }
 
@@ -443,10 +456,9 @@ export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
   const buyer = await signedInPerson(request, 'Ada Buyer')
   await register(buyer, slug, 2)
   const code = shortCodeOf(slug)
-  const { viewer } = await buyer.rpc<{ viewer: { tickets: { id: string; own: boolean }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const viewer = await buyer.rpc<{ tickets: { id: string; own: boolean }[] }>('event/getTickets', {
+    code,
+  })
   const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
     code,
   })

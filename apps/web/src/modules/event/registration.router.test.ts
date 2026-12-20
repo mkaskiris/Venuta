@@ -49,6 +49,10 @@ import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
 
+function ticketsOf(context: ORPCContext, code: string) {
+  return call(event.getTickets, { code }, { context })
+}
+
 function viewOf(context: ORPCContext, code: string) {
   return call(event.getPublished, { code }, { context })
 }
@@ -174,7 +178,7 @@ describe('Name every ticket', () => {
     ])
   })
 
-  it('emails each other Attendee privately with the public Event link and the Buyer’s Profile name', async () => {
+  it('emails each other Attendee privately with the tickets link and the Buyer’s Profile name', async () => {
     const org = await orgWithPublishedEvent({
       namedTickets: true,
       location: { kind: 'online', url: joinLink },
@@ -200,7 +204,7 @@ describe('Name every ticket', () => {
       expect(message?.to).toEqual([{ email: to }])
       expect(message?.subject).toContain('Tech Summit')
       expect(message?.text).toContain('Ada King')
-      expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}`)
+      expect(message?.text).toContain(`${buyer.baseUrl}/your-events/${org.eventSlug}`)
       expect(message?.html).not.toContain(joinLink)
       expect(message?.attachments).toBeUndefined()
     }
@@ -337,7 +341,7 @@ describe('editing an unclaimed ticket', () => {
     await call(profile.update, { name: 'Ada King' }, { context: buyer })
     const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
-    const listed = (await viewOf(buyer, org.code)).viewer?.tickets
+    const listed = (await ticketsOf(buyer, org.code)).tickets
     expect(listed).toMatchObject([
       { own: true, edit: null },
       { own: false, attendeeName: null, edit: { version: 0, email: null } },
@@ -355,7 +359,7 @@ describe('editing an unclaimed ticket', () => {
     )
 
     expect(saved).toEqual({ version: 1 })
-    expect((await viewOf(buyer, org.code)).viewer?.tickets[1]).toMatchObject({
+    expect((await ticketsOf(buyer, org.code)).tickets[1]).toMatchObject({
       attendeeName: guest.name,
       edit: { version: 1, email: guest.email },
     })
@@ -369,7 +373,7 @@ describe('editing an unclaimed ticket', () => {
     expect(message?.inlineImages).toHaveLength(1)
     expect(message?.subject).toBe('You have a ticket for Tech Summit')
     expect(message?.text).toContain('Ada King')
-    expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}`)
+    expect(message?.text).toContain(`${buyer.baseUrl}/your-events/${org.eventSlug}`)
   })
 
   it('moves a named ticket to a new address, which alone can claim it', async () => {
@@ -610,6 +614,46 @@ describe('editing an unclaimed ticket', () => {
   })
 })
 
+describe('claiming tickets on the tickets page', () => {
+  it('claims a ticket named since sign-in, emails its new code once and locks it for the Buyer', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const services = createTestAuth()
+    const grace = newSignUp('Grace')
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
+    const attendee = testContext(services, headers)
+    await orderNamedTickets(org, [grace])
+    const [before] = await registrationsOf(org.owner, org.id)
+    services.mailer.clear()
+
+    for (let visit = 0; visit < 2; visit++) {
+      expect((await ticketsOf(attendee, org.code)).tickets).toMatchObject([{ own: true }])
+    }
+
+    const [after] = await registrationsOf(org.owner, org.id)
+    expect(after?.checkInToken).not.toBe(before?.checkInToken)
+    expect(services.mailer.sent).toMatchObject([{ to: [{ email: grace.email }] }])
+    expect((await ticketsOf(org.owner, org.code)).tickets).toMatchObject([
+      { claimed: true, edit: null },
+    ])
+  })
+
+  it("leaves another address's ticket, and their own while their email is unverified", async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const attendee = await signedInPerson('Grace')
+    const email = await emailOf(attendee)
+    await orderNamedTickets(org, [{ name: 'Grace', email }])
+
+    expect((await ticketsOf(await signedInPerson('Lin'), org.code)).tickets).toEqual([])
+    await attendee
+      .getDb()
+      .update(schema.person)
+      .set({ emailVerified: false })
+      .where(eq(schema.person.email, email))
+    expect((await ticketsOf(attendee, org.code)).tickets).toEqual([])
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ personId: null }])
+  })
+})
+
 describe('claiming tickets at sign-in', () => {
   it('does not claim for an unverified session', async () => {
     const { auth, db } = createTestAuth()
@@ -750,22 +794,21 @@ describe('claiming tickets at sign-in', () => {
     expect(await call(event.listMine, undefined, { context: attendee })).toMatchObject([
       { shortCode: active.code },
     ])
-    const viewer = (await viewOf(attendee, active.code)).viewer
+    const viewer = await ticketsOf(attendee, active.code)
     expect(viewer).toMatchObject({
-      registered: true,
       tickets: [{ own: true, attendeeName: named.name, orderId: null }],
     })
-    const buyer = (await viewOf(active.owner, active.code)).viewer
-    expect(buyer?.tickets).toHaveLength(2)
-    expect(buyer?.tickets).toContainEqual(
+    const buyer = await ticketsOf(active.owner, active.code)
+    expect(buyer.tickets).toHaveLength(2)
+    expect(buyer.tickets).toContainEqual(
       expect.objectContaining({
-        id: viewer?.tickets[0]?.id,
+        id: viewer.tickets[0]?.id,
         own: false,
         attendeeName: named.name,
       }),
     )
     await cancelOwnTicket(attendee, active.code)
-    expect((await viewOf(active.owner, active.code)).viewer?.tickets).toMatchObject([
+    expect((await ticketsOf(active.owner, active.code)).tickets).toMatchObject([
       { attendeeName: 'Other' },
     ])
   })
@@ -910,8 +953,8 @@ describe('a checked-in ticket', () => {
     await markCheckedIn(org.owner, grace.id)
     await markCheckedIn(org.owner, lin.id)
 
-    const bought = (await viewOf(buyer, org.code)).viewer?.tickets
-    const held = (await viewOf(attendee, org.code)).viewer?.tickets
+    const bought = (await ticketsOf(buyer, org.code)).tickets
+    const held = (await ticketsOf(attendee, org.code)).tickets
     const listed = await call(
       event.listRegistrations,
       { orgSlug: org.slug, code: org.code },
@@ -973,15 +1016,13 @@ describe('event.register', () => {
     expect(ticket?.registeredCount).toBe(1)
     expect((await viewOf(attendee, org.code)).viewer).toEqual({
       member: false,
-      tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
+      hasTickets: true,
       registered: true,
       paymentPending: false,
       canResumeCheckout: false,
       cancelled: false,
       paid: false,
-      invoicedRegistrationId: null,
       joinLink: null,
-      supportEmail: 'help@acme.example',
     })
   })
 
@@ -1118,7 +1159,7 @@ describe('event.register', () => {
     ).rejects.toMatchObject({
       code: 'TICKET_UNCLAIMED',
       defined: true,
-      message: expect.stringMatching(/sign in.*claim/i),
+      message: expect.stringMatching(/open your tickets.*claim/i),
     })
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
@@ -1283,10 +1324,10 @@ describe('event.register', () => {
       expect(sent?.subject).toBe("You're registered for Tech Summit")
       expect(sent?.text).toContain(joinLink)
       expect(sent?.html).toContain(joinLink)
-      expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+      expect(sent?.text).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
       expect(sent?.text).toContain('help@acme.example')
       expect(sent?.html).toContain('mailto:help@acme.example')
-      expect(sent?.text).toContain("Cancel your registration on the Event's page")
+      expect(sent?.text).toContain('Cancel your registration on your tickets page')
       expect(sent?.attachments).toEqual([
         {
           filename: `${org.eventSlug}.ics`,
@@ -1497,7 +1538,7 @@ describe('cancelling one ticket of an Order', () => {
             mailer: new InMemoryMailer(),
           }
         : undefined
-    const listed = (await viewOf(bea, org.code)).viewer?.tickets ?? []
+    const listed = (await ticketsOf(bea, org.code)).tickets
     const own = listed.find((ticket) => ticket.own)
     const theirs = listed.find((ticket) => !ticket.own)
     if (!own || !theirs) throw new Error('No Order of two tickets')
@@ -1858,6 +1899,7 @@ describe('event.cancelAttendeeRegistration', () => {
     expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
     expect(sent?.text).toContain('May 20, 2099')
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.text).not.toContain('/your-events/')
     expect(sent?.html).toContain(`http://localhost:3000/events/${org.eventSlug}`)
     expect(sent?.text).not.toContain('refund')
 
@@ -2015,46 +2057,31 @@ describe('event.getPublished for an attendee', () => {
     const other = await signedInPerson('Other')
     await register(attendee, org.code)
 
-    expect((await viewOf(attendee, org.code)).viewer).toEqual({
-      member: false,
-      tickets: [expect.objectContaining({ ticketType: 'General admission', own: true })],
-      registered: true,
-      paymentPending: false,
-      canResumeCheckout: false,
-      cancelled: false,
-      paid: false,
-      invoicedRegistrationId: null,
+    expect((await viewOf(attendee, org.code)).viewer).toMatchObject({
+      hasTickets: true,
+      joinLink: null,
+    })
+    expect(await ticketsOf(attendee, org.code)).toMatchObject({
+      tickets: [{ ticketType: 'General admission', own: true }],
       joinLink,
       supportEmail: 'help@acme.example',
     })
-    expect((await viewOf(other, org.code)).viewer).toEqual({
-      member: false,
-      tickets: [],
-      registered: false,
-      paymentPending: false,
-      canResumeCheckout: false,
-      cancelled: false,
-      paid: false,
-      invoicedRegistrationId: null,
-      joinLink: null,
-      supportEmail: null,
-    })
-
+    const empty = { tickets: [], invoices: [], joinLink: null, supportEmail: null, checkout: null }
+    expect(await ticketsOf(other, org.code)).toMatchObject(empty)
+    await expect(ticketsOf(signedOut(), org.code)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await cancelOwnTicket(attendee, org.code)
-
+    expect(await ticketsOf(attendee, org.code)).toMatchObject(empty)
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({
       cancelled: true,
-      joinLink: null,
-      supportEmail: null,
+      hasTickets: false,
     })
     expect((await viewOf(other, org.code)).viewer?.cancelled).toBe(false)
-
     await register(attendee, org.code)
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({
       registered: true,
       cancelled: false,
-      joinLink,
     })
+    expect(await ticketsOf(attendee, org.code)).toMatchObject({ joinLink })
   })
 
   it('shows active Order tickets only to their Buyer, even after cancelling their own ticket', async () => {
@@ -2064,29 +2091,25 @@ describe('event.getPublished for an attendee', () => {
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     const own = { ticketType: 'General admission', own: true }
     const unnamed = { ticketType: 'General admission', own: false }
-    expect((await viewOf(buyer, org.code)).viewer?.tickets).toMatchObject([own, unnamed])
-    expect((await viewOf(org.owner, org.code)).viewer?.tickets).toEqual([])
+    expect((await ticketsOf(buyer, org.code)).tickets).toMatchObject([own, unnamed])
+    expect((await ticketsOf(org.owner, org.code)).tickets).toEqual([])
     await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
     await cancelOwnTicket(buyer, org.code)
-    expect((await viewOf(buyer, org.code)).viewer?.tickets).toMatchObject([
-      unnamed,
-      unnamed,
-      unnamed,
-    ])
+    expect((await ticketsOf(buyer, org.code)).tickets).toMatchObject([unnamed, unnamed, unnamed])
   })
 
   it('tells the Buyer whether each ticket is claimed, and its Attendee only of their own ticket', async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const { buyer, attendee } = await orderForOthers(org)
 
-    expect((await viewOf(buyer, org.code)).viewer?.tickets).toEqual(
+    expect((await ticketsOf(buyer, org.code)).tickets).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ attendeeName: 'Ada', own: true, claimed: true }),
         expect.objectContaining({ attendeeName: 'Grace', own: false, claimed: true }),
         expect.objectContaining({ attendeeName: 'Lin', own: false, claimed: false }),
       ]),
     )
-    expect((await viewOf(attendee, org.code)).viewer?.tickets).toEqual([
+    expect((await ticketsOf(attendee, org.code)).tickets).toEqual([
       {
         id: expect.any(String),
         attendeeName: 'Grace',
@@ -2279,6 +2302,7 @@ describe('event.cancel', () => {
     expect(sent?.subject).toBe('Tech Summit was cancelled')
     expect(sent?.text).toContain('May 20, 2099')
     expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.text).not.toContain('/your-events/')
     expect(await call(event.listMine, undefined, { context: ada })).toEqual([])
     expect((await viewOf(ada, org.code)).viewer).toMatchObject({ registered: false })
   })
@@ -2509,7 +2533,7 @@ describe('event.update with Registrations', () => {
       'When: May 20, 2099, 9:00 AM GMT+3 to May 20, 2099, 5:00 PM GMT+3 (Europe/Athens) → May 21, 2099, 10:00 AM GMT+3 to May 21, 2099, 6:00 PM GMT+3 (Europe/Helsinki)',
     )
     expect(sent?.text).not.toContain('Where:')
-    expect(sent?.text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+    expect(sent?.text).toContain(`http://localhost:3000/your-events/${org.eventSlug}`)
     expect(sent?.attachments).toEqual([
       {
         filename: `${org.eventSlug}.ics`,

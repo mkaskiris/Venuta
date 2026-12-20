@@ -42,6 +42,7 @@ import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
 import {
+  claimWaitingTickets,
   sendAfterCommit,
   sendChangedTicket,
   sendOrderEmails,
@@ -88,37 +89,43 @@ export const event = {
   /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for
    * a signed-in Person, with whether their Registration is active, pending
-   * or cancelled; only a Member of its Org or a registered attendee gets the join
-   * link. Only the Buyer can resume Checkout or open their invoice.
+   * or cancelled; only a Member of its Org gets the join link here.
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
     if (!context.person) return { event: published, viewer: null }
-    const [membership, registration, tickets] = await Promise.all([
+    const [membership, registration] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
       findRegistration(db, input.code, context.person.id),
-      listVisibleTickets(db, input.code, context.person.id),
     ])
     const managed = membership && (await findEvent(db, membership.org.id, input.code))
     const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
     return {
       event: published,
       viewer: {
-        tickets,
+        ...registration,
         member: Boolean(membership),
-        registered: registration?.status === 'active',
-        paymentPending: registration?.status === 'pending',
-        canResumeCheckout: registration?.canResumeCheckout ?? false,
-        cancelled: registration?.status === 'cancelled',
-        paid: registration?.paid ?? false,
-        invoicedRegistrationId: registration?.invoicedRegistrationId ?? null,
-        joinLink: memberJoinLink ?? registration?.joinLink ?? null,
-        supportEmail: registration?.supportEmail ?? null,
+        joinLink: memberJoinLink,
       },
     }
   }),
+
+  getTickets: authed
+    .input(z.object({ code, orderId: z.string().min(1).max(100).optional() }))
+    .handler(async ({ context, input }) => {
+      const db = context.getDb()
+      const published = await findPublishedEvent(db, input.code)
+      if (!published) throw new ORPCError('NOT_FOUND')
+      // Someone may have bought them a ticket since they signed in.
+      await claimWaitingTickets({ ...context, db }, context.person)
+      const { title, slug, shortCode, timeZone, startsAt, endsAt, location } = published
+      return {
+        event: { title, slug, shortCode, timeZone, startsAt, endsAt, location },
+        ...(await listVisibleTickets(db, input.code, context.person.id, input.orderId)),
+      }
+    }),
 
   /**
    * The check-in token of each seat whose QR code the signed-in Person may show at the door

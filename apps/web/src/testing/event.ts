@@ -142,8 +142,8 @@ export function cancelTicket(context: ORPCContext, code: string, registrationId:
 
 /** Cancels the context's Person's own ticket for the Event with short code `code`, as its page lists it. */
 export async function cancelOwnTicket(context: ORPCContext, code: string) {
-  const { viewer } = await call(event.getPublished, { code }, { context })
-  const own = viewer?.tickets.find((ticket) => ticket.own)
+  const viewer = await call(event.getTickets, { code }, { context })
+  const own = viewer.tickets.find((ticket) => ticket.own)
   if (!own) throw new Error(`No ticket of their own for Event ${code}`)
   return cancelTicket(context, code, own.id)
 }

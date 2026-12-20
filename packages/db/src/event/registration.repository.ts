@@ -516,52 +516,69 @@ const listedFields = {
 /** An Event as "Your Events" lists it, and as the email for a cancelled Registration names it. */
 export type ListedEventRow = RowOf<typeof listedFields>
 
-/**
- * An active ticket takes precedence over a pending Order for other Attendees.
- * Fall back to a cancelled ticket to distinguish cancellation from never registering.
- */
+/** Public page flags. A Buyer can have active tickets for others alongside a pending Order. */
 export async function findCurrentRegistration(
   db: Db,
   shortCode: string,
   personId: string,
 ): Promise<
-  | (Pick<RegistrationRow, 'id' | 'status' | 'priceCents'> & {
-      buyerId: string
-      invoiceId: string | null
-      onlineUrl: string | null
-      orgId: string
-    })
+  | {
+      registered: boolean
+      paid: boolean
+      hasTickets: boolean
+      paymentPending: boolean
+      canResumeCheckout: boolean
+      cancelled: boolean
+    }
   | undefined
 > {
+  const held = eq(registration.personId, personId)
+  const active = eq(registration.status, 'active')
   const [found] = await db
     .select({
-      id: registration.id,
-      status: registration.status,
-      buyerId: order.personId,
-      invoiceId: payment.providerInvoiceId,
-      onlineUrl: event.onlineUrl,
-      orgId: event.organizationId,
-      priceCents: registration.priceCents,
+      registered: sql<boolean>`bool_or(coalesce(${held}, false) and ${active})`,
+      paid: sql<boolean>`bool_or(coalesce(${held}, false) and ${active} and ${registration.priceCents} > 0)`,
+      hasTickets: sql<boolean>`bool_or(${active})`,
+      paymentPending: sql<boolean>`bool_or(${registration.status} = 'pending')`,
+      canResumeCheckout: sql<boolean>`bool_or(${pendingOrderOf(personId)})`,
+      cancelled: sql<boolean>`bool_or(coalesce(${held}, false) and ${registration.status} = 'cancelled')`,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
-    .leftJoin(
-      payment,
+    .where(
       and(
-        eq(payment.organizationId, registration.organizationId),
-        eq(payment.orderId, registration.orderId),
+        eq(event.shortCode, shortCode),
+        or(eq(registration.personId, personId), eq(order.personId, personId)),
       ),
+    )
+    .groupBy(event.id)
+  return found
+}
+
+/** Without a return address, only an outstanding Checkout matters. */
+export async function findCheckoutOrder(
+  db: Db,
+  shortCode: string,
+  buyerId: string,
+  orderId?: string,
+): Promise<Pick<typeof order.$inferSelect, 'id' | 'status'> | null> {
+  const [found] = await db
+    .select({ id: order.id, status: order.status })
+    .from(order)
+    .innerJoin(
+      event,
+      and(eq(event.id, order.eventId), eq(event.organizationId, order.organizationId)),
     )
     .where(
       and(
         eq(event.shortCode, shortCode),
-        or(eq(registration.personId, personId), pendingOrderOf(personId)),
+        eq(order.personId, buyerId),
+        orderId ? eq(order.id, orderId) : eq(order.status, 'pending'),
       ),
     )
-    .orderBy(desc(eq(registration.status, 'active')), asc(eq(registration.status, 'cancelled')))
     .limit(1)
-  return found
+  return found ?? null
 }
 
 /**
@@ -604,6 +621,9 @@ export async function listVisibleTickets(
 ): Promise<
   (RowOf<typeof ticketFields> & {
     orderId: string | null
+    orgId: string
+    joinLink: string | null
+    invoiced: boolean
     own: boolean
     edit: { version: number; email: string | null } | null
   })[]
@@ -614,6 +634,9 @@ export async function listVisibleTickets(
   const rows = await db
     .select({
       ...ticketFields,
+      orgId: event.organizationId,
+      joinLink: sql<string | null>`case when ${claimed} then ${event.onlineUrl} end`,
+      invoiced: sql<boolean>`${bought} and ${payment.providerInvoiceId} is not null`,
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
       editable: sql<boolean>`${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,
@@ -624,6 +647,13 @@ export async function listVisibleTickets(
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
     .innerJoin(ticketType, joinItsTicketType)
+    .leftJoin(
+      payment,
+      and(
+        eq(payment.organizationId, registration.organizationId),
+        eq(payment.orderId, registration.orderId),
+      ),
+    )
     .where(
       and(eq(event.shortCode, shortCode), or(bought, claimed), eq(registration.status, 'active')),
     )

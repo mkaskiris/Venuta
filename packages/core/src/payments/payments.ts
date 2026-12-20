@@ -39,7 +39,7 @@ export interface Payments {
   readAccount(accountId: string): Promise<Result<PaymentAccount, PaymentsFailure>>
   /**
    * A hosted checkout for one Order, charged directly on the Org's account
-   * `accountId`, that expires at `expiresAt`. Sends the buyer back to `returnUrl`.
+   * `accountId`, that expires at `expiresAt`. Returns the Buyer to `successUrl` after paying or `cancelUrl` on leaving.
    */
   createCheckout(checkout: CheckoutRequest): Promise<Result<Checkout, PaymentsFailure>>
   /**
@@ -80,7 +80,8 @@ export interface CheckoutRequest {
   currency: string
   expiresAt: Date
   buyerEmail: string
-  returnUrl: string
+  successUrl: string
+  cancelUrl: string
   /** Markdown shown above the pay button saying paying accepts the Org's terms; null when it has none. */
   termsAgreement: string | null
   /** Issues an invoice once paid: requires the buyer's company name and billing address, and asks for their VAT ID. */

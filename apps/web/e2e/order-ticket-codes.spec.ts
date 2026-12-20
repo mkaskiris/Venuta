@@ -19,10 +19,9 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
     { name: 'Grace Hopper', email: guest },
   ])
   const code = shortCodeOf(slug)
-  const { viewer } = await buyer.rpc<{ viewer: { tickets: { id: string; own: boolean }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const viewer = await buyer.rpc<{ tickets: { id: string; own: boolean }[] }>('event/getTickets', {
+    code,
+  })
   const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
     code,
   })
@@ -42,13 +41,13 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
   ] as const) {
     const own = address === buyer.email
     const email = await emailTo(address, subject)
-    expect(email.Text).toContain(`/events/${slug}`)
+    expect(email.Text).toContain(`/your-events/${slug}`)
     expect(email.Attachments.map((part) => part.FileName)).toEqual(own ? [`${slug}.ics`] : [])
     expect(email.Inline.map((part) => part.ContentType)).toEqual(['image/png'])
     await page.goto(`${mailpitUrl}/view/${email.ID}.html`)
-    await expect(page.getByRole('link', { name: 'View the Event' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
       'href',
-      new RegExp(`/events/${slug}$`),
+      new RegExp(`/your-events/${slug}$`),
     )
     if (!own) await expect(page.getByText('General admission · Grace Hopper')).toBeVisible()
     const token = await scan(page.getByAltText(label, { exact: true }))

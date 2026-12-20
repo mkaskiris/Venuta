@@ -1,5 +1,6 @@
 import {
   changedTicketEmail,
+  claimTickets,
   type Mailer,
   type OrderTicket,
   orderEmailCodes,
@@ -97,6 +98,16 @@ export async function sendOrderEmails(
       ticket.id,
     )
   }
+}
+
+/** Links the tickets waiting for the Person's verified email to them, and emails each new code. */
+export async function claimWaitingTickets(
+  context: { db: Db; mailer: Mailer; baseUrl: string },
+  person: { id: string; email: string; emailVerified: boolean },
+) {
+  if (!person.emailVerified) return
+  const changes = await claimTickets(context.db, person.id, person.email)
+  for (const change of changes) await sendChangedTicket(context, change)
 }
 
 export async function sendChangedTicket(

@@ -22,6 +22,7 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as EventsSlugRouteImport } from './routes/events/$slug'
 import { Route as InvitationsIdRouteImport } from './routes/invitations/$id'
 import { Route as OrgsOrgSlugRouteImport } from './routes/orgs/$orgSlug'
+import { Route as YourEventsSlugRouteImport } from './routes/your-events/$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
@@ -97,6 +98,11 @@ const OrgsOrgSlugRoute = OrgsOrgSlugRouteImport.update({
   path: '/orgs/$orgSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const YourEventsSlugRoute = YourEventsSlugRouteImport.update({
+  id: '/your-events/$slug',
+  path: '/your-events/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/events/$slug': typeof EventsSlugRoute
   '/invitations/$id': typeof InvitationsIdRoute
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
+  '/your-events/$slug': typeof YourEventsSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/events/$slug': typeof EventsSlugRoute
   '/invitations/$id': typeof InvitationsIdRoute
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
+  '/your-events/$slug': typeof YourEventsSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/events/$slug': typeof EventsSlugRoute
   '/invitations/$id': typeof InvitationsIdRoute
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
+  '/your-events/$slug': typeof YourEventsSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/events/$slug'
     | '/invitations/$id'
     | '/orgs/$orgSlug'
+    | '/your-events/$slug'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/events/$slug'
     | '/invitations/$id'
     | '/orgs/$orgSlug'
+    | '/your-events/$slug'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
@@ -281,6 +292,7 @@ export interface FileRouteTypes {
     | '/events/$slug'
     | '/invitations/$id'
     | '/orgs/$orgSlug'
+    | '/your-events/$slug'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
@@ -306,6 +318,7 @@ export interface RootRouteChildren {
   EventsSlugRoute: typeof EventsSlugRoute
   InvitationsIdRoute: typeof InvitationsIdRoute
   OrgsOrgSlugRoute: typeof OrgsOrgSlugRoute
+  YourEventsSlugRoute: typeof YourEventsSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
@@ -410,6 +423,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgsOrgSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/your-events/$slug': {
+      id: '/your-events/$slug'
+      path: '/your-events/$slug'
+      fullPath: '/your-events/$slug'
+      preLoaderRoute: typeof YourEventsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -490,6 +510,7 @@ const rootRouteChildren: RootRouteChildren = {
   EventsSlugRoute: EventsSlugRoute,
   InvitationsIdRoute: InvitationsIdRoute,
   OrgsOrgSlugRoute: OrgsOrgSlugRoute,
+  YourEventsSlugRoute: YourEventsSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,

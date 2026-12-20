@@ -642,39 +642,42 @@ export function undoCheckIn(
   })
 }
 
-/**
- * Only an active Registration reveals payment details, the join link and support email.
- */
 export async function findRegistration(db: Db, shortCode: string, personId: string) {
   const found = await registrations.findCurrentRegistration(db, shortCode, personId)
-  if (!found) return undefined
-  switch (found.status) {
-    case 'cancelled':
-    case 'pending':
-      return {
-        status: found.status,
-        canResumeCheckout: found.status === 'pending' && found.buyerId === personId,
-        paid: false,
-        invoicedRegistrationId: null,
-        joinLink: null,
-        supportEmail: null,
-      }
-    case 'active':
-      return {
-        status: found.status,
-        canResumeCheckout: false,
-        paid: found.priceCents > 0,
-        invoicedRegistrationId: found.buyerId === personId && found.invoiceId ? found.id : null,
-        joinLink: found.onlineUrl,
-        supportEmail: await supportEmailOf(db, found.orgId),
-      }
-    default:
-      return found.status satisfies never
+  return {
+    registered: found?.registered ?? false,
+    hasTickets: found?.hasTickets ?? false,
+    paid: found?.paid ?? false,
+    paymentPending: found?.paymentPending ?? false,
+    canResumeCheckout: found?.canResumeCheckout ?? false,
+    cancelled: !!found?.cancelled && !found.registered && !found.paymentPending,
   }
 }
 
-export function listVisibleTickets(db: Db, shortCode: string, personId: string) {
-  return registrations.listVisibleTickets(db, shortCode, personId)
+export async function listVisibleTickets(
+  db: Db,
+  shortCode: string,
+  personId: string,
+  orderId?: string,
+) {
+  // Read the Order first so a completed Checkout always includes the newly activated tickets.
+  const checkout = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
+  const rows = await registrations.listVisibleTickets(db, shortCode, personId)
+  const supportEmail = rows[0] ? await supportEmailOf(db, rows[0].orgId) : null
+  const joinLink = rows.find((row) => row.own)?.joinLink ?? null
+  const invoices = new Map<string, string>()
+  const tickets = rows.map(({ orgId: _, joinLink: __, invoiced, ...ticket }) => {
+    if (invoiced && ticket.orderId && !invoices.has(ticket.orderId))
+      invoices.set(ticket.orderId, ticket.id)
+    return ticket
+  })
+  return {
+    tickets,
+    supportEmail,
+    joinLink,
+    checkout,
+    invoices: Array.from(invoices, ([orderId, registrationId]) => ({ orderId, registrationId })),
+  }
 }
 
 /**

@@ -121,8 +121,8 @@ export class StripePayments implements Payments {
           }),
           client_reference_id: checkout.orderId,
           metadata: { order_id: checkout.orderId },
-          success_url: checkout.returnUrl,
-          cancel_url: checkout.returnUrl,
+          success_url: checkout.successUrl,
+          cancel_url: checkout.cancelUrl,
         },
         onAccount,
       )

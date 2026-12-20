@@ -4,6 +4,7 @@ import {
   checkIn,
   createEvent,
   createOrg,
+  endEvent,
   newEmail,
   publishEvent,
   publishedEvent,
@@ -42,6 +43,11 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
 
   await page.getByRole('button', { name: 'Register' }).click()
   await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(page.getByText(joinLink)).toHaveCount(0)
+  await expect(page.getByText(supportEmail)).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'View invoice' })).toHaveCount(0)
+  await shot('event-link')
+  await page.getByRole('link', { name: 'View your tickets' }).click()
   await expect(page.getByText(joinLink)).toBeVisible()
   await expect(page.getByRole('link', { name: supportEmail })).toHaveAttribute(
     'href',
@@ -61,12 +67,16 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await shot('your-events')
   await page.getByRole('link', { name: 'Tech Summit' }).click()
 
+  await page.getByRole('link', { name: 'View your tickets' }).click()
   await page
     .getByRole('button', { name: 'Cancel this General admission ticket (Your ticket)' })
     .click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText("This can't be undone")
   await dialog.getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(page.getByText('This account has no tickets for this Event.')).toBeVisible()
+  await shot('no-tickets')
+  await page.getByRole('link', { name: 'View the Event' }).click()
   await expect(page.getByRole('button', { name: 'Register' })).toBeVisible()
   await expect(page.getByText(joinLink)).toHaveCount(0)
   await shot('cancelled')
@@ -150,6 +160,7 @@ test('a Buyer sees the new quantity limit after another Person takes a place', a
   await expect(quantity).toHaveValue('3')
   await shot('updated-limit')
   await page.getByRole('button', { name: 'Register' }).click()
+  await page.getByRole('link', { name: 'View your tickets' }).click()
   await expect(page.getByText('Unnamed', { exact: true })).toHaveCount(2)
   await shot('three-tickets')
 })
@@ -180,6 +191,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await second.getByLabel('Email').fill(guest)
   await submit.click()
   await expect(page.getByText("You're registered")).toBeVisible()
+  await page.getByRole('link', { name: 'View your tickets' }).click()
   const graceTicket = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(graceTicket.getByText('Unclaimed', { exact: true })).toBeVisible()
   const ownTicket = page.getByRole('listitem').filter({ hasText: 'Your ticket' })
@@ -187,7 +199,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await shot('named-tickets')
   const email = await emailTo(guest, 'You have a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
-  expect(email.Text).toContain(`/events/${slug}`)
+  expect(email.Text).toContain(`/your-events/${slug}`)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   const row = page.getByRole('row', { name: /Grace Hopper/ })
   await expect(row).toContainText(guest)
@@ -201,7 +213,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await shot('attendees')
   // Signing up with the named address claims the ticket.
   await signedInPerson(request, 'Grace Hopper', undefined, guest)
-  await gotoHydrated(page, `/events/${slug}`)
+  await gotoHydrated(page, `/your-events/${slug}`)
   await expect(graceTicket.getByText('Claimed', { exact: true })).toBeVisible()
   await graceTicket.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await shot('claimed-ticket')
@@ -223,16 +235,14 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await setOwnClientIp(page)
   const shot = screenshots(page)
   await gotoHydrated(page, await linkInEmailTo(email, 'You have a ticket for Tech Summit'))
-  await expect(page).toHaveURL(`/events/${slug}`)
-  const tickets = page.getByRole('region', { name: 'Tickets' })
-  await tickets.getByLabel('Email').fill(email)
-  await tickets.getByRole('button', { name: 'Email me a code' }).click()
-  const field = tickets.getByLabel('6-digit code')
-  await field.fill(await codeFor(email))
-  await tickets.scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Use an email code' }).click()
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: 'Email me a code' }).click()
+  await page.getByLabel('6-digit code').fill(await codeFor(email))
   await shot('sign-in-code')
-  await tickets.getByRole('button', { name: 'Sign in' }).click()
-  await expect(tickets.getByText("You're registered")).toBeVisible()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(`/your-events/${slug}`)
+  const tickets = page.getByRole('region', { name: 'Tickets' })
   await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
   await expect(tickets.getByRole('listitem').filter({ hasText: 'Ada King' })).toHaveCount(0)
   await tickets.scrollIntoViewIfNeeded()
@@ -242,7 +252,7 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await shot('your-events')
 })
 
-test('a Person whose ticket arrived after sign-in sees how to claim it when registering', async ({
+test('a Person whose ticket arrived after sign-in claims it on their tickets page', async ({
   page,
   request,
 }) => {
@@ -257,9 +267,14 @@ test('a Person whose ticket arrived after sign-in sees how to claim it when regi
   await expect(page.getByRole('group', { name: /Ticket 1/ }).getByLabel('Email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Register', exact: true }).click()
   const alert = page.getByRole('alert')
-  await expect(alert).toContainText('Sign in again to claim it.')
+  await expect(alert).toContainText('Open your tickets to claim it.')
   await alert.scrollIntoViewIfNeeded()
-  await shot('sign-in-to-claim')
+  await shot('open-tickets-to-claim')
+  await alert.getByRole('link', { name: 'View your tickets' }).click()
+  await expect(page.getByText('Your ticket', { exact: true })).toBeVisible()
+  await shot('claimed-on-tickets-page')
+  await page.getByRole('link', { name: 'View the Event' }).click()
+  await expect(page.getByText("You're registered")).toBeVisible()
 })
 
 test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads after a newer change', async ({
@@ -273,7 +288,7 @@ test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads af
   const shot = screenshots(page)
   const tickets = page.getByRole('region', { name: 'Tickets' })
   const unnamed = tickets.getByRole('listitem').filter({ hasText: 'Unnamed' })
-  await gotoHydrated(page, `/events/${slug}`)
+  await gotoHydrated(page, `/your-events/${slug}`)
   await unnamed.scrollIntoViewIfNeeded()
   await shot('unnamed-ticket')
   await unnamed.getByRole('button', { name: /Edit the attendee/ }).click()
@@ -290,9 +305,9 @@ test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads af
 
   await named.getByRole('button', { name: /Edit the attendee/ }).click()
   const code = shortCodeOf(slug)
-  const { viewer } = await buyer.rpc<{
-    viewer: { tickets: { id: string; edit: { version: number; email: string } | null }[] }
-  }>('event/getPublished', { code })
+  const viewer = await buyer.rpc<{
+    tickets: { id: string; edit: { version: number; email: string } | null }[]
+  }>('event/getTickets', { code })
   const ticket = viewer.tickets.find((each) => each.edit)
   if (!ticket?.edit) throw new Error('No editable ticket')
   await buyer.rpc('event/editAttendee', {
@@ -329,7 +344,7 @@ test('a Buyer cancels one ticket of their Order, which emails its Attendee, and 
   const shot = screenshots(page)
   const tickets = page.getByRole('region', { name: 'Tickets' })
   const grace = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
-  await gotoHydrated(page, `/events/${slug}`)
+  await gotoHydrated(page, `/your-events/${slug}`)
   await grace.scrollIntoViewIfNeeded()
   await shot('order')
 
@@ -366,7 +381,7 @@ test('a Buyer sees a checked-in ticket locked, with the rest of the Order editab
   const tickets = page.getByRole('region', { name: 'Tickets' })
   const grace = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   const own = tickets.getByRole('listitem').filter({ hasText: 'Your ticket' })
-  await gotoHydrated(page, `/events/${slug}`)
+  await gotoHydrated(page, `/your-events/${slug}`)
 
   await expect(grace).toContainText("Checked in, so it can't be changed or cancelled")
   await expect(grace.getByRole('button')).toHaveCount(0)
@@ -375,4 +390,22 @@ test('a Buyer sees a checked-in ticket locked, with the rest of the Order editab
   ).toBeVisible()
   await grace.getByText('Checked in').scrollIntoViewIfNeeded()
   await shot('checked-in-ticket')
+})
+
+test('a Buyer can still read tickets after the Event ends, without codes or actions', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  const buyer = await signInPage(page, 'Ada King')
+  await register(buyer, slug, 2)
+  await endEvent(slug)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const tickets = page.getByRole('region', { name: 'Tickets' })
+  await expect(tickets.getByRole('listitem')).toHaveCount(2)
+  await expect(tickets.getByRole('img')).toHaveCount(0)
+  await expect(tickets.getByRole('button')).toHaveCount(0)
+  await shot('ended')
 })

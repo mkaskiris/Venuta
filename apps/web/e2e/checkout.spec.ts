@@ -9,6 +9,9 @@ import {
   newEmail,
   password,
   publishEvent,
+  publishedEvent,
+  recordPayment,
+  registerAsSold,
   signedInPerson,
   signInPage,
   supportEmail,
@@ -18,7 +21,7 @@ import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
-import { deliverCheckoutCompleted, refundInStripe } from './stripe'
+import { deliverCheckoutCompleted, deliverEvent, refundInStripe } from './stripe'
 
 // Stripe's card form is an Elements iframe on its hosted page.
 const cardForm = (page: Page) => page.frameLocator('iframe[title="Secure embedded form frame"]')
@@ -63,7 +66,7 @@ async function fillTestCard(page: Page) {
 }
 
 /**
- * Pays the filled-in Checkout, delivers its webhook and expects the Event page
+ * Pays the filled-in Checkout, delivers its webhook and expects the tickets page
  * to say so. Returns the payment's id.
  */
 async function payAndExpectRegistered(
@@ -76,11 +79,11 @@ async function payAndExpectRegistered(
   // Stripe sometimes drops the first Pay click on a form with billing address fields.
   await expect(async () => {
     await pay.click({ timeout: 5_000 })
-    await page.waitForURL(new RegExp(`/events/${slug}$`), { timeout: 15_000 })
+    await page.waitForURL(new RegExp(`/your-events/${slug}[?]orderId=`), { timeout: 15_000 })
   }).toPass({ timeout: 60_000 })
+  await expect(page.getByText('Confirming your payment…')).toBeVisible()
   const paymentId = await deliverCheckoutCompleted(request, checkoutUrl, accountId)
-  await gotoHydrated(page, `/events/${slug}`)
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(page.getByText('Your ticket', { exact: true })).toBeVisible()
   return paymentId
 }
 
@@ -276,7 +279,8 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   const firstCheckoutUrl = await checkoutLoaded(page)
   await shot('first-checkout')
 
-  await gotoHydrated(page, `/events/${slug}`)
+  await page.locator(`a[href$="/events/${slug}"]`).click()
+  await expect(page).toHaveURL(`/events/${slug}`)
   await expect(page.getByText('Payment in progress')).toBeVisible()
   const startAgain = page.getByRole('button', { name: 'Pay again' })
   await expect(startAgain).toBeEnabled()
@@ -412,7 +416,7 @@ test('a Person who ticks "I need an invoice" can’t pay on Checkout without a c
   await shot('checkout-requires-company-and-address')
 })
 
-test('a Person who bought with an invoice opens the paid invoice from the Event page', async ({
+test('a Person who bought with an invoice opens the paid invoice from the tickets page', async ({
   page,
   request,
 }) => {
@@ -439,6 +443,9 @@ test('a Person who bought with an invoice opens the paid invoice from the Event 
   await expect(invoice.getByText(/VAT.*21%/).first()).toBeVisible()
   await expect(invoice.getByText('€21.00').first()).toBeVisible()
   await shot('hosted-invoice', invoice)
+  await page.getByRole('link', { name: 'View the Event' }).click()
+  await expect(invoiceLink).toHaveCount(0)
+  await expect(page.getByText(supportEmail)).toHaveCount(0)
 })
 
 test('a signed-out buyer opening the invoice link in their email signs in first, and another Person can’t open it', async ({
@@ -739,3 +746,55 @@ test('a Person who starts again is told the organizer can no longer take payment
   await expect(buy).toBeEnabled()
   await shot('start-again-refused')
 })
+
+for (const [outcome, direct] of [
+  ['completed', false],
+  ['expired', false],
+  ['completed', true],
+  ['expired', true],
+] as const) {
+  test(`the tickets page updates without a reload when Checkout is ${outcome}${direct ? ' on a direct visit' : ''}`, async ({
+    page,
+    request,
+  }) => {
+    const slug = await publishedEvent(request, { title: 'Tech Summit' })
+    const buyer = await signInPage(page, 'Ada King')
+    await registerAsSold(buyer, slug, { status: 'pending', priceCents: 12100 })
+    const accountId = 'acct_e2e'
+    const session = {
+      id: `cs_${crypto.randomUUID()}`,
+      payment_intent: `pi_${crypto.randomUUID()}`,
+      invoice: `in_${crypto.randomUUID()}`,
+    }
+    const orderId = await recordPayment(buyer, {
+      accountId,
+      checkoutId: session.id,
+      amountCents: 12100,
+    })
+    const shot = screenshots(page)
+    await gotoHydrated(
+      page,
+      direct ? `/your-events/${slug}` : `/your-events/${slug}?orderId=${orderId}`,
+    )
+    const confirming = page.getByText('Confirming your payment…')
+    const unfinished = page.getByText('You have a payment in progress for this Event.')
+    await expect(direct ? unfinished : confirming).toBeVisible()
+    await expect(direct ? confirming : unfinished).toHaveCount(0)
+    await shot(direct ? 'unfinished' : 'confirming')
+    await deliverEvent(request, `checkout.session.${outcome}`, accountId, session)
+    if (outcome === 'expired') {
+      if (direct) {
+        await expect(page.getByText('This account has no tickets for this Event.')).toBeVisible()
+        await page.getByRole('link', { name: 'View the Event' }).click()
+      }
+      await expect(page).toHaveURL(`/events/${slug}`)
+      await expect(page.getByRole('button', { name: 'Register' })).toBeEnabled()
+      await shot('try-again')
+    } else {
+      await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'View invoice' })).toBeVisible()
+      await expect(direct ? unfinished : confirming).toHaveCount(0)
+      await shot('confirmed')
+    }
+  })
+}
