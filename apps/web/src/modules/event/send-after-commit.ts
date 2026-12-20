@@ -1,9 +1,11 @@
 import {
+  changedTicketEmail,
   type Mailer,
   type OrderTicket,
   orderEmailCodes,
   type Recipient,
   type RegisteredEvent,
+  type TicketChange,
 } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import type * as registrationEmails from '#/modules/event/registration-email.server'
@@ -95,4 +97,18 @@ export async function sendOrderEmails(
       ticket.id,
     )
   }
+}
+
+export async function sendChangedTicket(
+  { db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
+  change: TicketChange,
+) {
+  await sendAfterCommit(
+    'Ticket replacement email',
+    async (emails) => {
+      const delivery = await changedTicketEmail(db, change)
+      if (delivery) await mailer.send(await emails.namedTicketEmail({ ...delivery, baseUrl }))
+    },
+    change.id,
+  )
 }

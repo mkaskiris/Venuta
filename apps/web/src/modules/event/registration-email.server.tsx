@@ -248,29 +248,31 @@ export async function namedTicketEmail({
 }: {
   to: string
   event: Pick<RegisteredEvent, 'slug' | 'title' | 'startsAt' | 'timeZone'>
-  buyer: string
+  buyer: string | null
   baseUrl: string
-  ticket?: OrderTicket & { number: number; token: string | null }
+  ticket: OrderTicket & { number: number; token: string | null }
 }): Promise<EmailMessage> {
-  const code = ticket && (await codeOf(ticket, ticket.number, ticket.token))
+  const code = await codeOf(ticket, ticket.number, ticket.token)
   const url = eventUrl(event.slug, baseUrl)
   const email = (
     <EventEmailFrame
       event={event}
       intro={
-        code
-          ? m.named_ticket_code_intro({ buyer, title: event.title })
-          : m.named_ticket_intro({ buyer, title: event.title })
+        buyer === null
+          ? m.replacement_ticket_intro({ title: event.title })
+          : code
+            ? m.named_ticket_code_intro({ buyer, title: event.title })
+            : m.named_ticket_intro({ buyer, title: event.title })
       }
     >
       <EventStart event={event} />
-      {ticket && code ? (
+      {code ? (
         <>
           <Text>
             {ticket.ticketType} · {holderOf(ticket)}
           </Text>
           <TicketCode code={code} />
-          <Text>{m.named_ticket_claim_hint()}</Text>
+          {buyer !== null ? <Text>{m.named_ticket_claim_hint()}</Text> : null}
         </>
       ) : null}
       <Button href={url}>{m.registration_email_view()}</Button>
@@ -280,7 +282,10 @@ export async function namedTicketEmail({
   return {
     from: sender,
     to: [{ email: to }],
-    subject: m.named_ticket_subject({ title: event.title }),
+    subject:
+      buyer === null
+        ? m.replacement_ticket_subject({ title: event.title })
+        : m.named_ticket_subject({ title: event.title }),
     html: await render(email),
     text: await render(email, { plainText: true }),
     ...(code ? { inlineImages: [code.image] } : {}),

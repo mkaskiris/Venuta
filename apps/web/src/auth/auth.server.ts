@@ -24,6 +24,7 @@ import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { z } from 'zod'
 import { canEditOrgContact, invitableRoles, memberRoles } from '#/auth/roles'
 import { sameSitePath, verifyEmailPath } from '#/lib/redirect'
+import { sendChangedTicket } from '#/modules/event/send-after-commit'
 import {
   existingAccountEmail,
   invitationEmail,
@@ -125,7 +126,9 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           after: async (session) => {
             const { internalAdapter } = await auth.$context
             const person = await internalAdapter.findUserById(session.userId)
-            if (person?.emailVerified) await claimTickets(db, person.id, person.email)
+            if (!person?.emailVerified) return
+            const changes = await claimTickets(db, person.id, person.email)
+            for (const change of changes) await sendChangedTicket({ db, mailer, baseUrl }, change)
           },
         },
       },

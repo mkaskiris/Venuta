@@ -22,6 +22,7 @@ export {
   type CancelledRegistration,
   cancelAttendeeRegistration,
   cancelRegistration,
+  changedTicketEmail,
   checkInAttendee,
   checkInByCode,
   claimTickets,
@@ -36,6 +37,7 @@ export {
   type RegisteredEvent,
   registerForEvent,
   startCheckoutAgain,
+  type TicketChange,
   undoCheckIn,
 } from './registration.ts'
 export {

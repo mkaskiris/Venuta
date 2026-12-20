@@ -8,6 +8,7 @@ import type { EventFormInput } from '#/modules/event/event-input'
 import { profile } from '#/modules/identity/profile.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  authPost,
   contextOf,
   createTestAuth,
   emailOf,
@@ -365,6 +366,7 @@ describe('editing an unclaimed ticket', () => {
     expect(await tokenOf(buyer, unnamed.id)).not.toBe(token)
     expect(mailer.sent).toHaveLength(1)
     const [message] = sentTo(mailer, guest.email)
+    expect(message?.inlineImages).toHaveLength(1)
     expect(message?.subject).toBe('You have a ticket for Tech Summit')
     expect(message?.text).toContain('Ada King')
     expect(message?.text).toContain(`${buyer.baseUrl}/events/${org.eventSlug}`)
@@ -382,6 +384,7 @@ describe('editing an unclaimed ticket', () => {
     expect(moved).not.toBe(ticket.checkInToken)
 
     expect(org.mailer.sent.map((message) => message.to)).toEqual([[{ email: renamed.email }]])
+    expect(org.mailer.sent[0]?.inlineImages).toHaveLength(1)
     await signUpVerifiedAndSignIn(services.auth, services.mailer, old)
     expect(await rowOf(org.owner, ticket.id)).toMatchObject({
       personId: null,
@@ -394,6 +397,24 @@ describe('editing an unclaimed ticket', () => {
     await signUpVerifiedAndSignIn(services.auth, services.mailer, renamed)
     const person = await personByEmail(services.db, renamed.email)
     expect(await rowOf(org.owner, ticket.id)).toMatchObject({ personId: person?.id })
+  })
+
+  it('keeps the online invitation without a code and sends nothing on claim', async () => {
+    const org = await orgWithPublishedEvent({
+      namedTickets: true,
+      location: { kind: 'online', url: 'https://meet.example.com/summit' },
+    })
+    await orderNamedTickets(org, [guest])
+    const [ticket] = await registrationsOf(org.owner, org.id)
+    if (!ticket) throw new Error('Missing ticket')
+    org.mailer.clear()
+    const input = newSignUp('Lin')
+    await editAttendee(org.owner, org.code, ticket, { name: input.name, email: input.email })
+    expect(org.mailer.sent).toMatchObject([{ to: [{ email: input.email }] }])
+    expect(org.mailer.sent[0]?.inlineImages).toBeUndefined()
+    const { auth, mailer } = createTestAuth()
+    await signUpVerifiedAndSignIn(auth, mailer, input)
+    expect(mailer.sent.some((message) => message.text?.includes(org.eventSlug))).toBe(false)
   })
 
   it('changes only the name without emailing or counting an email change', async () => {
@@ -508,7 +529,7 @@ describe('editing an unclaimed ticket', () => {
   })
 
   describe('naming the Buyer’s own email', () => {
-    it('links the ticket to the Buyer without emailing them', async () => {
+    it('links the ticket to the Buyer and emails their new code once', async () => {
       const { org, ticketOf } = await orderedFor([guest, lin])
       const email = await emailOf(org.owner)
       const owner = await personByEmail(org.owner.getDb(), email)
@@ -521,7 +542,7 @@ describe('editing an unclaimed ticket', () => {
         attendeeEmail: email,
       })
       expect(await tokenOf(org.owner, ticket.id)).not.toBe(ticket.checkInToken)
-      expect(org.mailer.sent).toEqual([])
+      expect(org.mailer.sent).toMatchObject([{ to: [{ email }], inlineImages: [{}] }])
       expect((await viewOf(org.owner, org.code)).viewer).toMatchObject({ registered: true })
     })
 
@@ -542,7 +563,7 @@ describe('editing an unclaimed ticket', () => {
         personId: null,
         attendeeEmail: email,
       })
-      expect(org.mailer.sent).toEqual([])
+      expect(org.mailer.sent).toMatchObject([{ to: [{ email }], inlineImages: [{}] }])
     })
 
     it('refuses it while the Buyer’s own ticket carries that email', async () => {
@@ -658,6 +679,45 @@ describe('claiming tickets at sign-in', () => {
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: true })
   })
 
+  it('emails each newly claimed active ticket once through verified sign-in', async () => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp('Grace')
+    await signUpVerifiedAndSignIn(auth, mailer, input)
+    const first = await orgWithPublishedEvent({ namedTickets: true })
+    const second = await orgWithPublishedEvent({ namedTickets: true })
+    const ended = await orgWithPublishedEvent({ namedTickets: true })
+    for (const org of [first, second, ended]) await orderNamedTickets(org, [input])
+    await moveEvent(ended.owner, ended.id, past)
+    mailer.clear()
+
+    for (let i = 0; i < 2; i++) {
+      const response = await authPost(auth, '/sign-in/email', input)
+      expect(response.status).toBe(200)
+      expect(mailer.sent).toHaveLength(2)
+      for (const org of [first, second]) {
+        const message = mailer.sent.find((mail) => mail.text?.includes(org.eventSlug))
+        expect(message?.to).toEqual([{ email: input.email }])
+        expect(message?.inlineImages).toHaveLength(1)
+      }
+    }
+  })
+
+  it('keeps sign-in successful when replacement delivery fails', async () => {
+    const { auth, mailer } = createTestAuth()
+    const input = newSignUp('Grace')
+    await signUpVerifiedAndSignIn(auth, mailer, input)
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [input])
+    mailer.failFor(input.email)
+    using log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await authPost(auth, '/sign-in/email', input)
+
+    expect(response.status).toBe(200)
+    const [ticket] = await registrationsOf(org.owner, org.id)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('failed'), [ticket?.id])
+  })
+
   it('claims active and pending tickets across Orgs, skipping cancelled and other addresses', async () => {
     const services = createTestAuth()
     const input = newSignUp('Grace')
@@ -671,6 +731,7 @@ describe('claiming tickets at sign-in', () => {
     await cancelEvent(cancelled.owner, cancelled, cancelled.current.version)
 
     const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    expect(services.mailer.sent.filter((message) => message.inlineImages)).toHaveLength(1)
     const attendee = testContext(services, headers)
     const person = await personByEmail(services.db, input.email)
     const claimed = { personId: person?.id, attendeeEmail: input.email, attendeeName: named.name }
@@ -726,6 +787,7 @@ describe('claiming tickets at sign-in', () => {
 
     expect(await services.auth.api.getSession({ headers })).toBeTruthy()
     const person = await personByEmail(services.db, input.email)
+    expect(services.mailer.sent.filter((message) => message.inlineImages)).toHaveLength(1)
     expect(await registrationsOf(marked.owner, marked.id)).toEqual([ticket])
     const [claimedOther] = await registrationsOf(other.owner, other.id)
     expect(claimedOther).toMatchObject({ personId: person?.id })

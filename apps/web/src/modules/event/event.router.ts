@@ -41,7 +41,11 @@ import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
 import { eventFormInput } from '#/modules/event/event-input'
-import { sendAfterCommit, sendOrderEmails } from '#/modules/event/send-after-commit'
+import {
+  sendAfterCommit,
+  sendChangedTicket,
+  sendOrderEmails,
+} from '#/modules/event/send-after-commit'
 import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
@@ -205,22 +209,8 @@ export const event = {
         input.attendee,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      const { version, invite } = orThrow(result, errors)
-      if (invite) {
-        await sendAfterCommit(
-          `Named ticket email for Event ${input.code}`,
-          async (emails) => {
-            await context.mailer.send(
-              await emails.namedTicketEmail({
-                ...invite,
-                to: invite.email,
-                baseUrl: context.baseUrl,
-              }),
-            )
-          },
-          input.registrationId,
-        )
-      }
+      const { version, change } = orThrow(result, errors)
+      if (change) await sendChangedTicket({ ...context, db: context.getDb() }, change)
       return { version }
     }),
 

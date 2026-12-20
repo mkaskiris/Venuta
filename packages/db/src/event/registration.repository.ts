@@ -241,7 +241,7 @@ export async function claim(
   of: LockedEvent,
   id: string,
   personId: string,
-): Promise<void> {
+): Promise<Pick<typeof registration.$inferSelect, 'status' | 'checkInToken'>> {
   const [claimed] = await tx
     .update(registration)
     .set({ personId, checkInToken: newCheckInToken })
@@ -253,8 +253,12 @@ export async function claim(
         isNull(registration.checkedInAt),
       ),
     )
-    .returning({ id: registration.id })
+    .returning({
+      checkInToken: registration.checkInToken,
+      status: registration.status,
+    })
   if (!claimed) throw new Error(`Registration ${id} changed under the Event lock`)
+  return claimed
 }
 
 const attendeeEditFields = {
@@ -313,7 +317,7 @@ export async function editAttendee(
   of: LockedEvent,
   which: { id: string; version: number },
   attendee: { name: string; email: string; personId: string | null; emailChanged: boolean },
-): Promise<number> {
+): Promise<Pick<typeof registration.$inferSelect, 'version' | 'checkInToken'>> {
   const [edited] = await tx
     .update(registration)
     .set({
@@ -334,9 +338,9 @@ export async function editAttendee(
         isNull(registration.checkedInAt),
       ),
     )
-    .returning({ version: registration.version })
+    .returning({ version: registration.version, checkInToken: registration.checkInToken })
   if (!edited) throw new Error(`Registration ${which.id} changed under the Event lock`)
-  return edited.version
+  return edited
 }
 
 const pendingOrderOf = (buyerId: string): SQL | undefined =>
@@ -703,6 +707,50 @@ export function ticketsForEmail(
           : eq(registration.attendeeEmail, guestEmail),
       ),
     )
+}
+
+/** Match the exact holder change, even if the address has since changed away and back. */
+export async function changedTicketForEmail(
+  db: Db,
+  change: Pick<
+    typeof registration.$inferSelect,
+    'organizationId' | 'eventId' | 'id' | 'checkInToken'
+  > & { email: string },
+): Promise<
+  | {
+      ticketType: string
+      attendeeName: string | null
+      event: Pick<typeof event.$inferSelect, 'title' | 'shortCode' | 'startsAt' | 'timeZone'> &
+        TicketCodeRow['event']
+    }
+  | undefined
+> {
+  const [seat] = await db
+    .select({
+      ticketType: ticketType.name,
+      attendeeName: registration.attendeeName,
+      event: {
+        ...codeFields.event,
+        title: event.title,
+        shortCode: event.shortCode,
+        startsAt: event.startsAt,
+        timeZone: event.timeZone,
+      },
+    })
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(ticketType, joinItsTicketType)
+    .where(
+      and(
+        eq(registration.organizationId, change.organizationId),
+        eq(registration.eventId, change.eventId),
+        eq(registration.id, change.id),
+        eq(registration.status, 'active'),
+        eq(registration.attendeeEmail, change.email),
+        eq(registration.checkInToken, change.checkInToken),
+      ),
+    )
+  return seat
 }
 
 const attendeeFields = {

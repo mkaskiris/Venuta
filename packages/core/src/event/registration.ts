@@ -22,15 +22,28 @@ import { vatAmountCents } from './vat.ts'
 
 export async function claimTickets(db: Db, personId: string, verifiedEmail: string) {
   const email = verifiedEmail.toLowerCase()
+  const changes: TicketChange[] = []
   for (const key of await registrations.listUnclaimedEvents(db, email)) {
-    await events.withLockedEvent(db, key, async (tx, event) => {
+    const change = await events.withLockedEvent(db, key, async (tx, event) => {
       const live = await registrations.findClaimState(tx, event, personId, email)
       if (live.some((ticket) => ticket.personId === personId)) return
       // A checked-in ticket keeps the holder it was admitted as.
       const ticket = live.find((ticket) => ticket.personId === null && !ticket.checkedIn)
-      if (ticket) await registrations.claim(tx, event, ticket.id, personId)
+      if (!ticket) return
+      const claimed = await registrations.claim(tx, event, ticket.id, personId)
+      if (claimed.status !== 'active') return
+      return {
+        organizationId: event.organizationId,
+        eventId: event.id,
+        id: ticket.id,
+        checkInToken: claimed.checkInToken,
+        email,
+        recipientId: personId,
+      }
     })
+    if (change) changes.push(change)
   }
+  return changes
 }
 
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
@@ -276,8 +289,7 @@ const maxAttendeeEmailChanges = 5
 /**
  * Names the Attendee of the active, unclaimed ticket `registrationId` from the Order of
  * `buyer`, until the Event starts, from the ticket's `version`. Naming the Buyer's own email
- * links the ticket to them unless they hold a live ticket for the Event already. `invite` is
- * whom to send the named-ticket email, set when the email changed to someone else's.
+ * links the ticket to them unless they hold a live ticket for the Event already.
  * Undefined when the Event has no such ticket from the Buyer's Order.
  */
 export async function editAttendee(
@@ -289,7 +301,7 @@ export async function editAttendee(
   attendee: TicketAttendee,
 ): Promise<
   | Result<
-      { version: number; invite: NamedTicketInvite | null },
+      { version: number; change: TicketChange | null },
       | 'TICKET_CHECKED_IN'
       | 'TICKET_NOT_EDITABLE'
       | 'REGISTRATION_CLOSED'
@@ -301,67 +313,87 @@ export async function editAttendee(
 > {
   const now = new Date()
   const buyerEmail = buyer.email.toLowerCase()
-  const edited = await events.withLockedEvent(
-    db,
-    { publicShortCode: shortCode },
-    async (tx, event) => {
-      const found = await registrations.findOfBuyer(tx, event, registrationId, buyer.id)
-      if (!found) return undefined
-      if (found.checkedIn) return fail('TICKET_CHECKED_IN')
-      if (found.status !== 'active' || found.personId !== null) return fail('TICKET_NOT_EDITABLE')
-      if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
-      if (found.version !== version) return fail('REGISTRATION_CONFLICT')
-      const emailChanged = attendee.email !== found.attendeeEmail
-      let personId: string | null = null
-      if (emailChanged) {
-        if (found.attendeeEmailChanges >= maxAttendeeEmailChanges)
-          return fail('ATTENDEE_EMAIL_LIMIT')
-        const others = await registrations.findLiveOthers(
-          tx,
-          event,
-          found.id,
-          attendee.email,
-          buyer.id,
-        )
-        if (others.some((other) => other.attendeeEmail === attendee.email))
-          return fail('ATTENDEE_DUPLICATE')
-        const holdsOne = others.some((other) => other.personId === buyer.id)
-        if (attendee.email === buyerEmail && !holdsOne) personId = buyer.id
-      }
-      const saved = await registrations.editAttendee(tx, event, found, {
-        ...attendee,
-        personId,
-        emailChanged,
-      })
-      const { title, startsAt, timeZone } = event
-      const invited = emailChanged && attendee.email !== buyerEmail
-      return ok({
-        version: saved,
-        event: { title, startsAt, timeZone, shortCode: event.shortCode },
-        invited,
-      })
-    },
-  )
-  if (!edited?.ok) return edited
-  const { version: saved, event, invited } = edited.value
-  if (!invited) return ok({ version: saved, invite: null })
-  const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
-  if (!shown) throw new Error(`Person ${buyer.id} not found`)
-  return ok({
-    version: saved,
-    invite: {
-      email: attendee.email,
-      buyer: shown.name,
-      event: { ...event, slug: eventSlug(event.title, event.shortCode) },
-    },
+  return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
+    const found = await registrations.findOfBuyer(tx, event, registrationId, buyer.id)
+    if (!found) return undefined
+    if (found.checkedIn) return fail('TICKET_CHECKED_IN')
+    if (found.status !== 'active' || found.personId !== null) return fail('TICKET_NOT_EDITABLE')
+    if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    if (found.version !== version) return fail('REGISTRATION_CONFLICT')
+    const emailChanged = attendee.email !== found.attendeeEmail
+    let personId: string | null = null
+    if (emailChanged) {
+      if (found.attendeeEmailChanges >= maxAttendeeEmailChanges) return fail('ATTENDEE_EMAIL_LIMIT')
+      const others = await registrations.findLiveOthers(
+        tx,
+        event,
+        found.id,
+        attendee.email,
+        buyer.id,
+      )
+      if (others.some((other) => other.attendeeEmail === attendee.email))
+        return fail('ATTENDEE_DUPLICATE')
+      const holdsOne = others.some((other) => other.personId === buyer.id)
+      if (attendee.email === buyerEmail && !holdsOne) personId = buyer.id
+    }
+    const saved = await registrations.editAttendee(tx, event, found, {
+      ...attendee,
+      personId,
+      emailChanged,
+    })
+    return ok({
+      version: saved.version,
+      change: emailChanged
+        ? {
+            organizationId: event.organizationId,
+            eventId: event.id,
+            id: found.id,
+            checkInToken: saved.checkInToken,
+            email: attendee.email,
+            ...(attendee.email === buyerEmail
+              ? { recipientId: buyer.id }
+              : { invitedBy: buyer.id }),
+          }
+        : null,
+    })
   })
 }
 
-/** Whom to send the named-ticket email for an edited ticket, from which Buyer, about which Event. */
-type NamedTicketInvite = {
+export type TicketChange = {
+  organizationId: string
+  eventId: string
+  id: string
+  checkInToken: string
   email: string
-  buyer: string
-  event: Pick<RegisteredEvent, 'title' | 'startsAt' | 'timeZone' | 'slug'>
+} & ({ invitedBy: string } | { recipientId: string })
+
+export async function changedTicketEmail(db: Db, change: TicketChange) {
+  const inviting = 'invitedBy' in change
+  const personId = inviting ? change.invitedBy : change.recipientId
+  const person = (await findPersonsAsShown(db, [personId])).get(personId)
+  if (!person || (!inviting && person.email.toLowerCase() !== change.email)) return
+  const seat = await registrations.changedTicketForEmail(db, change)
+  if (!seat) return
+  const { event, ticketType, attendeeName } = seat
+  const now = new Date()
+  const admits = admitsCheckIns({ ...event, inPerson: event.onlineUrl === null }, now)
+  const onlineInvite =
+    inviting && event.onlineUrl !== null && event.status === 'published' && now < event.endsAt
+  if (!admits && !onlineInvite) return
+  return {
+    to: change.email,
+    buyer: inviting ? person.name : null,
+    event: { ...event, slug: eventSlug(event.title, event.shortCode) },
+    ticket: {
+      id: change.id,
+      attendeeEmail: change.email,
+      attendeeName,
+      ticketType,
+      own: !inviting,
+      number: 1,
+      token: admits ? change.checkInToken : null,
+    },
+  }
 }
 
 /**
