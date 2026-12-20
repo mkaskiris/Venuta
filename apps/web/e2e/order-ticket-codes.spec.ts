@@ -1,27 +1,9 @@
-import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
-import jsQR from 'jsqr'
 import { createEvent, createOrg, newEmail, publishEvent, register, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo, mailpitUrl } from './mailpit'
+import { scan } from './scan'
 import { screenshots } from './shots'
-
-async function scan(page: Page, label: string) {
-  const image = page.getByAltText(label, { exact: true })
-  await expect(image).toBeVisible()
-  const { pixels, width, height } = await image.evaluate(async (img: HTMLImageElement) => {
-    await img.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = img.naturalWidth
-    canvas.height = img.naturalHeight
-    const { width, height } = canvas
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('No canvas context')
-    context.drawImage(img, 0, 0)
-    return { pixels: Array.from(context.getImageData(0, 0, width, height).data), width, height }
-  })
-  return jsQR(new Uint8ClampedArray(pixels), width, height)?.data
-}
 
 test('the Buyer and their guest can each scan their own ticket in Mailpit without signing in', async ({
   page,
@@ -69,7 +51,7 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
       new RegExp(`/events/${slug}$`),
     )
     if (!own) await expect(page.getByText('General admission · Grace Hopper')).toBeVisible()
-    const token = await scan(page, label)
+    const token = await scan(page.getByAltText(label, { exact: true }))
     const seat = viewer.tickets.find((ticket) => ticket.own === own)
     expect(codes.some((item) => item.id === seat?.id && item.checkInToken === token)).toBe(true)
     if (own) await shot('buyer-confirmation')
@@ -99,7 +81,11 @@ test('the Buyer can scan a separate code for every unnamed seat in one confirmat
   await page.goto(`${mailpitUrl}/view/${email.ID}.html`)
   const remaining = new Set(codes.map((item) => item.checkInToken))
   for (const [index, holder] of ['Your ticket', 'Unnamed', 'Unnamed'].entries()) {
-    const token = await scan(page, `QR code for ticket ${index + 1}: General admission, ${holder}`)
+    const token = await scan(
+      page.getByAltText(`QR code for ticket ${index + 1}: General admission, ${holder}`, {
+        exact: true,
+      }),
+    )
     expect(token && remaining.delete(token)).toBe(true)
   }
   expect(remaining.size).toBe(0)

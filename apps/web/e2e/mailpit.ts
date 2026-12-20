@@ -13,11 +13,11 @@ interface MailpitSearch {
   messages: { ID: string }[]
 }
 
-async function latestMessageIdTo(to: string, subject?: string): Promise<string | undefined> {
+export async function messagesTo(to: string, subject?: string) {
   const query = encodeURIComponent(`to:"${to}"${subject ? ` subject:"${subject}"` : ''}`)
   const response = await fetch(`${mailpitUrl}/api/v1/search?query=${query}`)
   const search = (await response.json()) as MailpitSearch
-  return search.messages[0]?.ID
+  return search.messages
 }
 
 /**
@@ -27,7 +27,7 @@ async function latestMessageIdTo(to: string, subject?: string): Promise<string |
 export async function emailTo(to: string, subject?: string) {
   let id: string | undefined
   await expect
-    .poll(async () => (id = await latestMessageIdTo(to, subject)), {
+    .poll(async () => (id = (await messagesTo(to, subject))[0]?.ID), {
       message: `email to ${to}`,
       timeout: 15_000,
     })

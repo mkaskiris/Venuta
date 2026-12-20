@@ -1,5 +1,5 @@
 import { call } from '@orpc/server'
-import { completeCheckout, type EmailMessage } from '@venuta/core'
+import { claimTickets, completeCheckout, type EmailMessage, editAttendee } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -8,6 +8,7 @@ import {
   createTestAuth,
   emailOf,
   newSignUp,
+  personByEmail,
   sentTo,
   signedInPerson,
   signUpVerifiedAndSignIn,
@@ -16,13 +17,14 @@ import {
   buy,
   cancelTicket,
   moveEvent,
+  orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   past,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
-import { sendOrderEmails } from './send-after-commit'
+import { sendChangedTicket, sendOrderEmails } from './send-after-commit'
 
 /** Each inline part’s label in this recipient’s HTML, matched by content ID. */
 function labelsIn(message: EmailMessage | undefined) {
@@ -187,6 +189,31 @@ describe('ticket codes in Order emails', () => {
       buyerEmail,
       ...replacements.map(({ email }) => email),
     ])
+  })
+
+  it('skips a superseded assignment and a claim whose address changed before delivery', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [original])
+    const db = org.owner.getDb()
+    const buyer = await personByEmail(db, await emailOf(org.owner))
+    const guest = await personByEmail(db, await emailOf(await signedInPerson('Lin')))
+    const [seat] = await db
+      .select()
+      .from(schema.registration)
+      .where(eq(schema.registration.eventId, org.id))
+    if (!buyer || !guest || !seat) throw new Error('Missing ticket or Person')
+    const edit = await editAttendee(db, org.code, seat.id, buyer, seat.version, guest)
+    if (!edit?.ok || !edit.value.change) throw new Error('Missing assignment')
+    const [claim] = await claimTickets(db, guest.id, guest.email)
+    if (!claim) throw new Error('Missing claim')
+    const delivery = { db, mailer: new InMemoryMailer(), baseUrl: org.owner.baseUrl }
+    await sendChangedTicket(delivery, edit.value.change)
+    await db
+      .update(schema.person)
+      .set({ email: newSignUp().email })
+      .where(eq(schema.person.id, guest.id))
+    await sendChangedTicket(delivery, claim)
+    expect(delivery.mailer.sent).toEqual([])
   })
 
   const noCodes = {
