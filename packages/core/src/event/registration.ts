@@ -76,6 +76,8 @@ export async function startCheckoutAgain(
 ): Promise<Registered | undefined> {
   const held = await checkouts.findHeldOf(db, shortCode, buyer.id)
   if (!held) return undefined
+  if ((await findRegistration(db, shortCode, buyer.id)).registered)
+    return fail('ALREADY_REGISTERED')
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
@@ -649,7 +651,7 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
     hasTickets: found?.hasTickets ?? false,
     paid: found?.paid ?? false,
     paymentPending: found?.paymentPending ?? false,
-    canResumeCheckout: found?.canResumeCheckout ?? false,
+    canResumeCheckout: !!found?.canResumeCheckout && !found.registered,
     cancelled: !!found?.cancelled && !found.registered && !found.paymentPending,
   }
 }

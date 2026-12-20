@@ -1340,7 +1340,7 @@ describe('event.register', () => {
       expect(ics).toContain('DTSTART:20990520T060000Z')
       expect(ics).toContain(`SEQUENCE:${org.current.version}`)
       expect(ics).toContain(`LOCATION:${joinLink}`)
-      expect(ics).toContain(`URL:http://localhost:3000/events/${org.eventSlug}`)
+      expect(ics).toContain(`URL:http://localhost:3000/your-events/${org.eventSlug}`)
     })
 
     it('gives an in-person Event’s venue and no join link', async () => {

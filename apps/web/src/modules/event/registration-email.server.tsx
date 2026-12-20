@@ -57,7 +57,7 @@ function calendarFile(
     startsAt: event.startsAt,
     endsAt: event.endsAt,
     location: placeOf(event.location),
-    url: eventUrl(event.slug, baseUrl),
+    url: ticketsUrl(event.slug, baseUrl),
     stamp: new Date(),
     sequence: event.version,
   })

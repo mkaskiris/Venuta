@@ -22,6 +22,7 @@ import {
   cancelEvent,
   cancelOwnTicket,
   moveEvent,
+  orderNamedTickets,
   orgWithPaidTicketType,
   type PublishedEventInput,
   past,
@@ -1423,6 +1424,26 @@ describe('starting a paid Checkout again', () => {
     expect(pending.find((row) => row.attendeeName === 'Grace')?.personId).toBeNull()
   })
 
+  it('keeps the original Checkout payable when the Buyer has since claimed a ticket', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
+    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+    })
+    await orderNamedTickets(org, [{ name: 'Ada', email: await emailOf(buyer) }])
+    await call(event.getTickets, { code: org.code }, { context: buyer })
+    expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
+      registered: true,
+      paymentPending: true,
+      canResumeCheckout: false,
+    })
+    await expect(
+      call(event.startCheckoutAgain, { code: org.code }, { context: buyer }),
+    ).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
+    expect(org.payments.checkouts).toMatchObject([{ status: 'open' }])
+  })
+
   it('restarts the whole mixed Order with the same ticket for the Buyer', async () => {
     const org = await orgWithPaidTicketType({ capacity: 2 })
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
@@ -1632,6 +1653,9 @@ describe('starting a paid Checkout again', () => {
       defined: true,
     })
 
+    expect(
+      (await call(event.getTickets, { code: org.code }, { context: buyer })).checkout,
+    ).toBeNull()
     const sales = await salesOf(org)
     expect(sales.registeredCount).toBe(0)
     expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)

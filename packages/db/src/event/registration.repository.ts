@@ -344,7 +344,7 @@ export async function editAttendee(
 }
 
 const pendingOrderOf = (buyerId: string): SQL | undefined =>
-  and(eq(order.personId, buyerId), eq(registration.status, 'pending'))
+  and(eq(order.personId, buyerId), eq(order.status, 'pending'), eq(registration.status, 'pending'))
 
 type RegisterState = {
   existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
@@ -565,16 +565,15 @@ export async function findCheckoutOrder(
 ): Promise<Pick<typeof order.$inferSelect, 'id' | 'status'> | null> {
   const [found] = await db
     .select({ id: order.id, status: order.status })
-    .from(order)
-    .innerJoin(
-      event,
-      and(eq(event.id, order.eventId), eq(event.organizationId, order.organizationId)),
-    )
+    .from(registration)
+    .innerJoin(order, joinItsOrder)
+    .innerJoin(event, joinItsEvent)
     .where(
       and(
         eq(event.shortCode, shortCode),
         eq(order.personId, buyerId),
-        orderId ? eq(order.id, orderId) : eq(order.status, 'pending'),
+        orderId ? eq(order.id, orderId) : undefined,
+        or(orderId ? ne(order.status, 'pending') : undefined, pendingOrderOf(buyerId)),
       ),
     )
     .limit(1)
