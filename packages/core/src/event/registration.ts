@@ -603,8 +603,8 @@ export async function listTicketCodes(db: Db, shortCode: string, personId: strin
 }
 
 /**
- * Recheck the holder after commit, before each send. A missing seat no longer belongs in
- * this email. A null code still allows the invitation, e.g. for an online Event.
+ * Recheck the recipient after commit. Skip a stale address entirely. A null code still
+ * allows the invitation, e.g. for an online Event.
  */
 export async function orderEmailCodes(
   db: Db,
@@ -621,16 +621,17 @@ export async function orderEmailCodes(
     guestEmail,
   )
   const recipient = guestEmail ?? buyer.email.toLowerCase()
-  const holders = await findPersonsAsShown(
-    db,
-    seats.flatMap((seat) => (seat.personId ? [seat.personId] : [])),
-  )
+  // A guest address is unique among the Event's live seats. The Buyer can hold many unnamed ones.
+  const recipientId = guestEmail === null ? buyer.id : seats[0]?.personId
+  if (recipientId) {
+    const current = (await findPersonsAsShown(db, [recipientId])).get(recipientId)
+    if (current?.email.toLowerCase() !== recipient) return undefined
+  }
   const codes = new Map<string, string | null>()
   const now = new Date()
   for (const seat of seats) {
     const ticket = tickets.find((ticket) => ticket.id === seat.id)
     if (ticket?.attendeeEmail !== seat.attendeeEmail) continue
-    if (seat.personId && holders.get(seat.personId)?.email.toLowerCase() !== recipient) continue
     const admits = admitsCheckIns({ ...seat.event, inPerson: seat.event.onlineUrl === null }, now)
     codes.set(seat.id, admits ? seat.checkInToken : null)
   }

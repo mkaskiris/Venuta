@@ -58,6 +58,7 @@ export async function sendOrderEmails(
     what,
     async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, tickets, null)
+      if (!codes) return
       await mailer.send(
         await emails.registrationEmail({
           to: buyer.email,
@@ -79,7 +80,7 @@ export async function sendOrderEmails(
       what,
       async (emails) => {
         const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
-        const token = codes.get(ticket.id)
+        const token = codes?.get(ticket.id)
         if (token === undefined) return
         await mailer.send(
           await emails.namedTicketEmail({

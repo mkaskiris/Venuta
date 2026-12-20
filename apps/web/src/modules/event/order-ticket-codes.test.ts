@@ -1,5 +1,5 @@
 import { call } from '@orpc/server'
-import type { EmailMessage } from '@venuta/core'
+import { completeCheckout, type EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -15,6 +15,7 @@ import {
 import { buy, moveEvent, orgWithPaidTicketType, orgWithPublishedEvent, past } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
+import { sendOrderEmails } from './send-after-commit'
 
 /** Each inline part’s label in this recipient’s HTML, matched by content ID. */
 function labelsIn(message: EmailMessage | undefined) {
@@ -93,6 +94,31 @@ describe('ticket codes in Order emails', () => {
       expect.stringMatching(/VIP, Lin$/),
     ])
     expect(mailer.sent).toHaveLength(3)
+  })
+
+  it('withholds the confirmation and unnamed codes from a stale Buyer address after commit', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Ada')
+    const { checkoutId } = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 2 }],
+    })
+    const db = buyer.getDb()
+    const registered = await completeCheckout(db, {
+      accountId: org.accountId,
+      checkoutId,
+      paymentId: `pi_${checkoutId}`,
+      invoiceId: null,
+    })
+    if (!registered) throw new Error('No completed Order')
+    await db
+      .update(schema.person)
+      .set({ email: newSignUp().email })
+      .where(eq(schema.person.id, registered.buyer.id))
+    const mailer = new InMemoryMailer()
+
+    await sendOrderEmails({ db, mailer, baseUrl: buyer.baseUrl }, 'Registration email', registered)
+
+    expect(mailer.sent).toHaveLength(0)
   })
 
   it('excludes the stored Attendee address when it no longer belongs to the claimant', async () => {
