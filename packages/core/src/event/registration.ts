@@ -666,7 +666,7 @@ export async function listVisibleTickets(
   const checkout = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
   const rows = await registrations.listVisibleTickets(db, shortCode, personId)
   const supportEmail = rows[0] ? await supportEmailOf(db, rows[0].orgId) : null
-  const joinLink = rows.find((row) => row.own)?.joinLink ?? null
+  const joinLink = rows.find((row) => row.joinLink)?.joinLink ?? null
   const invoices = new Map<string, string>()
   const tickets = rows.map(({ orgId: _, joinLink: __, invoiced, ...ticket }) => {
     if (invoiced && ticket.orderId && !invoices.has(ticket.orderId))
