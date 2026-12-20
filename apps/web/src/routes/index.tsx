@@ -7,7 +7,7 @@ import { Button } from '#/components/ui/button'
 import { StubPanel } from '#/components/ui/card'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { myEventsQuery } from '#/modules/event/event.queries'
-import { formatInZone } from '#/modules/event/wall-clock'
+import { PersonalEvents } from '#/modules/event/personal-events'
 import {
   myInvitationsQuery,
   roleLabel,
@@ -83,33 +83,16 @@ function SignedIn({ person }: { person: Me }) {
   )
 }
 
-/** The Events the signed-in Person is registered for that haven't ended, soonest first. */
 function MyEvents() {
   const events = useQuery(myEventsQuery())
-  if (!events.data?.length) return null
-
   return (
     <section className="space-y-3 border-b pb-5">
-      <h2 className="text-sm font-medium text-muted-foreground">{m.home_your_events_title()}</h2>
-      <ul className="space-y-2">
-        {events.data.map((event) => (
-          <li
-            key={event.shortCode}
-            className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
-          >
-            <Link
-              to="/events/$slug"
-              params={{ slug: event.slug }}
-              className="wrap-anywhere font-semibold"
-            >
-              {event.title}
-            </Link>
-            <span className="shrink-0 text-sm text-muted-foreground">
-              {formatInZone(event.startsAt, event.timeZone)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <h2 className="text-sm font-medium">
+        <Link className="inline-flex items-center gap-2" to="/your-events" preload={false}>
+          {m.home_your_events_title()} <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </h2>
+      {events.data?.length ? <PersonalEvents items={events.data} /> : null}
     </section>
   )
 }

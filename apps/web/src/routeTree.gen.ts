@@ -22,6 +22,7 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as EventsSlugRouteImport } from './routes/events/$slug'
 import { Route as InvitationsIdRouteImport } from './routes/invitations/$id'
 import { Route as OrgsOrgSlugRouteImport } from './routes/orgs/$orgSlug'
+import { Route as YourEventsIndexRouteImport } from './routes/your-events/index'
 import { Route as YourEventsSlugRouteImport } from './routes/your-events/$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
@@ -98,6 +99,11 @@ const OrgsOrgSlugRoute = OrgsOrgSlugRouteImport.update({
   path: '/orgs/$orgSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const YourEventsIndexRoute = YourEventsIndexRouteImport.update({
+  id: '/your-events/',
+  path: '/your-events/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const YourEventsSlugRoute = YourEventsSlugRouteImport.update({
   id: '/your-events/$slug',
   path: '/your-events/$slug',
@@ -165,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/invitations/$id': typeof InvitationsIdRoute
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/your-events/$slug': typeof YourEventsSlugRoute
+  '/your-events/': typeof YourEventsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -190,6 +197,7 @@ export interface FileRoutesByTo {
   '/invitations/$id': typeof InvitationsIdRoute
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/your-events/$slug': typeof YourEventsSlugRoute
+  '/your-events': typeof YourEventsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/invitations/$id': typeof InvitationsIdRoute
   '/orgs/$orgSlug': typeof OrgsOrgSlugRoute
   '/your-events/$slug': typeof YourEventsSlugRoute
+  '/your-events/': typeof YourEventsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -243,6 +252,7 @@ export interface FileRouteTypes {
     | '/invitations/$id'
     | '/orgs/$orgSlug'
     | '/your-events/$slug'
+    | '/your-events/'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
@@ -268,6 +278,7 @@ export interface FileRouteTypes {
     | '/invitations/$id'
     | '/orgs/$orgSlug'
     | '/your-events/$slug'
+    | '/your-events'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
@@ -293,6 +304,7 @@ export interface FileRouteTypes {
     | '/invitations/$id'
     | '/orgs/$orgSlug'
     | '/your-events/$slug'
+    | '/your-events/'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
@@ -319,6 +331,7 @@ export interface RootRouteChildren {
   InvitationsIdRoute: typeof InvitationsIdRoute
   OrgsOrgSlugRoute: typeof OrgsOrgSlugRoute
   YourEventsSlugRoute: typeof YourEventsSlugRoute
+  YourEventsIndexRoute: typeof YourEventsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
@@ -423,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgsOrgSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/your-events/': {
+      id: '/your-events/'
+      path: '/your-events'
+      fullPath: '/your-events/'
+      preLoaderRoute: typeof YourEventsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/your-events/$slug': {
       id: '/your-events/$slug'
       path: '/your-events/$slug'
@@ -511,6 +531,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvitationsIdRoute: InvitationsIdRoute,
   OrgsOrgSlugRoute: OrgsOrgSlugRoute,
   YourEventsSlugRoute: YourEventsSlugRoute,
+  YourEventsIndexRoute: YourEventsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,

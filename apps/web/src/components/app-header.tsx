@@ -53,6 +53,9 @@ function HeaderMenu({
         collisionPadding={16}
         className="z-50 grid max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) gap-4 overflow-y-auto rounded-md border bg-popover p-4 text-sm text-foreground shadow-lg"
       >
+        <Link to="/your-events" preload={false} className="font-semibold">
+          {m.home_your_events_title()}
+        </Link>
         {children}
       </Popover.Content>
     </Popover.Root>

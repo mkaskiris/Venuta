@@ -82,9 +82,19 @@ export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })
 }
 
-/** The Events the signed-in Person is registered for that haven't ended. */
+/** Home previews upcoming Events with live tickets. */
 export function myEventsQuery() {
   return orpc.event.listMine.queryOptions()
+}
+
+export function personalEventsQuery(section: 'upcoming' | 'past') {
+  return orpc.event.listPersonal.infiniteOptions({
+    input: (cursor: string | undefined) => ({ section, cursor }),
+    ...paging,
+    staleTime: 0,
+    refetchOnMount: false,
+    retry: false,
+  })
 }
 
 export function ticketsQuery(code: string, orderId?: string) {
@@ -106,6 +116,7 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
     queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey }),
+    queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),
   ])
 }
 

@@ -104,6 +104,10 @@ test('an owner navigates the Org and switches Orgs from Events', async ({ page, 
   await events.click()
   await expect(page.getByRole('link', { name: 'Design Assembly' })).toBeVisible()
   await switcher.click()
+  await expect(header.getByRole('link', { name: 'Your Events' })).toHaveAttribute(
+    'href',
+    '/your-events',
+  )
   const menu = header.getByRole('navigation', { name: 'Your organizations' })
   await expect(menu.getByRole('link', { name: other.name })).toBeVisible()
   await fitsViewport(page)
