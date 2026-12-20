@@ -39,7 +39,6 @@ describe('creating an Org', () => {
       id: created?.id,
       name: 'Acme Events',
       slug,
-      logo: null,
       supportEmail: 'help@acme.example',
       termsUrl: null,
       role: 'owner',
@@ -158,8 +157,9 @@ describe('creating an Org', () => {
   })
 
   it.each([
-    ['not a URL', 'acme.png'],
-    ['a javascript: URL', 'javascript:alert(1)'],
+    ['a URL', 'https://example.com/acme.png'],
+    ['an object key', 'org/acme.png'],
+    ['null', null],
   ])('rejects a logo that is %s and creates nothing', async (_, logo) => {
     const context = await signedInPerson('Grace')
     const slug = newSlug()
@@ -171,25 +171,6 @@ describe('creating an Org', () => {
       }),
     ).rejects.toMatchObject({ status: 'BAD_REQUEST', body: { code: 'INVALID_ORG_LOGO' } })
     expect(await orgWithSlug(context, slug)).toBeUndefined()
-  })
-
-  it('stores a valid logo, trimmed', async () => {
-    const context = await signedInPerson('Grace')
-    const slug = newSlug()
-
-    await context.getAuth().api.createOrganization({
-      body: {
-        name: 'Acme',
-        slug,
-        supportEmail: 'help@acme.example',
-        logo: '  https://example.com/acme.png  ',
-      },
-      headers: context.headers,
-    })
-
-    expect(await orgWithSlug(context, slug)).toMatchObject({
-      logo: 'https://example.com/acme.png',
-    })
   })
 
   it('refuses anonymous calls', async () => {
@@ -212,7 +193,7 @@ function updateOrg(context: ORPCContext, organizationId: string, data: Record<st
 }
 
 describe('editing an Org', () => {
-  it('lets the owner change the name and logo, over HTTP', async () => {
+  it('lets the owner change the name over HTTP', async () => {
     const { owner, orgId, slug } = await ownedOrg()
 
     const response = await authPost(
@@ -220,7 +201,7 @@ describe('editing an Org', () => {
       '/organization/update',
       {
         organizationId: orgId,
-        data: { name: 'Acme Events', logo: 'https://example.com/acme.png' },
+        data: { name: 'Acme Events' },
       },
       undefined,
       owner.headers,
@@ -229,7 +210,6 @@ describe('editing an Org', () => {
     expect(response.status).toBe(200)
     expect(await orgWithSlug(owner, slug)).toMatchObject({
       name: 'Acme Events',
-      logo: 'https://example.com/acme.png',
     })
   })
 
@@ -313,9 +293,9 @@ describe('editing an Org', () => {
   })
 
   it.each([
-    ['not a URL', 'acme.png'],
-    ['a javascript: URL', 'javascript:alert(1)'],
-    ['over 2048 characters', `https://example.com/${'a'.repeat(2029)}`],
+    ['a URL', 'https://example.com/acme.png'],
+    ['an object key', 'org/acme.png'],
+    ['null', null],
   ])('rejects a logo that is %s and changes nothing', async (_, logo) => {
     const { owner, orgId, slug } = await ownedOrg()
 
@@ -323,23 +303,6 @@ describe('editing an Org', () => {
       status: 'BAD_REQUEST',
       body: { code: 'INVALID_ORG_LOGO' },
     })
-    expect(await orgWithSlug(owner, slug)).toMatchObject({ logo: null })
-  })
-
-  it('stores the logo trimmed', async () => {
-    const { owner, orgId, slug } = await ownedOrg()
-
-    await updateOrg(owner, orgId, { logo: '  https://example.com/acme.png  ' })
-
-    expect(await orgWithSlug(owner, slug)).toMatchObject({ logo: 'https://example.com/acme.png' })
-  })
-
-  it('clears the logo when it is null', async () => {
-    const { owner, orgId, slug } = await ownedOrg()
-    await updateOrg(owner, orgId, { logo: 'http://localhost:9000/logos/acme.png' })
-
-    await updateOrg(owner, orgId, { logo: null })
-
     expect(await orgWithSlug(owner, slug)).toMatchObject({ logo: null })
   })
 })

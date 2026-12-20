@@ -751,7 +751,7 @@ describe('event.getPublished', () => {
         location: { kind: 'online' },
         shortCode: created.shortCode,
         slug: created.slug,
-        org: { name: 'Acme', slug, logo: null, termsUrl: null },
+        org: { name: 'Acme', slug, termsUrl: null },
         status: 'published',
         soldOut: false,
         namedTickets: false,
@@ -842,17 +842,12 @@ describe('event.getPublished', () => {
     ['a signed-out visitor', 'signed out', null],
   ] as const)('gives %s the join link only as a Member', async (_, caller, viewer) => {
     const org = await orgWithPublishedEvent(onlineSummit)
-    const logo = 'https://acme.example/logo.svg'
-    await org.owner.getAuth().api.updateOrganization({
-      body: { organizationId: org.orgId, data: { logo } },
-      headers: org.owner.headers,
-    })
     const context =
       caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
 
     const page = await call(event.getPublished, { code: org.created.shortCode }, { context })
 
-    expect(page.event.org).toEqual({ name: 'Acme', slug: org.slug, logo, termsUrl: null })
+    expect(page.event.org).toEqual({ name: 'Acme', slug: org.slug, termsUrl: null })
     expect(page.viewer).toEqual(viewer)
   })
 

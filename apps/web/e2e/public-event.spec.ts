@@ -16,7 +16,7 @@ const desktop = { width: 1280, height: 800 }
 const phone = { width: 390, height: 844 }
 
 /** Tech Summit, a Published in-person Conference in Athens run by Acme Events. */
-function summit(request: APIRequestContext, capacity: number | null = null, logo?: string) {
+function summit(request: APIRequestContext, capacity: number | null = null) {
   return publishedEvent(
     request,
     {
@@ -26,7 +26,7 @@ function summit(request: APIRequestContext, capacity: number | null = null, logo
       ticketDescription: 'Main hall seating',
       capacity,
     },
-    { name: 'Acme Events', ...(logo && { logo }) },
+    { name: 'Acme Events' },
   )
 }
 
@@ -76,27 +76,14 @@ test('a visitor sees the Event’s poster, ticket stub, time, venue, host and de
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(page.getByText('Vasilissis Sofias, Athens')).toBeVisible()
   await expect(page.getByText('Hosted by Acme Events')).toBeVisible()
-  await expect(page.getByText('AE', { exact: true })).toBeVisible()
+  await expect(page.getByText('AE', { exact: true })).toHaveCount(0)
+  await expect(page.locator('main img')).toHaveCount(0)
   await expect(page.getByText('Talks and workshops.')).toBeVisible()
   const ticket = panel(page).getByRole('listitem').filter({ hasText: 'General admission' })
   await expect(ticket).toContainText('Main hall seating')
   await expect(ticket).toContainText('Free')
   await expect(panel(page).getByText('Prices include VAT.')).toHaveCount(0)
   await shootEveryLook(page, shot, 'event')
-})
-
-test('the host block shows the Org’s logo instead of its monogram', async ({ page, request }) => {
-  const logo = `${test.info().project.use.baseURL}/venuta.svg`
-  const slug = await summit(request, null, logo)
-  const shot = screenshots(page)
-
-  await gotoHydrated(page, `/events/${slug}`)
-
-  const host = page.getByText('Hosted by Acme Events')
-  await expect(page.locator(`img[src="${logo}"]`)).toBeVisible()
-  await expect(page.getByText('AE', { exact: true })).toHaveCount(0)
-  await host.scrollIntoViewIfNeeded()
-  await shot('host-logo')
 })
 
 /** Each Registration state of a viewer, arranged on Tech Summit, and what its ticket panel says. */

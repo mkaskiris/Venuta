@@ -4,9 +4,9 @@ import { fitsViewport, layoutShots } from './layout'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
-test('an owner edits the Org name, logo and support contact in its settings', async ({ page }) => {
+test('an owner edits the Org name and support contact in its settings', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme', logo: 'https://example.com/acme.png' })
+  const org = await createOrg(owner, { name: 'Acme' })
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}`)
@@ -15,16 +15,10 @@ test('an owner edits the Org name, logo and support contact in its settings', as
 
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByLabel('Name')).toHaveValue('Acme')
-  await expect(page.getByLabel('Logo URL')).toHaveValue('https://example.com/acme.png')
+  await expect(page.getByLabel('Logo URL')).toHaveCount(0)
   await shot('settings')
 
-  await page.getByLabel('Logo URL').fill('javascript:alert(1)')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('Enter a logo link starting with http:// or https://')).toBeVisible()
-  await shot('invalid-logo-rejected')
-
   await page.getByLabel('Name').fill('Acme Events')
-  await page.getByLabel('Logo URL').fill('https://example.com/acme-events.png')
   await expect(page.getByLabel('Support email')).toHaveValue(supportEmail)
   await page.getByLabel('Support email').fill('tickets@acme.example')
   await page.getByLabel('Terms URL').fill('https://acme.example/terms')
@@ -63,7 +57,6 @@ test("an owner's settings fit a phone, in light and dark", async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, {
     name: 'The Northwind Collective for Independent Designers',
-    logo: 'https://example.com/northwind-collective-for-independent-designers/logo.png',
     termsUrl: 'https://northwind-collective.example/legal/terms-and-conditions-of-sale',
   })
   const shot = screenshots(page)
