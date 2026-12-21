@@ -1,6 +1,14 @@
 import { currencies } from '@venuta/core/rules'
 import { cn } from 'cn'
-import { ArrowLeft, ArrowRight, Eye, ImagePlus } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Eye,
+  ImagePlus,
+} from 'lucide-react'
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
 import { Button } from '#/components/ui/button'
@@ -13,6 +21,7 @@ import { Textarea } from '#/components/ui/textarea'
 import { formatInZone, toInstant, wallClockPattern } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
+import { useSections } from './event-sections'
 import { FullImageCrop } from './full-image-crop'
 
 const layouts = [
@@ -62,7 +71,492 @@ function Choices<T extends string>({
   )
 }
 
+// Compare three ways to guide Event setup on /prototype-event?variant=A, B or C.
+const flows = [
+  { id: 'wizard', label: m.flow_wizard },
+  { id: 'workspace', label: m.flow_workspace },
+  { id: 'hybrid', label: m.flow_hybrid },
+] as const
+
+const stages = {
+  draft: m.events_status_draft,
+  published: m.events_status_published,
+  day: m.flow_day,
+  ended: m.flow_ended,
+}
+const sections = {
+  overview: m.org_overview_link,
+  details: m.flow_details,
+  media: m.flow_media,
+  tickets: m.events_public_tickets,
+  registration: m.flow_registration,
+  agenda: m.flow_agenda,
+  attendees: m.attendees_title,
+}
+type Section = keyof typeof sections
+const steps: readonly Section[] = [
+  'details',
+  'media',
+  'tickets',
+  'registration',
+  'agenda',
+  'overview',
+] as const
+
 export default function PrototypeEvent() {
+  return new URLSearchParams(window.location.search).has('images') ? <ImagePlayground /> : <Setup />
+}
+
+function PrototypeSwitcher({
+  flow,
+  change,
+}: {
+  flow: (typeof flows)[number]['id']
+  change: (flow: (typeof flows)[number]['id']) => void
+}) {
+  const index = flows.findIndex((item) => item.id === flow)
+  function cycle(direction: number) {
+    const next = (index + direction + flows.length) % flows.length
+    const url = new URL(window.location.href)
+    url.searchParams.set('variant', 'ABC'.charAt(next))
+    window.history.replaceState(window.history.state, '', url)
+    change(flows[next]?.id ?? 'hybrid')
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        document.querySelector('dialog[open],[role="dialog"]') ||
+        (e.target instanceof Element &&
+          e.target.closest(
+            'input,textarea,select,[contenteditable],.reactEasyCrop_Container,[aria-label^="Crop selection"]',
+          ))
+      )
+        return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        cycle(e.key === 'ArrowLeft' ? -1 : 1)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  return (
+    <div className="fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold/60 bg-black px-2 py-1 text-sm font-bold text-white shadow-xl">
+      <button
+        type="button"
+        className="cursor-pointer p-2 text-gold"
+        aria-label={m.flow_prev()}
+        onClick={() => cycle(-1)}
+      >
+        <ArrowLeft size={18} />
+      </button>
+      <span className="min-w-28 text-center" aria-live="polite">
+        {'ABC'.charAt(index)} · {flows[index]?.label()}
+      </span>
+      <button
+        type="button"
+        className="cursor-pointer p-2 text-gold"
+        aria-label={m.flow_next()}
+        onClick={() => cycle(1)}
+      >
+        <ArrowRight size={18} />
+      </button>
+    </div>
+  )
+}
+
+function Setup() {
+  const [flow, setFlow] = useState(
+    () =>
+      flows['ABC'.indexOf(new URLSearchParams(window.location.search).get('variant') || 'C')]?.id ??
+      'hybrid',
+  )
+  const [stage, setStage] = useState<keyof typeof stages>('draft')
+  const [page, setPage] = useState<Section>('details')
+  const [created, setCreated] = useState(false)
+  const [fields, setFields] = useState(() => new FormData())
+  const cover = usePicker()
+  const logo = usePicker()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const top = useRef<HTMLDivElement>(null)
+  const online = fields.get('location') === 'online'
+  const currency = String(fields.get('currency') || 'EUR')
+  const data = useSections(stage, online, currency)
+  const { tickets, questions, sessions, attendees, panels } = data
+  const checked = attendees.filter((a) => a.checkedIn).length
+  const draft = stage === 'draft'
+  const wizard = flow === 'wizard' && draft
+  const guided = flow !== 'workspace' && draft
+  const index = steps.indexOf(page)
+  const next = steps[index + 1]
+  const title = String(fields.get('title') || '').trim() || m.prototype_sample_title()
+  const editing = !!cover.file || !!logo.file
+  const setup = [
+    { id: 'details', text: title, done: true },
+    {
+      id: 'media',
+      text: editing
+        ? m.flow_pending()
+        : cover.result || logo.result
+          ? m.flow_added()
+          : m.flow_optional(),
+      done: !!(cover.result || logo.result) && !editing,
+    },
+    { id: 'tickets', text: tickets.map((t) => t.name).join(', '), done: true },
+    {
+      id: 'registration',
+      text: questions.length ? m.flow_questions({ count: questions.length }) : m.flow_optional(),
+      done: questions.length > 0,
+    },
+    {
+      id: 'agenda',
+      text: sessions.length ? m.flow_sessions({ count: sessions.length }) : m.flow_optional(),
+      done: sessions.length > 0,
+    },
+  ] satisfies { id: Section; text: string; done: boolean }[]
+  function go(section: Section) {
+    setPage(section)
+    top.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }
+  function simulate(value: string) {
+    const selected = Object.keys(stages).find((key) => key === value)
+    if (selected) setStage(selected as keyof typeof stages)
+    go('overview')
+  }
+  const openPreview = (
+    <Button size="sm" variant="outline" onClick={() => dialog.current?.showModal()}>
+      <Eye />
+      {m.prototype_preview()}
+    </Button>
+  )
+  const subtitle = {
+    wizard: m.flow_wizard_hint,
+    workspace: m.flow_workspace_hint,
+    hybrid: m.flow_hybrid_hint,
+  }
+  const setupNav = created && !wizard
+  const visibleSections = Object.entries(sections).filter(([id]) => id !== 'attendees' || !draft)
+  const stageAction = stage === 'day' && !online ? m.flow_checkin() : m.flow_view_attendees()
+  return (
+    <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-8">
+      <div
+        tabIndex={-1}
+        ref={top}
+        className="flex flex-wrap items-center justify-between gap-3 border-b py-4 outline-none"
+      >
+        <PrototypeSwitcher
+          flow={flow}
+          change={(value) => {
+            setFlow(value)
+            if (created && draft) go(value === 'wizard' ? 'media' : 'overview')
+          }}
+        />
+        <span className="text-sm text-muted-foreground">{m.prototype_note()}</span>
+        {created ? (
+          <Label>
+            {m.flow_simulate()}
+            <NativeSelect value={stage} onChange={(e) => simulate(e.target.value)}>
+              {Object.entries(stages).map(([id, label]) => (
+                <NativeSelectOption key={id} value={id}>
+                  {label()}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Label>
+        ) : null}
+      </div>
+      <header
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-4 py-7',
+          !created && 'mx-auto max-w-2xl',
+        )}
+      >
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+            {created ? stages[stage]() : m.flow_basics()}
+          </p>
+          <PosterHeadline size="compact">{created ? title : m.events_new_title()}</PosterHeadline>
+          {!created && <p className="text-sm text-muted-foreground">{subtitle[flow]()}</p>}
+        </div>
+        {created && (
+          <div className="flex flex-wrap gap-2">
+            {openPreview}
+            {draft && page !== 'overview' && (
+              <Button size="sm" onClick={() => go('overview')}>
+                {m.flow_review()}
+              </Button>
+            )}
+          </div>
+        )}
+      </header>
+      <div
+        className={cn(
+          'grid items-start gap-6',
+          setupNav ? 'lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12' : 'mx-auto max-w-2xl',
+        )}
+      >
+        {setupNav && (
+          <nav aria-label={m.flow_sections()}>
+            <div className="lg:hidden">
+              <NativeSelect
+                aria-label={m.flow_sections()}
+                value={page}
+                onChange={(e) => go(e.target.value as Section)}
+              >
+                {visibleSections.map(([id, label]) => (
+                  <NativeSelectOption key={id} value={id}>
+                    {label()}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="hidden space-y-1 lg:block">
+              {visibleSections.map(([id, label]) => (
+                <button
+                  type="button"
+                  key={id}
+                  aria-current={id === page ? 'page' : undefined}
+                  onClick={() => go(id as Section)}
+                  className="flex w-full items-center justify-between rounded-md px-4 py-3 text-left font-semibold hover:bg-muted aria-current:bg-primary aria-current:text-primary-foreground"
+                >
+                  {label()}
+                  {id === page && <ArrowRight size={16} />}
+                </button>
+              ))}
+            </div>
+          </nav>
+        )}
+        <div className="min-w-0 space-y-5">
+          {created && (
+            <div className="space-y-3">
+              {wizard && (
+                <div className="flex gap-1">
+                  {steps.map((step, i) => (
+                    <span
+                      key={step}
+                      className={cn('h-1 flex-1', i <= index ? 'bg-primary' : 'bg-muted')}
+                    />
+                  ))}
+                </div>
+              )}
+              <h2 className="text-3xl">
+                {wizard && (
+                  <span className="mr-3 text-muted-foreground">
+                    {index + 1}/{steps.length}
+                  </span>
+                )}
+                {page === 'overview' && wizard ? m.flow_review() : sections[page]()}
+              </h2>
+            </div>
+          )}
+          <div hidden={page !== 'details'}>
+            <Details single update={setFields} next={() => go('media')} compact={!created} />
+          </div>
+          {page === 'media' && (
+            <div className="grid items-start gap-6 md:grid-cols-[2fr_1fr]">
+              <Picker slot="cover" picker={cover} title={m.prototype_event_cover()} />
+              <Picker slot="square" picker={logo} title={m.prototype_square()} />
+            </div>
+          )}
+          {page in panels && panels[page as keyof typeof panels]}
+          {page === 'overview' &&
+            (draft ? (
+              <div className="space-y-5">
+                {flow === 'hybrid' && (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-5">
+                    <div>
+                      <h3 className="text-xl">{m.flow_guidance()}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{m.flow_optional_hint()}</p>
+                    </div>
+                    <Button variant="outline" onClick={() => go('media')}>
+                      {m.flow_guide()} <ArrowRight />
+                    </Button>
+                  </div>
+                )}
+                <p className="text-sm text-muted-foreground">
+                  {tickets.length === 1 && tickets[0]?.price === 0
+                    ? m.flow_ready()
+                    : m.flow_review_hint()}
+                </p>
+                <div
+                  className={
+                    flow === 'workspace'
+                      ? 'grid gap-3 sm:grid-cols-2'
+                      : 'divide-y rounded-lg border'
+                  }
+                >
+                  {setup.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => go(item.id)}
+                      className={cn(
+                        'flex w-full min-w-0 cursor-pointer items-center gap-3 p-4 text-left hover:bg-muted',
+                        flow === 'workspace' &&
+                          'rounded-lg border bg-card sm:flex-col sm:items-start sm:gap-2 sm:py-6',
+                      )}
+                    >
+                      {item.done ? (
+                        <CheckCircle2 size={18} className="shrink-0 text-primary" />
+                      ) : (
+                        <Circle size={18} className="shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="font-semibold">{sections[item.id]()}</span>
+                      <span
+                        className={cn(
+                          'ml-auto max-w-full truncate text-sm text-muted-foreground',
+                          flow === 'workspace' && 'sm:ml-0',
+                        )}
+                      >
+                        {item.text}
+                      </span>
+                      <ChevronRight
+                        size={16}
+                        className={cn('shrink-0', flow === 'workspace' && 'sm:hidden')}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {wizard ? (
+                    <Button variant="ghost" onClick={() => go('agenda')}>
+                      <ArrowLeft />
+                      {m.flow_back()}
+                    </Button>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">{m.flow_local()}</span>
+                  )}
+                  {editing ? (
+                    <Button onClick={() => go('media')}>{m.flow_pending()}</Button>
+                  ) : (
+                    <Button onClick={() => simulate('published')}>
+                      {m.flow_publish()}
+                      <ArrowRight />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <h3 className="text-2xl">
+                  {stage === 'ended'
+                    ? m.flow_report()
+                    : stage === 'day'
+                      ? online
+                        ? m.flow_online()
+                        : m.flow_welcome()
+                      : m.flow_open()}
+                </h3>
+                <p className="text-sm text-muted-foreground">{m.flow_sample()}</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {[
+                    [m.flow_registered(), attendees.length],
+                    ...(online || stage === 'published'
+                      ? [
+                          [m.ticket_types_title(), tickets.length],
+                          [m.flow_agenda(), sessions.length],
+                        ]
+                      : [
+                          [m.flow_checked(), checked],
+                          [
+                            stage === 'day' ? m.flow_expected() : m.flow_absent(),
+                            attendees.length - checked,
+                          ],
+                        ]),
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-lg border bg-card p-4">
+                      <p className="text-sm text-muted-foreground">{label}</p>
+                      <strong className="text-4xl tabular-nums">{value}</strong>
+                    </div>
+                  ))}
+                </div>
+                <Button onClick={() => go('attendees')}>
+                  {stageAction}
+                  <ArrowRight />
+                </Button>
+              </div>
+            ))}
+          {(!created || (page !== 'overview' && page !== 'attendees')) && (
+            <div className="sticky bottom-16 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-background py-4">
+              {!created ? (
+                <Button
+                  onClick={() => {
+                    setCreated(true)
+                    go(wizard ? 'media' : 'overview')
+                  }}
+                >
+                  {m.prototype_create_draft()}
+                  <ArrowRight />
+                </Button>
+              ) : guided && next ? (
+                <>
+                  {index > 0 && (
+                    <div className="mr-auto">
+                      <Button variant="ghost" onClick={() => go(steps[index - 1] ?? 'details')}>
+                        <ArrowLeft />
+                        {m.flow_back()}
+                      </Button>
+                    </div>
+                  )}
+                  {index > 0 && !setup[index]?.done && !(page === 'media' && editing) && (
+                    <Button variant="ghost" onClick={() => go(next)}>
+                      {m.prototype_skip()}
+                    </Button>
+                  )}
+                  <Button disabled={page === 'media' && editing} onClick={() => go(next)}>
+                    {wizard ? m.prototype_next() : m.flow_continue()}
+                    <ArrowRight />
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={() => go('overview')}>{m.prototype_done()}</Button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-xs text-muted-foreground">
+        {created && draft && (
+          <button
+            type="button"
+            className="cursor-pointer underline"
+            onClick={() => {
+              setCreated(false)
+              go('details')
+            }}
+          >
+            {m.flow_start()}
+          </button>
+        )}
+        <a className="underline" href="?images" target="_blank" rel="noreferrer">
+          {m.flow_images()}
+        </a>
+      </footer>
+      <dialog
+        ref={dialog}
+        aria-label={m.prototype_preview()}
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-auto bg-background text-foreground"
+      >
+        <div className="mx-auto max-w-6xl px-4 pb-8 sm:px-8">
+          <div className="sticky top-0 z-10 mb-6 border-b bg-background py-4">
+            <Button variant="outline" onClick={() => dialog.current?.close()}>
+              <ArrowLeft />
+              {m.prototype_back()}
+            </Button>
+          </div>
+          <EventPreview fields={fields} cover={cover} logo={logo} data={data} />
+        </div>
+      </dialog>
+    </main>
+  )
+}
+
+function ImagePlayground() {
   const [layout, setLayout] = useState<(typeof layouts)[number]['id']>('draft')
   const [draftCreated, setDraftCreated] = useState(false)
   const [live, setLive] = useState(false)
@@ -262,10 +756,12 @@ const zoneOptions = [...new Set([zone, ...Intl.supportedValuesOf('timeZone')])].
 ))
 
 function Details({
+  compact = false,
   single,
   update,
   next,
 }: {
+  compact?: boolean
   single: boolean
   update: (data: FormData) => void
   next: () => void
@@ -284,7 +780,9 @@ function Details({
       <Field id="title" label={m.events_field_title()}>
         <Input id="title" name="title" />
       </Field>
-      <Field id="category" label={m.events_field_category()} />
+      <div hidden={compact}>
+        <Field id="category" label={m.events_field_category()} />
+      </div>
       <Field id="description" label={m.events_field_description()}>
         <Textarea id="description" name="description" />
       </Field>
@@ -328,7 +826,7 @@ function Details({
           </div>
         )}
       </div>
-      <div className="border-t pt-4">
+      <div hidden={compact} className="space-y-4 border-t pt-4">
         <Field id="currency" label={m.events_field_currency()}>
           <NativeSelect id="currency" defaultValue="EUR">
             {currencies.map((code) => (
@@ -336,11 +834,11 @@ function Details({
             ))}
           </NativeSelect>
         </Field>
+        <Label>
+          <input type="checkbox" />
+          {m.events_named_tickets()}
+        </Label>
       </div>
-      <Label>
-        <input type="checkbox" />
-        {m.events_named_tickets()}
-      </Label>
       {!single && (
         <div className="flex justify-end">
           <Button type="submit">
@@ -420,11 +918,13 @@ function EventPreview({
   fields,
   cover,
   logo,
+  data,
   live = false,
 }: {
   fields: FormData
   cover: PickerState
   logo: PickerState
+  data?: ReturnType<typeof useSections>
   live?: boolean
 }) {
   const value = (name: string) => String(fields.get(name) ?? '').trim()
@@ -511,6 +1011,19 @@ function EventPreview({
               </dd>
             </div>
           </dl>
+          {!!data?.sessions.length && (
+            <section className="space-y-2">
+              <h3 className="text-2xl">{m.flow_agenda()}</h3>
+              {data.sessions.map((session) => (
+                <p key={session.id}>
+                  <b>
+                    {session.start} – {session.end}
+                  </b>{' '}
+                  · {session.title} {session.room}
+                </p>
+              ))}
+            </section>
+          )}
           <section className="space-y-2">
             <h3 className="text-2xl">{m.events_public_about()}</h3>
             <p className="whitespace-pre-line">
@@ -524,10 +1037,27 @@ function EventPreview({
           </CardHeader>
           <CardContent>
             <div className="grid gap-4">
-              <p className="flex justify-between gap-3 border-y py-4 font-semibold">
-                <span>{m.prototype_ticket()}</span>
-                {m.ticket_types_free()}
-              </p>
+              {data ? (
+                data.tickets.map((ticket) => (
+                  <p
+                    key={ticket.id}
+                    className="flex justify-between gap-3 border-t py-3 font-semibold"
+                  >
+                    <span>{ticket.name}</span>
+                    {ticket.price
+                      ? ticket.price.toLocaleString(getLocale(), {
+                          style: 'currency',
+                          currency: value('currency') || 'EUR',
+                        })
+                      : m.ticket_types_free()}
+                  </p>
+                ))
+              ) : (
+                <p className="flex justify-between gap-3 border-y py-4 font-semibold">
+                  <span>{m.prototype_ticket()}</span>
+                  {m.ticket_types_free()}
+                </p>
+              )}
               <Button disabled>{m.registration_register()}</Button>
             </div>
           </CardContent>
