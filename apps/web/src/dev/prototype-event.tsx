@@ -3,11 +3,19 @@ import { cn } from 'cn'
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Circle,
+  ClipboardList,
   Eye,
+  Image,
   ImagePlus,
+  LayoutGrid,
+  Text,
+  Ticket,
+  Users,
 } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
@@ -73,9 +81,9 @@ function Choices<T extends string>({
 
 // Compare three ways to guide Event setup on /prototype-event?variant=A, B or C.
 const flows = [
-  { id: 'wizard', label: m.flow_wizard },
-  { id: 'workspace', label: m.flow_workspace },
-  { id: 'hybrid', label: m.flow_hybrid },
+  { id: 'tabs', label: m.flow_tabs },
+  { id: 'nested', label: m.flow_nested },
+  { id: 'launcher', label: m.flow_launcher },
 ] as const
 
 const stages = {
@@ -94,14 +102,94 @@ const sections = {
   attendees: m.attendees_title,
 }
 type Section = keyof typeof sections
-const steps: readonly Section[] = [
-  'details',
-  'media',
-  'tickets',
-  'registration',
-  'agenda',
-  'overview',
+const icons = {
+  overview: LayoutGrid,
+  details: Text,
+  media: Image,
+  tickets: Ticket,
+  registration: ClipboardList,
+  agenda: CalendarDays,
+  attendees: Users,
+}
+const groups = [
+  { label: m.flow_event_page, items: ['details', 'media', 'agenda'] },
+  { label: m.flow_admission, items: ['tickets', 'registration'] },
 ] as const
+type NavProps = { page: Section; go: (page: Section) => void; draft: boolean }
+
+function Tabs({ page, go, draft }: NavProps) {
+  return (
+    <nav
+      aria-label={m.flow_sections()}
+      className="flex min-w-0 flex-wrap gap-x-4 border-b sm:gap-x-7"
+    >
+      {(Object.keys(sections) as Section[])
+        .filter((id) => id !== 'attendees' || !draft)
+        .map((id) => (
+          <button
+            type="button"
+            key={id}
+            aria-current={page === id ? 'page' : undefined}
+            className="cursor-pointer border-b-2 border-transparent py-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-current:border-primary aria-current:text-foreground"
+            onClick={() => go(id)}
+          >
+            {sections[id]()}
+          </button>
+        ))}
+    </nav>
+  )
+}
+
+function Nested({ page, go, draft }: NavProps) {
+  const [expanded, setExpanded] = useState(false)
+  function link(id: Section) {
+    const Icon = icons[id]
+    return (
+      <button
+        type="button"
+        key={id}
+        aria-current={id === page ? 'page' : undefined}
+        onClick={() => {
+          setExpanded(false)
+          go(id)
+        }}
+        className="flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-sm font-semibold hover:bg-muted aria-current:bg-primary aria-current:text-primary-foreground"
+      >
+        <Icon size={16} />
+        {sections[id]()}
+      </button>
+    )
+  }
+  return (
+    <nav
+      aria-label={m.flow_sections()}
+      className="rounded-lg border p-2 lg:sticky lg:top-4 lg:border-0 lg:p-0"
+    >
+      <button
+        type="button"
+        className="flex w-full items-center justify-between p-2 font-semibold lg:hidden"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {sections[page]()}
+        <ChevronDown size={16} />
+      </button>
+      <div className={cn('space-y-3', !expanded && 'hidden lg:block')}>
+        {link('overview')}
+        {groups.map(({ label, items }) => (
+          <details key={items[0]} open className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              {label()}
+              <ChevronRight size={15} className="group-open:rotate-90" />
+            </summary>
+            <div className="ml-3 space-y-1 border-l pl-2">{items.map(link)}</div>
+          </details>
+        ))}
+        {!draft && link('attendees')}
+      </div>
+    </nav>
+  )
+}
 
 export default function PrototypeEvent() {
   return new URLSearchParams(window.location.search).has('images') ? <ImagePlayground /> : <Setup />
@@ -120,7 +208,7 @@ function PrototypeSwitcher({
     const url = new URL(window.location.href)
     url.searchParams.set('variant', 'ABC'.charAt(next))
     window.history.replaceState(window.history.state, '', url)
-    change(flows[next]?.id ?? 'hybrid')
+    change(flows[next]?.id ?? 'launcher')
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -172,12 +260,14 @@ function PrototypeSwitcher({
 function Setup() {
   const [flow, setFlow] = useState(
     () =>
-      flows['ABC'.indexOf(new URLSearchParams(window.location.search).get('variant') || 'C')]?.id ??
-      'hybrid',
+      flows['ABC'.indexOf(new URLSearchParams(window.location.search).get('variant') || 'A')]?.id ??
+      'tabs',
   )
   const [stage, setStage] = useState<keyof typeof stages>('draft')
-  const [page, setPage] = useState<Section>('details')
-  const [created, setCreated] = useState(false)
+  const [created, setCreated] = useState(() =>
+    new URLSearchParams(window.location.search).has('variant'),
+  )
+  const [page, setPage] = useState<Section>(created ? 'overview' : 'details')
   const [fields, setFields] = useState(() => new FormData())
   const cover = usePicker()
   const logo = usePicker()
@@ -189,10 +279,8 @@ function Setup() {
   const { tickets, questions, sessions, attendees, panels } = data
   const checked = attendees.filter((a) => a.checkedIn).length
   const draft = stage === 'draft'
-  const wizard = flow === 'wizard' && draft
-  const guided = flow !== 'workspace' && draft
-  const index = steps.indexOf(page)
-  const next = steps[index + 1]
+  const launcher = flow === 'launcher'
+  const nested = flow === 'nested'
   const title = String(fields.get('title') || '').trim() || m.prototype_sample_title()
   const editing = !!cover.file || !!logo.file
   const setup = [
@@ -235,12 +323,10 @@ function Setup() {
     </Button>
   )
   const subtitle = {
-    wizard: m.flow_wizard_hint,
-    workspace: m.flow_workspace_hint,
-    hybrid: m.flow_hybrid_hint,
+    tabs: m.flow_tabs_hint,
+    nested: m.flow_nested_hint,
+    launcher: m.flow_launcher_hint,
   }
-  const setupNav = created && !wizard
-  const visibleSections = Object.entries(sections).filter(([id]) => id !== 'attendees' || !draft)
   const stageAction = stage === 'day' && !online ? m.flow_checkin() : m.flow_view_attendees()
   return (
     <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-8">
@@ -249,13 +335,7 @@ function Setup() {
         ref={top}
         className="flex flex-wrap items-center justify-between gap-3 border-b py-4 outline-none"
       >
-        <PrototypeSwitcher
-          flow={flow}
-          change={(value) => {
-            setFlow(value)
-            if (created && draft) go(value === 'wizard' ? 'media' : 'overview')
-          }}
-        />
+        <PrototypeSwitcher flow={flow} change={setFlow} />
         <span className="text-sm text-muted-foreground">{m.prototype_note()}</span>
         {created ? (
           <Label>
@@ -286,7 +366,7 @@ function Setup() {
         {created && (
           <div className="flex flex-wrap gap-2">
             {openPreview}
-            {draft && page !== 'overview' && (
+            {!launcher && draft && page !== 'overview' && (
               <Button size="sm" onClick={() => go('overview')}>
                 {m.flow_review()}
               </Button>
@@ -297,63 +377,25 @@ function Setup() {
       <div
         className={cn(
           'grid items-start gap-6',
-          setupNav ? 'lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12' : 'mx-auto max-w-2xl',
+          created && nested && 'lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12',
+          !created && 'mx-auto max-w-2xl',
         )}
       >
-        {setupNav && (
-          <nav aria-label={m.flow_sections()}>
-            <div className="lg:hidden">
-              <NativeSelect
-                aria-label={m.flow_sections()}
-                value={page}
-                onChange={(e) => go(e.target.value as Section)}
-              >
-                {visibleSections.map(([id, label]) => (
-                  <NativeSelectOption key={id} value={id}>
-                    {label()}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            <div className="hidden space-y-1 lg:block">
-              {visibleSections.map(([id, label]) => (
-                <button
-                  type="button"
-                  key={id}
-                  aria-current={id === page ? 'page' : undefined}
-                  onClick={() => go(id as Section)}
-                  className="flex w-full items-center justify-between rounded-md px-4 py-3 text-left font-semibold hover:bg-muted aria-current:bg-primary aria-current:text-primary-foreground"
-                >
-                  {label()}
-                  {id === page && <ArrowRight size={16} />}
-                </button>
-              ))}
-            </div>
-          </nav>
-        )}
-        <div className="min-w-0 space-y-5">
-          {created && (
-            <div className="space-y-3">
-              {wizard && (
-                <div className="flex gap-1">
-                  {steps.map((step, i) => (
-                    <span
-                      key={step}
-                      className={cn('h-1 flex-1', i <= index ? 'bg-primary' : 'bg-muted')}
-                    />
-                  ))}
-                </div>
-              )}
-              <h2 className="text-3xl">
-                {wizard && (
-                  <span className="mr-3 text-muted-foreground">
-                    {index + 1}/{steps.length}
-                  </span>
-                )}
-                {page === 'overview' && wizard ? m.flow_review() : sections[page]()}
-              </h2>
-            </div>
+        {created && flow === 'tabs' && <Tabs page={page} go={go} draft={draft} />}
+        {created && nested && <Nested key={page} page={page} go={go} draft={draft} />}
+        <div
+          className={cn(
+            'min-w-0 space-y-5',
+            launcher && page !== 'overview' && 'mx-auto w-full max-w-3xl',
           )}
+        >
+          {created && launcher && page !== 'overview' && (
+            <Button variant="ghost" size="sm" onClick={() => go('overview')}>
+              <ArrowLeft />
+              {m.org_overview_link()}
+            </Button>
+          )}
+          {created && <h2 className="text-3xl">{sections[page]()}</h2>}
           <div hidden={page !== 'details'}>
             <Details single update={setFields} next={() => go('media')} compact={!created} />
           </div>
@@ -367,70 +409,36 @@ function Setup() {
           {page === 'overview' &&
             (draft ? (
               <div className="space-y-5">
-                {flow === 'hybrid' && (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-5">
-                    <div>
-                      <h3 className="text-xl">{m.flow_guidance()}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{m.flow_optional_hint()}</p>
-                    </div>
-                    <Button variant="outline" onClick={() => go('media')}>
-                      {m.flow_guide()} <ArrowRight />
-                    </Button>
-                  </div>
-                )}
                 <p className="text-sm text-muted-foreground">
                   {tickets.length === 1 && tickets[0]?.price === 0
                     ? m.flow_ready()
                     : m.flow_review_hint()}
                 </p>
-                <div
-                  className={
-                    flow === 'workspace'
-                      ? 'grid gap-3 sm:grid-cols-2'
-                      : 'divide-y rounded-lg border'
-                  }
-                >
-                  {setup.map((item) => (
-                    <button
-                      type="button"
-                      key={item.id}
-                      onClick={() => go(item.id)}
-                      className={cn(
-                        'flex w-full min-w-0 cursor-pointer items-center gap-3 p-4 text-left hover:bg-muted',
-                        flow === 'workspace' &&
-                          'rounded-lg border bg-card sm:flex-col sm:items-start sm:gap-2 sm:py-6',
-                      )}
-                    >
-                      {item.done ? (
-                        <CheckCircle2 size={18} className="shrink-0 text-primary" />
-                      ) : (
-                        <Circle size={18} className="shrink-0 text-muted-foreground" />
-                      )}
-                      <span className="font-semibold">{sections[item.id]()}</span>
-                      <span
-                        className={cn(
-                          'ml-auto max-w-full truncate text-sm text-muted-foreground',
-                          flow === 'workspace' && 'sm:ml-0',
-                        )}
+                {!launcher && (
+                  <div className="divide-y rounded-lg border">
+                    {setup.map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => go(item.id)}
+                        className="flex w-full cursor-pointer items-center gap-3 p-4 text-left hover:bg-muted"
                       >
-                        {item.text}
-                      </span>
-                      <ChevronRight
-                        size={16}
-                        className={cn('shrink-0', flow === 'workspace' && 'sm:hidden')}
-                      />
-                    </button>
-                  ))}
-                </div>
+                        {item.done ? (
+                          <CheckCircle2 size={18} className="shrink-0 text-primary" />
+                        ) : (
+                          <Circle size={18} className="shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="font-semibold">{sections[item.id]()}</span>
+                        <span className="ml-auto truncate text-sm text-muted-foreground">
+                          {item.text}
+                        </span>
+                        <ChevronRight size={16} className="shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  {wizard ? (
-                    <Button variant="ghost" onClick={() => go('agenda')}>
-                      <ArrowLeft />
-                      {m.flow_back()}
-                    </Button>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">{m.flow_local()}</span>
-                  )}
+                  <span className="text-sm text-muted-foreground">{m.flow_local()}</span>
                   {editing ? (
                     <Button onClick={() => go('media')}>{m.flow_pending()}</Button>
                   ) : (
@@ -481,38 +489,55 @@ function Setup() {
                 </Button>
               </div>
             ))}
+          {launcher && page === 'overview' && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                ...setup,
+                ...(draft
+                  ? []
+                  : [
+                      {
+                        id: 'attendees' as const,
+                        text: m.attendees_count({ registered: attendees.length }),
+                      },
+                    ]),
+              ].map((item) => {
+                const Icon = icons[item.id]
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="group grid min-w-0 cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-4 rounded-lg border bg-card p-5 text-left hover:border-primary sm:grid-cols-[1fr_auto] sm:gap-y-1"
+                    onClick={() => go(item.id)}
+                  >
+                    <Icon className="row-span-2 text-primary sm:row-span-1 sm:mb-4" size={24} />
+                    <span className="text-lg font-bold sm:col-span-2 sm:row-start-2">
+                      {sections[item.id]()}
+                    </span>
+                    <ChevronRight
+                      size={18}
+                      className="row-span-2 text-muted-foreground group-hover:text-primary sm:row-span-1 sm:mb-4"
+                    />
+                    <span className="truncate text-sm text-muted-foreground sm:col-span-2">
+                      {item.text}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {(!created || (page !== 'overview' && page !== 'attendees')) && (
             <div className="sticky bottom-16 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-background py-4">
               {!created ? (
                 <Button
                   onClick={() => {
                     setCreated(true)
-                    go(wizard ? 'media' : 'overview')
+                    go('overview')
                   }}
                 >
                   {m.prototype_create_draft()}
                   <ArrowRight />
                 </Button>
-              ) : guided && next ? (
-                <>
-                  {index > 0 && (
-                    <div className="mr-auto">
-                      <Button variant="ghost" onClick={() => go(steps[index - 1] ?? 'details')}>
-                        <ArrowLeft />
-                        {m.flow_back()}
-                      </Button>
-                    </div>
-                  )}
-                  {index > 0 && !setup[index]?.done && !(page === 'media' && editing) && (
-                    <Button variant="ghost" onClick={() => go(next)}>
-                      {m.prototype_skip()}
-                    </Button>
-                  )}
-                  <Button disabled={page === 'media' && editing} onClick={() => go(next)}>
-                    {wizard ? m.prototype_next() : m.flow_continue()}
-                    <ArrowRight />
-                  </Button>
-                </>
               ) : (
                 <Button onClick={() => go('overview')}>{m.prototype_done()}</Button>
               )}
