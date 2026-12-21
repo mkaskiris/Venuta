@@ -22,6 +22,7 @@ const layouts = [
 ] as const
 
 const styles = [
+  { id: 'fixed', label: m.prototype_fixed },
   { id: 'photo', label: m.prototype_photo },
   { id: 'move', label: m.prototype_move },
   { id: 'resize', label: m.prototype_resize },
@@ -39,7 +40,12 @@ function Choices<T extends string>({
   select: (id: T) => void
 }) {
   return (
-    <fieldset className="grid min-w-0 grid-cols-3 gap-1 rounded-lg border bg-card p-1 @max-[17rem]/picker:grid-cols-1">
+    <fieldset
+      className={cn(
+        'grid min-w-0 gap-1 rounded-lg border bg-card p-1',
+        options.length === 4 ? 'grid-cols-2' : 'grid-cols-3',
+      )}
+    >
       <legend className="sr-only">{title}</legend>
       {options.map(({ id, label }) => (
         <Button
@@ -370,7 +376,7 @@ function usePicker() {
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<Blob | null>(null)
   const [selection, setSelection] = useState<Area>()
-  const [mode, setMode] = useState<(typeof styles)[number]['id']>('move')
+  const [mode, setMode] = useState<(typeof styles)[number]['id']>('fixed')
   const source = useObjectUrl(file)
   const preview = useObjectUrl(result)
   return {
@@ -634,8 +640,8 @@ function Picker({
         <>
           <Choices title={m.prototype_style()} options={styles} value={mode} select={setMode} />
           {source &&
-            (mode === 'photo' ? (
-              <DragPhoto {...cropProps} />
+            (mode === 'photo' || mode === 'fixed' ? (
+              <DragPhoto key={mode} {...cropProps} fixed={mode === 'fixed'} />
             ) : (
               <FullImageCrop {...cropProps} mode={mode} />
             ))}
@@ -694,6 +700,7 @@ function Picker({
 }
 
 function DragPhoto({
+  fixed,
   image,
   source,
   round,
@@ -701,13 +708,25 @@ function DragPhoto({
   selection,
   onChange,
   onError,
-}: Omit<ComponentProps<typeof FullImageCrop>, 'mode'>) {
+}: Omit<ComponentProps<typeof FullImageCrop>, 'mode'> & { fixed: boolean }) {
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
+  const frameHeight = aspect === 1 ? 80 : 60
   return (
     <>
-      <div className="relative overflow-hidden rounded-lg bg-muted" style={{ aspectRatio: aspect }}>
+      <div
+        className="relative overflow-hidden rounded-lg bg-muted"
+        style={{ aspectRatio: fixed ? (aspect * frameHeight) / 80 : aspect }}
+      >
         <Cropper
+          style={
+            fixed
+              ? {
+                  containerStyle: { inset: `${(100 - frameHeight) / 2}% 10%`, overflow: 'visible' },
+                  cropAreaStyle: { borderColor: 'white' },
+                }
+              : {}
+          }
           image={source}
           cropShape={round ? 'round' : 'rect'}
           aspect={aspect}
@@ -723,6 +742,24 @@ function DragPhoto({
           }}
           mediaProps={{ onError, alt: '' }}
         />
+        {fixed && (
+          <div
+            className="pointer-events-none absolute inset-0 backdrop-grayscale"
+            style={
+              round
+                ? {
+                    maskImage: 'radial-gradient(circle closest-side, transparent 80%, black 80%)',
+                  }
+                : {
+                    maskImage: 'linear-gradient(black, black), linear-gradient(black, black)',
+                    maskSize: `100% 100%, 80% ${frameHeight}%`,
+                    maskPosition: 'center',
+                    maskRepeat: 'no-repeat',
+                    maskComposite: 'exclude',
+                  }
+            }
+          />
+        )}
       </div>
       <Label>
         {m.prototype_zoom()}
