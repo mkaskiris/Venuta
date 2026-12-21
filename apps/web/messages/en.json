@@ -1,6 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "flow_more": "More",
+  "flow_event": "Event",
+  "flow_questions_tab": "Questions",
   "flow_tabs": "Tabs",
   "flow_event_page": "Event page",
   "flow_admission": "Admission",
@@ -18,7 +19,7 @@
   "flow_questions": "{count} added",
   "flow_sessions": "{count} scheduled",
   "flow_tabs_hint": "Switch between sections using tabs across the top.",
-  "flow_nested_hint": "Find related sections together in a collapsible sidebar.",
+  "flow_nested_hint": "Browse groups in a sidebar or open the sections sheet on mobile.",
   "flow_launcher_hint": "Open one section at a time from the overview.",
   "flow_checkin": "Open check-in",
   "flow_view_attendees": "View attendees",

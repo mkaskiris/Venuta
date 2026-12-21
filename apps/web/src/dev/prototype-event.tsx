@@ -5,7 +5,6 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   Circle,
   ClipboardList,
@@ -13,6 +12,7 @@ import {
   Image,
   ImagePlus,
   LayoutGrid,
+  Menu,
   Text,
   Ticket,
   Users,
@@ -117,68 +117,74 @@ const groups = [
 ] as const
 type NavProps = { page: Section; go: (page: Section) => void; draft: boolean }
 
-function Tabs({ page, go, draft }: NavProps) {
-  const all = (Object.keys(sections) as Section[]).filter((id) => id !== 'attendees' || !draft)
-  const primary: Section[] = ['overview', draft ? 'details' : 'attendees', 'tickets']
-  const more = all.filter((id) => !primary.includes(id))
+function Tabs({ page, go }: NavProps) {
+  const tabs = [
+    { label: m.org_overview_link, icon: LayoutGrid, items: ['overview'] },
+    { label: m.flow_event, icon: CalendarDays, items: ['details', 'media', 'agenda'] },
+    { label: m.events_public_tickets, icon: Ticket, items: ['tickets', 'registration'] },
+    { label: m.attendees_title, icon: Users, items: ['attendees'] },
+  ] satisfies { label: () => string; icon: typeof Ticket; items: Section[] }[]
+  const active = tabs.find(({ items }) => items.some((id) => id === page))
+  const sublabels = {
+    ...sections,
+    tickets: m.ticket_types_title,
+    registration: m.flow_questions_tab,
+  }
   return (
     <nav
       aria-label={m.flow_sections()}
       className="sticky top-0 z-20 min-w-0 border-b bg-background"
     >
-      <div className="hidden gap-6 md:flex">
-        {all.map((id) => (
-          <button
-            type="button"
-            key={id}
-            aria-current={id === page ? 'page' : undefined}
-            onClick={() => go(id)}
-            className="cursor-pointer border-b-2 border-transparent py-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-current:border-primary aria-current:text-foreground"
-          >
-            {sections[id]()}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-4 md:hidden">
-        {primary.map((id) => {
+      <div className="hidden justify-between gap-2 lg:flex">
+        {(Object.keys(sections) as Section[]).map((id) => {
           const Icon = icons[id]
           return (
             <button
-              type="button"
               key={id}
-              aria-current={id === page ? 'page' : undefined}
+              type="button"
+              aria-current={page === id ? 'page' : undefined}
               onClick={() => go(id)}
-              className="grid min-h-14 place-items-center gap-1 border-b-2 border-transparent py-2 text-xs font-semibold text-muted-foreground aria-current:border-primary aria-current:text-primary"
+              className="flex min-h-12 cursor-pointer items-center gap-2 border-b-2 border-transparent px-1 text-sm font-semibold text-muted-foreground hover:text-foreground aria-current:border-primary aria-current:text-foreground"
             >
-              <Icon size={18} />
+              <Icon size={17} />
               {sections[id]()}
             </button>
           )
         })}
-        <label
-          className={cn(
-            'relative grid min-h-14 place-items-center gap-1 border-b-2 border-transparent py-2 text-xs font-semibold text-muted-foreground',
-            more.includes(page) && 'border-primary text-primary',
-          )}
-        >
-          <ChevronDown size={18} />
-          {m.flow_more()}
-          <select
-            aria-label={m.flow_more()}
-            className="absolute inset-0 size-full opacity-0"
-            value={more.includes(page) ? page : ''}
-            onChange={(e) => go(e.target.value as Section)}
-          >
-            <option disabled value="">
-              {m.flow_more()}
-            </option>
-            {more.map((id) => (
-              <option key={id} value={id}>
-                {sections[id]()}
-              </option>
+      </div>
+      <div className="lg:hidden">
+        <div className="grid grid-cols-4">
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            return (
+              <button
+                key={tab.items[0]}
+                type="button"
+                aria-current={active === tab ? 'page' : undefined}
+                onClick={() => go(tab.items[0] ?? 'overview')}
+                className="grid min-h-14 cursor-pointer place-items-center gap-1 border-b-2 border-transparent py-2 text-xs font-semibold text-muted-foreground aria-current:border-primary aria-current:text-primary"
+              >
+                <Icon size={19} />
+                {tab.label()}
+              </button>
+            )
+          })}
+        </div>
+        {active && active.items.length > 1 && (
+          <div className="flex gap-1 border-t py-1">
+            {active.items.map((id) => (
+              <button
+                type="button"
+                key={id}
+                aria-current={page === id ? 'page' : undefined}
+                onClick={() => go(id)}
+                className="min-h-11 flex-1 cursor-pointer rounded-md text-sm font-semibold text-muted-foreground aria-current:bg-muted aria-current:text-foreground"
+              >
+                {sublabels[id]()}
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        )}
       </div>
     </nav>
   )
@@ -197,7 +203,7 @@ function Nested({ page, go, draft }: NavProps) {
           setExpanded(false)
           go(id)
         }}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-sm font-semibold hover:bg-muted aria-current:bg-primary aria-current:text-primary-foreground"
+        className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-sm font-semibold hover:bg-muted aria-current:bg-primary aria-current:text-primary-foreground"
       >
         <Icon size={16} />
         {sections[id]()}
@@ -205,20 +211,45 @@ function Nested({ page, go, draft }: NavProps) {
     )
   }
   return (
-    <nav
-      aria-label={m.flow_sections()}
-      className="sticky top-0 z-20 max-h-[70svh] overflow-y-auto rounded-lg border bg-background p-2 lg:top-4 lg:border-0 lg:p-0"
-    >
+    <nav aria-label={m.flow_sections()} className="sticky top-0 z-40 bg-background lg:top-4">
       <button
         type="button"
-        className="flex w-full items-center min-h-11 justify-between p-2 font-semibold lg:hidden"
+        className="flex min-h-11 w-full items-center gap-3 border-b py-2 font-semibold lg:hidden"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
-        {sections[page]()}
-        <ChevronDown size={16} />
+        <Menu size={18} /> {m.flow_sections()}{' '}
+        <span className="ml-auto text-sm text-muted-foreground">{sections[page]()}</span>
       </button>
-      <div className={cn('space-y-3', !expanded && 'hidden lg:block')}>
+      {expanded && (
+        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/60 lg:hidden">
+          <button
+            type="button"
+            className="flex-1"
+            aria-label={m.prototype_cancel()}
+            onClick={() => setExpanded(false)}
+          />
+          <div className="max-h-[85svh] overflow-auto rounded-t-2xl border-t bg-background px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl">
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-xl">{m.flow_sections()}</h3>
+              <Button variant="ghost" onClick={() => setExpanded(false)}>
+                {m.prototype_cancel()}
+              </Button>
+            </div>
+            {link('overview')}
+            {groups.map(({ label, items }) => (
+              <div key={items[0]} className="mt-2 border-t pt-2">
+                <p className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  {label()}
+                </p>
+                {items.map(link)}
+              </div>
+            ))}
+            {!draft && link('attendees')}
+          </div>
+        </div>
+      )}
+      <div className="hidden space-y-3 lg:block">
         {link('overview')}
         {groups.map(({ label, items }) => (
           <details key={items[0]} open className="group">
@@ -410,7 +441,7 @@ function Setup() {
         {created && (
           <div className="flex flex-wrap gap-2">
             {openPreview}
-            {!launcher && draft && page !== 'overview' && (
+            {nested && draft && page !== 'overview' && (
               <Button size="sm" onClick={() => go('overview')}>
                 {m.flow_review()}
               </Button>
