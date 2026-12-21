@@ -118,24 +118,68 @@ const groups = [
 type NavProps = { page: Section; go: (page: Section) => void; draft: boolean }
 
 function Tabs({ page, go, draft }: NavProps) {
+  const all = (Object.keys(sections) as Section[]).filter((id) => id !== 'attendees' || !draft)
+  const primary: Section[] = ['overview', draft ? 'details' : 'attendees', 'tickets']
+  const more = all.filter((id) => !primary.includes(id))
   return (
     <nav
       aria-label={m.flow_sections()}
-      className="flex min-w-0 flex-wrap gap-x-4 border-b sm:gap-x-7"
+      className="sticky top-0 z-20 min-w-0 border-b bg-background"
     >
-      {(Object.keys(sections) as Section[])
-        .filter((id) => id !== 'attendees' || !draft)
-        .map((id) => (
+      <div className="hidden gap-6 md:flex">
+        {all.map((id) => (
           <button
             type="button"
             key={id}
-            aria-current={page === id ? 'page' : undefined}
-            className="cursor-pointer border-b-2 border-transparent py-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-current:border-primary aria-current:text-foreground"
+            aria-current={id === page ? 'page' : undefined}
             onClick={() => go(id)}
+            className="cursor-pointer border-b-2 border-transparent py-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-current:border-primary aria-current:text-foreground"
           >
             {sections[id]()}
           </button>
         ))}
+      </div>
+      <div className="grid grid-cols-4 md:hidden">
+        {primary.map((id) => {
+          const Icon = icons[id]
+          return (
+            <button
+              type="button"
+              key={id}
+              aria-current={id === page ? 'page' : undefined}
+              onClick={() => go(id)}
+              className="grid min-h-14 place-items-center gap-1 border-b-2 border-transparent py-2 text-xs font-semibold text-muted-foreground aria-current:border-primary aria-current:text-primary"
+            >
+              <Icon size={18} />
+              {sections[id]()}
+            </button>
+          )
+        })}
+        <label
+          className={cn(
+            'relative grid min-h-14 place-items-center gap-1 border-b-2 border-transparent py-2 text-xs font-semibold text-muted-foreground',
+            more.includes(page) && 'border-primary text-primary',
+          )}
+        >
+          <ChevronDown size={18} />
+          {m.flow_more()}
+          <select
+            aria-label={m.flow_more()}
+            className="absolute inset-0 size-full opacity-0"
+            value={more.includes(page) ? page : ''}
+            onChange={(e) => go(e.target.value as Section)}
+          >
+            <option disabled value="">
+              {m.flow_more()}
+            </option>
+            {more.map((id) => (
+              <option key={id} value={id}>
+                {sections[id]()}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </nav>
   )
 }
@@ -163,11 +207,11 @@ function Nested({ page, go, draft }: NavProps) {
   return (
     <nav
       aria-label={m.flow_sections()}
-      className="rounded-lg border p-2 lg:sticky lg:top-4 lg:border-0 lg:p-0"
+      className="sticky top-0 z-20 max-h-[70svh] overflow-y-auto rounded-lg border bg-background p-2 lg:top-4 lg:border-0 lg:p-0"
     >
       <button
         type="button"
-        className="flex w-full items-center justify-between p-2 font-semibold lg:hidden"
+        className="flex w-full items-center min-h-11 justify-between p-2 font-semibold lg:hidden"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
@@ -233,10 +277,10 @@ function PrototypeSwitcher({
     return () => window.removeEventListener('keydown', key)
   })
   return (
-    <div className="fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold/60 bg-black px-2 py-1 text-sm font-bold text-white shadow-xl">
+    <div className="fixed bottom-[max(.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold/60 bg-black px-2 py-1 text-sm font-bold text-white shadow-xl">
       <button
         type="button"
-        className="cursor-pointer p-2 text-gold"
+        className="grid size-11 cursor-pointer place-items-center text-gold"
         aria-label={m.flow_prev()}
         onClick={() => cycle(-1)}
       >
@@ -247,7 +291,7 @@ function PrototypeSwitcher({
       </span>
       <button
         type="button"
-        className="cursor-pointer p-2 text-gold"
+        className="grid size-11 cursor-pointer place-items-center text-gold"
         aria-label={m.flow_next()}
         onClick={() => cycle(1)}
       >
@@ -352,7 +396,7 @@ function Setup() {
       </div>
       <header
         className={cn(
-          'flex flex-wrap items-center justify-between gap-4 py-7',
+          'flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-7',
           !created && 'mx-auto max-w-2xl',
         )}
       >
@@ -376,7 +420,7 @@ function Setup() {
       </header>
       <div
         className={cn(
-          'grid items-start gap-6',
+          'grid items-start gap-4 sm:gap-6',
           created && nested && 'lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12',
           !created && 'mx-auto max-w-2xl',
         )}
@@ -461,7 +505,7 @@ function Setup() {
                       : m.flow_open()}
                 </h3>
                 <p className="text-sm text-muted-foreground">{m.flow_sample()}</p>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {[
                     [m.flow_registered(), attendees.length],
                     ...(online || stage === 'published'
@@ -477,8 +521,8 @@ function Setup() {
                           ],
                         ]),
                   ].map(([label, value]) => (
-                    <div key={label} className="rounded-lg border bg-card p-4">
-                      <p className="text-sm text-muted-foreground">{label}</p>
+                    <div key={label} className="min-w-0 rounded-lg border bg-card p-2 sm:p-4">
+                      <p className="text-xs sm:text-sm text-muted-foreground">{label}</p>
                       <strong className="text-4xl tabular-nums">{value}</strong>
                     </div>
                   ))}
@@ -507,7 +551,7 @@ function Setup() {
                   <button
                     key={item.id}
                     type="button"
-                    className="group grid min-w-0 cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-4 rounded-lg border bg-card p-5 text-left hover:border-primary sm:grid-cols-[1fr_auto] sm:gap-y-1"
+                    className="group grid min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-lg border bg-card p-5 text-left hover:border-primary sm:grid-cols-[1fr_auto] sm:gap-y-1"
                     onClick={() => go(item.id)}
                   >
                     <Icon className="row-span-2 text-primary sm:row-span-1 sm:mb-4" size={24} />
@@ -527,7 +571,7 @@ function Setup() {
             </div>
           )}
           {(!created || (page !== 'overview' && page !== 'attendees')) && (
-            <div className="sticky bottom-16 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-background py-4">
+            <div className="flex sm:sticky sm:bottom-20 sm:z-10 flex-wrap items-center justify-end gap-2 border-t bg-background py-4">
               {!created ? (
                 <Button
                   onClick={() => {

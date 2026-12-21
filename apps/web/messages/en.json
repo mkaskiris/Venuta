@@ -1,5 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "flow_more": "More",
   "flow_tabs": "Tabs",
   "flow_event_page": "Event page",
   "flow_admission": "Admission",
