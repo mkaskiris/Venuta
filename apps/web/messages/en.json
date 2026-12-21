@@ -6,6 +6,8 @@
   "flow_top": "Top",
   "flow_side": "Side",
   "flow_bottom": "Bottom",
+  "flow_adaptive": "Tabs + sheet",
+  "flow_adaptive_hint": "Start with the basics, then choose which section to work on next.",
   "flow_tabs": "Tabs",
   "flow_event_page": "Event page",
   "flow_admission": "Admission",

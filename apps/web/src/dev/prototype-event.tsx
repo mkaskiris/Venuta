@@ -79,11 +79,12 @@ function Choices<T extends string>({
   )
 }
 
-// Compare three ways to guide Event setup on /prototype-event?variant=A, B or C.
+// D is the chosen layout. Keep A–C stable for future comparisons.
 const flows = [
   { id: 'tabs', label: m.flow_tabs },
   { id: 'nested', label: m.flow_nested },
   { id: 'launcher', label: m.flow_launcher },
+  { id: 'adaptive', label: m.flow_adaptive },
 ] as const
 
 const stages = {
@@ -196,12 +197,13 @@ const placements = [
   { id: 'side', label: m.flow_side },
 ] as const
 
-function Nested({ page, go, draft }: NavProps) {
+function Nested({ page, go, draft, bottomOnly = false }: NavProps & { bottomOnly?: boolean }) {
   const sheet = useRef<HTMLDialogElement>(null)
-  const [position, setPosition] = useState(
-    () =>
-      placements.find((p) => p.id === new URLSearchParams(location.search).get('sheet'))?.id ??
-      'bottom',
+  const [position, setPosition] = useState(() =>
+    bottomOnly
+      ? 'bottom'
+      : (placements.find((p) => p.id === new URLSearchParams(location.search).get('sheet'))?.id ??
+        'bottom'),
   )
   function close() {
     sheet.current?.close()
@@ -275,19 +277,21 @@ function Nested({ page, go, draft }: NavProps) {
             ))}
             {!draft && link('attendees')}
           </div>
-          <div className="border-t p-3">
-            <Choices
-              title={m.flow_sheet}
-              options={placements}
-              value={position}
-              select={(value) => {
-                setPosition(value)
-                const url = new URL(location.href)
-                url.searchParams.set('sheet', value)
-                history.replaceState(history.state, '', url)
-              }}
-            />
-          </div>
+          {!bottomOnly && (
+            <div className="border-t p-3">
+              <Choices
+                title={m.flow_sheet}
+                options={placements}
+                value={position}
+                select={(value) => {
+                  setPosition(value)
+                  const url = new URL(location.href)
+                  url.searchParams.set('sheet', value)
+                  history.replaceState(history.state, '', url)
+                }}
+              />
+            </div>
+          )}
         </div>
       </dialog>
       <div className="hidden space-y-3 lg:block">
@@ -322,7 +326,7 @@ function PrototypeSwitcher({
   function cycle(direction: number) {
     const next = (index + direction + flows.length) % flows.length
     const url = new URL(window.location.href)
-    url.searchParams.set('variant', 'ABC'.charAt(next))
+    url.searchParams.set('variant', 'ABCD'.charAt(next))
     window.history.replaceState(window.history.state, '', url)
     change(flows[next]?.id ?? 'launcher')
   }
@@ -359,7 +363,7 @@ function PrototypeSwitcher({
         <ArrowLeft size={18} />
       </button>
       <span className="min-w-28 text-center" aria-live="polite">
-        {'ABC'.charAt(index)} · {flows[index]?.label()}
+        {'ABCD'.charAt(index)} · {flows[index]?.label()}
       </span>
       <button
         type="button"
@@ -373,11 +377,22 @@ function PrototypeSwitcher({
   )
 }
 
+function AdaptiveNav(props: NavProps) {
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 64rem)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 64rem)')
+    const update = () => setDesktop(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return desktop ? <Tabs {...props} /> : <Nested {...props} bottomOnly />
+}
+
 function Setup() {
   const [flow, setFlow] = useState(
     () =>
-      flows['ABC'.indexOf(new URLSearchParams(window.location.search).get('variant') || 'A')]?.id ??
-      'tabs',
+      flows['ABCD'.indexOf(new URLSearchParams(window.location.search).get('variant') || 'D')]
+        ?.id ?? 'adaptive',
   )
   const [stage, setStage] = useState<keyof typeof stages>('draft')
   const [created, setCreated] = useState(() =>
@@ -443,6 +458,7 @@ function Setup() {
     tabs: m.flow_tabs_hint,
     nested: m.flow_nested_hint,
     launcher: m.flow_launcher_hint,
+    adaptive: m.flow_adaptive_hint,
   }
   const stageAction = stage === 'day' && !online ? m.flow_checkin() : m.flow_view_attendees()
   return (
@@ -538,6 +554,7 @@ function Setup() {
             !created && 'mx-auto max-w-2xl',
           )}
         >
+          {created && flow === 'adaptive' && <AdaptiveNav page={page} go={go} draft={draft} />}
           {created && flow === 'tabs' && <Tabs page={page} go={go} draft={draft} />}
           {created && nested && <Nested key={page} page={page} go={go} draft={draft} />}
           <div
