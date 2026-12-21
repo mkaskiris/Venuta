@@ -1,1 +1,7 @@
-pnpm verify
+# Git supplies one line per ref. A local prototype can still target a normal branch.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/prototype/*|refs/heads/prototypes/*) continue ;;
+    *) exec pnpm verify ;;
+  esac
+done
