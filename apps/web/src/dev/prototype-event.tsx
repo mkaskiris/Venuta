@@ -280,7 +280,7 @@ function Nested({ page, go, draft, bottomOnly = false }: NavProps & { bottomOnly
           {!bottomOnly && (
             <div className="border-t p-3">
               <Choices
-                title={m.flow_sheet}
+                title={m.flow_sheet()}
                 options={placements}
                 value={position}
                 select={(value) => {
