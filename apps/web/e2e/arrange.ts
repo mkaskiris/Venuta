@@ -80,10 +80,7 @@ export interface ApiOrg {
 export const supportEmail = 'help@acme.example'
 
 /** Creates an Org owned by `owner`, with a slug no other test uses. */
-export function createOrg(
-  owner: ApiPerson,
-  data: { name: string; logo?: string; termsUrl?: string },
-) {
+export function createOrg(owner: ApiPerson, data: { name: string; termsUrl?: string }) {
   const slug = `org-${randomUUID().slice(0, 8)}`
   return owner.post<ApiOrg>('/organization/create', { supportEmail, ...data, slug })
 }
@@ -335,7 +332,7 @@ export async function disconnectStripe(org: ApiOrg) {
 export async function publishedEvent(
   request: APIRequestContext,
   event: Parameters<typeof createEvent>[2],
-  orgFields: { name?: string; logo?: string } = {},
+  orgFields: { name?: string } = {},
 ) {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme', ...orgFields })

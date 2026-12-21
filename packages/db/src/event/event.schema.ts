@@ -32,6 +32,7 @@ export const event = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
+    coverKey: text('cover_key'),
     namedTickets: boolean('named_tickets').notNull().default(false),
     category: text('category').notNull().default(''),
     description: text('description').notNull().default(''),

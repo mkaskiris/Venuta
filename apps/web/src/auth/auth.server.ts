@@ -4,8 +4,6 @@
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
 import {
   createProfile,
-  imageUrl,
-  imageUrlLimits,
   type Mailer,
   orgName,
   orgNameLimits,
@@ -131,8 +129,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       },
       user: {
         create: {
-          // The Profile is what the app shows. It starts from the name and
-          // photo the Person signed up with, cleaned to the Profile's rules.
+          // Only the sign-up name seeds the Profile.
           after: async (person) => {
             try {
               await createProfile(db, person)
@@ -256,7 +253,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       // else's password. Resending is a sign-in instead (sendOnSignIn).
       '/send-verification-email',
       // The app never writes `person` (Better Auth's table). A Person edits
-      // their name and photo on their Profile, through profile.update (oRPC).
+      // their name on their Profile, through profile.update (oRPC).
       '/update-user',
     ],
     rateLimit: {
@@ -336,13 +333,8 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             }
             const name = validName(organization.name)
             rejectMetadata(organization.metadata)
-            // The plugin stores `{ ...body, ...data }`, so a logo is checked here too.
-            const data: Partial<OrgData> & { name: string } = {
-              name,
-              ...validContact(organization),
-            }
-            if (organization.logo != null) data.logo = validLogo(organization.logo)
-            return { data }
+            rejectLogo(organization.logo)
+            return { data: { name, ...validContact(organization) } }
           },
           // The plugin lets the owner invite another owner; Venuta doesn't. Runs
           // after the plugin's permission checks.
@@ -362,6 +354,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
               throw hookError('ORG_SLUG_IMMUTABLE', "An Org's slug can't be changed.")
             }
             rejectMetadata(organization.metadata)
+            rejectLogo(organization.logo)
             const contact = validContact(organization)
             if (Object.keys(contact).length > 0 && !canEditOrgContact(member.role)) {
               throw APIError.from('FORBIDDEN', {
@@ -371,7 +364,6 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
             }
             const data: Partial<OrgData> = contact
             if (organization.name !== undefined) data.name = validName(organization.name)
-            if (organization.logo !== undefined) data.logo = validLogo(organization.logo)
             return { data }
           },
         },
@@ -423,22 +415,14 @@ function validName(name: unknown) {
   return parsed.data
 }
 
-/** An Org's logo URL, trimmed; null clears it. Anything else is a BAD_REQUEST with INVALID_ORG_LOGO. */
-function validLogo(logo: string | null) {
-  if (logo === null) return null
-  const parsed = imageUrl.safeParse(logo)
-  if (!parsed.success) {
-    throw hookError(
-      'INVALID_ORG_LOGO',
-      `The logo must be an http or https URL of up to ${imageUrlLimits.max} characters.`,
-    )
+function rejectLogo(logo: unknown) {
+  if (logo !== undefined) {
+    throw hookError('INVALID_ORG_LOGO', 'Only an upload can set the Org logo.')
   }
-  return parsed.data
 }
 
 type OrgData = {
   name: string
-  logo: string | null
   supportEmail: string
   termsUrl: string | null
 }

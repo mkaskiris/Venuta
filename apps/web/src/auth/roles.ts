@@ -37,7 +37,7 @@ function hasPermission(role: string, permissions: Permissions) {
   return memberRoles[role as keyof typeof memberRoles].authorize(permissions).success
 }
 
-/** Whether a Member with `role` may edit the Org's name and logo. */
+/** Whether a Member with `role` may edit the Org's name. */
 export function canEditOrg(role: string) {
   return hasPermission(role, { organization: ['update'] })
 }

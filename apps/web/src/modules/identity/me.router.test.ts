@@ -30,22 +30,16 @@ describe('me (a procedure that requires a session)', () => {
       id: expect.any(String),
       email: input.email,
       name: 'Katherine Johnson',
-      avatarUrl: null,
     })
   })
 
-  it("shows the Person's name and photo from their Profile", async () => {
+  it("shows the Person's name from their Profile", async () => {
     const context = await signedInPerson('Grace')
 
-    await call(
-      profile.update,
-      { name: 'Grace Hopper', avatarUrl: 'https://example.com/grace.png' },
-      { context },
-    )
+    await call(profile.update, { name: 'Grace Hopper' }, { context })
 
     expect(await call(me, undefined, { context })).toMatchObject({
       name: 'Grace Hopper',
-      avatarUrl: 'https://example.com/grace.png',
     })
   })
 })

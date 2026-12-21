@@ -1,6 +1,6 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { imageUrlLimits, orgNameLimits } from '@venuta/core/rules'
+import { orgNameLimits } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { canEditOrg, canEditOrgContact } from '#/auth/roles'
 import { PageHeader, PageSection } from '#/components/page-section'
@@ -19,7 +19,7 @@ import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /**
- * An owner or admin edits the Org's name and logo; the slug never changes. Only
+ * An owner or admin edits the Org's name; the slug never changes. Only
  * the owner edits its support contact, which every Member sees.
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/settings')({
@@ -34,8 +34,6 @@ function saveError(error: AuthClientError) {
   switch (authErrorCode(error)) {
     case 'INVALID_ORG_NAME':
       return m.org_name_invalid()
-    case 'INVALID_ORG_LOGO':
-      return m.org_logo_invalid()
     case 'INVALID_ORG_SUPPORT_EMAIL':
       return m.org_support_email_invalid()
     case 'INVALID_ORG_TERMS_URL':
@@ -81,8 +79,6 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
       organizationId: org.id,
       data: {
         name: String(data.get('name')),
-        // A blank logo or terms URL clears it.
-        logo: String(data.get('logo')).trim() || null,
         ...(editsContact && {
           supportEmail: String(data.get('supportEmail')),
           termsUrl: String(data.get('termsUrl')),
@@ -95,7 +91,6 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
     queryClient.setQueryData(orpc.org.get.queryKey({ input: { orgSlug } }), {
       ...org,
       name: saved.name,
-      logo: saved.logo ?? null,
       supportEmail: saved.supportEmail,
       termsUrl: saved.termsUrl ?? null,
     })
@@ -121,20 +116,6 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
               required
               maxLength={orgNameLimits.max}
             />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="logo">{m.org_logo()}</Label>
-            <Input
-              id="logo"
-              name="logo"
-              type="url"
-              defaultValue={org.logo ?? ''}
-              maxLength={imageUrlLimits.max}
-              aria-describedby="logo-hint"
-            />
-            <p id="logo-hint" className="text-sm text-muted-foreground">
-              {m.org_logo_hint()}
-            </p>
           </div>
           {editsContact ? (
             <>

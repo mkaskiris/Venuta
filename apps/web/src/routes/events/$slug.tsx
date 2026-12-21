@@ -132,7 +132,12 @@ function PublicEvent() {
           </section>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-          <Host name={event.org.name} logo={event.org.logo} />
+          <p className="text-sm">
+            <span className="block text-[13px] text-muted-foreground">
+              {m.events_public_hosted_by()}
+            </span>{' '}
+            <span className="font-semibold">{event.org.name}</span>
+          </p>
           {viewer?.member ? (
             <Link
               to="/orgs/$orgSlug/events/$slug"
@@ -177,36 +182,6 @@ function TicketStub({
         <span>{part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span>
       </p>
     </StubPanel>
-  )
-}
-
-/** "Hosted by" the Org, beside its logo or, without one, a monogram of its name. */
-function Host({ name, logo }: { name: string; logo: string | null }) {
-  const monogram = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => [...word][0])
-    .join('')
-  return (
-    <div className="flex items-center gap-3">
-      {logo ? (
-        <img src={logo} alt="" className="size-10 object-contain" />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="grid size-10 shrink-0 place-items-center border border-[#47433c] bg-black font-display text-lg text-gold uppercase"
-        >
-          {monogram}
-        </span>
-      )}
-      <p className="text-sm">
-        <span className="block text-[13px] text-muted-foreground">
-          {m.events_public_hosted_by()}
-        </span>{' '}
-        <span className="font-semibold">{name}</span>
-      </p>
-    </div>
   )
 }
 

@@ -2,7 +2,7 @@ import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import type { Profile } from '@venuta/core'
-import { imageUrlLimits, profileLimits } from '@venuta/core/rules'
+import { profileLimits } from '@venuta/core/rules'
 import { type FormEvent, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -34,7 +34,6 @@ const fieldError: Record<Field, () => string> = {
   name: m.profile_name_invalid,
   headline: m.profile_headline_invalid,
   company: m.profile_company_invalid,
-  avatarUrl: m.profile_avatar_url_invalid,
 }
 
 function ProfilePage() {
@@ -59,7 +58,6 @@ function ProfilePage() {
         name: String(data.get('name')),
         headline: String(data.get('headline')),
         company: String(data.get('company')),
-        avatarUrl: String(data.get('avatarUrl')),
       })
       queryClient.setQueryData(orpc.profile.get.queryKey(), saved)
       // `me` and Member lists show the Profile's name, so they changed too.
@@ -114,15 +112,6 @@ function ProfilePage() {
           autoComplete="organization"
           maxLength={profileLimits.company}
         />
-        <ProfileField
-          name="avatarUrl"
-          label={m.profile_avatar_url()}
-          hint={m.profile_avatar_url_hint()}
-          defaultValue={profile.avatarUrl}
-          invalid={invalid}
-          type="url"
-          maxLength={imageUrlLimits.max}
-        />
         {outcome === 'failed' ? (
           <Alert variant="destructive">
             <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
@@ -142,19 +131,16 @@ function ProfilePage() {
 function ProfileField({
   name,
   label,
-  hint,
   defaultValue,
   invalid,
   ...input
 }: {
   name: Field
   label: string
-  hint?: string
   defaultValue: string | null
   invalid: Field[]
 } & Omit<React.ComponentProps<typeof Input>, 'name' | 'defaultValue'>) {
   const error = invalid.includes(name) ? fieldError[name]() : null
-  const describedBy = [hint && `${name}-hint`, error && `${name}-error`].filter(Boolean).join(' ')
   return (
     <div className="space-y-2">
       <Label htmlFor={name}>{label}</Label>
@@ -163,14 +149,9 @@ function ProfileField({
         name={name}
         defaultValue={defaultValue ?? ''}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
+        aria-describedby={error ? `${name}-error` : undefined}
         {...input}
       />
-      {hint ? (
-        <p id={`${name}-hint`} className="text-sm text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
       {error ? (
         <p id={`${name}-error`} className="text-sm text-destructive">
           {error}

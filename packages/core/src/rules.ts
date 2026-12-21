@@ -40,7 +40,6 @@ export {
   profileLimits,
   startingProfile,
 } from './identity/profile-input.ts'
-export { imageUrl, imageUrlLimits } from './image-url.ts'
 export {
   orgContactLimits,
   orgSupportEmail,
