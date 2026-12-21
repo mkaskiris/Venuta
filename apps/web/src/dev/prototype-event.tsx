@@ -18,7 +18,7 @@ import { FullImageCrop } from './full-image-crop'
 const layouts = [
   { id: 'guided', label: m.prototype_guided },
   { id: 'single', label: m.prototype_single },
-  { id: 'live', label: m.prototype_live },
+  { id: 'draft', label: m.prototype_draft_first },
 ] as const
 
 const styles = [
@@ -57,15 +57,20 @@ function Choices<T extends string>({
 }
 
 export default function PrototypeEvent() {
-  const [layout, setLayout] = useState<(typeof layouts)[number]['id']>('guided')
+  const [layout, setLayout] = useState<(typeof layouts)[number]['id']>('draft')
+  const [draftCreated, setDraftCreated] = useState(false)
+  const [live, setLive] = useState(false)
   const [onCover, setOnCover] = useState(false)
   const [fields, setFields] = useState(() => new FormData())
   const cover = usePicker()
   const logo = usePicker()
+  const profile = usePicker()
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const single = layout === 'single'
-  const live = layout === 'live'
+  const draftStatus = useRef<HTMLOutputElement>(null)
+  const single = layout !== 'guided'
+  const draftFirst = layout === 'draft'
+  const needsDraft = draftFirst && !draftCreated
   const preview = { fields, cover, logo }
   const openPreview = (
     <Button variant="outline" onClick={() => dialog.current?.showModal()}>
@@ -82,7 +87,7 @@ export default function PrototypeEvent() {
     <main
       className={cn(
         'mx-auto space-y-6 px-4 py-6 sm:px-8',
-        layout === 'guided' ? 'max-w-4xl' : 'max-w-7xl',
+        !single && !live ? 'max-w-4xl' : 'max-w-7xl',
       )}
     >
       <header className="space-y-5">
@@ -93,7 +98,17 @@ export default function PrototypeEvent() {
             </PosterHeadline>
             <p className="text-sm text-muted-foreground">{m.prototype_note()}</p>
           </div>
-          {openPreview}
+          <div className="flex flex-wrap items-center gap-4">
+            <Label>
+              <input
+                type="checkbox"
+                checked={live}
+                onChange={(event) => setLive(event.target.checked)}
+              />
+              {m.prototype_live_preview()}
+            </Label>
+            {openPreview}
+          </div>
         </div>
         <Choices title={m.prototype_layout()} options={layouts} value={layout} select={setLayout} />
       </header>
@@ -101,7 +116,8 @@ export default function PrototypeEvent() {
         <div
           className={cn(
             'grid min-w-0 items-start gap-6',
-            single && 'lg:grid-cols-[2fr_3fr] lg:gap-x-10',
+            single && !live && 'lg:gap-x-10',
+            single && !live && (draftFirst ? 'lg:grid-cols-[3fr_2fr]' : 'lg:grid-cols-[2fr_3fr]'),
           )}
         >
           {!single && (
@@ -118,23 +134,52 @@ export default function PrototypeEvent() {
             </h2>
           )}
           {(single || onCover) && (
-            <section
-              className={cn(
-                'grid min-w-0 items-start gap-6',
-                layout === 'guided' && 'md:grid-cols-[2fr_1fr]',
+            <div className="min-w-0 space-y-4">
+              {draftFirst && (
+                <output
+                  ref={draftStatus}
+                  tabIndex={-1}
+                  className={cn(
+                    'block scroll-mt-4 rounded-lg bg-muted p-3 text-sm font-semibold',
+                    live && 'max-lg:scroll-mt-[37svh]',
+                  )}
+                >
+                  {needsDraft ? m.prototype_draft_hint() : m.prototype_draft_created()}
+                </output>
               )}
-            >
-              <Picker title={m.prototype_event_cover()} slot="cover" picker={cover} />
-              <div className={cn('min-w-0', layout !== 'guided' && 'max-w-xs border-t pt-5')}>
-                <Picker title={m.prototype_square()} slot="square" picker={logo} />
-              </div>
-            </section>
+              <fieldset
+                disabled={needsDraft}
+                inert={needsDraft && (!!cover.file || !!logo.file)}
+                className={cn(
+                  'grid min-w-0 items-start gap-6 disabled:opacity-50',
+                  !single && !live && 'md:grid-cols-[2fr_1fr]',
+                )}
+              >
+                <Picker title={m.prototype_event_cover()} slot="cover" picker={cover} />
+                <div className={cn('min-w-0', (single || live) && 'max-w-xs border-t pt-5')}>
+                  <Picker title={m.prototype_square()} slot="square" picker={logo} />
+                </div>
+              </fieldset>
+            </div>
           )}
-          <div hidden={!single && onCover} className="min-w-0">
+          <div hidden={!single && onCover} className={cn('min-w-0', draftFirst && 'order-first')}>
             {single && <h2 className="mb-4 text-2xl">{m.events_edit_title()}</h2>}
             <Details single={single} update={setFields} next={() => switchStep(true)} />
+            {needsDraft && (
+              <div className="mt-4 flex justify-end">
+                <Button
+                  onClick={() => {
+                    setDraftCreated(true)
+                    draftStatus.current?.focus({ preventScroll: true })
+                    draftStatus.current?.scrollIntoView()
+                  }}
+                >
+                  {m.prototype_create_draft()}
+                </Button>
+              </div>
+            )}
           </div>
-          {(single || onCover) && (
+          {!needsDraft && (single || onCover) && (
             <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t pt-4">
               {!single && (
                 <div className="mr-auto">
@@ -168,6 +213,14 @@ export default function PrototypeEvent() {
           </aside>
         )}
       </div>
+      <details className="border-t pt-4">
+        <summary className="w-fit cursor-pointer font-semibold">
+          {m.prototype_profile_demo()}
+        </summary>
+        <div className="mt-4 max-w-sm">
+          <Picker title={m.prototype_profile_photo()} slot="profile" picker={profile} />
+        </div>
+      </details>
       <dialog
         ref={dialog}
         aria-label={m.prototype_preview()}
@@ -317,7 +370,7 @@ function usePicker() {
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<Blob | null>(null)
   const [selection, setSelection] = useState<Area>()
-  const [mode, setMode] = useState<(typeof styles)[number]['id']>('photo')
+  const [mode, setMode] = useState<(typeof styles)[number]['id']>('move')
   const source = useObjectUrl(file)
   const preview = useObjectUrl(result)
   return {
@@ -484,7 +537,7 @@ function Picker({
   picker,
 }: {
   title: string
-  slot: keyof typeof formats
+  slot: keyof typeof formats | 'profile'
   picker: PickerState
 }) {
   const {
@@ -499,7 +552,8 @@ function Picker({
     source,
     preview,
   } = picker
-  const { width, height, quality } = formats[slot]
+  const round = slot === 'profile'
+  const { width, height, quality } = formats[round ? 'square' : slot]
   const input = useRef<HTMLInputElement>(null)
   const image = useRef<HTMLImageElement>(null)
   const [error, setError] = useState(false)
@@ -546,6 +600,7 @@ function Picker({
   const cropProps = {
     image,
     source,
+    round,
     aspect: width / height,
     selection,
     onChange: setSelection,
@@ -600,7 +655,13 @@ function Picker({
         </>
       ) : result ? (
         <>
-          {preview && <img src={preview} alt={title} className="w-full rounded-lg" />}
+          {preview && (
+            <img
+              src={preview}
+              alt={title}
+              className={cn('w-full', round ? 'rounded-full' : 'rounded-lg')}
+            />
+          )}
           <output className="block text-sm tabular-nums">
             {result.type} · {m.prototype_bytes({ bytes: result.size.toLocaleString() })}
           </output>
@@ -615,7 +676,10 @@ function Picker({
         </>
       ) : (
         <div
-          className="grid place-content-center gap-2 rounded-lg border-2 border-dashed bg-muted text-center"
+          className={cn(
+            'grid place-content-center gap-2 border-2 border-dashed bg-muted text-center',
+            round ? 'rounded-full' : 'rounded-lg',
+          )}
           style={{ aspectRatio: width / height }}
         >
           <Button variant="outline" onClick={() => input.current?.click()}>
@@ -632,6 +696,7 @@ function Picker({
 function DragPhoto({
   image,
   source,
+  round,
   aspect,
   selection,
   onChange,
@@ -644,6 +709,7 @@ function DragPhoto({
       <div className="relative overflow-hidden rounded-lg bg-muted" style={{ aspectRatio: aspect }}>
         <Cropper
           image={source}
+          cropShape={round ? 'round' : 'rect'}
           aspect={aspect}
           objectFit="cover"
           crop={crop}
