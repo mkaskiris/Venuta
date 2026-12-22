@@ -1,3 +1,4 @@
+import type { APIRequestContext, Page } from '@playwright/test'
 import {
   arrangePendingCheckout,
   cancelEvent,
@@ -13,10 +14,12 @@ import { expect, test } from './fixtures'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
-test('an owner can read and edit Events at desktop and phone widths', async ({ page, request }) => {
+const title = 'Product Leaders Breakfast'
+
+/** A Published Event with a free, a pending and a paid Registration. */
+async function arrangeEvent(page: Page, request: APIRequestContext) {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Northwind Collective' })
-  const title = 'Product Leaders Breakfast'
   const slug = await createEvent(owner, org, { title, capacity: 12 })
   await publishEvent(owner, org, slug)
   await register(await signedInPerson(request, 'Ada Green'), slug)
@@ -25,13 +28,13 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
     status: 'active',
     priceCents: 2500,
   })
-  await createEvent(owner, org, { title: 'Design Assembly' })
-  const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
-  await publishEvent(owner, org, cancelled)
-  await cancelEvent(owner, org, cancelled)
+  return { owner, org, slug }
+}
 
+/** Captures a screen at both widths in both colour schemes, checking that it never overflows. */
+function capturing(page: Page) {
   const shot = screenshots(page, { fullPage: true })
-  async function capture(screen: string) {
+  return async (screen: string) => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       for (const colorScheme of ['light', 'dark'] as const) {
@@ -48,6 +51,15 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
       }
     }
   }
+}
+
+test('an owner can read and edit Events at desktop and phone widths', async ({ page, request }) => {
+  const { owner, org, slug } = await arrangeEvent(page, request)
+  await createEvent(owner, org, { title: 'Design Assembly' })
+  const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
+  await publishEvent(owner, org, cancelled)
+  await cancelEvent(owner, org, cancelled)
+  const capture = capturing(page)
 
   const events = `/orgs/${org.slug}/events`
   await gotoHydrated(page, events)
@@ -70,7 +82,16 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await expect(page.getByRole('main')).toContainText('May 20, 2099')
   await expect(page.getByRole('main')).toContainText('Megaron')
-  await capture('overview')
+  await capture('detail')
+})
+
+test('an owner can edit an Event and read its attendees at desktop and phone widths', async ({
+  page,
+  request,
+}) => {
+  const { org, slug } = await arrangeEvent(page, request)
+  const capture = capturing(page)
+  const events = `/orgs/${org.slug}/events`
 
   await gotoHydrated(page, `${events}/${slug}/details`)
   await expect(page.getByLabel('Title')).toHaveValue(title)
