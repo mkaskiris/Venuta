@@ -1,0 +1,82 @@
+import type { Locator, Page } from '@playwright/test'
+import { expect } from './fixtures'
+
+export const red = [200, 40, 60]
+export const green = [40, 160, 90]
+export const blue = [40, 90, 200]
+export const yellow = [240, 200, 60]
+
+/** A 1600×1200 PNG in four quadrants, `colors` left to right and top to bottom, with a white disc in the middle. */
+export async function quadrants(page: Page, colors = [red, green, blue, yellow]) {
+  const base64 = await page.evaluate(
+    async ([width, height, fills]) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('No 2D canvas')
+      for (const [index, [r, g, b]] of fills.entries()) {
+        context.fillStyle = `rgb(${r} ${g} ${b})`
+        const [column, row] = [index % 2, Math.floor(index / 2)]
+        context.fillRect((column * width) / 2, (row * height) / 2, width / 2, height / 2)
+      }
+      context.fillStyle = 'white'
+      context.arc(width / 2, height / 2, 200, 0, Math.PI * 2)
+      context.fill()
+      return canvas.toDataURL('image/png').split(',')[1] ?? ''
+    },
+    [1600, 1200, colors] as const,
+  )
+  return Buffer.from(base64, 'base64')
+}
+
+export const cropper = (page: Page) => page.getByRole('dialog', { name: 'Crop image' })
+export const frame = (page: Page) => cropper(page).getByRole('application')
+
+/** Picks `buffer` in the image picker labelled as `group`, through its Upload or Replace button. */
+export async function pick(
+  group: Locator,
+  button: 'Upload' | 'Replace',
+  name: string,
+  buffer: Buffer,
+) {
+  const chooser = group.page().waitForEvent('filechooser')
+  await group.getByRole('button', { name: button }).click()
+  await (await chooser).setFiles({ name, mimeType: 'image/png', buffer })
+}
+
+export async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Not on screen')
+  return box
+}
+
+/** The type, size, and colours near its four corners, of the image at `src`. */
+export async function savedImage(page: Page, src: string | null) {
+  const response = await page.request.get(src ?? '')
+  const bytes = (await response.body()).toString('base64')
+  const type = response.headers()['content-type']
+  const drawn = await page.evaluate(async (base64) => {
+    const blob = new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))])
+    const bitmap = await createImageBitmap(blob)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('No 2D canvas')
+    context.drawImage(bitmap, 0, 0)
+    const corners = [20, bitmap.height - 20].flatMap((y) =>
+      [20, bitmap.width - 20].map((x) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]),
+    )
+    return { width: bitmap.width, height: bitmap.height, corners }
+  }, bytes)
+  return { type, ...drawn }
+}
+
+/** WebP is lossy, so colours only come close. */
+export function expectColors(actual: number[][], expected: number[][]) {
+  const off = actual.flatMap((color, i) =>
+    color.map((c, j) => Math.abs(c - (expected[i]?.[j] ?? 0))),
+  )
+  expect(Math.max(...off)).toBeLessThan(12)
+}

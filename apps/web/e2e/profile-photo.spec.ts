@@ -2,91 +2,31 @@ import type { Page } from '@playwright/test'
 import { gif, images, pngClaiming } from '@venuta/core/testing'
 import { signInPage } from './arrange'
 import { expect, test } from './fixtures'
+import {
+  blue,
+  boxOf,
+  cropper,
+  expectColors,
+  frame,
+  green,
+  pick,
+  quadrants,
+  red,
+  savedImage,
+  yellow,
+} from './image-picking'
 import { fitsViewport, layoutShots } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
-const red = [200, 40, 60]
-const green = [40, 160, 90]
-const blue = [40, 90, 200]
-const yellow = [240, 200, 60]
-
-/** A 1600×1200 PNG in four quadrants, `colors` left to right and top to bottom, with a white disc in the middle. */
-async function quadrants(page: Page, colors = [red, green, blue, yellow]) {
-  const base64 = await page.evaluate(
-    async ([width, height, fills]) => {
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('No 2D canvas')
-      for (const [index, [r, g, b]] of fills.entries()) {
-        context.fillStyle = `rgb(${r} ${g} ${b})`
-        const [column, row] = [index % 2, Math.floor(index / 2)]
-        context.fillRect((column * width) / 2, (row * height) / 2, width / 2, height / 2)
-      }
-      context.fillStyle = 'white'
-      context.arc(width / 2, height / 2, 200, 0, Math.PI * 2)
-      context.fill()
-      return canvas.toDataURL('image/png').split(',')[1] ?? ''
-    },
-    [1600, 1200, colors] as const,
-  )
-  return Buffer.from(base64, 'base64')
-}
-
 const photoGroup = (page: Page) => page.getByRole('group', { name: 'Photo' })
 const preview = (page: Page) => photoGroup(page).locator('[data-slot=avatar] img')
-const cropper = (page: Page) => page.getByRole('dialog', { name: 'Crop image' })
-const frame = (page: Page) => cropper(page).getByRole('application')
 const zoom = (page: Page) => cropper(page).getByRole('slider', { name: 'Zoom' })
-
-async function pick(page: Page, button: 'Upload' | 'Replace', name: string, buffer: Buffer) {
-  const chooser = page.waitForEvent('filechooser')
-  await photoGroup(page).getByRole('button', { name: button }).click()
-  await (await chooser).setFiles({ name, mimeType: 'image/png', buffer })
-}
-
-async function boxOf(locator: ReturnType<typeof frame>) {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('Not on screen')
-  return box
-}
 
 /** Where the picked image is drawn, behind the frame. */
 const imageBox = (page: Page) => boxOf(cropper(page).locator('img'))
 
-/** The saved photo's type, size, and colours near its four corners. */
-async function savedPhoto(page: Page) {
-  const src = await preview(page).getAttribute('src')
-  const response = await page.request.get(src ?? '')
-  const bytes = (await response.body()).toString('base64')
-  const type = response.headers()['content-type']
-  const drawn = await page.evaluate(async (base64) => {
-    const blob = new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))])
-    const bitmap = await createImageBitmap(blob)
-    const canvas = document.createElement('canvas')
-    canvas.width = bitmap.width
-    canvas.height = bitmap.height
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('No 2D canvas')
-    context.drawImage(bitmap, 0, 0)
-    const near = [20, bitmap.width - 20]
-    const corners = near.flatMap((y) =>
-      near.map((x) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]),
-    )
-    return { width: bitmap.width, height: bitmap.height, corners }
-  }, bytes)
-  return { type, ...drawn }
-}
-
-/** WebP is lossy, so colours only come close. */
-function expectColors(actual: number[][], expected: number[][]) {
-  const off = actual.flatMap((color, i) =>
-    color.map((c, j) => Math.abs(c - (expected[i]?.[j] ?? 0))),
-  )
-  expect(Math.max(...off)).toBeLessThan(12)
-}
+const savedPhoto = async (page: Page) => savedImage(page, await preview(page).getAttribute('src'))
 
 test('a Person crops, replaces and removes their Profile photo', async ({ page }) => {
   await signInPage(page, 'Grace Hopper')
@@ -97,7 +37,7 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   await shot('initials')
   await page.getByLabel('Headline').fill('Not saved yet')
 
-  await pick(page, 'Upload', 'me.png', await quadrants(page))
+  await pick(photoGroup(page), 'Upload', 'me.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   const fixed = await boxOf(frame(page))
   const area = await boxOf(cropper(page).locator('.reactEasyCrop_Container'))
@@ -149,13 +89,23 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   await expect(preview(page)).toBeVisible()
   const first = await preview(page).getAttribute('src')
 
-  await pick(page, 'Replace', 'other.png', await quadrants(page, [yellow, blue, green, red]))
+  await pick(
+    photoGroup(page),
+    'Replace',
+    'other.png',
+    await quadrants(page, [yellow, blue, green, red]),
+  )
   await cropper(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(cropper(page)).toHaveCount(0)
   await expect(preview(page)).toHaveAttribute('src', first ?? '')
   await shot('replacement-cancelled')
 
-  await pick(page, 'Replace', 'other.png', await quadrants(page, [yellow, blue, green, red]))
+  await pick(
+    photoGroup(page),
+    'Replace',
+    'other.png',
+    await quadrants(page, [yellow, blue, green, red]),
+  )
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(preview(page)).not.toHaveAttribute('src', first ?? '')
   expectColors((await savedPhoto(page)).corners, [yellow, blue, green, red])
@@ -178,7 +128,7 @@ test.describe('on a touch screen', () => {
     const shot = screenshots(page)
     await gotoHydrated(page, '/profile')
 
-    await pick(page, 'Upload', 'me.png', await quadrants(page))
+    await pick(photoGroup(page), 'Upload', 'me.png', await quadrants(page))
     await expect(cropper(page)).toContainText('100%')
     await layoutShots(page, shot, 'crop')
 
@@ -203,7 +153,7 @@ test.describe('on a touch screen', () => {
     await layoutShots(page, shot, 'saved')
 
     await page.setViewportSize({ width: 844, height: 390 })
-    await pick(page, 'Replace', 'me.png', await quadrants(page))
+    await pick(photoGroup(page), 'Replace', 'me.png', await quadrants(page))
     await expect(frame(page)).toBeVisible()
     await expect(cropper(page).getByRole('button', { name: 'Apply' })).toBeInViewport({ ratio: 1 })
     await fitsViewport(page)
@@ -226,7 +176,7 @@ test('a file that is not a usable image is refused with the reason', async ({ pa
     ['too-many-pixels', pngClaiming(10_000, 5_001), 'Choose an image of up to 50 megapixels.'],
   ] as const
   for (const [name, bytes, reason] of refused) {
-    await pick(page, 'Upload', `${name}.png`, Buffer.from(bytes))
+    await pick(photoGroup(page), 'Upload', `${name}.png`, Buffer.from(bytes))
     await expect(photoGroup(page).getByRole('alert')).toHaveText(reason)
     await expect(cropper(page)).toHaveCount(0)
     await shot(name)
@@ -242,7 +192,7 @@ test('a failed upload keeps the crop open to try again', async ({ page }) => {
     times: 1,
   })
 
-  await pick(page, 'Upload', 'me.png', await quadrants(page))
+  await pick(photoGroup(page), 'Upload', 'me.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(cropper(page).getByRole('alert')).toHaveText('Something went wrong. Try again.')
   await shot('failed')
