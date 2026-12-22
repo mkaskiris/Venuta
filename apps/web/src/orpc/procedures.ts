@@ -1,5 +1,11 @@
 import { ORPCError, os } from '@orpc/server'
-import { findOrgMembership, type Mailer, type Payments } from '@venuta/core'
+import {
+  findOrgMembership,
+  type ImageStore,
+  type ImageUrl,
+  type Mailer,
+  type Payments,
+} from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { z } from 'zod'
 import type { Auth } from '#/auth/auth.server'
@@ -12,6 +18,8 @@ export interface ORPCContext {
   /** The request's auth instance, created on first use. */
   getAuth: () => Auth
   mailer: Mailer
+  imageStore: ImageStore
+  imageUrl: ImageUrl
   /** The Org's account with the payment provider (Stripe). */
   payments: Payments
   /** Public origin of the app, e.g. http://localhost:3000. Links in emails point here. */

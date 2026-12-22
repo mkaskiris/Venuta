@@ -14,6 +14,8 @@
       "ignoreDependencies": ["jscpd"]
     },
     "apps/web": {
+      // Playwright starts it by a command built at run time, which knip can't read.
+      "entry": ["e2e/image-store.mjs"],
       // `cloudflare:workers` is the Workers runtime, not a package.
       "ignoreDependencies": ["cloudflare"]
     }

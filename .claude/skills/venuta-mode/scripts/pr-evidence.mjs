@@ -105,13 +105,17 @@ export default defineConfig({
     // Paces clicks and typing so the recording can be followed.
     launchOptions: { slowMo: 300 },
   },
-  webServer: {
-    command: 'pnpm dev',
-    cwd: ${JSON.stringify(serverDir)},
-    url: app.use.baseURL,
-    reuseExistingServer: ${reuseExistingServer},
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command: 'pnpm dev',
+      cwd: ${JSON.stringify(serverDir)},
+      url: app.use.baseURL,
+      reuseExistingServer: ${reuseExistingServer},
+      timeout: 180_000,
+    },
+    // Whatever the app's own config runs beside the app, which it lists first.
+    ...[app.webServer].flat().slice(1),
+  ],
 })
 `,
   )

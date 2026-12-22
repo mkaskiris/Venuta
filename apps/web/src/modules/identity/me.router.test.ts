@@ -30,6 +30,7 @@ describe('me (a procedure that requires a session)', () => {
       id: expect.any(String),
       email: input.email,
       name: 'Katherine Johnson',
+      photoUrl: null,
     })
   })
 

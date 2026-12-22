@@ -41,6 +41,12 @@ export {
   startingProfile,
 } from './identity/profile-input.ts'
 export {
+  checkImage,
+  type ImageRefusal,
+  imageLimits,
+  imageTypes,
+} from './images/image-check.ts'
+export {
   orgContactLimits,
   orgSupportEmail,
   orgTermsUrl,

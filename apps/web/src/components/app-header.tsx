@@ -7,6 +7,7 @@ import { authClient } from '#/auth/auth-client'
 import { canInvite } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { roleLabel } from '#/modules/organization/invitation.queries'
 import { OrgSwitcher } from '#/modules/organization/org-switcher'
 import { orpc } from '#/orpc/client'
@@ -73,20 +74,12 @@ function PublicAccount() {
       </div>
     )
   }
-  const words = me.data.name.split(/\s+/)
-  const initials = words
-    .filter((_, index) => index === 0 || index === words.length - 1)
-    .map((word) => [...word][0])
-    .join('')
-    .toUpperCase()
   return (
     <HeaderMenu
       label={me.data.name}
       trigger={
         <>
-          <span aria-hidden className="shrink-0 text-gold">
-            {initials}
-          </span>
+          <PersonAvatar person={me.data} size="sm" />
           <span className="truncate">{me.data.name}</span>
         </>
       }

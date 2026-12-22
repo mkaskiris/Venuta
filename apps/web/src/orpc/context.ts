@@ -13,6 +13,8 @@ export function createORPCContext(headers: Headers): ORPCContext {
     getDb: () => scope.getDb(),
     getAuth: () => scope.getAuth(),
     mailer: scope.mailer,
+    imageStore: scope.imageStore,
+    imageUrl: scope.imageUrl,
     payments: scope.payments,
     baseUrl: scope.baseUrl,
   }

@@ -50,6 +50,7 @@
     "radix-ui": "^1.8.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-easy-crop": "^6.2.5",
     "react-email": "^6.11.16",
     "tailwindcss": "^4.1.18",
     "temporal-polyfill": "1.0.8",

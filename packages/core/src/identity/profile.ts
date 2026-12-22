@@ -1,8 +1,11 @@
-import type { Db } from '@venuta/db'
+import { type Db, ok, type Result } from '@venuta/db'
 import * as profiles from '@venuta/db/identity/profile.repository'
+import type { ImageRefusal } from '../images/image-check.ts'
+import type { ImageStore } from '../images/image-store.ts'
+import { discardImage, storeImage } from '../images/stored-image.ts'
 import { type ProfileInput, profileInput, startingProfile } from './profile-input.ts'
 
-export type { ProfileFields as Profile } from '@venuta/db/identity/profile.repository'
+export type Profile = profiles.ProfileFields
 
 /** The Person a Profile starts from: Better Auth's user, as the session returns it. */
 type Person = Parameters<typeof startingProfile>[0] & { id: string }
@@ -30,6 +33,22 @@ export async function getOrCreateProfile(db: Db, person: Person) {
 /** Validates `input` (throws a ZodError if invalid) and saves it as the Person's Profile. */
 export async function updateProfile(db: Db, personId: string, input: ProfileInput) {
   return mustExist(await profiles.update(db, personId, profileInput.parse(input)), personId)
+}
+
+/** Stores `file` as the Person's Profile photo, or removes the photo when null (docs/adr/0009). */
+export async function setProfilePhoto(
+  db: Db,
+  store: ImageStore,
+  personId: string,
+  file: Blob | null,
+): Promise<Result<Profile, ImageRefusal>> {
+  const stored = file ? await storeImage(store, `profiles/${personId}/photo`, file) : ok(null)
+  if (!stored.ok) return stored
+  const saved = await profiles.replacePhotoKey(db, personId, stored.value)
+  if (!saved && stored.value) await discardImage(store, stored.value)
+  const { profile, replacedKey } = mustExist(saved, personId)
+  if (replacedKey) await discardImage(store, replacedKey)
+  return ok(profile)
 }
 
 /**

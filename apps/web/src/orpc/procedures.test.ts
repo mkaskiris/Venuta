@@ -1,6 +1,6 @@
 import { call, ORPCError } from '@orpc/server'
 import { RPCHandler } from '@orpc/server/fetch'
-import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
+import { InMemoryImageStore, InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { base, type ORPCContext } from './procedures'
@@ -27,6 +27,8 @@ const context: ORPCContext = {
     throw new Error('no auth in this test')
   },
   mailer: new InMemoryMailer(),
+  imageStore: new InMemoryImageStore(),
+  imageUrl: (key) => key,
   payments: new InMemoryPayments(),
   baseUrl: 'http://localhost:3000',
 }

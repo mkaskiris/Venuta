@@ -23,5 +23,58 @@ services:
       - '8025:8025' # web UI + HTTP API
       - '1025:1025' # SMTP
 
+  # The bucket for uploaded images. On start it creates `venuta` and lets anyone read its objects.
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: venuta
+      RUSTFS_SECRET_KEY: venuta-local
+      RUSTFS_BOOTSTRAP_ENDPOINT: http://localhost:9000
+    configs:
+      - source: rustfs-buckets
+        target: /etc/rustfs/bootstrap/buckets.json
+      - source: rustfs-public-access
+        target: /etc/rustfs/bootstrap/public-access-block.json
+      - source: rustfs-policy
+        target: /etc/rustfs/bootstrap/policies/venuta.json
+    ports:
+      - '9000:9000' # S3 API
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      # Answers only once the bucket has its policy, the last step of the setup.
+      test:
+        - CMD-SHELL
+        - curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 -u venuta:venuta-local 'http://localhost:9000/venuta?policy'
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+configs:
+  rustfs-buckets:
+    content: '["venuta"]'
+  rustfs-public-access:
+    content: |
+      {
+        "block_public_acls": true,
+        "ignore_public_acls": true,
+        "block_public_policy": false,
+        "restrict_public_buckets": false
+      }
+  rustfs-policy:
+    content: |
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": { "AWS": ["*"] },
+            "Action": ["s3:GetObject"],
+            "Resource": ["arn:aws:s3:::venuta/*"]
+          }
+        ]
+      }
+
 volumes:
   postgres-data:
+  rustfs-data:
