@@ -5,6 +5,7 @@ import {
   type ImageStore,
   type ImageUrl,
   imageUrls,
+  MailError,
   type Mailer,
   notConfiguredPayments,
   sendToEachLimited,
@@ -53,7 +54,7 @@ function createImages(): { imageStore: ImageStore; imageUrl: ImageUrl } {
 function createMailer(mailpitUrl: string | undefined): Mailer {
   if (mailpitUrl) return new LocalMailer({ baseUrl: mailpitUrl })
   const unconfigured = async (): Promise<never> => {
-    throw new Error('No Mailer configured: set MAILPIT_URL (ResendMailer is not wired up yet)')
+    throw new MailError({ cause: 'unconfigured' })
   }
   return {
     send: unconfigured,
