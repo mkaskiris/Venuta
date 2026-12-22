@@ -1,10 +1,12 @@
 import { call } from '@orpc/server'
 import { notConfiguredPayments } from '@venuta/core'
 import { currencies } from '@venuta/core/rules'
+import { images } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventFormInput } from '#/modules/event/event-input'
+import { org as orgRouter } from '#/modules/organization/org.router'
 import { paymentAccount } from '#/modules/organization/payment-account.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
@@ -751,7 +753,7 @@ describe('event.getPublished', () => {
         location: { kind: 'online' },
         shortCode: created.shortCode,
         slug: created.slug,
-        org: { name: 'Acme', slug, termsUrl: null },
+        org: { name: 'Acme', slug, termsUrl: null, logoUrl: null },
         status: 'published',
         soldOut: false,
         namedTickets: false,
@@ -845,9 +847,16 @@ describe('event.getPublished', () => {
     const context =
       caller === 'other owner' ? (await ownedOrg()).owner : await contextOf(caller, org)
 
+    const { logoUrl } = await call(
+      orgRouter.setLogo,
+      { orgSlug: org.slug, file: new File([images.png], 'logo') },
+      { context: org.owner },
+    )
+
     const page = await call(event.getPublished, { code: org.created.shortCode }, { context })
 
-    expect(page.event.org).toEqual({ name: 'Acme', slug: org.slug, termsUrl: null })
+    expect(logoUrl).toContain(`/orgs/${org.orgId}/logo/`)
+    expect(page.event.org).toEqual({ name: 'Acme', slug: org.slug, termsUrl: null, logoUrl })
     expect(page.viewer).toEqual(viewer)
   })
 

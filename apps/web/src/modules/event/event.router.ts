@@ -47,6 +47,7 @@ import {
   sendChangedTicket,
   sendOrderEmails,
 } from '#/modules/event/send-after-commit'
+import { logoUrl } from '#/modules/organization/logo-url'
 import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
@@ -95,7 +96,9 @@ export const event = {
     const db = context.getDb()
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
-    if (!context.person) return { event: published, viewer: null }
+    const { logo, ...org } = published.org
+    const shown = { ...published, org: { ...org, logoUrl: logoUrl(context, { logo }) } }
+    if (!context.person) return { event: shown, viewer: null }
     const [membership, registration] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
       findRegistration(db, input.code, context.person.id),
@@ -103,7 +106,7 @@ export const event = {
     const managed = membership && (await findEvent(db, membership.org.id, input.code))
     const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
     return {
-      event: published,
+      event: shown,
       viewer: {
         ...registration,
         member: Boolean(membership),

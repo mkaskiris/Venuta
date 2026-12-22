@@ -127,7 +127,7 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(event.shortCode).queryKey })
 }
 
-/** Marks every cached public Event page stale: they show their Org's name, and a Member the join link. */
+/** Marks every cached public Event page stale: they show their Org's name and logo, and a Member the join link. */
 export function invalidatePublishedEvents(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() })
 }

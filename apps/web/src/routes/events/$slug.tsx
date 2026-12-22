@@ -16,6 +16,7 @@ import { priceLabel } from '#/modules/event/price'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { useResetSession } from '#/modules/identity/auth-card'
 import { CodeSignIn } from '#/modules/identity/code-sign-in'
+import { OrgLogo } from '#/modules/organization/org-logo'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -132,12 +133,15 @@ function PublicEvent() {
           </section>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-          <p className="text-sm">
-            <span className="block text-[13px] text-muted-foreground">
-              {m.events_public_hosted_by()}
-            </span>{' '}
-            <span className="font-semibold">{event.org.name}</span>
-          </p>
+          <div className="flex items-center gap-3">
+            <OrgLogo org={event.org} size="md" />
+            <p className="text-sm">
+              <span className="block text-[13px] text-muted-foreground">
+                {m.events_public_hosted_by()}
+              </span>{' '}
+              <span className="font-semibold">{event.org.name}</span>
+            </p>
+          </div>
           {viewer?.member ? (
             <Link
               to="/orgs/$orgSlug/events/$slug"

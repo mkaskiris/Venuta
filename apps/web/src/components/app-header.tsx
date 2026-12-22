@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { roleLabel } from '#/modules/organization/invitation.queries'
+import { OrgLogo } from '#/modules/organization/org-logo'
 import { OrgSwitcher } from '#/modules/organization/org-switcher'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -152,12 +153,15 @@ function OrgNavigation({ orgSlug }: { orgSlug: string }) {
       <HeaderMenu
         label={m.org_switcher_label()}
         trigger={
-          <span className="min-w-0">
-            <span className="block truncate">{org.name}</span>
-            <span className="block text-xs font-normal text-secondary-foreground/75 capitalize">
-              {roleLabel(org.role)}
+          <>
+            <OrgLogo org={org} size="sm" />
+            <span className="min-w-0">
+              <span className="block truncate">{org.name}</span>
+              <span className="block text-xs font-normal text-secondary-foreground/75 capitalize">
+                {roleLabel(org.role)}
+              </span>
             </span>
-          </span>
+          </>
         }
       >
         <OrgSwitcher />
