@@ -16,7 +16,7 @@ For work the user asked you to orchestrate, or that splits into independent part
 
 ## Dispatch
 
-Reviews use this too.
+Reviews, the merge gate and scouts use this too.
 
 - **Model and effort** come from [interactive assignments](models.json). Respect the active thread's model and flag a mismatch with the `coordinator` default.
 - **Native dispatch** must explicitly pass both model and effort. Use a native alias such as `opus` only when it resolves to the assigned version. If the native tool cannot select the exact assignment, use T3.

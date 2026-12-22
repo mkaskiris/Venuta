@@ -34,7 +34,7 @@ One Linear issue labelled `wayfinder:map`; its tickets are sub-issues. It's an i
 
 Body: `## Question` and the decision it resolves, sized for one session. Label `wayfinder:<type>`:
 
-- **research** (AFK): facts from docs or APIs. You resolve it, one at a time.
+- **research** (AFK): facts from docs or APIs. `venuta-scout` resolves it, one at a time.
 - **prototype** (HITL): a cheap artifact to react to, via the `mattpocock-skills:prototype` skill.
 - **grilling** (HITL, the default): `venuta-grill`, which records via `venuta-domain`.
 - **task**: work that must happen before a decision (sign up, provision, move data). AFK if you can do it, else a checklist for the user.

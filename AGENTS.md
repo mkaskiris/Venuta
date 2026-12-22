@@ -12,7 +12,7 @@ This app is in active development locally. There are no users and its not even d
 
 Load `diagnosing-bugs` and `codebase-design` when a playbook calls for them. The Matt Pocock plugin prefixes their names with `mattpocock-skills:`. The factory installs them by short name under `~/.agents/skills/`. Where a `venuta-*` skill covers the same work, use it instead of the plugin's: `venuta-tdd` for `tdd`, `venuta-review` for `code-review`, `venuta-domain` for `domain-modeling`, and the shipping playbook for `pr`.
 
-An interactive thread does the work itself. When it does delegate (a review, or orchestration the user asked for), use [model assignments](.claude/skills/venuta-mode/models.json) and the role briefs in `.claude/agents/`, and follow the [dispatch rules](.claude/skills/venuta-mode/orchestrating.md#dispatch) even when your tool lists a native agent with the same name. Follow the release rules below in every tool.
+An interactive thread does the work itself. When it does delegate (a review, bulk reading, or orchestration), use [model assignments](.claude/skills/venuta-mode/models.json) and the role briefs in `.claude/agents/`, and follow the [dispatch rules](.claude/skills/venuta-mode/orchestrating.md#dispatch) even when your tool lists a native agent with the same name. Follow the release rules below in every tool.
 
 ## A note from the author
 

@@ -52,13 +52,15 @@ Size is defined in [gates.md](gates.md). Copy the playbook's steps into your tod
 
 You do the work yourself, whatever its size: reading, design, code, tests, fixes and commits. One agent that already holds the context is faster and cheaper than briefing another. Two steps always go to a separate agent, because they need an independent judge: the review and the merge gate ([gates.md](gates.md)).
 
+**Bulk reading** goes to `venuta-scout` when you need only the conclusion: long logs, big test output, session logs, reviews across many PRs, wide searches. Dispatch it per the [dispatch rules](orchestrating.md#dispatch), ask for `path:line` citations, and check any finding a decision rests on. Read the code you are about to change yourself.
+
 A `venuta-*` skill marked `disable-model-invocation` is user-invoked, so run one by reading `.claude/skills/<name>/SKILL.md` and following it.
 
 When the clean path is blocked and you would need a workaround (a special-case URL, a cast, a test-only seam, sidestepping a type), that is a design fork: put it to the user with its cause, the root fix, and the workaround as one option.
 
 **Deterministic first**: when a check can be a command or script, run it instead of asking a model. When you see a judgement repeated that code could make, propose a script.
 
-**Orchestrate** only when the user asks for it, or when the work splits into independent parts that run at the same time. Then follow [orchestrating.md](orchestrating.md).
+**Orchestrate** builders only when the user asks for it, or when the work splits into independent parts that run at the same time. Then follow [orchestrating.md](orchestrating.md).
 
 ## 3. Gate
 
