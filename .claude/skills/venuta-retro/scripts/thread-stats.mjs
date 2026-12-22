@@ -204,20 +204,26 @@ function codexSessions(since, belongs) {
     })
 }
 
-/** The Codex agents a session started with T3's delegate_task, found by the task they were sent. */
+/**
+ * The Codex agents a session started with T3's delegate_task. Each call takes the first session
+ * sent its task afterwards, so another thread that reuses the task isn't counted here.
+ */
 function codexDelegates(main) {
-  const tasks = main
-    .flatMap((e) => (Array.isArray(e.message?.content) ? e.message.content : []))
-    .filter((c) => c.type === 'tool_use' && c.name?.endsWith('__delegate_task'))
-    .map((c) => c.input)
-  if (!tasks.length) return []
-  const taskOf = (prompt) => tasks.find(({ task }) => prompt.includes(task))
-  return codexSessions(time(main[0]), ({ prompt }) => taskOf(prompt)).map((s) => {
-    const { role, title } = taskOf(s.prompt)
-    return {
-      ...s,
-      meta: { agentType: `${role ?? 'agent'} (Codex)`, description: title, effort: s.effort },
-    }
+  const calls = main.flatMap((e) =>
+    (Array.isArray(e.message?.content) ? e.message.content : [])
+      .filter((c) => c.type === 'tool_use' && c.name?.endsWith('__delegate_task'))
+      .map((c) => ({ ...c.input, at: time(e) })),
+  )
+  if (!calls.length) return []
+  const unclaimed = codexSessions(calls[0].at, ({ prompt }) =>
+    calls.some(({ task }) => prompt.includes(task)),
+  ).sort((a, b) => a.spans[0][0] - b.spans[0][0])
+  return calls.flatMap(({ task, role, title, at }) => {
+    const i = unclaimed.findIndex((s) => s.spans[0][0] >= at && s.prompt.includes(task))
+    if (i === -1) return []
+    const [s] = unclaimed.splice(i, 1)
+    const meta = { agentType: `${role ?? 'agent'} (Codex)`, description: title, effort: s.effort }
+    return [{ ...s, meta }]
   })
 }
 

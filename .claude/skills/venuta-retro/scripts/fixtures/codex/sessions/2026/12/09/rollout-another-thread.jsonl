@@ -1,0 +1,6 @@
+{"timestamp":"2026-12-09T16:10:00.000Z","type":"session_meta","payload":{"id":"c0de0005-a","cwd":"/repo","thread_source":"subagent"}}
+{"timestamp":"2026-12-09T16:10:00.000Z","type":"turn_context","payload":{"model":"gpt-6.3-astra","effort":"high"}}
+{"timestamp":"2026-12-09T16:10:00.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"[T3 Code: sent by a thread.]\n\nReview the branch.\nReport blockers."}]}}
+{"timestamp":"2026-12-09T16:11:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":201000},"last_token_usage":{"input_tokens":200000,"cached_input_tokens":100000,"cache_write_input_tokens":0,"output_tokens":1000}}}}
+{"timestamp":"2026-12-09T16:11:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":201000},"last_token_usage":{"input_tokens":200000,"cached_input_tokens":100000,"cache_write_input_tokens":0,"output_tokens":1000}}}}
+{"timestamp":"2026-12-09T16:12:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":502000},"last_token_usage":{"input_tokens":300000,"cached_input_tokens":200000,"cache_write_input_tokens":0,"output_tokens":1000}}}}

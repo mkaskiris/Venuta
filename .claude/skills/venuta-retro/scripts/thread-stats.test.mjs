@@ -103,7 +103,7 @@ test('a thread that shipped several PRs is reported as a whole', () => {
   assert.match(out, /waiting on you 29\.0 min/)
 })
 
-test('a session counts the Codex agents it delegated to, matched by their task', () => {
+test('a session counts the Codex agents it delegated to, and not another thread that reused the task', () => {
   const out = run('--dir', fixture('delegating'), 'session')
   const r = rows(out)
   assert.deepEqual(r['review (Codex)'], [
