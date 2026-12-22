@@ -105,13 +105,16 @@ export const event = {
 
   /**
    * The Org's Draft with short code `code` as `getPublished` will show it to a visitor, for
-   * every Member. Without `viewer`, so not even a Member gets the join link here.
+   * every Member, and not found for anyone else. Without `viewer`, so not even a Member gets
+   * the join link here.
    */
-  preview: orgScopedWith({ code }).handler(async ({ context, input }) => {
-    const draft = await findDraftPreview(context.getDb(), context.org.id, input.code)
-    if (!draft) throw new ORPCError('NOT_FOUND')
-    return { event: withImageUrls(context, draft) }
-  }),
+  preview: orgScopedWith({ code }, { signedOut: 'NOT_FOUND' }).handler(
+    async ({ context, input }) => {
+      const draft = await findDraftPreview(context.getDb(), context.org.id, input.code)
+      if (!draft) throw new ORPCError('NOT_FOUND')
+      return { event: withImageUrls(context, draft) }
+    },
+  ),
 
   /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for

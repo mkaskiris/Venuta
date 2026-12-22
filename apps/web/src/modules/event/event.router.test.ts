@@ -902,7 +902,13 @@ describe('event.getPublished', () => {
 describe('event.preview', () => {
   const joinLink = 'https://meet.example.com/summit'
 
-  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
+  it.each([
+    ['owner', false],
+    ['admin', false],
+    ['staff', false],
+    ['non-Member', true],
+    ['signed out', true],
+  ] as const)('as %s: refused as not found: %s', async (caller, refused) => {
     const org = await orgWithEvent(summit)
     const context = await contextOf(caller, org)
 
@@ -912,7 +918,7 @@ describe('event.preview', () => {
       { context },
     )
 
-    if (refusal) await expect(previewed).rejects.toMatchObject({ code: refusal })
+    if (refused) await expect(previewed).rejects.toMatchObject({ code: 'NOT_FOUND' })
     else await expect(previewed).resolves.toMatchObject({ event: { title: 'Tech Summit' } })
   })
 
