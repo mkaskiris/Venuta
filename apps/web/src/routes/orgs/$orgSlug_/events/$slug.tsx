@@ -85,26 +85,29 @@ function ManageEvent() {
           <ArrowLeft aria-hidden className="size-4" />
           {m.org_events_link()}
         </Link>
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          {/* Overview shows them itself, in the Event's summary. */}
-          {section === 'overview' ? null : (
-            <div className="min-w-0 space-y-2">
-              <StatusText variant={event.status} />
-              <PosterHeadline size="compact">{event.title}</PosterHeadline>
+        {/* A Draft's Overview shows its status actions itself, below its setup. */}
+        {section === 'overview' && event.status === 'draft' ? null : (
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            {/* Overview shows them itself, in the Event's summary. */}
+            {section === 'overview' ? null : (
+              <div className="min-w-0 space-y-2">
+                <StatusText variant={event.status} />
+                <PosterHeadline size="compact">{event.title}</PosterHeadline>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:max-w-md lg:justify-end">
+              {event.status !== 'draft' ? (
+                <Button asChild variant="outline">
+                  <Link to="/events/$slug" params={{ slug: event.slug }}>
+                    {m.events_public_link()}
+                    <ExternalLink aria-hidden />
+                  </Link>
+                </Button>
+              ) : null}
+              {manager ? <EventStatusActions key={`status-${reloads}`} {...writer} /> : null}
             </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:max-w-md lg:justify-end">
-            {event.status !== 'draft' ? (
-              <Button asChild variant="outline">
-                <Link to="/events/$slug" params={{ slug: event.slug }}>
-                  {m.events_public_link()}
-                  <ExternalLink aria-hidden />
-                </Link>
-              </Button>
-            ) : null}
-            {manager ? <EventStatusActions key={`status-${reloads}`} {...writer} /> : null}
           </div>
-        </div>
+        )}
       </header>
       <EventSections orgSlug={orgSlug} slug={event.slug} current={section} />
       {/* Details shows its own refusal, beside the form. */}

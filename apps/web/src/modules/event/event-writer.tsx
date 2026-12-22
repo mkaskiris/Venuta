@@ -42,15 +42,18 @@ export function useEventWriter(orgSlug: string, event: Event) {
   return { writer, reloads }
 }
 
+/** Only picks the view: the server decides what an ended Event refuses. */
+export function hasEnded(event: Event) {
+  return new Date(event.endsAt) <= new Date()
+}
+
 /**
  * Why the Event takes no edits, or null when it does. Only picks the view: the server refuses an
  * edit to a Cancelled or ended Published Event.
  */
 export function closedNotice(event: Event) {
   if (event.status === 'cancelled') return m.events_cancelled_error()
-  if (event.status === 'published' && new Date(event.endsAt) <= new Date()) {
-    return m.events_ended_error()
-  }
+  if (event.status === 'published' && hasEnded(event)) return m.events_ended_error()
   return null
 }
 

@@ -4,7 +4,7 @@ import { type ComponentProps, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '#/components/ui/dialog'
 import { m } from '#/paraglide/messages'
 
-const sections = {
+export const sections = {
   overview: {
     routeId: '/orgs/$orgSlug_/events/$slug/',
     to: '/orgs/$orgSlug/events/$slug',
@@ -75,7 +75,7 @@ export function EventSections(props: NavigationProps) {
   )
 }
 
-function SectionLink({
+export function SectionLink({
   id,
   orgSlug,
   slug,
