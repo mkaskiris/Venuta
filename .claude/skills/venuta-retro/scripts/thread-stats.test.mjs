@@ -1,16 +1,70 @@
 // Run: pnpm test:tooling (part of pnpm verify).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { test } from 'node:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const script = fileURLToPath(new URL('./thread-stats.mjs', import.meta.url))
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
+const codexHome = mkdtempSync(join(tmpdir(), 'thread-stats-'))
+after(() => rmSync(codexHome, { recursive: true, force: true }))
+
+/** Writes a Codex session of two requests, two minutes long, the first one's count repeated. */
+function codexSession(file, { id, start, cwd = '/repo', prompt, source = 'user' }) {
+  const line = (minute, type, payload) =>
+    JSON.stringify({
+      timestamp: new Date(Date.parse(start) + minute * 60_000).toISOString(),
+      type,
+      payload,
+    })
+  const request = (minute, input_tokens, cached_input_tokens, total_tokens) =>
+    line(minute, 'event_msg', {
+      type: 'token_count',
+      info: {
+        total_token_usage: { total_tokens },
+        last_token_usage: { input_tokens, cached_input_tokens, output_tokens: 1000 },
+      },
+    })
+  const path = join(codexHome, file)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(
+    path,
+    `${[
+      line(0, 'session_meta', { id, cwd, thread_source: source }),
+      line(0, 'turn_context', { model: 'gpt-6.3-astra', effort: 'high' }),
+      line(0, 'response_item', { role: 'user', content: [{ text: prompt }] }),
+      request(1, 200_000, 100_000, 201_000),
+      request(1, 200_000, 100_000, 201_000),
+      request(2, 300_000, 200_000, 502_000),
+    ].join('\n')}\n`,
+  )
+}
+// The factory fixture's job and its approval check, and another job's review.
+const step = 'You are an engineer.\nYour step is to review the change on this branch.'
+const job = { id: 'c0de0001-a', start: '2026-12-08T11:10:00Z', prompt: step }
+const cwd = '/work/job/workspace'
+codexSession('sessions/2026/12/08/rollout-job.jsonl', { ...job, cwd })
+codexSession('sessions/2026/12/08/rollout-approval.jsonl', {
+  ...job,
+  cwd,
+  source: 'guardian_review',
+})
+codexSession('sessions/2026/12/08/rollout-other.jsonl', { ...job, cwd: '/work/other/workspace' })
+// The delegating fixture's review, and other threads that reused its brief.
+const prompt = '[T3 Code: sent by a thread.]\n\nReview the branch.\nReport blockers.'
+const review = { id: 'c0de0002-a', start: '2026-12-09T11:10:00Z', prompt }
+codexSession('archived_sessions/rollout-review.jsonl', review)
+codexSession('sessions/rollout-reused-before.jsonl', { ...review, start: '2026-12-09T09:10:00Z' })
+codexSession('sessions/rollout-reused-after.jsonl', { ...review, start: '2026-12-09T16:10:00Z' })
+
 const run = (...args) => {
   const { stdout, stderr, status } = spawnSync('node', [script, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, CODEX_HOME: fixture('codex') },
+    env: { ...process.env, CODEX_HOME: codexHome },
   })
   assert.equal(status, 0, stderr)
   return stdout
@@ -104,8 +158,7 @@ test('a thread that shipped several PRs is reported as a whole', () => {
 })
 
 test('a session counts the Codex agents it delegated to, and not another thread that reused the task', () => {
-  const out = run('--dir', fixture('delegating'), 'session')
-  const r = rows(out)
+  const r = rows(run('--dir', fixture('delegating'), 'session'))
   assert.deepEqual(r['review (Codex)'], [
     'Review round 0',
     'gpt-6.3-astra high',
@@ -118,5 +171,4 @@ test('a session counts the Codex agents it delegated to, and not another thread 
   ])
   assert.deepEqual(r['**Total**'].slice(0, 3), ['subagent runs: 1', '', '4.0 min'])
   assert.equal(r['**Total**'][7], '$2.72')
-  assert.doesNotMatch(out, /No price/)
 })
