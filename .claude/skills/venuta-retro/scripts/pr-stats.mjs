@@ -8,7 +8,7 @@ const head = process.argv[3] ?? 'HEAD'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 << 20 })
 
 const kindOf = (path) => {
-  if (/(^|\/)pnpm-lock\.yaml$|\/drizzle\/meta\//.test(path)) return 'generated'
+  if (/(^|\/)(pnpm-lock\.yaml|routeTree\.gen\.ts)$|\/drizzle\/meta\//.test(path)) return 'generated'
   if (/\/drizzle\/.*\.sql$/.test(path)) return 'migration'
   if (/^\.claude\//.test(path)) return 'agent setup'
   if (/\.md$/.test(path)) return 'docs'
