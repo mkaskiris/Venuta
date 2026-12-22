@@ -30,18 +30,19 @@ export async function quadrants(page: Page, colors = [red, green, blue, yellow])
   return Buffer.from(base64, 'base64')
 }
 
+/** The picker of the image slot labelled `name`. */
+export const pickerOf = (page: Page, name: string) => page.getByRole('group', { name, exact: true })
 export const cropper = (page: Page) => page.getByRole('dialog', { name: 'Crop image' })
 export const frame = (page: Page) => cropper(page).getByRole('application')
 
-/** Picks `buffer` in the image picker labelled as `group`, through its Upload or Replace button. */
 export async function pick(
-  group: Locator,
+  picker: Locator,
   button: 'Upload' | 'Replace',
   name: string,
   buffer: Buffer,
 ) {
-  const chooser = group.page().waitForEvent('filechooser')
-  await group.getByRole('button', { name: button }).click()
+  const chooser = picker.page().waitForEvent('filechooser')
+  await picker.getByRole('button', { name: button }).click()
   await (await chooser).setFiles({ name, mimeType: 'image/png', buffer })
 }
 
@@ -51,8 +52,10 @@ export async function boxOf(locator: Locator) {
   return box
 }
 
-/** The type, size, and colours near its four corners, of the image at `src`. */
-export async function savedImage(page: Page, src: string | null) {
+/** The type, size, and colours near the four corners of the uploaded image `preview` shows. */
+export async function savedImage(preview: Locator) {
+  const page = preview.page()
+  const src = await preview.getAttribute('src')
   const response = await page.request.get(src ?? '')
   const bytes = (await response.body()).toString('base64')
   const type = response.headers()['content-type']

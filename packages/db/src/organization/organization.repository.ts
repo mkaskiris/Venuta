@@ -2,12 +2,16 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
-const fields: Pick<typeof organization, 'id' | 'name' | 'slug' | 'supportEmail' | 'termsUrl'> = {
+const fields: Pick<
+  typeof organization,
+  'id' | 'name' | 'slug' | 'supportEmail' | 'termsUrl' | 'logo'
+> = {
   id: organization.id,
   name: organization.name,
   slug: organization.slug,
   supportEmail: organization.supportEmail,
   termsUrl: organization.termsUrl,
+  logo: organization.logo,
 }
 
 /** What the app shows of an Org. */
@@ -17,6 +21,8 @@ export type OrgFields = {
   slug: string
   supportEmail: string
   termsUrl: string | null
+  /** The logo's object key. */
+  logo: string | null
 }
 
 /** The Org with `orgId`, or undefined. */
@@ -56,6 +62,27 @@ export function listForPerson(db: Db, personId: string): Promise<OrgFields[]> {
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.personId, personId))
     .orderBy(asc(organization.name), asc(organization.slug))
+}
+
+/**
+ * Sets the Org's logo key, returning the key it had, or undefined if there is no such Org.
+ * Locks the row, so of two calls at once each returns a different old key.
+ */
+export function replaceLogo(
+  db: Db,
+  orgId: string,
+  logo: string | null,
+): Promise<{ replacedKey: string | null } | undefined> {
+  return db.transaction(async (tx) => {
+    const own = eq(organization.id, orgId)
+    const [before] = await tx
+      .select({ replacedKey: organization.logo })
+      .from(organization)
+      .where(own)
+      .for('no key update')
+    if (before) await tx.update(organization).set({ logo }).where(own)
+    return before
+  })
 }
 
 /** The Org's Stripe account: the one connected, or the previous one while disconnected. */

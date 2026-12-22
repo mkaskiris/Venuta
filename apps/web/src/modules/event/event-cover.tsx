@@ -10,7 +10,7 @@ import { ConflictAlert, type EventWriter, isConflict } from './event-writer'
 export function CoverImage({ src }: { src: string | null }) {
   const frame = 'aspect-video w-full bg-muted'
   return src ? (
-    <img src={src} alt="" className={`${frame} object-cover`} />
+    <img src={src} alt="" data-slot="event-cover" className={`${frame} object-cover`} />
   ) : (
     <div aria-hidden className={frame} />
   )

@@ -10,23 +10,22 @@ import {
   frame,
   green,
   pick,
+  pickerOf,
   quadrants,
   red,
   savedImage,
   yellow,
-} from './image-picking'
+} from './image-picker'
 import { fitsViewport, layoutShots } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
-const photoGroup = (page: Page) => page.getByRole('group', { name: 'Photo' })
+const photoGroup = (page: Page) => pickerOf(page, 'Photo')
 const preview = (page: Page) => photoGroup(page).locator('[data-slot=avatar] img')
 const zoom = (page: Page) => cropper(page).getByRole('slider', { name: 'Zoom' })
 
 /** Where the picked image is drawn, behind the frame. */
 const imageBox = (page: Page) => boxOf(cropper(page).locator('img'))
-
-const savedPhoto = async (page: Page) => savedImage(page, await preview(page).getAttribute('src'))
 
 test('a Person crops, replaces and removes their Profile photo', async ({ page }) => {
   await signInPage(page, 'Grace Hopper')
@@ -79,7 +78,7 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   const header = page.getByRole('banner').getByRole('button', { name: 'Grace Hopper' })
   await expect(header.locator('img')).toBeVisible()
   await expect(page.getByLabel('Headline')).toHaveValue('Not saved yet')
-  const saved = await savedPhoto(page)
+  const saved = await savedImage(preview(page))
   expect(saved).toMatchObject({ type: 'image/webp', width: 1024, height: 1024 })
   // The full square, corners outside the circle included.
   expectColors(saved.corners, [red, green, blue, yellow])
@@ -108,7 +107,7 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   )
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(preview(page)).not.toHaveAttribute('src', first ?? '')
-  expectColors((await savedPhoto(page)).corners, [yellow, blue, green, red])
+  expectColors((await savedImage(preview(page))).corners, [yellow, blue, green, red])
   expect((await page.request.get(first ?? '')).ok()).toBe(false)
   await shot('replaced')
 

@@ -1,14 +1,18 @@
 import { call } from '@orpc/server'
+import { gif, InMemoryImageStore, images } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   authPost,
+  contextOf,
   createOrg,
   createTestAuth,
   newSlug,
+  onOwnConnection,
   ownedOrg,
+  refusals,
   signedInMember,
   signedInPerson,
   testContext,
@@ -41,6 +45,7 @@ describe('creating an Org', () => {
       slug,
       supportEmail: 'help@acme.example',
       termsUrl: null,
+      logoUrl: null,
       role: 'owner',
     })
   })
@@ -454,5 +459,133 @@ describe('org.list', () => {
       { name: 'Alpha Meetup', slug: alpha },
       { name: 'Zeta Summit', slug: zeta },
     ])
+  })
+})
+
+describe('org.setLogo', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** An Org and the image store its owner's calls reach. */
+  async function brandedOrg() {
+    const owned = await ownedOrg()
+    const imageStore = new InMemoryImageStore()
+    const owner = { ...owned.owner, imageStore }
+    const setLogo = (file: File | null, as: ORPCContext = owner) =>
+      call(org.setLogo, { orgSlug: owned.slug, file }, { context: { ...as, imageStore } })
+    const storedKey = async () => (await orgWithSlug(owner, owned.slug))?.logo
+    return { ...owned, owner, imageStore, setLogo, storedKey }
+  }
+
+  const urlOf = (key: string | undefined) =>
+    `https://images.venuta.test/cdn-cgi/image/width=256,format=auto/${key}`
+
+  it('stores the file under the Org and shows it to its Members', async () => {
+    const { imageStore, orgId, setLogo, slug, storedKey } = await brandedOrg()
+
+    const { logoUrl } = await setLogo(new File([images.png], 'logo'))
+
+    const [[key, stored] = [], ...others] = imageStore.objects
+    expect(others).toEqual([])
+    expect(key).toMatch(new RegExp(`^orgs/${orgId}/logo/[0-9a-f-]{36}$`))
+    expect(stored).toEqual({ contentType: 'image/png', bytes: images.png })
+    expect(await storedKey()).toBe(key)
+    expect(logoUrl).toBe(urlOf(key))
+    const staff = await signedInMember(orgId, 'staff')
+    expect(await call(org.get, { orgSlug: slug }, { context: staff })).toMatchObject({
+      logoUrl,
+    })
+  })
+
+  it('deletes the replaced image, and the last one on removal', async () => {
+    const { imageStore, setLogo, storedKey } = await brandedOrg()
+    await setLogo(new File([images.png], 'first'))
+    const [first] = imageStore.objects.keys()
+
+    const { logoUrl } = await setLogo(new File([images.jpeg], 'second'))
+
+    const [second, ...others] = imageStore.objects.keys()
+    expect(others).toEqual([])
+    expect(second).not.toBe(first)
+    expect(logoUrl).toBe(urlOf(second))
+
+    expect(await setLogo(null)).toEqual({ logoUrl: null })
+
+    expect(imageStore.objects.size).toBe(0)
+    expect(await storedKey()).toBeNull()
+  })
+
+  it('leaves one image, the one shown, when two are set at once', async () => {
+    const { imageStore, owner, setLogo, storedKey } = await brandedOrg()
+
+    await Promise.all([
+      setLogo(new File([images.png], 'a')),
+      setLogo(new File([images.jpeg], 'b'), onOwnConnection(owner)),
+    ])
+
+    expect([...imageStore.objects.keys()]).toEqual([await storedKey()])
+  })
+
+  it.each([
+    ...refusals('FORBIDDEN'),
+    ["another Org's owner", 'NOT_FOUND'] as const,
+  ])('as %s: refused with %s', async (caller, refusal) => {
+    const branded = await brandedOrg()
+    await branded.setLogo(new File([images.png], 'logo'))
+    const before = [...branded.imageStore.objects.keys()]
+    const context =
+      caller === "another Org's owner" ? (await ownedOrg()).owner : await contextOf(caller, branded)
+
+    if (!refusal) {
+      await branded.setLogo(new File([images.jpeg], 'new'), context)
+      expect(await branded.storedKey()).not.toBe(before[0])
+      return
+    }
+    for (const file of [new File([images.jpeg], 'new'), null]) {
+      await expect(branded.setLogo(file, context)).rejects.toMatchObject({ code: refusal })
+    }
+    expect([...branded.imageStore.objects.keys()]).toEqual(before)
+    expect(await branded.storedKey()).toBe(before[0])
+  })
+
+  it("never touches another Org's logo", async () => {
+    const a = await brandedOrg()
+    const b = await brandedOrg()
+    await a.setLogo(new File([images.png], 'a'))
+    const key = await a.storedKey()
+
+    await b.setLogo(new File([images.jpeg], 'b'))
+    await b.setLogo(null)
+
+    expect(await a.storedKey()).toBe(key)
+  })
+
+  it('refuses a disguised file with a message for the picker, storing nothing', async () => {
+    const { imageStore, setLogo, storedKey } = await brandedOrg()
+
+    await expect(setLogo(new File([gif], 'logo.png', { type: 'image/png' }))).rejects.toMatchObject(
+      {
+        code: 'IMAGE_UNSUPPORTED',
+        message: 'Choose a JPEG, PNG or WebP image.',
+      },
+    )
+
+    expect(imageStore.objects.size).toBe(0)
+    expect(await storedKey()).toBeNull()
+  })
+
+  it('deletes the new image when the Org is gone before the logo is saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { imageStore, orgId, owner, setLogo } = await brandedOrg()
+    const put = imageStore.put.bind(imageStore)
+    imageStore.put = async (key, image) => {
+      await put(key, image)
+      await owner.getDb().delete(schema.organization).where(eq(schema.organization.id, orgId))
+    }
+
+    await expect(setLogo(new File([images.png], 'logo'))).rejects.toThrow(`No Org ${orgId}`)
+
+    expect(imageStore.objects.size).toBe(0)
   })
 })

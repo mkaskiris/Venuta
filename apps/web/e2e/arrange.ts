@@ -15,6 +15,8 @@ export interface ApiPerson {
   post: <T = unknown>(path: string, data: unknown) => Promise<T>
   /** Calls the oRPC procedure at `path` (e.g. `event/create`) through /api/rpc. */
   rpc: <T = unknown>(path: string, input: unknown) => Promise<T>
+  /** Calls the oRPC procedure at `path` with a PNG as its `file` input. */
+  upload: (path: string, input: Record<string, unknown>, png: Uint8Array) => Promise<void>
 }
 
 /** The password of every Person `signedInPerson` signs up. */
@@ -49,6 +51,17 @@ export async function signedInPerson(
   const post = async <T>(path: string, data: unknown) => (await send(`/api/auth${path}`, data)) as T
   const rpc = async <T>(path: string, input: unknown) =>
     ((await send(`/api/rpc/${path}`, { json: input })) as { json: T }).json
+  // oRPC's multipart form: the input, `maps` naming where each file goes in it, then the files.
+  async function upload(path: string, input: Record<string, unknown>, png: Uint8Array) {
+    const response = await request.post(`/api/rpc/${path}`, {
+      headers,
+      multipart: {
+        data: JSON.stringify({ json: { ...input, file: {} }, meta: [], maps: [['file']] }),
+        0: { name: 'image.png', mimeType: 'image/png', buffer: Buffer.from(png) },
+      },
+    })
+    if (!response.ok()) throw new Error(`${path}: ${response.status()} ${await response.text()}`)
+  }
 
   await post('/sign-up/email', { name, email, password })
   // Better Auth verifies, then redirects to the confirmation page; no need to load it.
@@ -57,7 +70,7 @@ export async function signedInPerson(
     maxRedirects: 0,
   })
   await post('/sign-in/email', { email, password })
-  return { email, post, rpc }
+  return { email, post, rpc, upload }
 }
 
 /**

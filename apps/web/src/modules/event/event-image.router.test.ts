@@ -3,6 +3,7 @@ import { gif, InMemoryImageStore, images } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { org as orgRouter } from '#/modules/organization/org.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
@@ -79,6 +80,27 @@ describe('event.setImage', () => {
     )
     expect(managed).toMatchObject({ coverUrl: saved.url, version: saved.version })
     expect(managed).not.toHaveProperty('coverKey')
+  })
+
+  it("shows the cover beside the Org's logo on the public page, without either key", async () => {
+    const { org, setCover } = await covered()
+    const cover = await setCover(png(), org.current.version)
+    const { logoUrl } = await call(
+      orgRouter.setLogo,
+      { orgSlug: org.slug, file: png() },
+      { context: org.owner },
+    )
+
+    const page = await call(
+      event.getPublished,
+      { code: org.code },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(page.event).toMatchObject({ coverUrl: cover.url, org: { logoUrl } })
+    expect(logoUrl).toContain('/logo/')
+    expect(page.event).not.toHaveProperty('coverKey')
+    expect(page.event.org).not.toHaveProperty('logo')
   })
 
   it('shows the cover on the public page and on the cards of the Org and of its attendees', async () => {

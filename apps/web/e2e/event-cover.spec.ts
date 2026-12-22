@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { redPng } from '@venuta/core/testing'
 import {
   addMember,
   createEvent,
@@ -18,16 +19,17 @@ import {
   frame,
   green,
   pick,
+  pickerOf,
   quadrants,
   red,
   savedImage,
   yellow,
-} from './image-picking'
+} from './image-picker'
 import { layoutShots } from './layout'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
-const coverGroup = (page: Page) => page.getByRole('group', { name: 'Cover' })
+const coverGroup = (page: Page) => pickerOf(page, 'Cover')
 const preview = (page: Page) => coverGroup(page).locator('img')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -58,6 +60,7 @@ test('an owner creates an Event in two steps, and visitors see its cover', async
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
+  await owner.upload('org/setLogo', { orgSlug: org.slug }, redPng)
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events`)
@@ -98,7 +101,7 @@ test('an owner creates an Event in two steps, and visitors see its cover', async
   await applyCover(page, 'Upload', await quadrants(page))
   await expect(preview(page)).toBeVisible()
   await expect(button(page, 'Skip')).toHaveCount(0)
-  const saved = await savedImage(page, await preview(page).getAttribute('src'))
+  const saved = await savedImage(preview(page))
   expect(saved).toMatchObject({ type: 'image/webp', width: 1920, height: 1080 })
   expectColors(saved.corners, [red, green, blue, yellow])
   await imagesDrawn(page)
@@ -127,9 +130,11 @@ test('an owner creates an Event in two steps, and visitors see its cover', async
 
   const visitor = await (await browser.newContext()).newPage()
   await gotoHydrated(visitor, new URL(publicPath ?? '', page.url()).href)
-  await expect(visitor.locator('main img')).toBeVisible()
+  const cover = visitor.getByRole('main').locator('[data-slot=event-cover]')
+  await expect(cover).toBeVisible()
+  await expect(visitor.getByRole('main').locator('[data-slot=org-logo]')).toBeVisible()
   await expect(visitor.locator('[data-slot="stub-panel"]')).toHaveCount(0)
-  const shown = await savedImage(visitor, await visitor.locator('main img').getAttribute('src'))
+  const shown = await savedImage(cover)
   expectColors(shown.corners, [red, green, blue, yellow])
   await visitor.context().close()
 
@@ -299,7 +304,7 @@ test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', asy
   await applyCover(page, 'Upload', await quadrants(page))
 
   await expect(preview(page)).toBeVisible()
-  expect(await savedImage(page, await preview(page).getAttribute('src'))).toMatchObject({
+  expect(await savedImage(preview(page))).toMatchObject({
     type: 'image/jpeg',
     width: 1920,
     height: 1080,
