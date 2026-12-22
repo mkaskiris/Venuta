@@ -15,6 +15,7 @@ const IDLE_MS = 5 * 60_000
 // Haiku 5.5's higher rate for prompts over 100K tokens is not modelled.
 const PRICES = {
   'opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  'opus-5-6': { input: 4, output: 20, cacheRead: 0.2 },
   'sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
   'haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01 },
   'fable-5-2': { input: 8, output: 40, cacheRead: 0.2 },
