@@ -33,7 +33,9 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 
 async function applyCover(page: Page, action: 'Upload' | 'Replace', buffer: Buffer) {
   await pick(coverGroup(page), action, 'cover.png', buffer)
+  const saved = page.waitForResponse('**/api/rpc/event/setImage')
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await saved
   await expect(cropper(page)).toHaveCount(0)
 }
 
@@ -74,6 +76,12 @@ test('an owner creates an Event in two steps, and visitors see its cover', async
   await expect(button(page, 'Done')).toBeVisible()
   await expect(coverGroup(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
   await shot('media-empty')
+
+  // Not back to the filled-in form, whose Next would create a second Event.
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events$`))
+  await page.goForward()
+  await expect(button(page, 'Skip')).toBeVisible()
 
   await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
@@ -274,11 +282,12 @@ test('an attendee sees covers beside the titles in Your Events', async ({ page, 
 })
 
 test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', async ({ page }) => {
-  // As Safari does: asked for WebP, it answers with a PNG.
+  // As Safari does with a detailed photo: asked for WebP, it answers with a PNG, here over 5 MB.
   await page.addInitScript(() => {
     const { toBlob } = HTMLCanvasElement.prototype
     HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
-      toBlob.call(this, callback, type === 'image/webp' ? 'image/png' : type, quality)
+      if (type !== 'image/webp') return toBlob.call(this, callback, type, quality)
+      callback(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'image/png' }))
     }
   })
   const owner = await signInPage(page, 'Olive Owner')
@@ -286,22 +295,8 @@ test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', asy
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
-  // Noise, whose 1920×1080 PNG is over 5 MB.
-  const noise = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 1920
-    canvas.height = 1080
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('No 2D canvas')
-    const pixels = context.createImageData(1920, 1080)
-    for (let i = 0; i < pixels.data.length; i++) {
-      pixels.data[i] = i % 4 === 3 ? 255 : Math.floor(Math.random() * 256)
-    }
-    context.putImageData(pixels, 0, 0)
-    return canvas.toDataURL('image/jpeg', 0.7).split(',')[1] ?? ''
-  })
 
-  await applyCover(page, 'Upload', Buffer.from(noise, 'base64'))
+  await applyCover(page, 'Upload', await quadrants(page))
 
   await expect(preview(page)).toBeVisible()
   expect(await savedImage(page, await preview(page).getAttribute('src'))).toMatchObject({
