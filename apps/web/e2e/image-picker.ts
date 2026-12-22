@@ -68,9 +68,8 @@ export async function savedImage(preview: Locator) {
     const context = canvas.getContext('2d')
     if (!context) throw new Error('No 2D canvas')
     context.drawImage(bitmap, 0, 0)
-    const near = [20, bitmap.width - 20]
-    const corners = near.flatMap((y) =>
-      near.map((x) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]),
+    const corners = [20, bitmap.height - 20].flatMap((y) =>
+      [20, bitmap.width - 20].map((x) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]),
     )
     return { width: bitmap.width, height: bitmap.height, corners }
   }, bytes)

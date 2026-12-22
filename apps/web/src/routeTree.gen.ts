@@ -33,6 +33,7 @@ import { Route as RegistrationsRegistrationIdInvoiceRouteImport } from './routes
 import { Route as OrgsOrgSlugEventsIndexRouteImport } from './routes/orgs/$orgSlug_/events/index'
 import { Route as OrgsOrgSlugEventsSlugRouteImport } from './routes/orgs/$orgSlug_/events/$slug'
 import { Route as OrgsOrgSlugEventsNewRouteImport } from './routes/orgs/$orgSlug_/events/new'
+import { Route as OrgsOrgSlugEventsSlugMediaRouteImport } from './routes/orgs/$orgSlug_/events/$slug_/media'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -155,6 +156,12 @@ const OrgsOrgSlugEventsNewRoute = OrgsOrgSlugEventsNewRouteImport.update({
   path: '/orgs/$orgSlug/events/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgsOrgSlugEventsSlugMediaRoute =
+  OrgsOrgSlugEventsSlugMediaRouteImport.update({
+    id: '/orgs/$orgSlug_/events/$slug_/media',
+    path: '/orgs/$orgSlug/events/$slug/media',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/orgs/$orgSlug/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
   '/orgs/$orgSlug/events/new': typeof OrgsOrgSlugEventsNewRoute
   '/orgs/$orgSlug/events/': typeof OrgsOrgSlugEventsIndexRoute
+  '/orgs/$orgSlug/events/$slug/media': typeof OrgsOrgSlugEventsSlugMediaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -207,6 +215,7 @@ export interface FileRoutesByTo {
   '/orgs/$orgSlug/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
   '/orgs/$orgSlug/events/new': typeof OrgsOrgSlugEventsNewRoute
   '/orgs/$orgSlug/events': typeof OrgsOrgSlugEventsIndexRoute
+  '/orgs/$orgSlug/events/$slug/media': typeof OrgsOrgSlugEventsSlugMediaRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -234,6 +243,7 @@ export interface FileRoutesById {
   '/orgs/$orgSlug_/events/$slug': typeof OrgsOrgSlugEventsSlugRoute
   '/orgs/$orgSlug_/events/new': typeof OrgsOrgSlugEventsNewRoute
   '/orgs/$orgSlug_/events/': typeof OrgsOrgSlugEventsIndexRoute
+  '/orgs/$orgSlug_/events/$slug_/media': typeof OrgsOrgSlugEventsSlugMediaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -262,6 +272,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug/events/$slug'
     | '/orgs/$orgSlug/events/new'
     | '/orgs/$orgSlug/events/'
+    | '/orgs/$orgSlug/events/$slug/media'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -288,6 +299,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug/events/$slug'
     | '/orgs/$orgSlug/events/new'
     | '/orgs/$orgSlug/events'
+    | '/orgs/$orgSlug/events/$slug/media'
   id:
     | '__root__'
     | '/'
@@ -314,6 +326,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug_/events/$slug'
     | '/orgs/$orgSlug_/events/new'
     | '/orgs/$orgSlug_/events/'
+    | '/orgs/$orgSlug_/events/$slug_/media'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -341,6 +354,7 @@ export interface RootRouteChildren {
   OrgsOrgSlugEventsSlugRoute: typeof OrgsOrgSlugEventsSlugRoute
   OrgsOrgSlugEventsNewRoute: typeof OrgsOrgSlugEventsNewRoute
   OrgsOrgSlugEventsIndexRoute: typeof OrgsOrgSlugEventsIndexRoute
+  OrgsOrgSlugEventsSlugMediaRoute: typeof OrgsOrgSlugEventsSlugMediaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -513,6 +527,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgsOrgSlugEventsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/orgs/$orgSlug_/events/$slug_/media': {
+      id: '/orgs/$orgSlug_/events/$slug_/media'
+      path: '/orgs/$orgSlug/events/$slug/media'
+      fullPath: '/orgs/$orgSlug/events/$slug/media'
+      preLoaderRoute: typeof OrgsOrgSlugEventsSlugMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -542,6 +563,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrgsOrgSlugEventsSlugRoute: OrgsOrgSlugEventsSlugRoute,
   OrgsOrgSlugEventsNewRoute: OrgsOrgSlugEventsNewRoute,
   OrgsOrgSlugEventsIndexRoute: OrgsOrgSlugEventsIndexRoute,
+  OrgsOrgSlugEventsSlugMediaRoute: OrgsOrgSlugEventsSlugMediaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

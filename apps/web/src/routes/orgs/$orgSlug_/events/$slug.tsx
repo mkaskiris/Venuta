@@ -1,10 +1,8 @@
 import { isDefinedError } from '@orpc/client'
-import { useIsMutating, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, redirect, useNavigate } from '@tanstack/react-router'
-import type { Event } from '@venuta/core'
 import { nextStatus, shortCodeOf } from '@venuta/core/rules'
-import { CalendarDays, ExternalLink, MapPin, Video } from 'lucide-react'
-import { useState } from 'react'
+import { CalendarDays, ExternalLink, Images, MapPin, Video } from 'lucide-react'
 import { canManageEvents } from '#/auth/roles'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -12,18 +10,27 @@ import { Button } from '#/components/ui/button'
 import { StubPanel } from '#/components/ui/card'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
-import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { errorMessage, notFoundIfMissing } from '#/lib/orpc-errors'
 import { AttendeeList } from '#/modules/event/attendee-list'
 import {
   cacheEvent,
+  type Event,
   eventQuery,
   invalidateEventSeats,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
+import { CoverImage, EventCover } from '#/modules/event/event-cover'
 import { EventForm, eventValues } from '#/modules/event/event-form'
+import { EventNotFound } from '#/modules/event/event-not-found'
+import {
+  ConflictAlert,
+  closedNotice,
+  type EventWriter,
+  isConflict,
+  useEventWriter,
+} from '#/modules/event/event-writer'
 import { TicketTypes } from '#/modules/event/ticket-types'
 import { formatInZone } from '#/modules/event/wall-clock'
-import { AuthCard } from '#/modules/identity/auth-card'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
@@ -41,10 +48,6 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
     await loadMembership(context.queryClient, orgSlug, location)
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
-    const notFoundIfMissing = (error: unknown): never => {
-      if (isCode(error, 'NOT_FOUND')) throw notFound()
-      throw error
-    }
     const [event] = await Promise.all([
       context.queryClient.fetchQuery(eventQuery(orgSlug, code)).catch(notFoundIfMissing),
       context.queryClient.ensureQueryData(ticketTypesQuery(orgSlug, code)).catch(notFoundIfMissing),
@@ -58,7 +61,7 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
     }
   },
   component: ManageEvent,
-  notFoundComponent: EventNotFound,
+  notFoundComponent: () => <EventNotFound orgSlug={Route.useParams().orgSlug} />,
 })
 
 function ManageEvent() {
@@ -70,32 +73,8 @@ function ManageEvent() {
     refetchOnMount: false,
   })
   const { data: event } = useSuspenseQuery({ ...eventQuery(orgSlug, code), refetchOnMount: false })
-  // What the page's next write sends. Set only by its own writes and Reload, never by a
-  // background refetch, which would let a stale form overwrite another admin's change.
-  const [version, setVersion] = useState(event.version)
-  // A Reload remounts the writers, refilling the form and clearing their errors.
-  const [reloads, setReloads] = useState(0)
-  // Each write sends `version` and adopts the next only once it lands, so a second write
-  // sent meanwhile would be refused as a conflict with the page's own first.
-  const writing = useIsMutating({ mutationKey: orpc.event.key({ type: 'mutation' }) }) > 0
-  const writer = {
-    orgSlug,
-    event,
-    version,
-    writing,
-    onWritten: setVersion,
-    onReloaded: (latest: Event) => {
-      setVersion(latest.version)
-      setReloads((count) => count + 1)
-    },
-  }
-  // Only picks the view: the server refuses an edit to a Cancelled or ended Published Event.
-  const closed =
-    event.status === 'cancelled'
-      ? m.events_cancelled_error()
-      : event.status === 'published' && new Date(event.endsAt) <= new Date()
-        ? m.events_ended_error()
-        : null
+  const { writer, reloads } = useEventWriter(orgSlug, event)
+  const closed = closedNotice(event)
 
   const manager = canManageEvents(org.role)
   const editable = manager && !closed
@@ -148,12 +127,26 @@ function ManageEvent() {
               </Link>
             </Button>
           ) : null}
+          {editable ? (
+            <Button asChild variant="outline">
+              <Link to="/orgs/$orgSlug/events/$slug/media" params={{ orgSlug, slug: event.slug }}>
+                <Images aria-hidden />
+                {m.events_media_title()}
+              </Link>
+            </Button>
+          ) : null}
           {manager ? <EventStatusActions key={`status-${reloads}`} {...writer} /> : null}
         </div>
       </header>
       {editable ? null : <EventDetails event={event} notice={closed ?? m.events_read_only()} />}
       <TicketTypes orgSlug={orgSlug} event={event} canManage={editable} />
       <AttendeeList orgSlug={orgSlug} event={event} canCancel={manager} />
+      {editable ? (
+        <section className="space-y-4 border-t pt-5">
+          <h2 className="text-2xl">{m.events_media_title()}</h2>
+          <EventCover key={`cover-${reloads}`} {...writer} />
+        </section>
+      ) : null}
       {editable ? <EditEvent key={`edit-${reloads}`} {...writer} /> : null}
       <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
         {m.events_back()}
@@ -162,17 +155,7 @@ function ManageEvent() {
   )
 }
 
-interface WriterProps {
-  orgSlug: string
-  event: Event
-  version: number
-  /** One of the page's writes is pending; the others wait for it. */
-  writing: boolean
-  onWritten: (version: number) => void
-  onReloaded: (latest: Event) => void
-}
-
-function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
+function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: EventWriter) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const accountCurrency = useAccountCurrency(orgSlug)
@@ -235,7 +218,7 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
 }
 
 /** Publishes a Draft Event, moves a Published one back to Draft, or cancels it before it starts. */
-function EventStatusActions(props: WriterProps) {
+function EventStatusActions(props: EventWriter) {
   const { orgSlug, event, version, writing, onWritten, onReloaded } = props
   const queryClient = useQueryClient()
   const change = useMutation(
@@ -291,7 +274,7 @@ function EventStatusActions(props: WriterProps) {
 }
 
 /** Cancels the Event, and with it every active Registration, once the organizer confirms. */
-function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: WriterProps) {
+function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: EventWriter) {
   const queryClient = useQueryClient()
   const cancel = useMutation(
     orpc.event.cancel.mutationOptions({
@@ -340,43 +323,17 @@ function CancelEvent({ orgSlug, event, version, writing, onWritten, onReloaded }
   )
 }
 
-/** Whether a write was refused because the Event changed since the page loaded it. */
-function isConflict<E>(error: E) {
-  return isDefinedError(error) && error.code === 'EVENT_CONFLICT'
-}
-
-function ConflictAlert({
-  orgSlug,
-  code,
-  onReloaded,
-}: {
-  orgSlug: string
-  code: string
-  onReloaded: (latest: Event) => void
-}) {
-  const queryClient = useQueryClient()
-  const reload = useMutation({
-    mutationFn: () => queryClient.fetchQuery({ ...eventQuery(orgSlug, code), staleTime: 0 }),
-    onSuccess: onReloaded,
-  })
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        <p>{reload.isError ? m.auth_something_wrong() : m.events_conflict()}</p>
-        <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
-          {m.events_reload()}
-        </Button>
-      </AlertDescription>
-    </Alert>
-  )
-}
-
 /** The Event as entered, with no way to change it, and `notice` saying why. */
 function EventDetails({ event, notice }: { event: Event; notice: string }) {
   const { location } = event
   return (
     <section className="space-y-3 wrap-anywhere">
       <p className="text-sm text-muted-foreground">{notice}</p>
+      {event.coverUrl ? (
+        <div className="max-w-xl">
+          <CoverImage src={event.coverUrl} />
+        </div>
+      ) : null}
       {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
       <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
         <dt>{m.events_field_starts_at()}</dt>
@@ -400,18 +357,5 @@ function EventDetails({ event, notice }: { event: Event; notice: string }) {
         <dd>{event.currency}</dd>
       </dl>
     </section>
-  )
-}
-
-function EventNotFound() {
-  const { orgSlug } = Route.useParams()
-  return (
-    <AuthCard title={m.events_not_found_title()} description={m.events_not_found_description()}>
-      <Button asChild variant="outline">
-        <Link to="/orgs/$orgSlug/events" params={{ orgSlug }}>
-          {m.events_back()}
-        </Link>
-      </Button>
-    </AuthCard>
   )
 }

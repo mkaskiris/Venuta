@@ -71,6 +71,7 @@ const hasPaidOrders: SQL<boolean> = sql<boolean>`exists (select 1 from ${order}
 const eventDetailFields = {
   id: event.id,
   title: event.title,
+  coverKey: event.coverKey,
   category: event.category,
   description: event.description,
   startsAt: event.startsAt,
@@ -105,6 +106,7 @@ export type EventDetails = RowOf<typeof eventDetailFields>
 const listFields = {
   id: event.id,
   title: event.title,
+  coverKey: event.coverKey,
   startsAt: event.startsAt,
   endsAt: event.endsAt,
   timeZone: event.timeZone,
@@ -121,6 +123,7 @@ export const isPublic: SQL = ne(event.status, 'draft')
 // No online_url: the public page never reads the join link.
 const publishedFields = {
   title: event.title,
+  coverKey: event.coverKey,
   category: event.category,
   description: event.description,
   startsAt: event.startsAt,
@@ -309,6 +312,22 @@ export async function update(
     .set(values)
     .where(and(theEvent(of), eq(event.version, version)))
     .returning(eventDetailFields)
+  return updated
+}
+
+/** Sets the image key in `column`, or clears it when null. */
+export async function updateImageKey(
+  tx: EventTx,
+  of: LockedEvent,
+  version: number,
+  column: 'coverKey',
+  key: string | null,
+): Promise<{ version: number } | undefined> {
+  const [updated] = await tx
+    .update(event)
+    .set({ [column]: key })
+    .where(and(theEvent(of), eq(event.version, version)))
+    .returning({ version: event.version })
   return updated
 }
 

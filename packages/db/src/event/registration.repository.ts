@@ -596,7 +596,7 @@ export async function listOfPerson(
 ): Promise<
   Page<
     ListedEventRow &
-      Pick<typeof event.$inferSelect, 'id' | 'venueName' | 'venueAddress'> & {
+      Pick<typeof event.$inferSelect, 'id' | 'coverKey' | 'venueName' | 'venueAddress'> & {
         status: PersonalStatus
       }
   >
@@ -632,6 +632,7 @@ export async function listOfPerson(
     .select({
       ...listedFields,
       id: event.id,
+      coverKey: event.coverKey,
       venueName: event.venueName,
       venueAddress: event.venueAddress,
       status: sql<PersonalStatus>`case

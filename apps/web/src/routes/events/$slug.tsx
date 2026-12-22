@@ -12,6 +12,7 @@ import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration, publishedEventQuery } from '#/modules/event/event.queries'
+import { CoverImage } from '#/modules/event/event-cover'
 import { priceLabel } from '#/modules/event/price'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { useResetSession } from '#/modules/identity/auth-card'
@@ -57,7 +58,9 @@ function PublicEvent() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-8">
-      <section className="grid gap-8 border-b-2 border-foreground py-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-12">
+      <section
+        className={`grid gap-8 border-b-2 border-foreground py-8 lg:gap-12 ${event.coverUrl ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_26rem]'}`}
+      >
         <div className="flex min-w-0 flex-col justify-end gap-4">
           <p className="flex items-center gap-3.5 text-[13px] font-semibold tracking-[0.09em] uppercase before:h-2.5 before:w-9 before:shrink-0 before:bg-gold">
             {[event.category, format].filter(Boolean).join(' · ')}
@@ -69,7 +72,11 @@ function PublicEvent() {
             <TicketsLink slug={event.slug} registered={viewer.registered} />
           ) : null}
         </div>
-        <TicketStub startsAt={event.startsAt} timeZone={timeZone} orgName={event.org.name} />
+        {event.coverUrl ? (
+          <CoverImage src={event.coverUrl} />
+        ) : (
+          <TicketStub startsAt={event.startsAt} timeZone={timeZone} orgName={event.org.name} />
+        )}
       </section>
       <div className="grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-x-12">
         <dl className="grid gap-x-8 gap-y-4 border-b pb-8 sm:grid-cols-2 [&_dd]:whitespace-pre-line [&_dt]:text-[13px] [&_dt]:font-semibold [&_dt]:tracking-[0.09em] [&_dt]:text-muted-foreground [&_dt]:uppercase">
@@ -157,7 +164,7 @@ function PublicEvent() {
   )
 }
 
-/** The cover with no photo: a gold ticket stub with the Org, the start date and its time. */
+/** The header of an Event without a cover: a gold ticket stub with the Org, the start date and its time. */
 function TicketStub({
   startsAt,
   timeZone,

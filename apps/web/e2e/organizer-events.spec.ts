@@ -63,7 +63,7 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
   await capture('list')
 
   await page.getByRole('link', { name: 'New Event' }).click()
-  await expect(page.getByRole('button', { name: 'Create Event' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
   await capture('new')
 
   await gotoHydrated(page, `${events}/${slug}`)
