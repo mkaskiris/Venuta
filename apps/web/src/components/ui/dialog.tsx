@@ -45,13 +45,23 @@ function DialogOverlay({
   )
 }
 
+const placements = {
+  center:
+    "top-[50%] left-[50%] max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] rounded-lg data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+  bottom:
+    "inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-lg border-x-0 border-b-0 pb-[max(1.5rem,env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  placement = "center",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /** `bottom` is a sheet along the screen's bottom edge, for choices on a phone. */
+  placement?: keyof typeof placements
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -59,7 +69,8 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-popover p-6 text-popover-foreground duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed z-50 grid w-full gap-4 border bg-popover p-6 text-popover-foreground duration-200 outline-none data-[state=closed]:animate-out data-[state=open]:animate-in",
+          placements[placement],
           className
         )}
         {...props}

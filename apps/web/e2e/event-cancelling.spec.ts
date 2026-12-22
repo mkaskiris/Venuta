@@ -30,8 +30,8 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(page.getByText('1 registered')).toBeVisible()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
+  await expect(page.getByLabel('Title')).toHaveValue('Tech Summit')
   await shot('published-event')
 
   await page.getByRole('button', { name: 'Cancel Event' }).click()
@@ -47,11 +47,13 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(dialog).toBeHidden()
   await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel Event' })).toHaveCount(0)
-  await expect(page.getByText('0 registered')).toBeVisible()
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
-  await expect(page.getByText(/need(s)? a refund/)).toHaveCount(0)
   await shot('cancelled')
+  await page.getByRole('link', { name: 'Attendees' }).click()
+  await expect(page.getByText('0 registered')).toBeVisible()
+  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Cancelled')
+  await expect(page.getByText(/need(s)? a refund/)).toHaveCount(0)
 
   const email = await emailTo(attendee.email, 'Tech Summit was cancelled')
   expect(email.Text).toContain(`/your-events/${slug}`)
@@ -73,7 +75,7 @@ test("a staff Member sees that a Cancelled Event can't be edited", async ({ page
   await cancelEvent(owner, org, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('cancelled-read-only')
@@ -94,8 +96,7 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   await checkIn(guest)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(page.getByText('1 registered')).toBeVisible()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await shot('published-event')
 
   await page.getByLabel('Location').selectOption('online')
@@ -114,7 +115,7 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Tech Summit 2099' })).toBeVisible()
-  await expect(page.getByText('Megaron')).toBeVisible()
+  await expect(page.getByLabel('Venue')).toHaveValue('Megaron')
   await shot('in-person-edit-saved')
 
   await page.getByRole('button', { name: 'Cancel Event' }).click()
@@ -127,6 +128,5 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   await dialog.getByRole('button', { name: 'Cancel Event' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
-  await expect(page.getByText('0 registered')).toBeVisible()
   await shot('cancelled')
 })

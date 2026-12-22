@@ -76,6 +76,18 @@ function toEventInput(values: EventFormValues, defaultCurrency: Currency) {
   } satisfies EventFormInput
 }
 
+/**
+ * Whether `values` are what `saved` sent. Compares inputs, not the Event that came back, because
+ * the server may tidy what it stores.
+ */
+export function matchesInput(
+  values: EventFormValues,
+  defaultCurrency: Currency,
+  saved: EventFormInput,
+) {
+  return JSON.stringify(toEventInput(values, defaultCurrency)) === JSON.stringify(saved)
+}
+
 /** Whether `values` would change when or where the Event happens, as saved in `saved`. */
 function changesTimeOrPlace(values: EventFormValues, saved: EventFormValues) {
   const next = toInput(values)
@@ -131,9 +143,31 @@ function validate(value: EventFormValues, defaultCurrency: Currency) {
 // Zones this runtime knows; an Event's zone is added when it isn't among them.
 const timeZones = Intl.supportedValuesOf('timeZone')
 
-/** Creates or edits an Event. `onSave` gets the input for `event.create` or `event.update`. */
-export function EventForm({
+/**
+ * What an `EventForm` holds. The caller keeps it, so it can outlive the form on screen. `onSave`
+ * gets the input for `event.create` or `event.update`.
+ */
+export function useEventForm({
   defaultValues,
+  defaultCurrency = 'EUR',
+  onSave,
+}: {
+  defaultValues: EventFormValues
+  /** The currency shown until one is chosen, for a new Event. */
+  defaultCurrency?: Currency
+  onSave: (input: EventFormInput) => void
+}) {
+  const form = useForm({
+    defaultValues,
+    validators: { onSubmit: ({ value }) => validate(value, defaultCurrency) },
+    onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
+  })
+  return { form, defaultValues, defaultCurrency }
+}
+
+/** Creates or edits an Event. */
+export function EventForm({
+  draft: { form, defaultValues, defaultCurrency },
   submitLabel,
   pendingLabel,
   pending,
@@ -141,11 +175,9 @@ export function EventForm({
   error,
   registeredCount = 0,
   accountCurrency,
-  defaultCurrency = 'EUR',
   currencyLocked = false,
-  onSave,
 }: {
-  defaultValues: EventFormValues
+  draft: ReturnType<typeof useEventForm>
   submitLabel: string
   pendingLabel: string
   pending: boolean
@@ -156,18 +188,9 @@ export function EventForm({
   registeredCount?: number
   /** The Org's Stripe account's default currency, uppercase, or null with no account connected. */
   accountCurrency: string | null
-  /** The currency shown until one is chosen, for a new Event. */
-  defaultCurrency?: Currency
   /** The Event has Orders, which fix its currency. */
   currencyLocked?: boolean
-  onSave: (input: EventFormInput) => void
 }) {
-  const form = useForm({
-    defaultValues,
-    validators: { onSubmit: ({ value }) => validate(value, defaultCurrency) },
-    onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
-  })
-
   return (
     <form
       method="post"

@@ -86,7 +86,7 @@ test('an owner cannot move an Event back to Draft while a buyer’s payment is p
   const row = page.getByRole('row', { name: /Pia Pending/ })
   const published = page.locator('main > header').getByText('Published', { exact: true })
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(row).toContainText('Payment pending')
   await row.scrollIntoViewIfNeeded()
   await shot('payment-pending')
@@ -124,7 +124,7 @@ test('an owner publishes an Event, then edits its title and saves without a relo
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await page.getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await shot('published')
@@ -147,7 +147,7 @@ test('an owner cannot publish while a save is pending, nor save while publishing
   const save = page.getByRole('button', { name: 'Save' })
   const publish = page.getByRole('button', { name: 'Publish' })
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   const releaseSave = await holdRequest(page, '**/api/rpc/event/update')
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await save.click()

@@ -499,7 +499,7 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await checkoutLoaded(buyerPage)
   await shot('buyer-in-checkout', buyerPage)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(row).toContainText('Payment pending')
   await expect(page.getByText('1 registered')).toBeVisible()
   await row.scrollIntoViewIfNeeded()
@@ -512,9 +512,10 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(row).toContainText('Cancelled')
   await expect(page.getByText('0 registered')).toBeVisible()
-  await expect(ticketSection(page).vip).toContainText('0 taken')
   await row.scrollIntoViewIfNeeded()
   await shot('registration-cancelled')
+  await page.getByRole('link', { name: 'Tickets' }).click()
+  await expect(ticketSection(page).vip).toContainText('0 taken')
 
   await buyerPage.reload()
   await expectCheckoutExpired(buyerPage)
@@ -551,7 +552,7 @@ test('an owner sees refunds made in Stripe in the attendee list, partly refunded
   const refund = (amountCents: number) =>
     refundInStripe(page.request, { accountId: accountId ?? '', paymentId, amountCents })
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(row).toContainText('€121.00')
   await expect(payment('Paid')).toBeVisible()
   await payment('Paid').scrollIntoViewIfNeeded()
@@ -606,7 +607,7 @@ test('an owner who cancels an Event sees which paid Orders still need a refund',
   const shot = screenshots(page)
   const dialog = page.getByRole('alertdialog')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await page.getByRole('button', { name: 'Cancel Event' }).click()
   await expect(
     dialog.getByText("It doesn't refund anyone. Refunds are made in Stripe."),
@@ -675,7 +676,7 @@ test('an owner who refunds an invoiced payment is reminded to check for a credit
   const plain = page.getByRole('row', { name: /Bob Buyer/ })
   const reminder = 'Check that a credit note was issued'
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(invoiced).toContainText('Partly refunded (€50.00)')
   await expect(invoiced).toContainText(reminder)
   await expect(

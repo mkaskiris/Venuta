@@ -500,7 +500,7 @@ export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
     return found.checkInToken
   }
   return {
-    url: `/orgs/${org.slug}/events/${slug}`,
+    url: `/orgs/${org.slug}/events/${slug}/attendees`,
     buyer,
     named: token(true),
     unnamed: token(false),
