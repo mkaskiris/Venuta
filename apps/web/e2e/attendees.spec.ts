@@ -26,6 +26,33 @@ function showAttendees(page: Page) {
   return page.getByRole('heading', { name: 'Attendees' }).evaluate((el) => el.scrollIntoView())
 }
 
+const listRegistrations = '**/api/rpc/event/listRegistrations'
+
+/** The attendee rows on screen, whether or not they can be used. */
+const shownRows = (page: Page) => page.locator('tbody tr')
+
+/** The labels of the rows' buttons and links that a pointer or the keyboard can reach. */
+function usableActions(page: Page) {
+  return shownRows(page)
+    .locator('a, button')
+    .evaluateAll((actions: HTMLElement[]) =>
+      actions
+        .filter((action) => {
+          action.scrollIntoView({ block: 'center', inline: 'center' })
+          const { x, y, width, height } = action.getBoundingClientRect()
+          const atPoint = document.elementFromPoint(x + width / 2, y + height / 2)
+          action.focus()
+          return action.contains(atPoint) || document.activeElement === action
+        })
+        .map((action) => action.ariaLabel),
+    )
+}
+
+/** Pauses the page's clock, so the five-second refresh can't take a hold before a search does. */
+async function pauseClock(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+}
+
 test('an owner sees the attendee list, cancels a Registration and the attendee can register again', async ({
   page,
   request,
@@ -289,12 +316,13 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await showAttendees(page)
   await shot('search')
 
-  // Paused, so the five-second refresh can't take the hold before the search does.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
-  const releaseSearch = await holdRequest(page, '**/api/rpc/event/listRegistrations')
+  await pauseClock(page)
+  const releaseSearch = await holdRequest(page, listRegistrations)
   await search.fill('  ADA buy ')
   await page.clock.runFor(250)
-  await expect(seats).toHaveCount(0)
+  await expect(page.getByText('Updating the list…')).toBeAttached()
+  await expect(shownRows(page)).toHaveCount(20)
+  expect(await usableActions(page)).toEqual([])
   releaseSearch()
   await page.clock.resume()
   await expect(seats).toHaveCount(3)
@@ -374,9 +402,8 @@ test('staff search once they pause typing, while clearing and the filter apply a
     const listed = `${attendance}: ${search}`
     if (listed !== searches.at(-1)) searches.push(listed)
   })
-  const pause = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
 
-  await pause()
+  await pauseClock(page)
   await search.pressSequentially('Nob')
   await page.clock.runFor(200)
   await search.pressSequentially('ody')
@@ -386,24 +413,25 @@ test('staff search once they pause typing, while clearing and the filter apply a
   await showAttendees(page)
   await shot('typing')
   await page.clock.runFor(1)
-  await expect(seats).toHaveCount(0)
+  await expect.poll(() => searches.at(-1)).toBe('all: Nobody')
   await page.clock.resume()
   await expect(noMatch).toBeVisible()
   await shot('searched')
 
-  await pause()
+  await pauseClock(page)
   await search.pressSequentially(' else')
   await expect(search).toHaveValue('Nobody else')
   await expect(noMatch).toBeVisible()
   await shot('typing-more')
   await search.fill('')
-  await expect(noMatch).toBeHidden()
+  await expect.poll(() => searches.at(-1)).toBe('all: ')
   await page.clock.runFor(250)
   await page.clock.resume()
+  await expect(noMatch).toBeHidden()
   await expect(seats).toHaveCount(2)
   await shot('cleared')
 
-  await pause()
+  await pauseClock(page)
   await search.pressSequentially('bo arr')
   await page.getByLabel('Attendance').selectOption({ label: 'Checked in' })
   await expect.poll(() => searches.at(-1)).toBe('checked_in: bo arr')
@@ -414,6 +442,183 @@ test('staff search once they pause typing, while clearing and the filter apply a
   await shot('filtered')
 
   expect(searches).toEqual(['all: ', 'all: Nobody', 'all: ', 'checked_in: bo arr'])
+})
+
+test('an owner keeps the old rows on screen, out of reach, until a search or filter answers', {
+  tag: '@motion',
+}, async ({ page, request }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  // The four newest seats lead the first page; the fillers make a second one.
+  await register(await signedInPerson(request, 'Di Filler'), slug, 10)
+  await register(await signedInPerson(request, 'Ed Filler'), slug, 10)
+  const cas = await signedInPerson(request, 'Cas Refund')
+  await registerAsSold(cas, slug, { status: 'cancelled', priceCents: 12100 })
+  await recordPayment(cas, {
+    accountId: 'acct_e2e',
+    paymentId: `pi_${randomUUID()}`,
+    amountCents: 12100,
+  })
+  const bo = await signedInPerson(request, 'Bo Arrived')
+  await register(bo, slug)
+  await checkIn(bo.email)
+  await register(await signedInPerson(request, 'Ada Expected'), slug)
+  const shot = screenshots(page)
+
+  const rows = shownRows(page)
+  const search = page.getByLabel('Find an attendee or buyer')
+  const attendance = page.getByLabel('Attendance')
+  const refunds = page.getByText('1 paid Order needs a refund')
+  const loading = page.getByText('Loading…')
+  const updating = page.getByText('Updating the list…')
+  const loadMore = page.getByRole('button', { name: 'Load more' })
+  const nobody = page.getByText(/^Nobody/)
+
+  await page.clock.install()
+  const releaseFirst = await holdRequest(page, listRegistrations)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  await expect(loading).toBeVisible()
+  await expect(updating).toHaveCount(0)
+  await showAttendees(page)
+  await shot('first-visit')
+  releaseFirst()
+  await expect(rows).toHaveCount(20)
+  await expect(loading).toHaveCount(0)
+  await expect(loadMore).toBeVisible()
+  expect(await usableActions(page)).toEqual(
+    expect.arrayContaining([
+      'Check in Ada Expected',
+      "Cancel Ada Expected's registration",
+      "Undo Bo Arrived's check-in",
+      "Open Cas Refund's payment in Stripe",
+    ]),
+  )
+  await showAttendees(page)
+  await shot('list')
+
+  /** Expects `count` old rows on screen, out of reach, while the held answer to `change` is awaited. */
+  async function keepsRowsDuring(change: () => Promise<unknown>, count: number) {
+    await pauseClock(page)
+    const release = await holdRequest(page, listRegistrations)
+    await change()
+    await expect(updating).toBeAttached()
+    await expect(rows).toHaveCount(count)
+    expect(await usableActions(page)).toEqual([])
+    await expect(refunds).toBeVisible()
+    await expect(loadMore).toHaveCount(0)
+    await expect(loading).toHaveCount(0)
+    await expect(search).toBeEditable()
+    await expect(attendance).toBeEnabled()
+    await showAttendees(page)
+    return async () => {
+      release()
+      await page.clock.resume()
+      await expect(updating).toHaveCount(0)
+    }
+  }
+  const type = (text: string) => async () => {
+    await search.fill(text)
+    await page.clock.runFor(250)
+  }
+
+  const answerNobody = await keepsRowsDuring(type('nobody here'), 20)
+  await expect(nobody).toHaveCount(0)
+  // The fade holds off for 200 ms, then runs.
+  const fade = page.locator('[inert]')
+  const opacityAt = (ms: number) =>
+    fade.evaluate((el, at) => {
+      for (const animation of el.getAnimations()) {
+        animation.pause()
+        animation.currentTime = at
+      }
+      return Number(getComputedStyle(el).opacity)
+    }, ms)
+  expect(await opacityAt(199)).toBe(1)
+  expect(await opacityAt(1000)).toBeLessThan(1)
+  await shot('searching')
+  await answerNobody()
+  await expect(nobody).toHaveText('Nobody matches “nobody here”.')
+  await expect(rows).toHaveCount(0)
+  await showAttendees(page)
+  await shot('no-match')
+
+  const answerAda = await keepsRowsDuring(type('ada exp'), 0)
+  await expect(nobody).toHaveText('Nobody matches “nobody here”.')
+  await answerAda()
+  await expect(nobody).toHaveCount(0)
+  await expect(rows).toHaveCount(1)
+  expect(await usableActions(page)).toContain('Check in Ada Expected')
+
+  const answerCleared = await keepsRowsDuring(() => search.fill(''), 1)
+  await shot('clearing')
+  await answerCleared()
+  await expect(rows).toHaveCount(20)
+
+  const answerFiltered = await keepsRowsDuring(
+    () => attendance.selectOption({ label: 'Checked in' }),
+    20,
+  )
+  await shot('filtering')
+  await answerFiltered()
+  await expect(rows).toHaveCount(1)
+  expect(await usableActions(page)).toEqual(["Undo Bo Arrived's check-in"])
+  await showAttendees(page)
+  await shot('filtered')
+})
+
+test('staff see a failed search with the old rows still out of reach until a retry answers', async ({
+  page,
+  request,
+}) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then each Person share `request`'s cookies, so each finishes before the next.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  await register(await signedInPerson(request, 'Ada Expected'), slug)
+  await register(await signedInPerson(request, 'Bo Expected'), slug)
+  const shot = screenshots(page)
+  const rows = shownRows(page)
+  const failed = page.getByText('Something went wrong. Try again.')
+  const updating = page.getByText('Updating the list…')
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  await expect(rows).toHaveCount(2)
+  await pauseClock(page)
+  await page.route(listRegistrations, (route) => route.fulfill({ status: 500 }))
+  await page.getByLabel('Find an attendee or buyer').fill('Ada')
+  // Runs the page's clock through the query's own retries.
+  await expect(async () => {
+    await page.clock.runFor(1000)
+    await expect(failed).toBeVisible({ timeout: 100 })
+  }).toPass()
+  await expect(updating).toHaveCount(0)
+  await expect(rows).toHaveCount(2)
+  expect(await usableActions(page)).toEqual([])
+  await showAttendees(page)
+  await shot('search-failed')
+
+  // The five-second refresh tries again: the error stays until it answers.
+  await page.unroute(listRegistrations)
+  const release = await holdRequest(page, listRegistrations)
+  const retried = page.waitForRequest(listRegistrations)
+  await page.clock.runFor(5000)
+  await retried
+  await expect(failed).toBeVisible()
+  await expect(rows).toHaveCount(2)
+  expect(await usableActions(page)).toEqual([])
+  release()
+  await page.clock.resume()
+  await expect(failed).toHaveCount(0)
+  await expect(rows).toHaveCount(1)
+  expect(await usableActions(page)).toEqual(['Check in Ada Expected'])
+  await showAttendees(page)
+  await shot('recovered')
 })
 
 test('an owner sees the refusal when a seat was cancelled after the list loaded', async ({
