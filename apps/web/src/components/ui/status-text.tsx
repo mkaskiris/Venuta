@@ -3,6 +3,7 @@ import { Check, Clock, Tag, X } from "lucide-react"
 import { m } from "#/paraglide/messages"
 
 const statuses = {
+  done: { label: m.status_done, icon: Check, color: "text-success" },
   paid: { label: m.attendees_payment_paid, icon: Check, color: "text-success" },
   free: { label: m.ticket_types_free, icon: Tag, color: "text-muted-foreground" },
   paymentPending: { label: m.status_payment_pending, icon: Clock, color: "text-warning" },

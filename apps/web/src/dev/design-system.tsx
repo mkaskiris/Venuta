@@ -84,6 +84,7 @@ const alertVariants = every<Variant<ComponentProps<typeof Alert>['variant']>>({
   destructive: true,
 })
 const statuses = every<ComponentProps<typeof StatusText>['variant']>({
+  done: true,
   paid: true,
   free: true,
   paymentPending: true,
