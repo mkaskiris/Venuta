@@ -19,12 +19,12 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 
 | Size | Checks |
 |---|---|
-| **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
+| **docs** | `pnpm check:links`; when content is cut, one review also checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
 | **S**, **M** | `pnpm verify`, then one review covering Spec and Correctness |
 | **L** | `pnpm verify`, then separate Spec and Correctness reviewers; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's settled decisions and the [review impact policy](../venuta-review/findings.md)), then a Correctness re-check of the simplify diff alone |
 | **Risk** | Separate Spec and Correctness reviewers, whatever the size |
 
-The [venuta-review](../venuta-review/SKILL.md) procedure runs the reviews. Every size then goes through the [merge gate](#merge-gate).
+The [venuta-review](../venuta-review/SKILL.md) procedure runs the reviews. A change the review accepted then goes through the [merge gate](#merge-gate). Docs that needed no review skip it: label the PR `merge-gate:human-review` and leave the merge to the user.
 
 Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), trim comments to AGENTS.md "Taste" first.
 
@@ -38,7 +38,7 @@ Before review, at any code size: `size.mjs` reports the comment share of added p
 
 Judges the final `HEAD`, once the review has accepted it. Paths under `venuta-factory` mean the checkout beside this repo's main one.
 
-1. A Haiku subagent follows `venuta-factory/factory/agents/merge-gate.md`: it judges `git diff origin/main...HEAD` by `git show origin/main:.machinist/merge-policy.md`, so a branch can't loosen its own gate. Use `.claude/tmp/merge-gate/` as its control directory.
+1. Dispatch the `venuta-merge-gate` assignment, per the [dispatch rules](orchestrating.md#dispatch). Its only role brief is `venuta-factory/factory/agents/merge-gate.md`: it judges `git diff origin/main...HEAD` by `git show origin/main:.machinist/merge-policy.md`, so a branch can't loosen its own gate. Its control directory is `.claude/tmp/merge-gate/`, and `merge-gate.json` there is the one file it writes.
 2. Check the **tripwires** yourself. A workflow file, a migration or a newly skipped test always needs a human, whatever the subagent decided.
 3. The outcome sets the PR's label and what happens next:
 

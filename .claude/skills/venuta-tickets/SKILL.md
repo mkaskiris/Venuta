@@ -7,7 +7,7 @@ argument-hint: "[spec Project name or path]"
 
 # Venuta tickets
 
-1. **Gather**: work from the conversation, or fetch the spec Project the user passed (description and comments). If the code area is unfamiliar, `venuta-scout` maps it. Look for a **prefactor** that makes the change easy; it becomes the first ticket.
+1. **Gather**: work from the conversation, or fetch the spec Project the user passed (description and comments). If the code area is unfamiliar, map it. Look for a **prefactor** that makes the change easy; it becomes the first ticket.
 2. **Slice vertically**: each ticket is a **tracer bullet**: a narrow but complete path through every layer (schema, `core`, oRPC, UI, tests), demoable on its own and sized for one fresh session. A slice that would measure L ([gates.md](../venuta-mode/gates.md)) splits into thinner slices, each still crossing every layer.
    - **Schema first**: when the spec's Schema section isn't "None", ticket 1 builds exactly that schema (tables, migration, repository tests) and every other ticket is blocked by it. Its owner reviews the schema once; the slices on top don't change tables.
    - **Same code, one at a time**: two tickets that change the same flow (the same service, procedure or page), or that each add a migration, are never "in any order": one blocks the other, so each starts from the other's merged code. Built side by side, every merge breaks the PRs still waiting for review. Only tickets that share neither run in parallel.

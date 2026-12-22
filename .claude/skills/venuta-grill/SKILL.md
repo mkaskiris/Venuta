@@ -10,7 +10,7 @@ argument-hint: <plan, idea or decision>
 Reach a shared understanding of a plan with as few questions as possible.
 
 1. **Map the design tree**: every decision and the decisions hanging off it. Keep it to yourself. Put each story and rule through [Worth building](../venuta-mode/tracker.md#worth-building) first, including the ones the user proposed. One that fails is your next question, before any question about how to build it.
-2. **Settle facts yourself**: anything the code, docs or tools can answer goes to `venuta-scout`, never to the user. That includes how an outside API behaves: check its docs or test mode before a question rests on it, and cite the URL in the question.
+2. **Settle facts yourself**: anything the code, docs or tools can answer, look up; never ask the user. That includes how an outside API behaves: check its docs or test mode before a question rests on it, and cite the URL in the question.
 3. **Ask only what changes the outcome**, one question per message, from the **frontier** (decisions whose prerequisites are settled). Format:
 
    ```

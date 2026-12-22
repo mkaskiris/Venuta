@@ -19,6 +19,10 @@
     "model": "gpt-6.3-astra",
     "effort": "high"
   },
+  "venuta-merge-gate": {
+    "model": "claude-haiku-5-5",
+    "effort": "medium"
+  },
   "venuta-reviewer-spec": {
     "model": "claude-opus-5-5",
     "effort": "medium"

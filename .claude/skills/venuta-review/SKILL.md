@@ -9,7 +9,7 @@ argument-hint: "[fixed point, default main] [spec: ticket id or path]"
 
 Independent reviewers judge two **axes**, Spec and Correctness. You dispatch them and act on the verdict. The review reports; it never edits.
 
-S and M without a risk in [gates.md](../venuta-mode/gates.md) get [one review](#one-review) of both axes. L, or any risk, gets [two reviewers](#3-dispatch-in-parallel), blind to each other. Steps 1 and 2 come first either way.
+S and M without a risk in [gates.md](../venuta-mode/gates.md) get [one review](#one-review) of both axes, as do docs that cut content. L, or any risk, gets [two reviewers](#3-dispatch-in-parallel), blind to each other. Steps 1 and 2 come first either way.
 
 ## 1. Pin the fixed point
 
@@ -21,10 +21,10 @@ In order: a ticket id in the commit messages or branch name (fetch via [tracker.
 
 ## One review
 
-Dispatch one `venuta-reviewer` role from [models.json](../venuta-mode/models.json), per the [dispatch rules](../venuta-mode/orchestrating.md#dispatch). It follows the factory's `venuta-factory/factory/agents/review.md` (in the checkout beside this repo's main one), which applies [`.machinist/review.md`](../../../.machinist/review.md). The brief carries the branch, the ticket's text with its Decisions, your assumptions, and a control directory, `.claude/tmp/review/`, cleared first.
+Dispatch one reviewer on the `venuta-reviewer` assignment in [models.json](../venuta-mode/models.json), per the [dispatch rules](../venuta-mode/orchestrating.md#dispatch). Its only role brief is the factory's `venuta-factory/factory/agents/review.md` (in the checkout beside this repo's main one); `.claude/agents/venuta-reviewer.md` covers a single axis, so it is for two reviewers. The factory's brief applies [`.machinist/review.md`](../../../.machinist/review.md). The brief carries the branch, the ticket's text with its Decisions, your assumptions, and a control directory, `.claude/tmp/review/`, cleared first.
 
 - `accepted`: carry its summary into the PR body's `## Review`, with the blockers it raised and the commits that fixed them.
-- `revision_needed`: fix the blockers yourself, then send the fix alone for re-review, with the earlier findings, within the [retry cap](../venuta-mode/gates.md#retry-cap).
+- `revision_needed`: before fixing, save the reviewed commit as `review-base` and rename `review.json` to `first-review.json`, both in the control directory. Fix the blockers yourself, then send it for re-review as "after revise", keeping the directory as it is, so it judges only the fix. Stay within the [retry cap](../venuta-mode/gates.md#retry-cap).
 - `human_decision_needed`: ask the user, with ➡️ your answer.
 
 Steps 3 to 5 are for two reviewers.
