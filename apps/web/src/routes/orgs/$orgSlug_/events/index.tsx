@@ -7,6 +7,7 @@ import { Button } from '#/components/ui/button'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
 import { orgEventsQuery } from '#/modules/event/event.queries'
+import { CoverImage } from '#/modules/event/event-cover'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { orpc } from '#/orpc/client'
@@ -58,8 +59,11 @@ function OrgEvents() {
             {items.map((event) => (
               <li
                 key={event.id}
-                className="grid grid-cols-[1fr_7rem] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[1fr_16rem_7rem]"
+                className="grid grid-cols-[6rem_1fr] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[9rem_1fr_16rem_7rem]"
               >
+                <div className="row-span-3 self-start sm:row-span-1">
+                  <CoverImage src={event.coverUrl} />
+                </div>
                 <Link
                   to="/orgs/$orgSlug/events/$slug"
                   params={{ orgSlug, slug: event.slug }}
@@ -69,13 +73,11 @@ function OrgEvents() {
                 </Link>
                 <time
                   dateTime={event.startsAt.toISOString()}
-                  className="col-start-1 text-sm text-muted-foreground tabular-nums sm:col-start-auto"
+                  className="text-sm text-muted-foreground tabular-nums"
                 >
                   {formatInZone(event.startsAt, event.timeZone)}
                 </time>
-                <div className="col-start-2 row-start-1 row-span-2 sm:col-start-auto sm:row-auto">
-                  <StatusText variant={event.status} />
-                </div>
+                <StatusText variant={event.status} />
               </li>
             ))}
           </ul>

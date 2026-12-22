@@ -53,6 +53,7 @@ describe('event.create', () => {
     expect(created).toEqual({
       id: expect.any(String),
       title: 'Tech Summit',
+      coverUrl: null,
       category: 'Conference',
       description: 'Talks and workshops.',
       startsAt: new Date('2099-07-01T07:00:00Z'),
@@ -523,6 +524,7 @@ describe('event.listOfOrg', () => {
       title: 'Day 03',
       startsAt: new Date('2099-07-03T07:00:00Z'),
       endsAt: new Date('2099-07-03T15:00:00Z'),
+      coverUrl: null,
       timeZone: 'Europe/Athens',
       status: 'draft',
       shortCode: expect.any(String),
@@ -743,6 +745,7 @@ describe('event.getPublished', () => {
     expect(page).toEqual({
       event: {
         title: 'Tech Summit',
+        coverUrl: null,
         category: 'Conference',
         description: 'Talks and workshops.',
         startsAt: new Date('2099-07-01T07:00:00Z'),

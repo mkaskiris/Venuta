@@ -1,8 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Event, TicketType } from '@venuta/core'
+import type { TicketType } from '@venuta/core'
 import type { AttendanceFilter } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
-import { orpc } from '#/orpc/client'
+import { type client, orpc } from '#/orpc/client'
+
+/** An Event as its manage page gets it. */
+export type Event = Awaited<ReturnType<typeof client.event.get>>
 
 /** The Org's Events, latest start first. */
 export function orgEventsQuery(orgSlug: string) {
@@ -120,11 +123,13 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
   ])
 }
 
-/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks the list and public page stale. */
+/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public page and the lists it is on stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(event.shortCode).queryKey })
+  void queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey })
+  void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }
 
 /** Marks every cached public Event page stale: they show their Org's name, and a Member the join link. */

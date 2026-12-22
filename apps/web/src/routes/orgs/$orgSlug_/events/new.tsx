@@ -10,7 +10,7 @@ import { useAccountCurrency } from '#/modules/organization/payment-account.queri
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** An owner or admin creates a Draft Event. */
+/** An owner or admin enters a new Event's details, which creates the Draft, then goes on to its Media. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/new')({
   ssr: 'data-only',
   loader: async ({ context, location, params: { orgSlug } }) => {
@@ -32,8 +32,10 @@ function NewEvent() {
       onSuccess: async (created) => {
         cacheEvent(queryClient, orgSlug, created)
         await navigate({
-          to: '/orgs/$orgSlug/events/$slug',
+          to: '/orgs/$orgSlug/events/$slug/media',
           params: { orgSlug, slug: created.slug },
+          // Going back to the filled-in form would create the Event again.
+          replace: true,
         })
       },
     }),

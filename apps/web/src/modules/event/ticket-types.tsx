@@ -1,7 +1,7 @@
 import { isDefinedError } from '@orpc/client'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Event, TicketType } from '@venuta/core'
+import type { TicketType } from '@venuta/core'
 import {
   amountText,
   type Currency,
@@ -27,7 +27,7 @@ import {
 } from '#/components/ui/dialog'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage } from '#/lib/orpc-errors'
-import { cacheTicketTypes, ticketTypesQuery } from '#/modules/event/event.queries'
+import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { TextField } from '#/modules/event/event-form'
 import { priceLabel } from '#/modules/event/price'
 import { orpc } from '#/orpc/client'

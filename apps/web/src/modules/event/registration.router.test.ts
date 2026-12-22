@@ -2300,6 +2300,7 @@ describe('event.listMine', () => {
     expect(mine).toEqual([
       {
         title: 'Sooner',
+        coverUrl: null,
         startsAt: new Date('2099-05-20T06:00:00Z'),
         endsAt: new Date('2099-05-20T14:00:00Z'),
         timeZone: 'Europe/Athens',

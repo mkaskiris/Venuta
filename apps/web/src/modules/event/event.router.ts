@@ -13,6 +13,7 @@ import {
   createEvent,
   deleteTicketType,
   editAttendee,
+  eventImageSlots,
   findEvent,
   findInvoiceUrl,
   findOrgMembership,
@@ -29,6 +30,7 @@ import {
   pageInput,
   registerForEvent,
   searchInput,
+  setEventImage,
   startCheckoutAgain,
   statusTargets,
   ticketAttendee,
@@ -40,6 +42,7 @@ import {
 import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { errorsFor, orThrow } from '#/lib/business-errors'
+import { coverUrl, withCoverUrl } from '#/modules/event/cover-url'
 import { eventFormInput } from '#/modules/event/event-input'
 import {
   claimWaitingTickets,
@@ -75,15 +78,16 @@ const registeringErrors = errorsFor(
  */
 export const event = {
   /** The Org's Events, latest start first, a page at a time. */
-  listOfOrg: orgScopedWith(pageInput.shape).handler(({ context, input }) =>
-    listEventsOfOrg(context.getDb(), context.org.id, input),
-  ),
+  listOfOrg: orgScopedWith(pageInput.shape).handler(async ({ context, input }) => {
+    const { items, nextCursor } = await listEventsOfOrg(context.getDb(), context.org.id, input)
+    return { items: items.map((item) => withCoverUrl(context, item, 'card')), nextCursor }
+  }),
 
   /** The Org's Event with short code `code`. */
   get: orgScopedWith({ code }).handler(async ({ context, input }) => {
     const found = await findEvent(context.getDb(), context.org.id, input.code)
     if (!found) throw new ORPCError('NOT_FOUND')
-    return found
+    return withCoverUrl(context, found, 'page')
   }),
 
   /**
@@ -93,8 +97,9 @@ export const event = {
    */
   getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
     const db = context.getDb()
-    const published = await findPublishedEvent(db, input.code)
-    if (!published) throw new ORPCError('NOT_FOUND')
+    const found = await findPublishedEvent(db, input.code)
+    if (!found) throw new ORPCError('NOT_FOUND')
+    const published = withCoverUrl(context, found, 'page')
     if (!context.person) return { event: published, viewer: null }
     const [membership, registration] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
@@ -359,28 +364,28 @@ export const event = {
     }),
 
   /** Home previews live tickets only. */
-  listMine: authed.handler(
-    async ({ context }) =>
-      (
-        await listRegisteredEvents(context.getDb(), context.person.id, {
-          section: 'home',
-          limit: 5,
-        })
-      ).items,
-  ),
+  listMine: authed.handler(async ({ context }) => {
+    const { items } = await listRegisteredEvents(context.getDb(), context.person.id, {
+      section: 'home',
+      limit: 5,
+    })
+    return items.map((item) => withCoverUrl(context, item, 'card'))
+  }),
 
   listPersonal: authed
     .input(pageInput.extend({ section: z.enum(['upcoming', 'past']) }))
     .handler(async ({ context, input }) => {
       const db = context.getDb()
       if (!input.cursor) await claimWaitingTickets({ ...context, db }, context.person)
-      return listRegisteredEvents(db, context.person.id, input)
+      const { items, nextCursor } = await listRegisteredEvents(db, context.person.id, input)
+      return { items: items.map((item) => withCoverUrl(context, item, 'card')), nextCursor }
     }),
 
   /** Creates a Draft Event in the Org. */
-  create: orgScopedWith({ event: eventFormInput }).handler(({ context, input }) => {
+  create: orgScopedWith({ event: eventFormInput }).handler(async ({ context, input }) => {
     if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-    return createEvent(context.getDb(), context.org.id, input.event)
+    const created = await createEvent(context.getDb(), context.org.id, input.event)
+    return withCoverUrl(context, created, 'page')
   }),
 
   /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
@@ -413,7 +418,43 @@ export const event = {
           ),
         )
       }
-      return updated
+      return withCoverUrl(context, updated, 'page')
+    }),
+
+  /**
+   * Sets the image in `slot` of the Org's Event with short code `code` to `file`, or removes it
+   * when null. Returns the image's URL and the Event's new version.
+   */
+  setImage: orgScopedWith({
+    code,
+    version,
+    slot: z.enum(eventImageSlots),
+    file: z.file().nullable(),
+  })
+    .errors(
+      errorsFor(
+        'IMAGE_TOO_LARGE',
+        'IMAGE_UNSUPPORTED',
+        'IMAGE_TOO_MANY_PIXELS',
+        'EVENT_CONFLICT',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await setEventImage(
+        context.getDb(),
+        context.imageStore,
+        context.org.id,
+        input.code,
+        input.version,
+        input.slot,
+        input.file,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const { key, version } = orThrow(result, errors)
+      return { url: coverUrl(context, key, 'page'), version }
     }),
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
@@ -432,7 +473,7 @@ export const event = {
         input.status,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      return orThrow(result, errors)
+      return withCoverUrl(context, orThrow(result, errors), 'page')
     }),
 
   /**
@@ -476,7 +517,7 @@ export const event = {
           return { failed: sent.flat() }
         })
       }
-      return cancelled
+      return withCoverUrl(context, cancelled, 'page')
     }),
 
   /** The Ticket Types of the Org's Event with short code `code`, first created first; an Event has a handful. */
