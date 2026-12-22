@@ -1,10 +1,6 @@
-/** Why the mail provider didn't take a message: it refused, or never answered. */
 export type MailFailure = { cause: 'rejected'; status: number } | { cause: 'unreachable' }
 
-/**
- * What a `Mailer` adapter throws when a message isn't sent. Safe to log: it never holds the
- * provider's response or the network error, which can repeat addresses and email contents.
- */
+/** Safe to log: it leaves out the provider's response and the network error, which can repeat addresses and email contents. */
 export class MailError extends Error {
   override readonly name = 'MailError'
   readonly failure: MailFailure
@@ -19,10 +15,7 @@ export class MailError extends Error {
   }
 }
 
-/**
- * What may be logged about an email that wasn't sent. Any error but a `MailError` is only
- * named, as its message can hold personal data (a failed query lists its parameters).
- */
+/** Any error but a `MailError` is only named: its message can hold personal data, as a failed query's parameters do. */
 export type LoggableFailure = MailFailure | { error: string }
 
 export function loggableFailure(error: unknown): LoggableFailure {

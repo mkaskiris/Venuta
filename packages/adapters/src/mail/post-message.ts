@@ -1,6 +1,5 @@
 import { MailError } from '@venuta/core'
 
-/** Posts to the provider and returns its answer, or throws a `MailError` when none came. */
 export async function postMessage(send: typeof fetch, url: string, init: RequestInit) {
   let response: Response
   try {

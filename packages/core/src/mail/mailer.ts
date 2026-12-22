@@ -10,7 +10,6 @@ export interface Recipient extends EmailAddress {
   id?: string
 }
 
-/** A recipient, as passed to `Mailer.sendToEach`, whose copy wasn't sent, and why. */
 export interface FailedRecipient<TRecipient extends Recipient = Recipient> {
   recipient: TRecipient
   failure: LoggableFailure
