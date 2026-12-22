@@ -1,12 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee } from '@venuta/core'
-import {
-  type AttendanceFilter,
-  admitsCheckIns,
-  attendanceFilters,
-  searchLimits,
-} from '@venuta/core/rules'
+import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
 import { useMemo, useRef, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
@@ -37,8 +32,10 @@ import {
   eventQuery,
   eventRegistrationsQuery,
   invalidateEventSeats,
+  livePolling,
   publishedEventQuery,
 } from '#/modules/event/event.queries'
+import { checkInOpen } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
 import { TicketScanner } from '#/modules/event/ticket-scanner'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -48,8 +45,6 @@ import { m } from '#/paraglide/messages'
 const features = tableFeatures({})
 const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
-/** How often an open list rechecks seats another Member changed; TanStack Query skips hidden tabs. */
-const livePolling = { refetchInterval: 5_000 }
 
 const attendanceLabels = {
   checked_in: () => m.attendees_attendance_checked_in(),
@@ -89,15 +84,7 @@ export function AttendeeList({
   // Every page counts the whole Event; the first is always loaded.
   const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
   const { shortCode, timeZone, currency } = event
-  // Only picks the view: the server decides by its own clock.
-  const checkInOpen = admitsCheckIns(
-    {
-      status: event.status,
-      endsAt: new Date(event.endsAt),
-      inPerson: event.location.kind === 'in_person',
-    },
-    new Date(),
-  )
+  const canCheckIn = checkInOpen(event)
   const columns = useMemo(
     () =>
       column.columns([
@@ -191,13 +178,13 @@ export function AttendeeList({
               code={shortCode}
               timeZone={timeZone}
               attendee={row.original}
-              checkInOpen={checkInOpen}
+              checkInOpen={canCheckIn}
               canCancel={canCancel}
             />
           ),
         }),
       ]),
-    [orgSlug, shortCode, timeZone, currency, canCancel, checkInOpen],
+    [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn],
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
@@ -270,7 +257,7 @@ export function AttendeeList({
             ))}
           </NativeSelect>
         </div>
-        {checkInOpen ? (
+        {canCheckIn ? (
           <TicketScanner
             key={event.id}
             orgSlug={orgSlug}

@@ -4,14 +4,20 @@ import { CalendarDays, MapPin, Video } from 'lucide-react'
 import { StubPanel } from '#/components/ui/card'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
-import { eventQuery, ticketTypesQuery } from '#/modules/event/event.queries'
+import {
+  eventAttendanceQuery,
+  eventQuery,
+  eventRegistrationsQuery,
+  ticketTypesQuery,
+} from '#/modules/event/event.queries'
+import { EventAttendance } from '#/modules/event/event-attendance'
 import { EventSetup } from '#/modules/event/event-setup'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
-/** An Event at a glance: its date, status, title, time and place, and what a Draft still needs. */
+/** An Event at a glance: its date, status, title, time and place, then what a Draft still needs or who is coming. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/')({
   ssr: 'data-only',
   loader: async ({ context: { queryClient }, params: { orgSlug, slug }, parentMatchPromise }) => {
@@ -20,8 +26,13 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/')({
     // The workspace's loader has then cached the Event, or is redirecting a stale slug.
     await parentMatchPromise
     const event = queryClient.getQueryData(eventQuery(orgSlug, code).queryKey)
-    if (event?.slug === slug && event.status === 'draft') {
+    if (event?.slug !== slug) return
+    if (event.status === 'draft') {
       await queryClient.prefetchQuery(ticketTypesQuery(orgSlug, code))
+    } else if (event.status === 'published') {
+      await queryClient.prefetchQuery(eventAttendanceQuery(orgSlug, code))
+    } else {
+      await queryClient.prefetchInfiniteQuery(eventRegistrationsQuery(orgSlug, code))
     }
   },
   component: EventOverview,
@@ -68,7 +79,7 @@ function EventOverview() {
           </div>
         </div>
       </div>
-      {event.status === 'draft' ? <EventSetup /> : null}
+      {event.status === 'draft' ? <EventSetup /> : <EventAttendance />}
     </div>
   )
 }
