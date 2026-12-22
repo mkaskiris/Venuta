@@ -47,8 +47,8 @@ Settled choices and why: data shape, library default or custom behaviour, revers
 ## Open questions
 Forks still to settle, each with a suggested answer. "None" when everything is settled.
 
-## Size and builder
-M · venuta-builder · risk: tenancy
+## Size
+M · risk: tenancy
 ```
 
 No file paths or code snippets: they go stale.

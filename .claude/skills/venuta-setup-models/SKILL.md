@@ -1,6 +1,6 @@
 ---
 name: venuta-setup-models
-description: Show or change the interactive Venuta coordinator, scout, builders and reviewers across providers.
+description: Show or change the interactive Venuta coordinator (the thread's own agent), scout, builders and reviewers across providers.
 disable-model-invocation: true
 argument-hint: "[role model effort]"
 ---

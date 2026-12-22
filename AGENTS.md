@@ -12,7 +12,7 @@ This app is in active development locally. There are no users and its not even d
 
 Load `diagnosing-bugs` and `codebase-design` when a playbook calls for them. The Matt Pocock plugin prefixes their names with `mattpocock-skills:`. The factory installs them by short name under `~/.agents/skills/`. Where a `venuta-*` skill covers the same work, use it instead of the plugin's: `venuta-tdd` for `tdd`, `venuta-review` for `code-review`, `venuta-domain` for `domain-modeling`, and the shipping playbook for `pr`.
 
-For interactive delegation use [model assignments](.claude/skills/venuta-mode/models.json) and the role briefs in `.claude/agents/`. Follow the [dispatch instructions](.claude/skills/venuta-mode/SKILL.md#2-delegate) even when your tool lists a native agent with the same name. Follow the release rules below in every tool.
+An interactive thread does the work itself. When it does delegate (a review, or orchestration the user asked for), use [model assignments](.claude/skills/venuta-mode/models.json) and the role briefs in `.claude/agents/`, and follow the [dispatch rules](.claude/skills/venuta-mode/orchestrating.md#dispatch) even when your tool lists a native agent with the same name. Follow the release rules below in every tool.
 
 ## A note from the author
 
@@ -69,6 +69,6 @@ The easiest defect to ship is a change that works on the path you tested and is 
 
 ## Releases and guardrails
 
-Production deploys only from a `v*` tag created by a human with `pnpm release`; merges to `main` will deploy to staging. Neither pipeline is built yet. Leave pushes to `main` and force-pushes to the human. Until environments exist, agents may build CI workflows, deploy and check versions; the stricter release-stage rules are tracked in Linear VEN-5. Hold only non-prod credentials (Neon `venuta-nonprod`, Stripe test mode).
+Production deploys only from a `v*` tag created by a human with `pnpm release`; merges to `main` will deploy to staging. Neither pipeline is built yet. Leave pushes to `main` and force-pushes to the human. An agent may squash-merge its PR once the review, the [merge gate](.claude/skills/venuta-mode/gates.md#merge-gate) and CI have all passed; every other PR waits for the human. Until environments exist, agents may build CI workflows, deploy and check versions; the stricter release-stage rules are tracked in Linear VEN-5. Hold only non-prod credentials (Neon `venuta-nonprod`, Stripe test mode).
 
 Claude and Codex share [local guardrails](scripts/guardrails/policy.mjs) for Git writes and PR ticket IDs. When a guardrail blocks a command, stop and hand it to the human. Never work around it. The release rules apply even when hooks are unavailable.

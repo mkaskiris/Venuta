@@ -20,25 +20,41 @@ Plan with your judgement; before gating, measure with `node .claude/skills/venut
 | Size | Checks |
 |---|---|
 | **docs** | `pnpm check:links`; when content is cut, one Spec reviewer checks that nothing agent-relevant was lost (`git show <base>:<file>` against the new text) |
-| **S** | `pnpm verify` |
-| **M** | `pnpm verify`, then review: Spec |
-| **L** | M plus the Correctness reviewer; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's settled decisions and the [review impact policy](../venuta-review/findings.md)), then a Correctness re-check of the simplify diff alone |
-| **Risk** | Adds the Correctness reviewer, whatever the size |
+| **S**, **M** | `pnpm verify`, then one review covering Spec and Correctness |
+| **L** | `pnpm verify`, then separate Spec and Correctness reviewers; after the review fixes, `/simplify` (built-in skill; its review agents on Opus, briefed with the ticket's settled decisions and the [review impact policy](../venuta-review/findings.md)), then a Correctness re-check of the simplify diff alone |
+| **Risk** | Separate Spec and Correctness reviewers, whatever the size |
 
-Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), the builder trims comments to AGENTS.md "Taste" first.
+The [venuta-review](../venuta-review/SKILL.md) procedure runs the reviews. Every size then goes through the [merge gate](#merge-gate).
+
+Before review, at any code size: `size.mjs` reports the comment share of added production lines; above 8% (from 30 added lines), trim comments to AGENTS.md "Taste" first.
 
 ## Proof
 
-- **Prove it works** on the real artifact: show the command you ran and its output. "Should work" and "it compiles" are not proof. A builder's reported `pnpm verify` output is proof for its `HEAD`; rerun it only after you change code yourself. The pre-push hook runs it again.
+- **Prove it works** on the real artifact: show the command you ran and its output. "Should work" and "it compiles" are not proof. The pre-push hook runs `pnpm verify` again.
 - **One unit at a time**: verify each unit before starting the next.
 - **Independent verdict**: your own review, green tests and CI are not the review. If no reviewer can run, the gate stays closed; say so.
 
+## Merge gate
+
+Judges the final `HEAD`, once the review has accepted it. Paths under `venuta-factory` mean the checkout beside this repo's main one.
+
+1. A Haiku subagent follows `venuta-factory/factory/agents/merge-gate.md`: it judges `git diff origin/main...HEAD` by `git show origin/main:.machinist/merge-policy.md`, so a branch can't loosen its own gate. Use `.claude/tmp/merge-gate/` as its control directory.
+2. Check the **tripwires** yourself. A workflow file, a migration or a newly skipped test always needs a human, whatever the subagent decided.
+3. The outcome sets the PR's label and what happens next:
+
+| Outcome | Label | Next |
+|---|---|---|
+| Approved, no tripwire | `merge-gate:auto-merge` | You squash-merge it when CI passes |
+| The gate asks for a human | `merge-gate:human-review` | The user merges |
+| A tripwire | `merge-gate:tripwire` | The user merges |
+| The review still wants changes | `merge-gate:revision-needed` | Stop and ask |
+
+If the gate can't run, treat it as `human-review` and say so.
+
 ## Retry cap
 
-- Each failing gate gets **two** fix attempts. On attempt 2 promote `venuta-builder-lite` to `venuta-builder`, or raise low or medium effort to high. If already at high or above, keep the assigned model and effort. Give a fresh agent the failed check, the first fix and the evidence it missed. Require a different hypothesis before editing.
+- Each failing gate gets **two** fix attempts, each followed by a re-review of the fix only. The second needs a different hypothesis from the first.
 - Then stop: what failed, what you tried, ➡️ suggested next step.
-- A subagent that reports a blocker or a design question ends the attempt: ask the user rather than retrying.
-- A run lost to an API or infrastructure error isn't an attempt: redispatch it.
 
 ## Model rules
 
