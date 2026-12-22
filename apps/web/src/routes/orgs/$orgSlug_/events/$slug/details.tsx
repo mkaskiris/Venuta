@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { errorMessage } from '#/lib/orpc-errors'
 import type { Event } from '#/modules/event/event.queries'
 import { CoverImage } from '#/modules/event/event-cover'
-import { EventForm } from '#/modules/event/event-form'
+import { EventForm, matchesInput } from '#/modules/event/event-form'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { ConflictAlert, isConflict } from '#/modules/event/event-writer'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -50,7 +50,17 @@ function EditEvent({
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
       ) : null}
       {update.isSuccess ? (
-        <output className="block text-sm text-muted-foreground">{m.events_saved()}</output>
+        <draft.form.Subscribe
+          selector={({ values }) =>
+            matchesInput(values, draft.defaultCurrency, update.variables.event)
+          }
+        >
+          {(saved) =>
+            saved ? (
+              <output className="block text-sm text-muted-foreground">{m.events_saved()}</output>
+            ) : null
+          }
+        </draft.form.Subscribe>
       ) : null}
     </section>
   )

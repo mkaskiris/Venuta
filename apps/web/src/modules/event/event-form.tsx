@@ -76,6 +76,18 @@ function toEventInput(values: EventFormValues, defaultCurrency: Currency) {
   } satisfies EventFormInput
 }
 
+/**
+ * Whether `values` are what `saved` sent. Compares inputs, not the Event that came back, because
+ * the server may tidy what it stores.
+ */
+export function matchesInput(
+  values: EventFormValues,
+  defaultCurrency: Currency,
+  saved: EventFormInput,
+) {
+  return JSON.stringify(toEventInput(values, defaultCurrency)) === JSON.stringify(saved)
+}
+
 /** Whether `values` would change when or where the Event happens, as saved in `saved`. */
 function changesTimeOrPlace(values: EventFormValues, saved: EventFormValues) {
   const next = toInput(values)

@@ -196,6 +196,7 @@ test('unsaved details survive a visit to another section, and what is typed duri
   const title = page.getByLabel('Title')
   const description = page.getByLabel('Description')
   const save = page.getByRole('button', { name: 'Save' })
+  const savedNote = page.getByText('Event saved.')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await title.fill('')
@@ -224,14 +225,18 @@ test('unsaved details survive a visit to another section, and what is typed duri
   await tab(page, 'Event').click()
   await expect(title).toHaveValue('Tech Summit 2027')
   await expect(description).toHaveValue('Talks, workshops and dinner.')
+  // The first save landed without the dinner, so nothing may claim this draft is saved.
+  await expect(save).toBeEnabled()
+  await expect(savedNote).toHaveCount(0)
   const saved = page.waitForResponse('**/api/rpc/event/update')
   await save.click()
   expect((await saved).ok()).toBe(true)
-  await expect(page.getByText('Event saved.')).toBeVisible()
+  await expect(savedNote).toBeVisible()
   await shot('saved')
 
   // Straight from one Event to another, as a jump through the browser's history goes.
   await description.fill('Only for Tech Summit.')
+  await expect(savedNote).toHaveCount(0)
   await page.evaluate((url) => {
     history.pushState(null, '', url)
     dispatchEvent(new PopStateEvent('popstate'))
