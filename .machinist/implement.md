@@ -19,4 +19,7 @@ an interactive session, without anyone to ask.
    auth, Org, Member or invitation flows; `venuta-payments` for Stripe; `venuta-web-data` for
    loaders, queries, oRPC procedures and what a form does after a save; `venuta-e2e` for any
    spec in `apps/web/e2e`. TanStack code also needs its `intent load` (`AGENTS.md`).
-6. **Done** is the ticket's acceptance criteria met and `pnpm verify` green on `HEAD`.
+6. **Browser tests:** run only the specs for the flows the change reaches, by file name
+   (`pnpm --filter @venuta/web e2e <spec> <spec>`). CI runs the full suite on the PR, and the
+   factory brings a failure back to you.
+7. **Done** is the ticket's acceptance criteria met and `pnpm verify` green on `HEAD`.

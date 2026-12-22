@@ -61,6 +61,7 @@ if (!existsSync(specPath)) {
   process.exit(2)
 }
 const appDir = resolve(root, 'apps/web')
+const hasMotion = readFileSync(specPath, 'utf8').includes('@motion')
 const work = mkdtempSync(join(tmpdir(), 'pr-evidence-'))
 
 const slugOf = (title) =>
@@ -101,10 +102,12 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     baseURL: app.use.baseURL,
     viewport,
-    video: { mode: 'on', size: viewport },
-    // Paces clicks and typing so the recording can be followed.
-    launchOptions: { slowMo: 300 },
-  },
+${
+  // Paces clicks and typing so the recording can be followed; stills need neither.
+  hasMotion
+    ? `    video: { mode: 'on', size: viewport },\n    launchOptions: { slowMo: 300 },\n`
+    : ''
+}  },
   webServer: [
     {
       command: 'pnpm dev',
@@ -160,6 +163,21 @@ export default defineConfig({
 const after = record('after', appDir, true)
 if (!after?.tests.length || after.tests.some((t) => !t.passed)) {
   console.error('the spec fails on the working tree; nothing published')
+  process.exit(1)
+}
+
+const stillsOf = (dir, test) =>
+  readdirSync(dir)
+    .filter((f) => f.startsWith(`${test.slug}-`) && f.endsWith('.jpg'))
+    .sort()
+// More than a reviewer will look at.
+const maxStills = 12
+const counts = after.tests.map((t) => ({ title: t.title, stills: stillsOf(after.shots, t).length }))
+if (counts.reduce((sum, c) => sum + c.stills, 0) > maxStills) {
+  console.error(
+    `more than ${maxStills} screenshots; nothing published. Pick fewer tests with --grep:`,
+  )
+  for (const { title, stills } of counts) console.error(`  ${stills}  ${title}`)
   process.exit(1)
 }
 
@@ -226,10 +244,6 @@ if (baseRef) {
 
 const out = join(work, 'out')
 mkdirSync(out)
-const stillsOf = (dir, test) =>
-  readdirSync(dir)
-    .filter((f) => f.startsWith(`${test.slug}-`) && f.endsWith('.jpg'))
-    .sort()
 // `<test>-<NN>-<step>.jpg`: before and after are paired by step name, not number.
 const stepOf = (test, f) =>
   f
