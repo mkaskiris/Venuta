@@ -278,6 +278,7 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await register(await signedInPerson(request, 'Cy Filler'), slug, 10)
   const shot = screenshots(page)
 
+  await page.clock.install()
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const search = page.getByLabel('Find an attendee or buyer')
   const seats = page.getByRole('row').filter({ has: page.getByRole('cell') })
@@ -288,10 +289,14 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await showAttendees(page)
   await shot('search')
 
+  // Paused, so the five-second refresh can't take the hold before the search does.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
   const releaseSearch = await holdRequest(page, '**/api/rpc/event/listRegistrations')
   await search.fill('  ADA buy ')
+  await page.clock.runFor(250)
   await expect(seats).toHaveCount(0)
   releaseSearch()
+  await page.clock.resume()
   await expect(seats).toHaveCount(3)
   await expect(loadMore).toBeHidden()
   const unassigned = seats.filter({ hasText: 'Unassigned' })
@@ -336,6 +341,79 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await expect(seats.filter({ hasText: 'Ada Buyer' })).toHaveCount(0)
   await expect(page.getByText(/Nobody/)).toHaveCount(0)
   await shot('cleared')
+})
+
+test('staff search once they pause typing, while clearing and the filter apply at once', async ({
+  page,
+  request,
+}) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then each Buyer share `request`'s cookies, so each finishes before the next.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  await register(await signedInPerson(request, 'Ada Expected'), slug)
+  const bo = await signedInPerson(request, 'Bo Arrived')
+  await register(bo, slug)
+  await checkIn(bo.email)
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  const search = page.getByLabel('Find an attendee or buyer')
+  const seats = page.getByRole('row').filter({ has: page.getByRole('cell') })
+  const noMatch = page.getByText('Nobody matches “Nobody”.')
+  await expect(seats).toHaveCount(2)
+  // The five-second refresh repeats the current search, so only a different one counts.
+  const searches = ['all: ']
+  page.on('request', (sent) => {
+    if (!sent.url().endsWith('/api/rpc/event/listRegistrations')) return
+    const { search, attendance = 'all' } = sent.postDataJSON().json
+    const listed = `${attendance}: ${search}`
+    if (listed !== searches.at(-1)) searches.push(listed)
+  })
+  const pause = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+
+  await pause()
+  await search.pressSequentially('Nob')
+  await page.clock.runFor(200)
+  await search.pressSequentially('ody')
+  await page.clock.runFor(249)
+  await expect(search).toHaveValue('Nobody')
+  await expect(seats).toHaveCount(2)
+  await showAttendees(page)
+  await shot('typing')
+  await page.clock.runFor(1)
+  await expect(seats).toHaveCount(0)
+  await page.clock.resume()
+  await expect(noMatch).toBeVisible()
+  await shot('searched')
+
+  await pause()
+  await search.pressSequentially(' else')
+  await expect(search).toHaveValue('Nobody else')
+  await expect(noMatch).toBeVisible()
+  await shot('typing-more')
+  await search.fill('')
+  await expect(noMatch).toBeHidden()
+  await page.clock.runFor(250)
+  await page.clock.resume()
+  await expect(seats).toHaveCount(2)
+  await shot('cleared')
+
+  await pause()
+  await search.pressSequentially('bo arr')
+  await page.getByLabel('Attendance').selectOption({ label: 'Checked in' })
+  await expect.poll(() => searches.at(-1)).toBe('checked_in: bo arr')
+  await page.clock.runFor(250)
+  await page.clock.resume()
+  await expect(seats).toHaveCount(1)
+  await expect(seats).toContainText('Bo Arrived')
+  await shot('filtered')
+
+  expect(searches).toEqual(['all: ', 'all: Nobody', 'all: ', 'checked_in: bo arr'])
 })
 
 test('an owner sees the refusal when a seat was cancelled after the list loaded', async ({
