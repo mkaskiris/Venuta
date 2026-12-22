@@ -67,12 +67,17 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
   await capture('new')
 
   await gotoHydrated(page, `${events}/${slug}`)
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('May 20, 2099')
+  await expect(page.getByRole('main')).toContainText('Megaron')
+  await capture('overview')
+
+  await gotoHydrated(page, `${events}/${slug}/details`)
   await expect(page.getByLabel('Title')).toHaveValue(title)
-  await expect(page.getByRole('row', { name: /Sam Ellis/ })).toBeVisible()
-  await capture('detail')
-  const header = page.locator('main > header')
-  await expect(header).toContainText('May 20, 2099')
-  await expect(header).toContainText('Megaron')
+  await capture('details')
+
+  await gotoHydrated(page, `${events}/${slug}/attendees`)
   await expect(page.getByRole('row', { name: /Sam Ellis/ })).toContainText('Paid')
   await expect(page.getByRole('row', { name: /Pia Martin/ })).toContainText('Payment pending')
+  await capture('attendees')
 })

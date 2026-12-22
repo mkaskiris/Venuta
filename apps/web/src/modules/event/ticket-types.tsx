@@ -46,11 +46,7 @@ export function TicketTypes({
   event: Event
   canManage: boolean
 }) {
-  const { data: ticketTypes } = useSuspenseQuery({
-    ...ticketTypesQuery(orgSlug, event.shortCode),
-    // The loader just fetched it.
-    refetchOnMount: false,
-  })
+  const { data: ticketTypes } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
 
   return (
     <section className="space-y-3">

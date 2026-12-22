@@ -21,7 +21,7 @@ import { emailTo } from './mailpit'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
-/** Scrolls the attendee list to the top of the page, below the Event's form, for the screenshot. */
+/** Scrolls the attendee list to the top of the page for the screenshot. */
 function showAttendees(page: Page) {
   return page.getByRole('heading', { name: 'Attendees' }).evaluate((el) => el.scrollIntoView())
 }
@@ -38,7 +38,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   await expect(row).toContainText(attendee.email)
   await expect(row).toContainText('Free')
@@ -90,7 +90,7 @@ test('an admin cancels a paid Registration, told to refund it in Stripe, and the
   await recordPayment(attendee, { accountId: accountId ?? '', paymentId, amountCents: 12100 })
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
   await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
@@ -125,7 +125,7 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
 
   await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Free')
   await expect(page.getByText('1 registered')).toBeVisible()
@@ -164,7 +164,7 @@ test('a Member sees pending, active and cancelled Registrations, each with the p
   }
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
 
   for (const { name, shown } of sales) {
     const row = page.getByRole('row', { name: new RegExp(name) })
@@ -183,7 +183,7 @@ test('the organizer sees the Buyer of each unnamed ticket', async ({ page, reque
   const buyer = await signedInPerson(request, 'Ada Buyer')
   await register(buyer, slug, 3)
   const shot = screenshots(page)
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const unnamed = page.getByRole('row').filter({ hasText: 'Unassigned' })
   await expect(unnamed).toHaveCount(2)
   await showAttendees(page)
@@ -212,7 +212,7 @@ test('an owner sees a checked-in Registration that can no longer be cancelled', 
   await checkIn(guest)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const grace = page.getByRole('row', { name: /Grace Hopper/ })
   await expect(grace).toContainText("It can't be cancelled while checked in.")
   await expect(grace.getByRole('button', { name: /Cancel/ })).toHaveCount(0)
@@ -238,7 +238,7 @@ test('staff check in an unassigned seat at its Buyer’s name, see the time in t
   await register(buyer, slug, 2)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const seat = page.getByRole('row').filter({ hasText: 'Unassigned' })
   await expect(seat).toContainText(`Bought by Ada Buyer (${buyer.email})`)
   await expect(seat).toContainText('General admission')
@@ -278,7 +278,7 @@ test('staff find a Buyer’s seats on a later page, check one in and undo it whi
   await register(await signedInPerson(request, 'Cy Filler'), slug, 10)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const search = page.getByLabel('Find an attendee or buyer')
   const seats = page.getByRole('row').filter({ has: page.getByRole('cell') })
   const loadMore = page.getByRole('button', { name: 'Load more' })
@@ -350,7 +350,7 @@ test('an owner sees the refusal when a seat was cancelled after the list loaded'
   await register(attendee, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   const checkIn = row.getByRole('button', { name: 'Check in Ada Attendee' })
   await expect(checkIn).toBeVisible()
@@ -394,7 +394,7 @@ test('staff see how many have arrived and filter the seats still expected, toget
   await register(await signedInPerson(request, 'Di Filler'), slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const totals = page.getByRole('status')
   const attendance = page.getByLabel('Attendance')
   const search = page.getByLabel('Find an attendee or buyer')
@@ -458,7 +458,7 @@ test('an owner sees zero of zero checked in before anyone registers', async ({ p
   await publishEvent(owner, org, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
 
   await expect(page.getByRole('status')).toHaveText('0 of 0 checked in')
   await expect(page.getByText('Nobody has registered yet.')).toBeVisible()
@@ -479,7 +479,7 @@ test('a second open attendee list shows a Check-in and its Undo within ten secon
   await register(await signedInPerson(request, 'Ada Attendee'), slug)
   await register(await signedInPerson(request, 'Bo Attendee'), slug)
   const shot = screenshots(page)
-  const url = `/orgs/${org.slug}/events/${slug}`
+  const url = `/orgs/${org.slug}/events/${slug}/attendees`
 
   // The door's list loads in real time, then its clock waits for the test to move it.
   const pauseDoor = async () => door.clock.pauseAt(await door.evaluate(() => Date.now() + 1000))

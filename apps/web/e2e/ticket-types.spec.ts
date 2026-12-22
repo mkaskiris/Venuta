@@ -19,7 +19,7 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   const shot = screenshots(page)
   const tickets = page.getByRole('listitem')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
   await expect(page.getByRole('heading', { name: 'Ticket types' })).toBeVisible()
   await expect(tickets.filter({ hasText: 'General admission' })).toContainText('Free')
   await shot('ticket-types')
@@ -75,7 +75,7 @@ test('staff see the Ticket Types but cannot change them', async ({ page, request
   await addMember(owner, org, await signInPage(page, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
   await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toContainText(
     '0 of 50 taken',
   )
@@ -116,7 +116,9 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Skip' }).click()
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  const slug = new URL(page.url()).pathname.split('/').at(-1) ?? ''
 
+  await page.getByRole('link', { name: 'Tickets' }).click()
   await page.getByRole('button', { name: 'Add ticket type' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Name').fill('VIP')
@@ -133,7 +135,6 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   )
   await shot('priced')
 
-  const slug = new URL(page.url()).pathname.split('/').at(-1) ?? ''
   await publishEvent(owner, org, slug)
   await gotoHydrated(page, `/events/${slug}`)
   const general = page.getByRole('listitem').filter({ hasText: 'General admission' })

@@ -49,6 +49,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events/tech-summit-[a-z2-9]{8}$`))
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Event', exact: true }).click()
   await expect(page.getByLabel('Starts')).toHaveValue('2099-05-20T09:00')
   await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
   await expect(page.getByLabel('Category')).toHaveValue('Conference')
@@ -63,7 +64,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Currency').selectOption('GBP')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
-  await expect(page).toHaveURL(/\/events\/tech-summit-2027-[a-z2-9]{8}$/)
+  await expect(page).toHaveURL(/\/events\/tech-summit-2027-[a-z2-9]{8}\/details$/)
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
@@ -92,8 +93,9 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
 
   await page.getByRole('link', { name: 'Tech Summit' }).click()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
-  await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
+  await page.getByRole('link', { name: 'Event', exact: true }).click()
+  await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
@@ -117,7 +119,7 @@ test('a save from an outdated copy is refused, and Reload brings the latest Even
   const shot = screenshots(page)
 
   await page.clock.install()
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await renameEvent(owner, org, slug, 'Tech Summit by Olive')
   // Past the query's staleTime, so a refocus refetches it.
   await page.clock.fastForward('00:31')
@@ -173,6 +175,7 @@ test('a new Event is saved in the currency its form shows', async ({ page }) => 
   await page.getByRole('button', { name: 'Skip' }).click()
 
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await page.getByRole('link', { name: 'Event', exact: true }).click()
   await page.reload()
   await expect(page.getByLabel('Currency')).toHaveValue('GBP')
 })

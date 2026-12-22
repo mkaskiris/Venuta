@@ -374,6 +374,15 @@ export default function DesignSystem() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline">Open bottom Dialog</Button>
+            </DialogTrigger>
+            <DialogContent placement="bottom" aria-describedby={undefined}>
+              <DialogTitle>Bottom Dialog</DialogTitle>
+              Choices within reach of a thumb.
+            </DialogContent>
+          </Dialog>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="destructive">Open AlertDialog</Button>

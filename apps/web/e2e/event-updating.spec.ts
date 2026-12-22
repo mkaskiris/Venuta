@@ -26,8 +26,8 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   const note = page.getByText('Attendees will receive an email update (1 registered).')
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(page.getByText('1 registered')).toBeVisible()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
+  await expect(page.getByLabel('Title')).toHaveValue('Tech Summit')
   await shot('published-event')
 
   await page.getByLabel('Title').fill('Tech Summit 2027')
@@ -65,9 +65,9 @@ test('an owner sees an ended Event read-only, with no Save', async ({ page }) =>
   await endEvent(slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await expect(page.getByText("This Event has ended, so it can't be changed.")).toBeVisible()
-  await expect(page.getByText('Megaron')).toBeVisible()
+  await expect(page.getByText('Vasilissis Sofias, Athens')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('ended-read-only')
 })
@@ -81,7 +81,7 @@ test('an owner saving an Event cancelled since the form opened is told so and se
   await publishEvent(owner, org, slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await page.getByLabel('Title').fill('Tech Summit 2027')
   await shot('editing')
 

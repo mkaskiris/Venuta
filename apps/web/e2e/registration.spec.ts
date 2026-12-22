@@ -207,7 +207,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   const email = await emailTo(guest, 'You have a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
   expect(email.Text).toContain(`/your-events/${slug}`)
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const row = page.getByRole('row', { name: /Grace Hopper/ })
   await expect(row).toContainText(guest)
   await expect(row).toContainText(`Bought by Ada King (${buyer.email})`)
