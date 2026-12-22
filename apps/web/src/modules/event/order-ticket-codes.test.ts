@@ -307,7 +307,9 @@ describe('ticket codes in Order emails', () => {
       .where(eq(schema.registration.eventId, org.id))
     expect(seat?.status).toBe('active')
     expect(sentTo(mailer, await emailOf(buyer))).toHaveLength(1)
-    expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), [seat?.id])
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(org.code), [
+      { id: seat?.id, cause: 'rejected', status: 422 },
+    ])
     expect(JSON.stringify(log.mock.calls)).not.toContain(seat?.checkInToken)
   })
 })

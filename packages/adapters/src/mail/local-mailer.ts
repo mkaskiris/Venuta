@@ -1,12 +1,14 @@
 import {
   type EmailAddress,
   type EmailMessage,
+  MailError,
   type Mailer,
   type MessageToEach,
   type Recipient,
   sendToEachLimited,
 } from '@venuta/core'
 import { encodedAttachments } from './attachments.ts'
+import { postMessage } from './post-message.ts'
 
 export interface LocalMailerOptions {
   /** Mailpit base URL, e.g. http://localhost:8025 */
@@ -31,8 +33,7 @@ export class LocalMailer implements Mailer {
   }
 
   async send(message: EmailMessage): Promise<void> {
-    const response = await this.#fetch(`${this.#baseUrl}/api/v1/send`, {
-      method: 'POST',
+    const response = await postMessage(this.#fetch, `${this.#baseUrl}/api/v1/send`, {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         From: toMailpit(message.from),
@@ -49,9 +50,7 @@ export class LocalMailer implements Mailer {
       }),
     })
 
-    if (!response.ok) {
-      throw new Error(`Mailpit rejected message: ${response.status} ${await response.text()}`)
-    }
+    if (!response.ok) throw new MailError({ cause: 'rejected', status: response.status })
   }
 
   sendToEach<TRecipient extends Recipient>(

@@ -289,7 +289,7 @@ export const event = {
         context.person,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      await sendCancelledEmail(context, input.code, orThrow(result, errors))
+      await sendCancelledEmail(context, input, orThrow(result, errors))
     }),
 
   /**
@@ -339,7 +339,7 @@ export const event = {
         context.person,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      await sendCancelledEmail(context, input.code, orThrow(result, errors))
+      await sendCancelledEmail(context, input, orThrow(result, errors))
     }),
 
   /**
@@ -437,11 +437,14 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       const { event: updated, change, attendees } = orThrow(result, errors)
       if (attendees.length) {
-        await sendAfterCommit(`Event updated emails for Event ${input.code}`, async (emails) =>
-          context.mailer.sendToEach(
-            await emails.eventUpdatedEmail({ event: updated, change, baseUrl: context.baseUrl }),
-            attendees,
-          ),
+        await sendAfterCommit(
+          `Event updated emails for Event ${input.code}`,
+          null,
+          async (emails) =>
+            context.mailer.sendToEach(
+              await emails.eventUpdatedEmail({ event: updated, change, baseUrl: context.baseUrl }),
+              attendees,
+            ),
         )
       }
       return withCoverUrl(context, updated, 'page')
@@ -522,26 +525,30 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       const { event: cancelled, attendees } = orThrow(result, errors)
       if (attendees.length) {
-        await sendAfterCommit(`Event cancelled emails for Event ${input.code}`, async (emails) => {
-          const sent = await Promise.all(
-            [true, false].flatMap((paid) =>
-              [true, false].map(async (hasTickets) => {
-                const holders = attendees.filter(
-                  (attendee) => attendee.paid === paid && attendee.hasTickets === hasTickets,
-                )
-                if (!holders.length) return []
-                const message = await emails.eventCancelledEmail({
-                  event: cancelled,
-                  paid,
-                  hasTickets,
-                  baseUrl: context.baseUrl,
-                })
-                return (await context.mailer.sendToEach(message, holders)).failed
-              }),
-            ),
-          )
-          return { failed: sent.flat() }
-        })
+        await sendAfterCommit(
+          `Event cancelled emails for Event ${input.code}`,
+          null,
+          async (emails) => {
+            const sent = await Promise.all(
+              [true, false].flatMap((paid) =>
+                [true, false].map(async (hasTickets) => {
+                  const holders = attendees.filter(
+                    (attendee) => attendee.paid === paid && attendee.hasTickets === hasTickets,
+                  )
+                  if (!holders.length) return []
+                  const message = await emails.eventCancelledEmail({
+                    event: cancelled,
+                    paid,
+                    hasTickets,
+                    baseUrl: context.baseUrl,
+                  })
+                  return (await context.mailer.sendToEach(message, holders)).failed
+                }),
+              ),
+            )
+            return { failed: sent.flat() }
+          },
+        )
       }
       return withCoverUrl(context, cancelled, 'page')
     }),
@@ -621,15 +628,19 @@ export const event = {
 /** Tells the holder of a cancelled ticket, when someone else cancelled it. */
 async function sendCancelledEmail(
   context: { mailer: Mailer; baseUrl: string },
-  code: string,
+  { code, registrationId }: { code: string; registrationId: string },
   cancelled: CancelledRegistration | null,
 ) {
   if (!cancelled) return
-  await sendAfterCommit(`Registration cancelled email for Event ${code}`, async (emails) => {
-    await context.mailer.send(
-      await emails.registrationCancelledEmail({ ...cancelled, baseUrl: context.baseUrl }),
-    )
-  })
+  await sendAfterCommit(
+    `Registration cancelled email for Event ${code}`,
+    registrationId,
+    async (emails) => {
+      await context.mailer.send(
+        await emails.registrationCancelledEmail({ ...cancelled, baseUrl: context.baseUrl }),
+      )
+    },
+  )
 }
 
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */

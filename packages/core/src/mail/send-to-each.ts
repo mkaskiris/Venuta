@@ -1,4 +1,5 @@
-import type { EmailMessage, MessageToEach, Recipient } from './mailer.ts'
+import { loggableFailure } from './mail-error.ts'
+import type { EmailMessage, FailedRecipient, MessageToEach, Recipient } from './mailer.ts'
 
 /**
  * `Mailer.sendToEach` for an adapter that sends one message at a time: `send`
@@ -9,8 +10,8 @@ export async function sendToEachLimited<TRecipient extends Recipient>(
   message: MessageToEach,
   recipients: readonly TRecipient[],
   limit: number,
-): Promise<{ failed: TRecipient[] }> {
-  const failed: TRecipient[] = []
+): Promise<{ failed: FailedRecipient<TRecipient>[] }> {
+  const failed: FailedRecipient<TRecipient>[] = []
   // One iterator shared by every worker, so each recipient is taken once.
   const queue = recipients.values()
   const worker = async () => {
@@ -18,8 +19,8 @@ export async function sendToEachLimited<TRecipient extends Recipient>(
       const { email, name } = recipient
       try {
         await send({ ...message, to: [name === undefined ? { email } : { email, name }] })
-      } catch {
-        failed.push(recipient)
+      } catch (error) {
+        failed.push({ recipient, failure: loggableFailure(error) })
       }
     }
   }

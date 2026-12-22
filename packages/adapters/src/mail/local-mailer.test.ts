@@ -1,5 +1,8 @@
+import { inspect } from 'node:util'
+import { MailError } from '@venuta/core'
 import { messageWithInlineImages } from '@venuta/core/testing'
 import { describe, expect, it, vi } from 'vitest'
+import { failingRequests } from './failing-requests.ts'
 import { LocalMailer } from './local-mailer.ts'
 
 const message = {
@@ -92,7 +95,14 @@ describe('LocalMailer', () => {
       { email: 'cy@example.com', id: 'cy' },
     ])
 
-    expect(result).toEqual({ failed: [{ email: 'bob@example.com', id: 'bob' }] })
+    expect(result).toEqual({
+      failed: [
+        {
+          recipient: { email: 'bob@example.com', id: 'bob' },
+          failure: { cause: 'rejected', status: 400 },
+        },
+      ],
+    })
     expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init?.body as string).To)).toEqual([
       [{ Email: 'ada@example.com', Name: 'Ada' }],
       [{ Email: 'bob@example.com', Name: '' }],
@@ -100,10 +110,15 @@ describe('LocalMailer', () => {
     ])
   })
 
-  it('throws when Mailpit rejects the message', async () => {
-    const fetchMock = vi.fn(async () => new Response('bad request', { status: 400 }))
-    const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })
+  it.each(
+    failingRequests,
+  )('throws a mail error holding nothing sensitive when %s', async (_, fetch, failure) => {
+    const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch })
 
-    await expect(mailer.send(message)).rejects.toThrow('Mailpit rejected message: 400')
+    const error = await mailer.send(message).catch((thrown: unknown) => thrown)
+
+    expect(error).toBeInstanceOf(MailError)
+    expect(error).toMatchObject({ failure })
+    expect(inspect(error, { depth: null })).not.toContain('attendee@example.com')
   })
 })

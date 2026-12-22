@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MailError } from './mail-error.ts'
 import type { EmailMessage } from './mailer.ts'
 import { sendToEachLimited } from './send-to-each.ts'
 
@@ -35,11 +36,12 @@ describe('sendToEachLimited', () => {
     expect(sent.every((copy) => copy.subject === message.subject)).toBe(true)
   })
 
-  it('keeps sending after a recipient fails, and returns each failed recipient as passed', async () => {
+  it('keeps sending after a recipient fails, and returns each failed recipient as passed, with the cause', async () => {
     const sent: string[] = []
     const send = async (copy: EmailMessage) => {
       const [to] = copy.to
-      if (to?.email.startsWith('bad')) throw new Error('Rejected')
+      if (to?.email === 'bad1@example.com') throw new MailError({ cause: 'rejected', status: 422 })
+      if (to?.email === 'bad2@example.com') throw new TypeError(`Can't render ${to.email}`)
       sent.push(to?.email ?? '')
     }
     const recipients = [
@@ -52,8 +54,11 @@ describe('sendToEachLimited', () => {
 
     expect(sent).toEqual(['good@example.com'])
     expect(result.failed).toEqual([
-      { email: 'bad1@example.com', id: 'p1' },
-      { email: 'bad2@example.com', id: 'p3' },
+      {
+        recipient: { email: 'bad1@example.com', id: 'p1' },
+        failure: { cause: 'rejected', status: 422 },
+      },
+      { recipient: { email: 'bad2@example.com', id: 'p3' }, failure: { error: 'TypeError' } },
     ])
   })
 })
