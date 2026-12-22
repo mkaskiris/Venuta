@@ -1,14 +1,47 @@
 // Run: pnpm test:tooling (part of pnpm verify).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { test } from 'node:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const script = fileURLToPath(new URL('./thread-stats.mjs', import.meta.url))
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
+const codexHome = mkdtempSync(join(tmpdir(), 'thread-stats-'))
+after(() => rmSync(codexHome, { recursive: true, force: true }))
+
+const codexSession = [
+  ['session_meta', { id: 'c0de0001-a', cwd: '/work/job/workspace' }],
+  ['turn_context', { model: 'gpt-6.3-astra', effort: 'high' }],
+  ['response_item', { role: 'user', content: [{ text: 'Your step is to review the change.' }] }],
+  [
+    'event_msg',
+    {
+      type: 'token_count',
+      info: {
+        total_token_usage: { total_tokens: 201_000 },
+        last_token_usage: {
+          input_tokens: 200_000,
+          cached_input_tokens: 100_000,
+          output_tokens: 1000,
+        },
+      },
+    },
+  ],
+].map(([type, payload], i) =>
+  JSON.stringify({ timestamp: `2026-12-08T11:1${i}:00Z`, type, payload }),
+)
+mkdirSync(join(codexHome, 'sessions'))
+writeFileSync(join(codexHome, 'sessions/rollout-1.jsonl'), `${codexSession.join('\n')}\n`)
+
 const run = (...args) => {
-  const { stdout, stderr, status } = spawnSync('node', [script, ...args], { encoding: 'utf8' })
+  const { stdout, stderr, status } = spawnSync('node', [script, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, CODEX_HOME: codexHome },
+  })
   assert.equal(status, 0, stderr)
   return stdout
 }
@@ -51,15 +84,17 @@ test('--all reports each factory step, its subagents and the total, with API-pri
   ])
   // Haiku 5.5: 100k in × $0.10 + 100k out × $0.50.
   assert.deepEqual(r.review, ['review', 'haiku-5-5', '0.5 min', '100k', '100k', '0', '0', '$0.06'])
+  // Astra: 100k in × $8 + 1k out × $40 + 100k cache read × $0.40.
+  assert.equal(r['review (Codex)'][7], '$0.88')
   assert.deepEqual(r['**Total**'], [
-    '2 sessions',
+    '3 sessions',
     '',
-    '3.5 min',
-    '100k',
-    '104k',
-    '220k',
+    '6.5 min',
+    '200k',
+    '105k',
+    '320k',
     '30k',
-    '$0.34',
+    '$1.22',
   ])
 })
 
