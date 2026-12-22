@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { checkImage, imageTypes } from '@venuta/core/rules'
+import { checkImage, imageLimits, imageTypes } from '@venuta/core/rules'
 import { type ChangeEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -23,24 +23,31 @@ interface Slot {
   ratio: keyof typeof ratios
   /** The uploaded image's width in pixels; its height follows from `ratio`. */
   outputWidth: number
+  /** WebP quality, from 0 to 1. */
+  quality?: number
   /** Masks the crop with a circle. The whole rectangle is still uploaded. */
   round?: boolean
 }
 
 /**
  * Fills one image slot: picks a file, crops it and calls `save` with the result, or with null to
- * remove the image. `preview` shows the saved image.
+ * remove the image. `preview` shows the saved image. `disabled` holds every save while something
+ * else is writing. A failed save shows `alert` when given, else the error's message.
  */
 export function ImagePicker({
   label,
   preview,
   hasImage,
+  disabled = false,
+  alert,
   save,
   ...slot
 }: Slot & {
   label: string
   preview: ReactNode
   hasImage: boolean
+  disabled?: boolean
+  alert?: ReactNode
   save: (file: File | null) => Promise<void>
 }) {
   const labelId = useId()
@@ -48,7 +55,7 @@ export function ImagePicker({
   const [picked, setPicked] = useState<HTMLImageElement | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const removal = useMutation({ mutationFn: () => save(null) })
-  const error = refusal ?? errorMessage(removal.error)
+  const error = refusal ?? (alert ? null : errorMessage(removal.error))
 
   async function onPick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -95,7 +102,7 @@ export function ImagePicker({
         <Button
           type="button"
           variant="outline"
-          disabled={removal.isPending}
+          disabled={disabled || removal.isPending}
           onClick={() => input.current?.click()}
         >
           {hasImage ? m.image_replace() : m.image_upload()}
@@ -104,7 +111,7 @@ export function ImagePicker({
           <Button
             type="button"
             variant="outline"
-            disabled={removal.isPending}
+            disabled={disabled || removal.isPending}
             onClick={() => {
               setRefusal(null)
               removal.mutate()
@@ -119,7 +126,18 @@ export function ImagePicker({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      {picked ? <CropDialog {...slot} image={picked} save={save} close={close} /> : null}
+      {picked ? (
+        <CropDialog
+          {...slot}
+          image={picked}
+          disabled={disabled}
+          alert={alert}
+          save={save}
+          close={close}
+        />
+      ) : (
+        alert
+      )}
     </div>
   )
 }
@@ -133,11 +151,16 @@ function CropDialog({
   image,
   ratio,
   outputWidth,
+  quality = 0.9,
   round = false,
+  disabled,
+  alert,
   save,
   close,
 }: Slot & {
   image: HTMLImageElement
+  disabled: boolean
+  alert: ReactNode
   save: (file: File) => Promise<void>
   close: () => void
 }) {
@@ -154,7 +177,7 @@ function CropDialog({
   }, [])
   const upload = useMutation({
     mutationFn: async (from: Area) =>
-      save(await encode(image, from, outputWidth, Math.round(outputWidth / aspect))),
+      save(await encode(image, from, outputWidth, Math.round(outputWidth / aspect), quality)),
     onSuccess: close,
   })
   const error = errorMessage(upload.error)
@@ -209,18 +232,19 @@ function CropDialog({
             {percent(zoom)}
           </output>
         </div>
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
+        {alert ??
+          (error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null)}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={upload.isPending} onClick={close}>
             {m.image_crop_cancel()}
           </Button>
           <Button
             type="button"
-            disabled={!area || upload.isPending}
+            disabled={!area || disabled || upload.isPending}
             onClick={() => area && upload.mutate(area)}
           >
             {upload.isPending ? m.image_crop_applying() : m.image_crop_apply()}
@@ -233,8 +257,17 @@ function CropDialog({
 
 const percent = (zoom: number) => `${Math.round(zoom * 100)}%`
 
-/** The `from` area of `image` as a `width` × `height` WebP, or a PNG where the browser can't encode WebP. */
-async function encode(image: HTMLImageElement, from: Area, width: number, height: number) {
+/**
+ * The `from` area of `image` as a `width` × `height` WebP. A browser that can't encode WebP (Safari)
+ * gives a PNG instead, or a JPEG when that PNG is over the size limit.
+ */
+async function encode(
+  image: HTMLImageElement,
+  from: Area,
+  width: number,
+  height: number,
+  quality: number,
+) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -242,9 +275,12 @@ async function encode(image: HTMLImageElement, from: Area, width: number, height
   if (!context) throw new Error('No 2D canvas')
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, from.x, from.y, from.width, from.height, 0, 0, width, height)
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, 'image/webp', 0.9),
-  )
-  if (!blob) throw new Error('The browser could not encode the image')
+  const encodeAs = async (type: (typeof imageTypes)[number]) => {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality))
+    if (!blob) throw new Error('The browser could not encode the image')
+    return blob
+  }
+  let blob = await encodeAs('image/webp')
+  if (blob.size > imageLimits.bytes) blob = await encodeAs('image/jpeg')
   return new File([blob], 'image', { type: blob.type })
 }

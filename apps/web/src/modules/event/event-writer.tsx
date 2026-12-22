@@ -1,0 +1,86 @@
+import { isDefinedError } from '@orpc/client'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
+import { orpc } from '#/orpc/client'
+import { m } from '#/paraglide/messages'
+import { type Event, eventQuery } from './event.queries'
+
+/** What each control that writes an Event needs, so a page's writes take turns. */
+export interface EventWriter {
+  orgSlug: string
+  event: Event
+  version: number
+  /** One of the page's writes is pending; the others wait for it. */
+  writing: boolean
+  onWritten: (version: number) => void
+  onReloaded: (latest: Event) => void
+}
+
+/** The `writer` every control on a page passes on, and how often the page was reloaded, to key them by. */
+export function useEventWriter(orgSlug: string, event: Event) {
+  // What the page's next write sends. Set only by its own writes and Reload, never by a
+  // background refetch, which would let a stale form overwrite another admin's change.
+  const [version, setVersion] = useState(event.version)
+  // A Reload remounts the writers, refilling the form and clearing their errors.
+  const [reloads, setReloads] = useState(0)
+  // Each write sends `version` and adopts the next only once it lands, so a second write
+  // sent meanwhile would be refused as a conflict with the page's own first.
+  const writing = useIsMutating({ mutationKey: orpc.event.key({ type: 'mutation' }) }) > 0
+  const writer: EventWriter = {
+    orgSlug,
+    event,
+    version,
+    writing,
+    onWritten: setVersion,
+    onReloaded: (latest) => {
+      setVersion(latest.version)
+      setReloads((count) => count + 1)
+    },
+  }
+  return { writer, reloads }
+}
+
+/**
+ * Why the Event takes no edits, or null when it does. Only picks the view: the server refuses an
+ * edit to a Cancelled or ended Published Event.
+ */
+export function closedNotice(event: Event) {
+  if (event.status === 'cancelled') return m.events_cancelled_error()
+  if (event.status === 'published' && new Date(event.endsAt) <= new Date()) {
+    return m.events_ended_error()
+  }
+  return null
+}
+
+/** Whether a write was refused because the Event changed since the page loaded it. */
+export function isConflict<E>(error: E) {
+  return isDefinedError(error) && error.code === 'EVENT_CONFLICT'
+}
+
+export function ConflictAlert({
+  orgSlug,
+  code,
+  onReloaded,
+}: {
+  orgSlug: string
+  code: string
+  onReloaded: (latest: Event) => void
+}) {
+  const queryClient = useQueryClient()
+  const reload = useMutation({
+    mutationFn: () => queryClient.fetchQuery({ ...eventQuery(orgSlug, code), staleTime: 0 }),
+    onSuccess: onReloaded,
+  })
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>
+        <p>{reload.isError ? m.auth_something_wrong() : m.events_conflict()}</p>
+        <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
+          {m.events_reload()}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  )
+}

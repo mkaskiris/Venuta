@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
-import type { Attendee, Event } from '@venuta/core'
+import type { Attendee } from '@venuta/core'
 import {
   type AttendanceFilter,
   admitsCheckIns,
@@ -32,6 +32,7 @@ import {
   paymentLabel,
 } from '#/modules/event/attendee-status'
 import {
+  type Event,
   eventAttendanceQuery,
   eventQuery,
   eventRegistrationsQuery,
