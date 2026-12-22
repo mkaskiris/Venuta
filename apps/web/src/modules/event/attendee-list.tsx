@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { errorMessage } from '#/lib/orpc-errors'
+import { useSearchBox } from '#/lib/search-box'
 import {
   attendeeName,
   attendeeStatus,
@@ -73,6 +74,7 @@ export function AttendeeList({
   const searchField = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [attendance, setAttendance] = useState<AttendanceFilter>()
+  const searchBox = useSearchBox((text) => show({ search: text, attendance }))
   const registrations = useInfiniteQuery({
     ...eventRegistrationsQuery(orgSlug, event.shortCode, search, attendance),
     ...livePolling,
@@ -233,8 +235,8 @@ export function AttendeeList({
             type="search"
             placeholder={m.attendees_search_placeholder()}
             maxLength={searchLimits.text}
-            value={search}
-            onChange={(change) => show({ search: change.target.value, attendance })}
+            value={searchBox.text}
+            onChange={(change) => searchBox.type(change.target.value)}
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -244,7 +246,7 @@ export function AttendeeList({
             value={attendance ?? 'all'}
             onChange={(change) =>
               show({
-                search,
+                search: searchBox.takeText(),
                 attendance: attendanceFilters.find((filter) => filter === change.target.value),
               })
             }
