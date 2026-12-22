@@ -31,7 +31,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await expect(page.getByLabel('Currency')).toHaveValue('EUR')
-  await page.getByRole('button', { name: 'Create Event' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
   await expect(
     page.getByText(
       'Enter an end date and time in the future, after the start, no later than the year 9000.',
@@ -44,7 +44,8 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await named.check()
   await shot('name-every-ticket')
   await page.getByLabel('Ends').fill('2099-05-20T17:00')
-  await page.getByRole('button', { name: 'Create Event' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events/tech-summit-[a-z2-9]{8}$`))
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
@@ -168,7 +169,8 @@ test('a new Event is saved in the currency its form shows', async ({ page }) => 
   await page.getByLabel('Ends').fill('2099-05-20T17:00')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
-  await page.getByRole('button', { name: 'Create Event' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()
 
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await page.reload()

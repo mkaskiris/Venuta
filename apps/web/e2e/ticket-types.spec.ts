@@ -113,7 +113,8 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   await page.getByLabel('Ends').fill('2099-05-20T17:00')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
-  await page.getByRole('button', { name: 'Create Event' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Add ticket type' }).click()

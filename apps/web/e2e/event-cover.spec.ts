@@ -1,0 +1,314 @@
+import type { Page } from '@playwright/test'
+import { redPng } from '@venuta/core/testing'
+import {
+  addMember,
+  createEvent,
+  createOrg,
+  publishEvent,
+  register,
+  renameEvent,
+  signedInPerson,
+  signInPage,
+} from './arrange'
+import { expect, test } from './fixtures'
+import {
+  blue,
+  boxOf,
+  cropper,
+  expectColors,
+  frame,
+  green,
+  pick,
+  pickerOf,
+  quadrants,
+  red,
+  savedImage,
+  yellow,
+} from './image-picker'
+import { layoutShots } from './layout'
+import { gotoHydrated, holdRequest } from './session'
+import { screenshots } from './shots'
+
+const coverGroup = (page: Page) => pickerOf(page, 'Cover')
+const preview = (page: Page) => coverGroup(page).locator('img')
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+async function applyCover(page: Page, action: 'Upload' | 'Replace', buffer: Buffer) {
+  await pick(coverGroup(page), action, 'cover.png', buffer)
+  const saved = page.waitForResponse('**/api/rpc/event/setImage')
+  await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await saved
+  await expect(cropper(page)).toHaveCount(0)
+}
+
+/** Waits for the images on the page to be drawn, for a still that shows them. */
+async function imagesDrawn(page: Page) {
+  await expect
+    .poll(() =>
+      page
+        .locator('main img')
+        .evaluateAll((images) =>
+          images.every((image) => image instanceof HTMLImageElement && image.naturalWidth > 0),
+        ),
+    )
+    .toBe(true)
+}
+
+test('an owner creates an Event in two steps, and visitors see its cover', async ({
+  page,
+  browser,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await owner.upload('org/setLogo', { orgSlug: org.slug }, redPng)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events`)
+  await page.getByRole('link', { name: 'New Event' }).click()
+  await page.getByLabel('Title').fill('Tech Summit')
+  await page.getByLabel('Starts').fill('2099-05-20T09:00')
+  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await page.getByLabel('Venue').fill('Megaron')
+  await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
+  await shot('details')
+  await button(page, 'Next').click()
+
+  await expect(page).toHaveURL(/\/events\/tech-summit-[a-z2-9]{8}\/media$/)
+  await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible()
+  await expect(button(page, 'Skip')).toBeVisible()
+  await expect(button(page, 'Done')).toBeVisible()
+  await expect(coverGroup(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  await shot('media-empty')
+
+  // Not back to the filled-in form, whose Next would create a second Event.
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events$`))
+  await page.goForward()
+  await expect(button(page, 'Skip')).toBeVisible()
+
+  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await expect(cropper(page)).toContainText('100%')
+  const fixed = await boxOf(frame(page))
+  expect(fixed.width / fixed.height).toBeCloseTo(16 / 9, 1)
+  // The open crop keeps the rest of the page, Skip and Done included, out of reach.
+  await expect(button(page, 'Skip')).toHaveCount(0)
+  await expect(button(page, 'Done')).toHaveCount(0)
+  await shot('crop')
+  await cropper(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(button(page, 'Skip')).toBeVisible()
+  await expect(preview(page)).toHaveCount(0)
+
+  await applyCover(page, 'Upload', await quadrants(page))
+  await expect(preview(page)).toBeVisible()
+  await expect(button(page, 'Skip')).toHaveCount(0)
+  const saved = await savedImage(preview(page))
+  expect(saved).toMatchObject({ type: 'image/webp', width: 1920, height: 1080 })
+  expectColors(saved.corners, [red, green, blue, yellow])
+  await imagesDrawn(page)
+  await shot('media-cover')
+
+  await coverGroup(page).getByRole('button', { name: 'Remove' }).click()
+  await expect(button(page, 'Skip')).toBeVisible()
+  await expect(preview(page)).toHaveCount(0)
+  await shot('media-removed')
+
+  await applyCover(page, 'Upload', await quadrants(page))
+  await expect(button(page, 'Skip')).toHaveCount(0)
+  await button(page, 'Done').click()
+  await expect(page).toHaveURL(/\/events\/tech-summit-[a-z2-9]{8}$/)
+  await expect(preview(page)).toBeVisible()
+  await button(page, 'Publish').click()
+  await expect(button(page, 'Move to Draft')).toBeVisible()
+  await imagesDrawn(page)
+  await shot('event-page')
+
+  const publicPath = await page.getByRole('link', { name: 'View public page' }).getAttribute('href')
+  await gotoHydrated(page, `/orgs/${org.slug}/events`)
+  await expect(page.getByRole('listitem').locator('img')).toBeVisible()
+  await imagesDrawn(page)
+  await layoutShots(page, shot, 'event-list')
+
+  const visitor = await (await browser.newContext()).newPage()
+  await gotoHydrated(visitor, new URL(publicPath ?? '', page.url()).href)
+  const cover = visitor.getByRole('main').locator('[data-slot=event-cover]')
+  await expect(cover).toBeVisible()
+  await expect(visitor.getByRole('main').locator('[data-slot=org-logo]')).toBeVisible()
+  await expect(visitor.locator('[data-slot="stub-panel"]')).toHaveCount(0)
+  const shown = await savedImage(cover)
+  expectColors(shown.corners, [red, green, blue, yellow])
+  await visitor.context().close()
+
+  await page.emulateMedia({ colorScheme: null })
+  await gotoHydrated(page, publicPath ?? '')
+  await imagesDrawn(page)
+  await layoutShots(page, shot, 'public-page')
+})
+
+test('an owner skips the cover and comes back to Media later', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+  await button(page, 'Skip').click()
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await shot('skipped')
+
+  await page.getByRole('link', { name: 'Media' }).click()
+  await expect(button(page, 'Done')).toBeVisible()
+  await layoutShots(page, shot, 'media')
+})
+
+test('an admin changes the cover and then saves other fields without a conflict', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
+  const shot = screenshots(page)
+  const save = page.getByRole('button', { name: 'Save', exact: true, includeHidden: true })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await page.getByLabel('Description').fill('Talks and workshops.')
+  await expect(save).toBeEnabled()
+
+  const releaseUpload = await holdRequest(page, '**/api/rpc/event/setImage')
+  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await expect(cropper(page).getByRole('button', { name: 'Uploading…' })).toBeVisible()
+  await expect(save).toBeDisabled()
+  await shot('uploading')
+  releaseUpload()
+  await expect(cropper(page)).toHaveCount(0)
+  await expect(preview(page)).toBeVisible()
+
+  await expect(page.getByLabel('Description')).toHaveValue('Talks and workshops.')
+  await save.click()
+  await expect(page.getByText('Event saved.')).toBeVisible()
+  await imagesDrawn(page)
+  await shot('saved-after-upload')
+
+  const releaseRemoval = await holdRequest(page, '**/api/rpc/event/setImage')
+  await coverGroup(page).getByRole('button', { name: 'Remove' }).click()
+  await expect(save).toBeDisabled()
+  releaseRemoval()
+  await expect(preview(page)).toHaveCount(0)
+  await page.getByLabel('Title').fill('Tech Summit 2027')
+  await save.click()
+  await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
+  await shot('saved-after-removal')
+})
+
+test('a cover from an outdated copy is refused, and Reload lets it through', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  await renameEvent(owner, org, slug, 'Tech Summit by Olive')
+  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await expect(cropper(page).getByRole('alert')).toContainText(
+    'This Event changed since you opened it. Reload to see the latest version.',
+  )
+  await shot('conflict')
+
+  await cropper(page).getByRole('button', { name: 'Reload' }).click()
+  await expect(cropper(page)).toHaveCount(0)
+  await expect(page.getByLabel('Title')).toHaveValue('Tech Summit by Olive')
+  await applyCover(page, 'Upload', await quadrants(page))
+  await expect(preview(page)).toBeVisible()
+})
+
+test('staff see the cover but cannot change it', async ({ page, request }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+  await applyCover(page, 'Upload', await quadrants(page))
+  await expect(preview(page)).toBeVisible()
+  const staff = await signedInPerson(request, 'Stacy Staff')
+  await addMember(owner, org, staff, 'staff')
+  await page.context().clearCookies()
+  await page.context().addCookies((await request.storageState()).cookies)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
+  await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
+  await expect(page.locator('main img')).toBeVisible()
+  await expect(coverGroup(page)).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Media' })).toHaveCount(0)
+  await imagesDrawn(page)
+  await shot('read-only')
+})
+
+test('an attendee sees covers beside the titles in Your Events', async ({ page, request }) => {
+  const attendee = await signInPage(page, 'Ada Attendee')
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const covered = await createEvent(owner, org, { title: 'Tech Summit' })
+  const plain = await createEvent(owner, org, { title: 'Design Assembly' })
+  const organizer = await (await page.context().browser()?.newContext())?.newPage()
+  if (!organizer) throw new Error('No browser')
+  await organizer.context().addCookies((await request.storageState()).cookies)
+  await gotoHydrated(
+    organizer,
+    new URL(
+      `/orgs/${org.slug}/events/${covered}/media`,
+      test.info().project.use.baseURL ?? 'http://localhost:3000',
+    ).href,
+  )
+  await applyCover(organizer, 'Upload', await quadrants(organizer))
+  await expect(preview(organizer)).toBeVisible()
+  await organizer.context().close()
+  for (const slug of [covered, plain]) {
+    await publishEvent(owner, org, slug)
+    await register(attendee, slug)
+  }
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, '/your-events')
+  const card = (title: string) => page.getByRole('listitem').filter({ hasText: title })
+  await expect(card('Tech Summit').locator('img')).toBeVisible()
+  await expect(card('Design Assembly')).toBeVisible()
+  await expect(card('Design Assembly').locator('img')).toHaveCount(0)
+  await imagesDrawn(page)
+  await layoutShots(page, shot, 'your-events')
+})
+
+test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', async ({ page }) => {
+  // As Safari does with a detailed photo: asked for WebP, it answers with a PNG, here over 5 MB.
+  await page.addInitScript(() => {
+    const { toBlob } = HTMLCanvasElement.prototype
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      if (type !== 'image/webp') return toBlob.call(this, callback, type, quality)
+      callback(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'image/png' }))
+    }
+  })
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+
+  await applyCover(page, 'Upload', await quadrants(page))
+
+  await expect(preview(page)).toBeVisible()
+  expect(await savedImage(preview(page))).toMatchObject({
+    type: 'image/jpeg',
+    width: 1920,
+    height: 1080,
+  })
+  await imagesDrawn(page)
+  await shot('uploaded')
+})
