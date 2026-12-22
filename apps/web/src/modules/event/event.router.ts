@@ -14,6 +14,7 @@ import {
   deleteTicketType,
   editAttendee,
   eventImageSlots,
+  findDraftPreview,
   findEvent,
   findInvoiceUrl,
   findOrgMembership,
@@ -73,6 +74,17 @@ const registeringErrors = errorsFor(
   'ORGANIZER_CANNOT_TAKE_PAYMENTS',
 )
 
+type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
+
+/** A public page's Event with its cover's and Org logo's URLs instead of their keys. */
+function withImageUrls(context: ORPCContext, event: PublicPage) {
+  const { logo, ...org } = event.org
+  return {
+    ...withCoverUrl(context, event, 'page'),
+    org: { ...org, logoUrl: logoUrl(context, { logo }) },
+  }
+}
+
 /**
  * An Org's Events: every Member reads them, owners and admins create and change
  * them. A Published Event is also public, and any signed-in Person registers for it.
@@ -92,6 +104,19 @@ export const event = {
   }),
 
   /**
+   * The Org's Draft with short code `code` as `getPublished` will show it to a visitor, for
+   * every Member, and not found for anyone else. Without `viewer`, so not even a Member gets
+   * the join link here.
+   */
+  preview: orgScopedWith({ code }, { signedOut: 'NOT_FOUND' }).handler(
+    async ({ context, input }) => {
+      const draft = await findDraftPreview(context.getDb(), context.org.id, input.code)
+      if (!draft) throw new ORPCError('NOT_FOUND')
+      return { event: withImageUrls(context, draft) }
+    },
+  ),
+
+  /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for
    * a signed-in Person, with whether their Registration is active, pending
    * or cancelled; only a Member of its Org gets the join link here.
@@ -100,11 +125,7 @@ export const event = {
     const db = context.getDb()
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
-    const { logo, ...org } = published.org
-    const shown = {
-      ...withCoverUrl(context, published, 'page'),
-      org: { ...org, logoUrl: logoUrl(context, { logo }) },
-    }
+    const shown = withImageUrls(context, published)
     if (!context.person) return { event: shown, viewer: null }
     const [membership, registration] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),

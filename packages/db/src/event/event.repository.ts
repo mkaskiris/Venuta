@@ -139,7 +139,7 @@ const publishedFields = {
   soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes} and ${hasRoom})`,
 } as const
 
-/** A Published or Cancelled Event as anyone may see it, with the id of the Org that runs it. */
+/** An Event as its public page shows it, with the id of the Org that runs it. */
 export type PublishedEventRow = RowOf<typeof publishedFields>
 
 /**
@@ -194,6 +194,25 @@ export async function findPublishedByShortCode(
     .select(publishedFields)
     .from(event)
     .where(and(eq(event.shortCode, shortCode), isPublic))
+  return row
+}
+
+/** The Org's Draft with `shortCode` as its public page will show it, or undefined. */
+export async function findDraftByShortCode(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+): Promise<PublishedEventRow | undefined> {
+  const [row] = await db
+    .select(publishedFields)
+    .from(event)
+    .where(
+      and(
+        eq(event.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        eq(event.status, 'draft'),
+      ),
+    )
   return row
 }
 

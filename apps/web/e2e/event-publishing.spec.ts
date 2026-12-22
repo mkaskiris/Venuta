@@ -39,7 +39,7 @@ test('an owner publishes an Event, the public sees it without the join link, and
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await shot('published')
 
-  await page.getByRole('link', { name: 'View public page' }).click()
+  await page.getByRole('link', { name: 'View public page', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await expect(page.getByText(joinLink)).toBeVisible()
@@ -63,7 +63,7 @@ test('an owner publishes an Event, the public sees it without the join link, and
   await page.getByRole('link', { name: 'Manage' }).click()
   await page.getByRole('button', { name: 'Move to Draft' }).click()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'View public page' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'View public page', exact: true })).toHaveCount(0)
   await shot('back-to-draft')
 
   await visitor.reload()

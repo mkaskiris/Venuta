@@ -53,21 +53,30 @@ export const pub = base.use(async ({ context, next }) => {
   return next({ context: { person } })
 })
 
+type SignedOutRefusal = 'UNAUTHORIZED' | 'NOT_FOUND'
+
+function signedInOr(refusal: SignedOutRefusal) {
+  return pub.use(({ context, next }) => {
+    if (!context.person) throw new ORPCError(refusal)
+    return next({ context: { person: context.person } })
+  })
+}
+
 /** Procedures that require a session; anonymous calls fail with UNAUTHORIZED. */
-export const authed = pub.use(({ context, next }) => {
-  if (!context.person) throw new ORPCError('UNAUTHORIZED')
-  return next({ context: { person: context.person } })
-})
+export const authed = signedInOr('UNAUTHORIZED')
 
 /**
  * Procedures about one Org, named by its URL slug (`orgSlug` input), that take
  * the rest of `shape` as input too. Resolves the Org and the caller's Member
  * role on the server: `context.org`, `context.role`. An unknown slug and an
  * Org the caller isn't a Member of both fail with the same NOT_FOUND, so slugs
- * can't be probed.
+ * can't be probed. Anonymous calls fail with `signedOut`.
  */
-export function orgScopedWith<T extends z.ZodRawShape>(shape: T) {
-  return authed
+export function orgScopedWith<T extends z.ZodRawShape>(
+  shape: T,
+  { signedOut = 'UNAUTHORIZED' }: { signedOut?: SignedOutRefusal } = {},
+) {
+  return signedInOr(signedOut)
     .input(z.object({ ...shape, orgSlug: z.string() }))
     .use(async ({ context, next }, input) => {
       // The schema above has orgSlug; TypeScript loses it in the generic shape.
