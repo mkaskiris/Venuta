@@ -54,7 +54,7 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
     await expect(page.getByText('Published', { exact: true })).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Move to Draft' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Cancel Event' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'View public page' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'View public page', exact: true })).toBeVisible()
     await expect(back(page)).toBeVisible()
     if (name === 'Media') await shot('media')
   }

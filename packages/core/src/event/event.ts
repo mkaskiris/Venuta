@@ -6,7 +6,12 @@ import {
   hasCheckIns,
   type TicketHolder,
 } from '@venuta/db/event/registration.repository'
-import { hasPaid, listOfPublished } from '@venuta/db/event/ticket-type.repository'
+import {
+  hasPaid,
+  listOfDraft,
+  listOfPublished,
+  type PublishedTicketTypeRow,
+} from '@venuta/db/event/ticket-type.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
@@ -323,11 +328,30 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
     events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
   ])
-  if (!row) return undefined
+  return row && toPublicPage(db, row, ticketTypes)
+}
+
+/**
+ * The Org's Draft with `shortCode` as its public page will show it once Published, or
+ * undefined. It has no join link either. Callers check the reader is a Member.
+ */
+export async function findDraftPreview(db: Db, orgId: string, shortCode: string) {
+  const [row, ticketTypes] = await Promise.all([
+    events.findDraftByShortCode(db, orgId, shortCode),
+    listOfDraft(db, orgId, shortCode),
+  ])
+  return row && toPublicPage(db, row, ticketTypes)
+}
+
+async function toPublicPage(
+  db: Db,
+  row: events.PublishedEventRow,
+  ticketTypes: PublishedTicketTypeRow[],
+) {
   const { venueName, venueAddress, organizationId, ...event } = row
   const org = await findOrg(db, organizationId)
   // The foreign key cascades, so an Event's Org always exists.
-  if (!org) throw new Error(`Org ${organizationId} of Event ${shortCode} is missing`)
+  if (!org) throw new Error(`Org ${organizationId} of Event ${event.shortCode} is missing`)
   // The schema's CHECK guarantees a venue or a join link; no venue means online.
   const location =
     venueName === null

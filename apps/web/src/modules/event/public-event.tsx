@@ -25,9 +25,16 @@ import { getLocale } from '#/paraglide/runtime'
 type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
 /**
- * The public page of an Event, as `viewer` sees it.
+ * The public page of an Event, as `viewer` sees it. With `preview`, a signed-out visitor's view
+ * where nothing registers anyone.
  */
-export function PublicEvent({ page }: { page: PublishedEventPage }) {
+export function PublicEvent({
+  page,
+  preview = false,
+}: {
+  page: PublishedEventPage
+  preview?: boolean
+}) {
   const { event, viewer } = page
   const { location, timeZone } = event
   const cancelled = event.status === 'cancelled'
@@ -109,7 +116,7 @@ export function PublicEvent({ page }: { page: PublishedEventPage }) {
         </dl>
         {cancelled || ended ? null : (
           <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start">
-            <Registration key={event.shortCode} page={page} />
+            <Registration key={event.shortCode} page={page} preview={preview} />
           </div>
         )}
         {event.description ? (
@@ -197,9 +204,15 @@ function hasPassed(instant: Date) {
 /**
  * The ticket panel: the Event's Ticket Types with their prices, and registering on a
  * free one, buying a paid one, paying again for an unpaid Checkout, or why none is possible.
- * A signed-out visitor signs in before registering.
+ * A signed-out visitor signs in before registering; in a preview every control is disabled.
  */
-function Registration({ page: { event, viewer } }: { page: PublishedEventPage }) {
+function Registration({
+  page: { event, viewer },
+  preview,
+}: {
+  page: PublishedEventPage
+  preview: boolean
+}) {
   const queryClient = useQueryClient()
   const resetSession = useResetSession()
   const headingId = useId()
@@ -272,6 +285,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
     if (event.soldOut) {
       return [cancelled, <StatusLine key="sold-out" title={m.registration_sold_out()} />]
     }
+    if (preview) return null
     if (!viewer) {
       return (
         <div className="grid gap-3">
@@ -379,7 +393,7 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
                       ticketType={ticketType}
                       value={quantities[ticketType.id] ?? 0}
                       total={total}
-                      disabled={pending}
+                      disabled={pending || preview}
                       onChange={(value) => setSelected({ ...quantities, [ticketType.id]: value })}
                     />
                   </div>
@@ -476,10 +490,10 @@ function Registration({ page: { event, viewer } }: { page: PublishedEventPage })
               {viewer && paid ? (
                 <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />
               ) : null}
-              {viewer ? (
+              {viewer || preview ? (
                 <Button
                   size="lg"
-                  disabled={pending || total === 0 || (asksTerms && !acceptedTerms)}
+                  disabled={preview || pending || total === 0 || (asksTerms && !acceptedTerms)}
                   type="submit"
                 >
                   {submitLabel()}

@@ -7,6 +7,7 @@ export {
   changeEventStatus,
   createEvent,
   type Event,
+  findDraftPreview,
   findEvent,
   findPublishedEvent,
   listEventsOfOrg,

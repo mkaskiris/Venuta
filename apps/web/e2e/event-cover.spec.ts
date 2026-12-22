@@ -120,7 +120,9 @@ test('an owner creates an Event in two steps, and visitors see its cover', async
   await expect(button(page, 'Move to Draft')).toBeVisible()
   await shot('event-page')
 
-  const publicPath = await page.getByRole('link', { name: 'View public page' }).getAttribute('href')
+  const publicPath = await page
+    .getByRole('link', { name: 'View public page', exact: true })
+    .getAttribute('href')
   await gotoHydrated(page, `/orgs/${org.slug}/events`)
   await expect(page.getByRole('listitem').locator('img')).toBeVisible()
   await imagesDrawn(page)

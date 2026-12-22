@@ -27,7 +27,7 @@ export function ticketTypesQuery(orgSlug: string, code: string) {
 
 /**
  * Caches the Event's Ticket Types after a write to one, and marks what shows
- * them stale: the Event's registered count and capacity, and its public page.
+ * them stale: the Event's registered count and capacity, and its public page or preview.
  */
 export function cacheTicketTypes(
   queryClient: QueryClient,
@@ -40,6 +40,7 @@ export function cacheTicketTypes(
   )
   void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+  void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
 }
 
 /**
@@ -85,6 +86,11 @@ export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })
 }
 
+/** The Org's Draft with short code `code`, as its public page will show it. */
+export function draftPreviewQuery(orgSlug: string, code: string) {
+  return orpc.event.preview.queryOptions({ input: { orgSlug, code } })
+}
+
 /** Home previews upcoming Events with live tickets. */
 export function myEventsQuery() {
   return orpc.event.listMine.queryOptions()
@@ -123,16 +129,22 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
   ])
 }
 
-/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public page and the lists it is on stale. */
+/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public page, preview and the lists it is on stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(event.shortCode).queryKey })
+  void queryClient.invalidateQueries({
+    queryKey: draftPreviewQuery(orgSlug, event.shortCode).queryKey,
+  })
   void queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }
 
-/** Marks every cached public Event page stale: they show their Org's name and logo, and a Member the join link. */
+/** Marks every cached public Event page and preview stale: they show their Org's name and logo, and a Member the join link. */
 export function invalidatePublishedEvents(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() })
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.event.preview.key() }),
+  ])
 }

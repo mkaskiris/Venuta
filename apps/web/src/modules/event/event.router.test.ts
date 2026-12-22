@@ -899,6 +899,63 @@ describe('event.getPublished', () => {
   })
 })
 
+describe('event.preview', () => {
+  const joinLink = 'https://meet.example.com/summit'
+
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
+    const org = await orgWithEvent(summit)
+    const context = await contextOf(caller, org)
+
+    const previewed = call(
+      event.preview,
+      { orgSlug: org.slug, code: org.created.shortCode },
+      { context },
+    )
+
+    if (refusal) await expect(previewed).rejects.toMatchObject({ code: refusal })
+    else await expect(previewed).resolves.toMatchObject({ event: { title: 'Tech Summit' } })
+  })
+
+  it('shows an online Draft as its public page will, without its join link or a viewer', async () => {
+    const online: EventFormInput = { ...summit, location: { kind: 'online', url: joinLink } }
+    const { owner, slug, created } = await orgWithEvent(online)
+    const code = created.shortCode
+
+    const preview = await call(event.preview, { orgSlug: slug, code }, { context: owner })
+    await publish(owner, slug, created)
+    const published = await call(
+      event.getPublished,
+      { code },
+      { context: testContext(createTestAuth()) },
+    )
+
+    expect(preview).toEqual({ event: { ...published.event, status: 'draft' } })
+    expect(JSON.stringify(preview)).not.toContain(joinLink)
+  })
+
+  it.each([
+    ['a Published Event', async () => orgWithPublishedEvent()],
+    [
+      'a Cancelled Event',
+      async () => {
+        const org = await orgWithPublishedEvent()
+        await cancelEvent(org.owner, org, org.current.version)
+        return org
+      },
+    ],
+    [
+      "another Org's Draft",
+      async () => ({ ...(await ownedOrg()), code: (await orgWithEvent(summit)).created.shortCode }),
+    ],
+  ])('answers NOT_FOUND for %s', async (_, arrange) => {
+    const { owner, slug, code } = await arrange()
+
+    await expect(
+      call(event.preview, { orgSlug: slug, code }, { context: owner }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+})
+
 describe('the event table', () => {
   it.each([
     ['a venue and a join link', { onlineUrl: 'https://meet.example.com' }],

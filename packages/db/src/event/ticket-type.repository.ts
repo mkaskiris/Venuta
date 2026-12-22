@@ -63,6 +63,26 @@ export function listOfPublished(db: Db, shortCode: string): Promise<PublishedTic
     .orderBy(...firstCreatedFirst)
 }
 
+/** The Ticket Types of the Org's Draft with `shortCode` as its public page will list them. */
+export function listOfDraft(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+): Promise<PublishedTicketTypeRow[]> {
+  return db
+    .select(publishedFields)
+    .from(ticketType)
+    .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
+    .where(
+      and(
+        eq(ticketType.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        eq(event.status, 'draft'),
+      ),
+    )
+    .orderBy(...firstCreatedFirst)
+}
+
 export async function insert(
   tx: EventTx,
   of: LockedEvent,

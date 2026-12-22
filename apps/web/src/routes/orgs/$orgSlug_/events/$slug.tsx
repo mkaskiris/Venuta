@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, notFound, Outlet, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, Outlet, redirect, useMatch } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Eye } from 'lucide-react'
 import { canManageEvents } from '#/auth/roles'
 import { AppNotFound } from '#/components/route-fallbacks'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -68,6 +68,9 @@ function ManageEvent() {
     },
   }
   const section = useEventSection()
+  if (useMatch({ from: '/orgs/$orgSlug_/events/$slug/preview', shouldThrow: false })) {
+    return <Outlet />
+  }
   if (!section) return <AppNotFound />
 
   const manager = canManageEvents(org.role)
@@ -85,29 +88,39 @@ function ManageEvent() {
           <ArrowLeft aria-hidden className="size-4" />
           {m.org_events_link()}
         </Link>
-        {/* A Draft's Overview shows its status actions itself, below its setup. */}
-        {section === 'overview' && event.status === 'draft' ? null : (
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            {/* Overview shows them itself, in the Event's summary. */}
-            {section === 'overview' ? null : (
-              <div className="min-w-0 space-y-2">
-                <StatusText variant={event.status} />
-                <PosterHeadline size="compact">{event.title}</PosterHeadline>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:max-w-md lg:justify-end">
-              {event.status !== 'draft' ? (
-                <Button asChild variant="outline">
-                  <Link to="/events/$slug" params={{ slug: event.slug }}>
-                    {m.events_public_link()}
-                    <ExternalLink aria-hidden />
-                  </Link>
-                </Button>
-              ) : null}
-              {manager ? <EventStatusActions key={`status-${reloads}`} {...writer} /> : null}
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          {/* Overview shows them itself, in the Event's summary. */}
+          {section === 'overview' ? null : (
+            <div className="min-w-0 space-y-2">
+              <StatusText variant={event.status} />
+              <PosterHeadline size="compact">{event.title}</PosterHeadline>
             </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:max-w-md lg:justify-end">
+            {event.status === 'draft' ? (
+              <Button asChild variant="outline">
+                <Link
+                  to="/orgs/$orgSlug/events/$slug/preview"
+                  params={{ orgSlug, slug: event.slug }}
+                >
+                  {m.events_preview_link()}
+                  <Eye aria-hidden />
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link to="/events/$slug" params={{ slug: event.slug }}>
+                  {m.events_public_link()}
+                  <ExternalLink aria-hidden />
+                </Link>
+              </Button>
+            )}
+            {/* A Draft's Overview shows them itself, below its setup. */}
+            {manager && !(section === 'overview' && event.status === 'draft') ? (
+              <EventStatusActions key={`status-${reloads}`} {...writer} />
+            ) : null}
           </div>
-        )}
+        </div>
       </header>
       <EventSections orgSlug={orgSlug} slug={event.slug} current={section} />
       {/* Details shows its own refusal, beside the form. */}

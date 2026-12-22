@@ -55,7 +55,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await expect(main(page).getByRole('listitem')).toHaveCount(0)
   await expect(publish(page)).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'View public page' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'View public page', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel Event' })).toBeVisible()
   await shot('published')
 
