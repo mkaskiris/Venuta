@@ -60,10 +60,7 @@ function PublishedOverview() {
 
 function CancelledOverview() {
   const { orgSlug, event } = useEventWorkspace().writer
-  const registrations = useInfiniteQuery({
-    ...eventRegistrationsQuery(orgSlug, event.shortCode),
-    ...livePolling,
-  })
+  const registrations = useInfiniteQuery(eventRegistrationsQuery(orgSlug, event.shortCode))
   // Every page counts the whole Event.
   const needsRefundCount = registrations.data?.pages[0]?.needsRefundCount ?? 0
 

@@ -178,9 +178,17 @@ test('an owner sees that an Event was cancelled and how many paid Orders still n
   const shot = screenshots(page)
   const notice = page.getByText("This Event was cancelled, so it can't be edited.")
 
+  await page.clock.install()
   await gotoHydrated(page, `/orgs/${org.slug}/events/${paid}`)
   await expect(notice).toBeVisible()
   await expect(page.getByText('1 paid Order needs a refund')).toBeVisible()
+  // Nobody checks in at a cancelled Event, so the open page never rechecks.
+  let rechecks = 0
+  page.on('request', (sent) => {
+    if (sent.url().endsWith('/api/rpc/event/listRegistrations')) rechecks++
+  })
+  await whileOpen(page, async () => {})
+  expect(rechecks).toBe(0)
   await expect(main(page).getByRole('term')).toHaveCount(0)
   await shot('cancelled')
   await attendeesLink(page).click()
