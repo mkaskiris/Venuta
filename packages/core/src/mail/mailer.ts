@@ -1,3 +1,5 @@
+import type { LoggableFailure } from './mail-error.ts'
+
 export interface EmailAddress {
   email: string
   name?: string
@@ -6,6 +8,12 @@ export interface EmailAddress {
 /** One of many recipients of a message; `id` names them in logs instead of their address. */
 export interface Recipient extends EmailAddress {
   id?: string
+}
+
+/** A recipient, as passed to `Mailer.sendToEach`, whose copy wasn't sent, and why. */
+export interface FailedRecipient<TRecipient extends Recipient = Recipient> {
+  recipient: TRecipient
+  failure: LoggableFailure
 }
 
 export interface EmailMessage {
@@ -41,16 +49,17 @@ export interface InlinePng {
  * interface; the provider (Mailpit locally, Resend in production) is an adapter.
  */
 export interface Mailer {
+  /** Throws a `MailError` when the provider doesn't take the message. */
   send(message: EmailMessage): Promise<void>
   /**
    * Sends each recipient their own copy of `message`, batched and throttled as
    * the provider allows. Never rejects for a recipient; `failed` lists those it
-   * couldn't send to, as passed.
+   * couldn't send to, and why.
    */
   sendToEach<TRecipient extends Recipient>(
     message: MessageToEach,
     recipients: readonly TRecipient[],
-  ): Promise<{ failed: TRecipient[] }>
+  ): Promise<{ failed: FailedRecipient<TRecipient>[] }>
 }
 
 /** A message for `Mailer.sendToEach`, which addresses each copy; inline images go only through `send`. */

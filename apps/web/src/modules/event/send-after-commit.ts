@@ -1,10 +1,11 @@
 import {
   changedTicketEmail,
   claimTickets,
+  type FailedRecipient,
+  loggableFailure,
   type Mailer,
   type OrderTicket,
   orderEmailCodes,
-  type Recipient,
   type RegisteredEvent,
   type TicketChange,
 } from '@venuta/core'
@@ -13,12 +14,15 @@ import type * as registrationEmails from '#/modules/event/registration-email.ser
 
 /**
  * Runs `deliver` after the write committed, so a failure is logged as `what`
- * rather than undoing the write. Failed recipients are logged by id, never address.
+ * rather than undoing the write. `recipientId` names the one recipient, or the ticket the email
+ * is about; it is null when `deliver` emails many and returns those that failed.
  */
 export async function sendAfterCommit(
   what: string,
-  deliver: (emails: typeof registrationEmails) => Promise<{ failed: Recipient[] } | undefined>,
-  recipientId?: string,
+  recipientId: string | null,
+  deliver: (
+    emails: typeof registrationEmails,
+  ) => Promise<{ failed: FailedRecipient[] } | undefined>,
 ): Promise<void> {
   try {
     // Loaded here so a Worker cold start for any other procedure skips React Email
@@ -28,12 +32,12 @@ export async function sendAfterCommit(
     if (failed.length) {
       console.error(
         `${what} failed for ${failed.length} recipients`,
-        failed.map((recipient) => recipient.id),
+        failed.map(({ recipient, failure }) => ({ id: recipient.id, ...failure })),
       )
     }
   } catch (error) {
-    // A provider error can echo the payload, including admission images.
-    console.error(`${what} failed`, recipientId ? [recipientId] : error)
+    const failure = loggableFailure(error)
+    console.error(`${what} failed`, [recipientId ? { id: recipientId, ...failure } : failure])
   }
 }
 
@@ -57,46 +61,38 @@ export async function sendOrderEmails(
     payment?: { invoicedRegistrationId: string | null }
   },
 ) {
-  await sendAfterCommit(
-    what,
-    async (emails) => {
-      const codes = await orderEmailCodes(db, event, buyer, tickets, null)
-      if (!codes) return
-      await mailer.send(
-        await emails.registrationEmail({
-          to: buyer.email,
-          event,
-          tickets,
-          codes,
-          paid: !!payment,
-          invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
-          baseUrl,
-        }),
-      )
-    },
-    buyer.id,
-  )
+  await sendAfterCommit(what, buyer.id, async (emails) => {
+    const codes = await orderEmailCodes(db, event, buyer, tickets, null)
+    if (!codes) return
+    await mailer.send(
+      await emails.registrationEmail({
+        to: buyer.email,
+        event,
+        tickets,
+        codes,
+        paid: !!payment,
+        invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
+        baseUrl,
+      }),
+    )
+  })
   for (const [index, ticket] of tickets.entries()) {
     const email = ticket.attendeeEmail
     if (ticket.own || !email || email === buyer.email.toLowerCase()) continue
-    await sendAfterCommit(
-      what,
-      async (emails) => {
-        const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
-        const token = codes?.get(ticket.id)
-        if (token === undefined) return
-        await mailer.send(
-          await emails.namedTicketEmail({
-            to: email,
-            event,
-            buyer: buyer.name,
-            baseUrl,
-            ticket: { ...ticket, number: index + 1, token },
-          }),
-        )
-      },
-      ticket.id,
-    )
+    await sendAfterCommit(what, ticket.id, async (emails) => {
+      const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
+      const token = codes?.get(ticket.id)
+      if (token === undefined) return
+      await mailer.send(
+        await emails.namedTicketEmail({
+          to: email,
+          event,
+          buyer: buyer.name,
+          baseUrl,
+          ticket: { ...ticket, number: index + 1, token },
+        }),
+      )
+    })
   }
 }
 
@@ -114,12 +110,8 @@ export async function sendChangedTicket(
   { db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
   change: TicketChange,
 ) {
-  await sendAfterCommit(
-    'Ticket replacement email',
-    async (emails) => {
-      const delivery = await changedTicketEmail(db, change)
-      if (delivery) await mailer.send(await emails.namedTicketEmail({ ...delivery, baseUrl }))
-    },
-    change.id,
-  )
+  await sendAfterCommit('Ticket replacement email', change.id, async (emails) => {
+    const delivery = await changedTicketEmail(db, change)
+    if (delivery) await mailer.send(await emails.namedTicketEmail({ ...delivery, baseUrl }))
+  })
 }

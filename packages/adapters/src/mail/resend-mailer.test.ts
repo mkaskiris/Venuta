@@ -1,5 +1,8 @@
+import { inspect } from 'node:util'
+import { MailError } from '@venuta/core'
 import { messageWithInlineImages } from '@venuta/core/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { failingRequests } from './failing-requests.ts'
 import { ResendMailer } from './resend-mailer.ts'
 
 const message = {
@@ -81,11 +84,16 @@ describe('ResendMailer', () => {
     ])
   })
 
-  it('throws when Resend rejects the message', async () => {
-    const fetchMock = vi.fn(async () => new Response('{"message":"Invalid"}', { status: 422 }))
-    const mailer = new ResendMailer({ apiKey: 're_test_key', fetch: fetchMock })
+  it.each(
+    failingRequests,
+  )('throws a mail error holding nothing sensitive when %s', async (_, fetch, failure) => {
+    const mailer = new ResendMailer({ apiKey: 're_test_key', fetch })
 
-    await expect(mailer.send(message)).rejects.toThrow('Resend rejected message: 422')
+    const error = await mailer.send(message).catch((thrown: unknown) => thrown)
+
+    expect(error).toBeInstanceOf(MailError)
+    expect(error).toMatchObject({ failure })
+    expect(inspect(error, { depth: null })).not.toContain('attendee@example.com')
   })
 
   describe('pacing', () => {
@@ -142,7 +150,9 @@ describe('ResendMailer', () => {
       const { mailer, startedAt } = pacedSetup(rateLimited(), rateLimited(), rateLimited())
 
       const result = mailer.send(message)
-      const settled = expect(result).rejects.toThrow('Resend rejected message: 429')
+      const settled = expect(result).rejects.toMatchObject({
+        failure: { cause: 'rejected', status: 429 },
+      })
       await vi.runAllTimersAsync()
 
       await settled
@@ -165,7 +175,9 @@ describe('ResendMailer', () => {
       const result = mailer.sendToEach(forEveryone, guests)
       await vi.runAllTimersAsync()
 
-      expect(await result).toEqual({ failed: [guests[0]] })
+      expect(await result).toEqual({
+        failed: [{ recipient: guests[0], failure: { cause: 'rejected', status: 429 } }],
+      })
       expect(started).toEqual([
         'guest0@example.com at 0',
         'guest0@example.com at 1000',

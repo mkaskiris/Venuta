@@ -1,12 +1,14 @@
 import {
   type EmailAddress,
   type EmailMessage,
+  MailError,
   type Mailer,
   type MessageToEach,
   type Recipient,
   sendToEachLimited,
 } from '@venuta/core'
 import { encodedAttachments } from './attachments.ts'
+import { postMessage } from './post-message.ts'
 
 export interface ResendMailerOptions {
   apiKey: string
@@ -54,8 +56,7 @@ export class ResendMailer implements Mailer {
 
     for (let attempt = 1; ; attempt++) {
       await this.#waitForTurn()
-      const response = await this.#fetch('https://api.resend.com/emails', {
-        method: 'POST',
+      const response = await postMessage(this.#fetch, 'https://api.resend.com/emails', {
         headers: {
           authorization: `Bearer ${this.#apiKey}`,
           'content-type': 'application/json',
@@ -72,7 +73,7 @@ export class ResendMailer implements Mailer {
         this.#nextRequestAt = Math.max(this.#nextRequestAt, Date.now() + retryAfterSeconds * 1000)
         if (attempt < attemptsWhenRateLimited) continue
       }
-      throw new Error(`Resend rejected message: ${response.status} ${await response.text()}`)
+      throw new MailError({ cause: 'rejected', status: response.status })
     }
   }
 

@@ -51,7 +51,14 @@ describe('InMemoryMailer', () => {
       ],
     )
 
-    expect(result).toEqual({ failed: [{ email: 'bob@example.com', id: 'bob' }] })
+    expect(result).toEqual({
+      failed: [
+        {
+          recipient: { email: 'bob@example.com', id: 'bob' },
+          failure: { cause: 'rejected', status: 422 },
+        },
+      ],
+    })
     expect(mailer.sent.map((message) => message.to)).toEqual([[{ email: 'ada@example.com' }]])
     await expect(
       mailer.send({
