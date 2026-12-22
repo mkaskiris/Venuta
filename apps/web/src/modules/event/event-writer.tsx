@@ -62,10 +62,13 @@ export function isConflict<E>(error: E) {
 export function ConflictAlert({
   orgSlug,
   code,
+  intro,
   onReloaded,
 }: {
   orgSlug: string
   code: string
+  /** Says which write was refused, where its control isn't on screen. */
+  intro?: string
   onReloaded: (latest: Event) => void
 }) {
   const queryClient = useQueryClient()
@@ -76,6 +79,7 @@ export function ConflictAlert({
   return (
     <Alert variant="destructive">
       <AlertDescription>
+        {intro ? <p>{intro}</p> : null}
         <p>{reload.isError ? m.auth_something_wrong() : m.events_conflict()}</p>
         <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
           {m.events_reload()}

@@ -6,6 +6,7 @@ import {
   createOrg,
   publishEvent,
   register,
+  renameEvent,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -184,38 +185,98 @@ test('staff see every section read-only and still check attendees in', async ({
   await expect(page.getByRole('button', { name: /^(Cancel|Move)/ })).toHaveCount(0)
 })
 
-test('a save that lands after its form was left keeps the section and refills a form opened since', async ({
+test('unsaved details survive a visit to another section, and what is typed during a save survives it', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const other = await createEvent(owner, org, { title: 'Design Assembly' })
+  const shot = screenshots(page)
+  const title = page.getByLabel('Title')
+  const description = page.getByLabel('Description')
+  const save = page.getByRole('button', { name: 'Save' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
+  await title.fill('')
+  await description.fill('Talks and workshops.')
+  await save.click()
+  await expect(title).toHaveAttribute('aria-invalid', 'true')
+  await tab(page, 'Tickets').click()
+  await expect(page.getByRole('heading', { name: 'Ticket types' })).toBeVisible()
+  await tab(page, 'Event').click()
+  await expect(title).toHaveValue('')
+  await expect(description).toHaveValue('Talks and workshops.')
+  await shot('draft-kept')
+
+  await title.fill('Tech Summit 2027')
+  const release = await holdRequest(page, '**/api/rpc/event/update')
+  await save.click()
+  await tab(page, 'Tickets').click()
+  await tab(page, 'Event').click()
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  await description.fill('Talks, workshops and dinner.')
+  await tab(page, 'Tickets').click()
+  release()
+  await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
+  await expect(page).toHaveURL(/\/tech-summit-2027-[a-z2-9]{8}\/tickets$/)
+
+  await tab(page, 'Event').click()
+  await expect(title).toHaveValue('Tech Summit 2027')
+  await expect(description).toHaveValue('Talks, workshops and dinner.')
+  const saved = page.waitForResponse('**/api/rpc/event/update')
+  await save.click()
+  expect((await saved).ok()).toBe(true)
+  await expect(page.getByText('Event saved.')).toBeVisible()
+  await shot('saved')
+
+  // Straight from one Event to another, as a jump through the browser's history goes.
+  await description.fill('Only for Tech Summit.')
+  await page.evaluate((url) => {
+    history.pushState(null, '', url)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, `/orgs/${org.slug}/events/${other}/details`)
+  await expect(title).toHaveValue('Design Assembly')
+  await expect(description).toHaveValue('')
+})
+
+test('a refused save shows in the section the owner moved to and keeps the draft until Reload', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const shot = screenshots(page)
-  const title = page.getByLabel('Title')
+  const description = page.getByLabel('Description')
+  const refusal = page.getByRole('main').getByRole('alert')
+  const conflict = 'This Event changed since you opened it. Reload to see the latest version.'
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
-  const releaseFirst = await holdRequest(page, '**/api/rpc/event/update')
-  await title.fill('Tech Summit 2027')
+  await renameEvent(owner, org, slug, 'Tech Summit by Ada')
+  await description.fill('Talks and workshops.')
+  const release = await holdRequest(page, '**/api/rpc/event/update')
   await page.getByRole('button', { name: 'Save' }).click()
-  await tab(page, 'Tickets').click()
-  await expect(page.getByRole('heading', { name: 'Ticket types' })).toBeVisible()
-  releaseFirst()
-  await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
-  await expect(page).toHaveURL(/\/tech-summit-2027-[a-z2-9]{8}\/tickets$/)
+  await tab(page, 'Media').click()
+  await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible()
+  release()
+  await expect(refusal).toContainText("Your changes to the Event details weren't saved.")
+  await expect(refusal).toContainText(conflict)
+  await shot('refused-in-media')
 
-  await tab(page, 'Event').click()
-  const releaseSecond = await holdRequest(page, '**/api/rpc/event/update')
-  await title.fill('Tech Summit 2028')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await tab(page, 'Details').click()
+  await expect(refusal).toHaveCount(1)
+  await expect(refusal).toContainText(conflict)
+  await expect(description).toHaveValue('Talks and workshops.')
+  await shot('refused-in-details')
+
   await tab(page, 'Tickets').click()
+  await refusal.getByRole('button', { name: 'Reload' }).click()
+  await expect(refusal).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Tech Summit by Ada' })).toBeVisible()
   await tab(page, 'Event').click()
-  // Typed over the values from before the save, which saving would bring back.
-  await page.getByLabel('Description').fill('Talks and workshops.')
-  releaseSecond()
-  await expect(title).toHaveValue('Tech Summit 2028')
-  await page.getByLabel('Description').fill('Talks and workshops.')
+  await expect(page.getByLabel('Title')).toHaveValue('Tech Summit by Ada')
+  await expect(description).toHaveValue('')
+  await description.fill('Talks and workshops.')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Tech Summit 2028' })).toBeVisible()
-  await shot('saved')
 })

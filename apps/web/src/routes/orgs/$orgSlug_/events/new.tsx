@@ -4,7 +4,7 @@ import { defaultCurrencyOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
 import { PosterHeadline } from '#/components/ui/poster-headline'
 import { cacheEvent } from '#/modules/event/event.queries'
-import { EventForm, newEventValues } from '#/modules/event/event-form'
+import { EventForm, newEventValues, useEventForm } from '#/modules/event/event-form'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
@@ -40,6 +40,11 @@ function NewEvent() {
       },
     }),
   )
+  const draft = useEventForm({
+    defaultValues: newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone),
+    defaultCurrency: defaultCurrencyOf(accountCurrency),
+    onSave: (event) => create.mutate({ orgSlug, event }),
+  })
 
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
@@ -48,14 +53,12 @@ function NewEvent() {
         <p className="text-sm text-muted-foreground">{m.events_new_description()}</p>
       </header>
       <EventForm
-        defaultValues={newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone)}
-        defaultCurrency={defaultCurrencyOf(accountCurrency)}
+        draft={draft}
         accountCurrency={accountCurrency}
         submitLabel={m.events_create()}
         pendingLabel={m.events_creating()}
         pending={create.isPending}
         error={create.isError ? m.auth_something_wrong() : null}
-        onSave={(event) => create.mutate({ orgSlug, event })}
       />
       <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
         {m.events_back()}

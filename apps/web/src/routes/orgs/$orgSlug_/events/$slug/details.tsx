@@ -1,16 +1,12 @@
-import { isDefinedError } from '@orpc/client'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
 import { errorMessage } from '#/lib/orpc-errors'
-import { cacheEvent, type Event, eventQuery } from '#/modules/event/event.queries'
+import type { Event } from '#/modules/event/event.queries'
 import { CoverImage } from '#/modules/event/event-cover'
-import { EventForm, eventValues } from '#/modules/event/event-form'
+import { EventForm } from '#/modules/event/event-form'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
-import { ConflictAlert, type EventWriter, isConflict } from '#/modules/event/event-writer'
+import { ConflictAlert, isConflict } from '#/modules/event/event-writer'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
-import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /** An Event's details: a form for owners and admins while it takes edits, read-only otherwise. */
@@ -20,65 +16,26 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/details')({
 })
 
 function Details() {
-  const { writer, reloads, readOnly } = useEventWorkspace()
+  const { writer, details, readOnly } = useEventWorkspace()
   return readOnly ? (
     <EventDetails event={writer.event} notice={readOnly} />
   ) : (
-    <EditEvent key={reloads} {...writer} />
+    <EditEvent writer={writer} details={details} />
   )
 }
 
-function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: EventWriter) {
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
+function EditEvent({
+  writer: { orgSlug, event, writing, onReloaded },
+  details: { draft, update },
+}: Pick<ReturnType<typeof useEventWorkspace>, 'writer' | 'details'>) {
   const accountCurrency = useAccountCurrency(orgSlug)
-  const open = useRef(false)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
-  const update = useMutation(
-    orpc.event.update.mutationOptions({
-      onSuccess: async (updated) => {
-        cacheEvent(queryClient, orgSlug, updated)
-        // Left before the save landed: a form opened since then holds the values from before it,
-        // which its own save would restore, so it is refilled.
-        if (open.current) onWritten(updated.version)
-        else onReloaded(updated)
-        // A new title is a new slug. The person may be in another section by now, or have left.
-        await navigate({
-          to: '.',
-          params: (current) =>
-            current.slug === event.slug ? { ...current, slug: updated.slug } : current,
-          search: true,
-          replace: true,
-        })
-      },
-      onError: (error) => {
-        // Refused for good, so the refetched Event swaps the form for the read-only view
-        // or locks its currency.
-        if (
-          isDefinedError(error) &&
-          (error.code === 'EVENT_CANCELLED' ||
-            error.code === 'EVENT_ENDED' ||
-            error.code === 'CURRENCY_LOCKED')
-        ) {
-          void queryClient.invalidateQueries({
-            queryKey: eventQuery(orgSlug, event.shortCode).queryKey,
-          })
-        }
-      },
-    }),
-  )
 
   return (
     <section className="space-y-4">
       <h2 className="text-2xl">{m.events_edit_title()}</h2>
       <div className="max-w-3xl">
         <EventForm
-          defaultValues={eventValues(event)}
+          draft={draft}
           submitLabel={m.events_save()}
           pendingLabel={m.events_saving()}
           pending={update.isPending}
@@ -87,9 +44,6 @@ function EditEvent({ orgSlug, event, version, writing, onWritten, onReloaded }: 
           registeredCount={event.registeredCount}
           accountCurrency={accountCurrency}
           currencyLocked={event.hasOrders}
-          onSave={(input) =>
-            update.mutate({ orgSlug, code: event.shortCode, version, event: input })
-          }
         />
       </div>
       {isConflict(update.error) ? (

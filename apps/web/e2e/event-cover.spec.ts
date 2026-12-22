@@ -171,7 +171,9 @@ test('an admin changes the cover and then saves other fields without a conflict'
   const shot = screenshots(page)
   const save = button(page, 'Save')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
+  await page.getByLabel('Description').fill('Talks and workshops.')
+  await page.getByRole('link', { name: 'Media' }).click()
   const releaseUpload = await holdRequest(page, '**/api/rpc/event/setImage')
   await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
@@ -182,7 +184,7 @@ test('an admin changes the cover and then saves other fields without a conflict'
   await expect(preview(page)).toBeVisible()
 
   await page.getByRole('link', { name: 'Details' }).click()
-  await page.getByLabel('Description').fill('Talks and workshops.')
+  await expect(page.getByLabel('Description')).toHaveValue('Talks and workshops.')
   await save.click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await shot('saved-after-upload')

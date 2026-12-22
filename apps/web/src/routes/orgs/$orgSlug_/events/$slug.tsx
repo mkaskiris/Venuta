@@ -16,6 +16,7 @@ import {
   invalidateEventSeats,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
+import { useEventDetailsEditor } from '#/modules/event/event-details-editor'
 import { EventNotFound } from '#/modules/event/event-not-found'
 import { EventSections, useEventSection } from '#/modules/event/event-sections'
 import { EventWorkspace } from '#/modules/event/event-workspace'
@@ -52,6 +53,8 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
       })
     }
   },
+  // Another Event starts afresh, with its own version and draft; a rename keeps them.
+  remountDeps: ({ params }) => [params.orgSlug, shortCodeOf(params.slug)],
   component: ManageEvent,
   notFoundComponent: () => <EventNotFound orgSlug={Route.useParams().orgSlug} />,
 })
@@ -60,7 +63,15 @@ function ManageEvent() {
   const { orgSlug, slug } = Route.useParams()
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const { data: event } = useSuspenseQuery(eventQuery(orgSlug, shortCodeOf(slug) ?? ''))
-  const { writer, reloads } = useEventWriter(orgSlug, event)
+  const { writer: shared, reloads } = useEventWriter(orgSlug, event)
+  const details = useEventDetailsEditor(shared)
+  const writer: EventWriter = {
+    ...shared,
+    onReloaded: (latest) => {
+      shared.onReloaded(latest)
+      details.reset(latest)
+    },
+  }
   const section = useEventSection()
   if (!section) return <AppNotFound />
 
@@ -101,10 +112,40 @@ function ManageEvent() {
         </div>
       </header>
       <EventSections orgSlug={orgSlug} slug={event.slug} current={section} />
-      <EventWorkspace value={{ writer, reloads, manager, readOnly }}>
+      {/* Details shows its own refusal, beside the form. */}
+      {section === 'details' ? null : (
+        <DetailsRefusal writer={writer} error={details.update.error} />
+      )}
+      <EventWorkspace value={{ writer, details, reloads, manager, readOnly }}>
         <Outlet />
       </EventWorkspace>
     </main>
+  )
+}
+
+/** Why a save of the Details was refused, for a person who has moved to another section. */
+function DetailsRefusal({
+  writer: { orgSlug, event, onReloaded },
+  error,
+}: {
+  writer: EventWriter
+  error: ReturnType<typeof useEventDetailsEditor>['update']['error']
+}) {
+  if (!error) return null
+  return isConflict(error) ? (
+    <ConflictAlert
+      orgSlug={orgSlug}
+      code={event.shortCode}
+      intro={m.events_details_not_saved()}
+      onReloaded={onReloaded}
+    />
+  ) : (
+    <Alert variant="destructive">
+      <AlertDescription>
+        <p>{m.events_details_not_saved()}</p>
+        <p>{errorMessage(error)}</p>
+      </AlertDescription>
+    </Alert>
   )
 }
 
