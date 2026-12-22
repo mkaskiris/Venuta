@@ -1,9 +1,9 @@
 import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import type { Profile } from '@venuta/core'
-import { profileLimits } from '@venuta/core/rules'
+import { type ProfileInput, profileLimits } from '@venuta/core/rules'
 import { type FormEvent, useState } from 'react'
+import { ImagePicker } from '#/components/image-picker'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
@@ -11,6 +11,7 @@ import { Label } from '#/components/ui/label'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import { AuthCard } from '#/modules/identity/auth-card'
+import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -28,7 +29,7 @@ export const Route = createFileRoute('/profile')({
   component: ProfilePage,
 })
 
-type Field = keyof Profile
+type Field = keyof ProfileInput
 
 const fieldError: Record<Field, () => string> = {
   name: m.profile_name_invalid,
@@ -46,6 +47,15 @@ function ProfilePage() {
   const [pending, setPending] = useState(false)
   const [invalid, setInvalid] = useState<Field[]>([])
   const [outcome, setOutcome] = useState<'saved' | 'failed' | null>(null)
+
+  async function savePhoto(file: File | null) {
+    const { photoUrl } = await client.profile.setPhoto({ file })
+    queryClient.setQueryData(
+      orpc.profile.get.queryKey(),
+      (current) => current && { ...current, photoUrl },
+    )
+    queryClient.setQueryData(orpc.me.queryKey(), (current) => current && { ...current, photoUrl })
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -80,9 +90,18 @@ function ProfilePage() {
       description={m.profile_description()}
       footer={<Link to="/">{m.profile_back_home()}</Link>}
     >
-      {/* Keyed by the saved values, so the inputs show them after a save. */}
+      <ImagePicker
+        label={m.profile_photo()}
+        preview={<PersonAvatar person={profile} size="xl" />}
+        hasImage={profile.photoUrl !== null}
+        ratio="1:1"
+        outputWidth={1024}
+        round
+        save={savePhoto}
+      />
+      {/* Keyed by the values it saves, so the inputs show them after a save and keep edits when the photo changes. */}
       <form
-        key={JSON.stringify(profile)}
+        key={JSON.stringify([profile.name, profile.headline, profile.company])}
         method="post"
         onSubmit={onSubmit}
         className="grid gap-4"

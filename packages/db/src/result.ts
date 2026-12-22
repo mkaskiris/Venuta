@@ -67,6 +67,11 @@ export type BusinessErrorCode =
   | 'LAST_TICKET_TYPE'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
+  | 'IMAGE_TOO_LARGE'
+  /** The file isn't a JPEG, PNG or WebP. */
+  | 'IMAGE_UNSUPPORTED'
+  /** The image would take too much memory to decode. */
+  | 'IMAGE_TOO_MANY_PIXELS'
 
 /**
  * What a repository or service returns when it can fail in an expected way:

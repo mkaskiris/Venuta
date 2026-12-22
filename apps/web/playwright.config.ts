@@ -10,6 +10,21 @@ process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_e2e_only_not_a_secret'
 const port = Number(process.env.E2E_PORT ?? 3000)
 const appUrl = `http://localhost:${port}`
 
+// Without a bucket in the environment (no RustFS), images go to an in-memory stand-in.
+const imageStorePort = port + 1
+const needsImageStore = !process.env.S3_ENDPOINT
+if (needsImageStore) {
+  const endpoint = `http://localhost:${imageStorePort}`
+  Object.assign(process.env, {
+    S3_ENDPOINT: endpoint,
+    S3_REGION: 'us-east-1',
+    S3_BUCKET: 'venuta',
+    S3_ACCESS_KEY_ID: 'e2e',
+    S3_SECRET_ACCESS_KEY: 'not-a-secret',
+    IMAGE_BASE_URL: `${endpoint}/venuta`,
+  })
+}
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -23,11 +38,16 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   // The built app, not `vite dev`: dev compiles modules on first request, which
   // under parallel workers outlasts expect timeouts on client-fetched data.
-  webServer: {
-    // strictPort: on a busy port, fail rather than serve on another one Playwright never polls.
-    command: `pnpm build && vite preview --port ${port} --strictPort`,
-    url: appUrl,
-    reuseExistingServer: !process.env.CI,
-    timeout: 300_000,
-  },
+  webServer: [
+    {
+      // strictPort: on a busy port, fail rather than serve on another one Playwright never polls.
+      command: `pnpm build && vite preview --port ${port} --strictPort`,
+      url: appUrl,
+      reuseExistingServer: !process.env.CI,
+      timeout: 300_000,
+    },
+    ...(needsImageStore
+      ? [{ command: `node e2e/image-store.mjs ${imageStorePort}`, port: imageStorePort }]
+      : []),
+  ],
 })

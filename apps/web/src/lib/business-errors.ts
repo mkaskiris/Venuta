@@ -16,6 +16,9 @@ export type BusinessErrorCatalog<C extends string> = Record<
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export const businessErrors = {
+  IMAGE_TOO_LARGE: { status: 422, message: m.image_too_large() },
+  IMAGE_UNSUPPORTED: { status: 422, message: m.image_unsupported() },
+  IMAGE_TOO_MANY_PIXELS: { status: 422, message: m.image_too_many_pixels() },
   EVENT_CONFLICT: { status: 409, message: m.events_conflict() },
   EVENT_HAS_REGISTRATIONS: { status: 409, message: m.events_has_registrations() },
   EVENT_STARTED: { status: 409, message: m.events_started_error() },

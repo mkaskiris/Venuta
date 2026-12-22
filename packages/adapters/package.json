@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./images": "./src/images/index.ts",
     "./mail": "./src/mail/index.ts",
     "./payments": "./src/payments/index.ts"
   },
@@ -12,6 +13,7 @@
   },
   "dependencies": {
     "@venuta/core": "workspace:*",
+    "aws4fetch": "^1.0.20",
     "stripe": "^23.2.0"
   },
   "devDependencies": {

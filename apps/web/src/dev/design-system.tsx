@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '#/components/ui/alert-dialog'
+import { Avatar, type avatarVariants } from '#/components/ui/avatar'
 import { Button, type buttonVariants } from '#/components/ui/button'
 import {
   Card,
@@ -73,6 +74,10 @@ const buttonSizes = every<Variant<VariantProps<typeof buttonVariants>['size']>>(
   'icon-xs': true,
   'icon-sm': true,
   'icon-lg': true,
+})
+const avatarSizes = every<Variant<VariantProps<typeof avatarVariants>['size']>>({
+  sm: true,
+  xl: true,
 })
 const alertVariants = every<Variant<ComponentProps<typeof Alert>['variant']>>({
   default: true,
@@ -237,6 +242,22 @@ export default function DesignSystem() {
             <Label htmlFor="ds-textarea">Textarea</Label>
             <Textarea id="ds-textarea" placeholder="What attendees should know" />
           </div>
+        </div>
+      </PageSection>
+
+      <PageSection
+        title="Avatar"
+        description="The initials show until the image loads, and when there is none."
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {avatarSizes.map((size) => (
+            <Avatar key={size} size={size} src={null}>
+              AL
+            </Avatar>
+          ))}
+          <Avatar size="xl" src="/venuta.svg">
+            V
+          </Avatar>
         </div>
       </PageSection>
 

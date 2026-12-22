@@ -6,6 +6,8 @@
 
 export * from './event/index.ts'
 export * from './identity/index.ts'
+export type { ImageStore } from './images/image-store.ts'
+export { type ImageUrl, imageUrls } from './images/image-url.ts'
 export type {
   EmailAddress,
   EmailAttachment,

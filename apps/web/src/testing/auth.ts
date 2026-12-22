@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
+import { imageUrls } from '@venuta/core'
+import { InMemoryImageStore, InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
 import { type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { type Auth, createAuth } from '#/auth/auth.server'
@@ -9,12 +10,24 @@ import { secondTestDb, testDb } from './db'
 export const testBaseUrl = 'http://localhost:3000'
 export const testSecret = 'test-secret-at-least-32-chars-long!!'
 
-/** A real Better Auth instance on the test database, with mail and Stripe in memory. */
+/** Where the tests' images are served from, with the transformations of a deployed app. */
+export const testImageUrl = imageUrls({
+  baseUrl: 'https://images.venuta.test',
+  transformations: true,
+})
+
+/** A real Better Auth instance on the test database, with mail, images and Stripe in memory. */
 export function createTestAuth() {
   const db = testDb()
   const mailer = new InMemoryMailer()
   const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
-  return { auth, db, mailer, payments: new InMemoryPayments() }
+  return {
+    auth,
+    db,
+    mailer,
+    imageStore: new InMemoryImageStore(),
+    payments: new InMemoryPayments(),
+  }
 }
 
 /**
@@ -28,13 +41,15 @@ export function onOwnConnection(context: ORPCContext): ORPCContext {
 
 /** The oRPC context for a call made with `headers`. */
 export function testContext(
-  { auth, db, mailer, payments }: ReturnType<typeof createTestAuth>,
+  { auth, db, mailer, imageStore, payments }: ReturnType<typeof createTestAuth>,
   headers = new Headers(),
 ): ORPCContext {
   return {
     getDb: () => db,
     getAuth: () => auth,
     mailer,
+    imageStore,
+    imageUrl: testImageUrl,
     payments,
     baseUrl: testBaseUrl,
     headers,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
+import { InMemoryImageStore, InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
 import { sql } from 'drizzle-orm'
 import { describe, expect, inject, it } from 'vitest'
 import { newSignUp, testBaseUrl, testSecret } from '#/testing/auth'
@@ -23,6 +23,8 @@ describe('request scope', () => {
       createRequestScope({
         databaseUrl: url.toString(),
         mailer: new InMemoryMailer(),
+        imageStore: new InMemoryImageStore(),
+        imageUrl: (key) => key,
         payments: new InMemoryPayments(),
         baseUrl: testBaseUrl,
         secret: testSecret,
@@ -51,6 +53,8 @@ describe('request scope', () => {
     const scope = createRequestScope({
       databaseUrl: 'postgres://nobody@127.0.0.1:1/none',
       mailer: new InMemoryMailer(),
+      imageStore: new InMemoryImageStore(),
+      imageUrl: (key) => key,
       payments: new InMemoryPayments(),
       baseUrl: testBaseUrl,
       secret: testSecret,

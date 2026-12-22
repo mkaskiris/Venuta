@@ -23,6 +23,8 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Auth | **Better Auth** + organization and email OTP plugins | Enterprise SSO later via its SSO plugin or WorkOS |
 | Payments | **Stripe Connect** (direct charges, Accounts v2) via the **`stripe`** SDK + manual Stripe Tax Rates | Each Org is the seller; VAT rate per Ticket Type, no Stripe Tax ([ADR 0006](adr/0006-orgs-sell-their-own-tickets.md)). Receipts and invoices come from Stripe |
 | Email | **`Mailer`** interface, templates in **React Email** | Adapters picked by env: `LocalMailer` → Mailpit (dev, preview), in-memory (tests), `ResendMailer` (production) |
+| Image storage | **`ImageStore`** interface over the S3 API, signed with **`aws4fetch`** | One adapter, `S3ImageStore`: R2 when deployed, **RustFS** locally; in-memory (tests). Uploads go through the Worker ([ADR 0009](adr/0009-images-upload-through-the-worker.md)) |
+| Image cropping | **`react-easy-crop`** | In `ImagePicker`, which every image slot uses; it encodes the crop on a canvas |
 | Dates and time zones | **Temporal** via `temporal-polyfill` | [ADR 0003](adr/0003-temporal-for-dates-and-time-zones.md) |
 | Calendar | `ics` files, Google/Microsoft calendar links | |
 | QR and check-in | `qrcode`; scanning with `BarcodeDetector` + a JS fallback (e.g. `qr-scanner`) | Staff check in from the web app in a phone browser. Tests decode generated codes with `jsqr` |
@@ -90,7 +92,7 @@ Two Neon projects, because Neon API keys cannot be scoped to a branch:
 
 ### Local development
 
-`docker-compose.yml` runs Postgres (`pgvector/pgvector`, same major version as Neon) and Mailpit. `wrangler dev` points the Hyperdrive binding at local Postgres, so app code is identical in every environment. For realistic data, use a `venuta-nonprod` `dev-*` branch.
+`docker-compose.yml` runs Postgres (`pgvector/pgvector`, same major version as Neon), Mailpit and RustFS, with a publicly readable `venuta` bucket. `wrangler dev` points the Hyperdrive binding at local Postgres, so app code is identical in every environment. For realistic data, use a `venuta-nonprod` `dev-*` branch.
 
 ### Environments (planned)
 
@@ -105,7 +107,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 
 ### CI (GitHub Actions)
 
-- **Every push to a PR** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. Required to merge, on a branch up to date with `main`, so `main` gets only tested commits.
+- **Every push to a PR** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. `verify` also starts the compose file's RustFS; Playwright uses an in-memory stand-in (`apps/web/e2e/image-store.mjs`), as does any run without `S3_ENDPOINT`. Required to merge, on a branch up to date with `main`, so `main` gets only tested commits.
 - **Planned, PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright against it.
 - **Planned, push to `main`:** migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
 - **`v*` tag:** rehearse migrations on `migrate-check-*` → migrate prod → deploy prod → wait for `/api/health` to report the tag → smoke tests → GitHub Release.

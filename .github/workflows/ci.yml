@@ -92,9 +92,21 @@ jobs:
       - name: knip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm knip
+      # The adapter tests' bucket, set up as for local development. A step, since a service container
+      # can't read the setup from the compose file.
+      - name: RustFS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: docker compose up -d --wait rustfs
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test
+        env:
+          S3_ENDPOINT: http://localhost:9000
+          S3_REGION: us-east-1
+          S3_BUCKET: venuta
+          S3_ACCESS_KEY_ID: venuta
+          S3_SECRET_ACCESS_KEY: venuta-local
+          IMAGE_BASE_URL: http://localhost:9000/venuta
       - name: Tooling tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test:tooling

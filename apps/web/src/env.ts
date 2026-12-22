@@ -14,6 +14,16 @@ export const env = createEnv({
     STRIPE_SECRET_KEY: z.string().min(1).optional(),
     /** Signs deliveries to the Connect webhook endpoint; unset, the endpoint answers 404. */
     STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+    /** The bucket for uploaded images. While any of these is unset, uploading throws. */
+    S3_ENDPOINT: z.url().optional(),
+    S3_REGION: z.string().min(1).optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    /** Public address of the bucket; an image's URL is this plus its key. */
+    IMAGE_BASE_URL: z.url().optional(),
+    /** Serves images through Cloudflare's /cdn-cgi/image, which must be on for IMAGE_BASE_URL's zone. */
+    IMAGE_TRANSFORMATIONS: z.stringbool().default(false),
   },
 
   /**

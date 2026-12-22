@@ -5,6 +5,7 @@ export {
   findPersonsAsShown,
   getOrCreateProfile,
   type Profile,
+  setProfilePhoto,
   updateProfile,
 } from './profile.ts'
 export { type ProfileInput, profileInput, profileLimits, startingProfile } from './profile-input.ts'

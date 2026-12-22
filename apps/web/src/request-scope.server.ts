@@ -1,11 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { Mailer, Payments } from '@venuta/core'
+import type { ImageStore, ImageUrl, Mailer, Payments } from '@venuta/core'
 import { type Db, openRequestDb } from '@venuta/db'
 import { type Auth, createAuth } from '#/auth/auth.server'
 
 export interface RequestScopeConfig {
   databaseUrl: string
   mailer: Mailer
+  imageStore: ImageStore
+  imageUrl: ImageUrl
   payments: Payments
   baseUrl: string
   secret: string
@@ -21,6 +23,8 @@ export interface RequestScope {
   getDb(): Db
   getAuth(): Auth
   mailer: Mailer
+  imageStore: ImageStore
+  imageUrl: ImageUrl
   payments: Payments
   /** Public origin of the app, e.g. http://localhost:3000. */
   baseUrl: string
@@ -40,6 +44,8 @@ export function createRequestScope(config: RequestScopeConfig): RequestScope {
     getDb: () => open().db,
     getAuth: () => open().auth,
     mailer: config.mailer,
+    imageStore: config.imageStore,
+    imageUrl: config.imageUrl,
     payments: config.payments,
     baseUrl: config.baseUrl,
     async close() {
