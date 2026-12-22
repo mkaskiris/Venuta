@@ -8,7 +8,10 @@ const script = fileURLToPath(new URL('./thread-stats.mjs', import.meta.url))
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
 const run = (...args) => {
-  const { stdout, stderr, status } = spawnSync('node', [script, ...args], { encoding: 'utf8' })
+  const { stdout, stderr, status } = spawnSync('node', [script, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, CODEX_HOME: fixture('codex') },
+  })
   assert.equal(status, 0, stderr)
   return stdout
 }
@@ -51,15 +54,27 @@ test('--all reports each factory step, its subagents and the total, with API-pri
   ])
   // Haiku 5.5: 100k in × $0.10 + 100k out × $0.50.
   assert.deepEqual(r.review, ['review', 'haiku-5-5', '0.5 min', '100k', '100k', '0', '0', '$0.06'])
+  // Astra, matched by the job's folder: 100k in × $8 + 100k cache read × $0.40 + 1k out × $40, then a
+  // request over 272k at 2x input and 1.5x output. The repeated count is one request.
+  assert.deepEqual(r['review (Codex)'], [
+    'c0de0001',
+    'gpt-6.3-astra high',
+    '2.0 min',
+    '200k',
+    '2k',
+    '300k',
+    '0',
+    '$2.70',
+  ])
   assert.deepEqual(r['**Total**'], [
-    '2 sessions',
+    '3 sessions',
     '',
-    '3.5 min',
-    '100k',
-    '104k',
-    '220k',
+    '5.5 min',
+    '300k',
+    '106k',
+    '520k',
     '30k',
-    '$0.34',
+    '$3.04',
   ])
 })
 
@@ -86,4 +101,22 @@ test('a thread that shipped several PRs is reported as a whole', () => {
   ])
   assert.match(out, /31\.0 min from first to last message/)
   assert.match(out, /waiting on you 29\.0 min/)
+})
+
+test('a session counts the Codex agents it delegated to, matched by their task', () => {
+  const out = run('--dir', fixture('delegating'), 'session')
+  const r = rows(out)
+  assert.deepEqual(r['review (Codex)'], [
+    'Review round 0',
+    'gpt-6.3-astra high',
+    '2.0 min',
+    '200k',
+    '2k',
+    '300k',
+    '0',
+    '$2.70',
+  ])
+  assert.deepEqual(r['**Total**'].slice(0, 3), ['subagent runs: 1', '', '4.0 min'])
+  assert.equal(r['**Total**'][7], '$2.72')
+  assert.doesNotMatch(out, /No price/)
 })
