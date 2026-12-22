@@ -24,7 +24,7 @@ function validate(role, { model, effort }) {
   if (!efforts.includes(effort)) fail(`effort must be one of ${efforts.join(', ')}`)
   if (
     claudeFamily(model) === 'haiku' &&
-    role !== 'venuta-scout' &&
+    !['venuta-scout', 'venuta-merge-gate'].includes(role) &&
     !role.startsWith('venuta-reviewer-')
   )
     fail('Haiku is read-only')

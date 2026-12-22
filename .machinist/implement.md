@@ -13,8 +13,7 @@ an interactive session, without anyone to ask.
 3. **Nobody can answer.** Where a step asks the user, waits for a reply or needs sign-off, the
    ticket's Decisions answer it first. Otherwise take the step's ➡️ answer (the YAGNI one, the
    library's default) and add it to `assumptions.md`, one line each.
-4. **Do the subagents' work yourself.** Where a step hands work to `venuta-scout` or a builder,
-   do it in this session.
+4. **Work alone.** Do every step in this session, and start no subagents.
 5. **Load the skills the change reaches**, before editing: `venuta-tdd` always; `venuta-auth` for
    auth, Org, Member or invitation flows; `venuta-payments` for Stripe; `venuta-web-data` for
    loaders, queries, oRPC procedures and what a form does after a save; `venuta-e2e` for any
