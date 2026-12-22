@@ -66,6 +66,9 @@ export function eventRegistrationsQuery(
   })
 }
 
+/** How often a page showing seats rechecks those another Member changed; TanStack Query skips hidden tabs. */
+export const livePolling = { refetchInterval: 5_000 }
+
 /** How many of the Org's Event's active seats are checked in, out of all of them. */
 export function eventAttendanceQuery(orgSlug: string, code: string) {
   return orpc.event.attendance.queryOptions({ input: { orgSlug, code } })

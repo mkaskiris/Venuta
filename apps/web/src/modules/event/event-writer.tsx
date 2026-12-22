@@ -1,5 +1,6 @@
 import { isDefinedError } from '@orpc/client'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { admitsCheckIns } from '@venuta/core/rules'
 import { useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -45,6 +46,18 @@ export function useEventWriter(orgSlug: string, event: Event) {
 /** Only picks the view: the server decides what an ended Event refuses. */
 export function hasEnded(event: Event) {
   return new Date(event.endsAt) <= new Date()
+}
+
+/** Only picks the view: the server decides by its own clock. */
+export function checkInOpen(event: Event) {
+  return admitsCheckIns(
+    {
+      status: event.status,
+      endsAt: new Date(event.endsAt),
+      inPerson: event.location.kind === 'in_person',
+    },
+    new Date(),
+  )
 }
 
 /**
