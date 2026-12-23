@@ -60,6 +60,7 @@ const attendanceLabels = {
  * it to the active seats checked in or not, and checks seats in or undoes their Check-in;
  * owners and admins (`canCancel`) cancel one and get the Stripe link of each one needing a
  * refund, and of each invoice whose refund should have a credit note.
+ * Until a new search or filter answers, the last results stay on screen but can't be used.
  */
 export function AttendeeList({
   orgSlug,
@@ -81,7 +82,18 @@ export function AttendeeList({
   })
   const totals = useQuery({ ...eventAttendanceQuery(orgSlug, event.shortCode), ...livePolling })
   const liveCount = totals.data ? m.attendees_attendance(totals.data) : null
-  const pages = registrations.data?.pages
+  // Not `placeholderData`: a failed search drops it, and each refresh after that brings it back.
+  const [shown, setShown] = useState<{
+    results: NonNullable<typeof registrations.data>
+    search: string
+    attendance: AttendanceFilter | undefined
+  }>()
+  if (registrations.data && registrations.data !== shown?.results)
+    setShown({ results: registrations.data, search: search.trim(), attendance })
+  const outdated = shown !== undefined && !registrations.data
+  const failed =
+    registrations.isError || (registrations.isPending && registrations.errorUpdateCount > 0)
+  const pages = shown?.results.pages
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
   // Every page counts the whole Event; the first is always loaded.
   const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
@@ -221,7 +233,7 @@ export function AttendeeList({
           {m.attendees_needs_refund_count({ count: needsRefundCount })}
         </p>
       ) : null}
-      {registrations.isError ? (
+      {failed ? (
         <Alert variant="destructive">
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
@@ -270,44 +282,53 @@ export function AttendeeList({
           />
         ) : null}
       </div>
-      {registrations.isPending ? (
+      {registrations.isPending && !shown ? (
         <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
       ) : null}
-      {pages && data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {search.trim()
-            ? m.attendees_search_empty({ search: search.trim() })
-            : attendance
-              ? m.attendees_attendance_empty()
-              : m.attendees_empty()}
-        </p>
-      ) : null}
-      {data.length ? (
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : null}
+      {/* Outside the inert results, which assistive technology skips. */}
+      <p aria-live="polite" className="sr-only">
+        {outdated && !failed ? m.attendees_updating() : null}
+      </p>
+      <div
+        inert={outdated}
+        className={outdated ? 'opacity-50 transition-opacity delay-200' : undefined}
+      >
+        {shown && data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {shown.search
+              ? m.attendees_search_empty({ search: shown.search })
+              : shown.attendance
+                ? m.attendees_attendance_empty()
+                : m.attendees_empty()}
+          </p>
+        ) : null}
+        {data.length ? (
+          <Table>
+            <TableHeader>
+              {table.getHeaderGroups().map((group) => (
+                <TableRow key={group.id}>
+                  {group.headers.map((header) => (
+                    <TableHead key={header.id}>
+                      {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id}>
+                  {row.getAllCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : null}
+      </div>
       <LoadMore query={registrations} />
     </section>
   )

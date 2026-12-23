@@ -10,5 +10,12 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/attendees')({
 
 function Attendees() {
   const { writer, manager } = useEventWorkspace()
-  return <AttendeeList orgSlug={writer.orgSlug} event={writer.event} canCancel={manager} />
+  return (
+    <AttendeeList
+      key={writer.event.id}
+      orgSlug={writer.orgSlug}
+      event={writer.event}
+      canCancel={manager}
+    />
+  )
 }

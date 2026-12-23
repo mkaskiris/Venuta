@@ -398,6 +398,7 @@
   "attendees_attendance_checked_in": "Checked in",
   "attendees_attendance_not_checked_in": "Not checked in",
   "attendees_attendance_empty": "No seats match this filter.",
+  "attendees_updating": "Updating the list…",
   "attendees_name": "Name",
   "attendees_unnamed": "Unnamed",
   "attendees_unassigned": "Unassigned",
