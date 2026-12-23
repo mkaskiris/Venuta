@@ -55,6 +55,7 @@ export {
   findSpeakerMatches,
   listSpeakers,
   removeSpeaker,
+  reorderSpeakers,
   type Speaker,
   setSpeakerPhoto,
   updateSpeaker,

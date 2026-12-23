@@ -7,6 +7,7 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query'
 import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rules'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ImagePicker } from '#/components/image-picker'
@@ -43,8 +44,8 @@ interface SpeakersProps {
 }
 
 /**
- * An Event's Speakers, in the order its public page lists them. Owners and admins add, edit and
- * remove them unless `readOnly` says why not, which shows each bio in the list instead.
+ * An Event's Speakers, in the order its public page lists them. Owners and admins add, edit,
+ * move and remove them unless `readOnly` says why not, which shows each bio in the list instead.
  */
 export function Speakers({
   orgSlug,
@@ -57,6 +58,39 @@ export function Speakers({
   const [editing, setEditing] = useState<Speaker | null>(null)
   const removed = editing && !latest.some(({ id }) => id === editing.id)
   const speakers = removed ? [...latest, editing] : latest
+  const queryClient = useQueryClient()
+  const code = event.shortCode
+  const reorder = useMutation(
+    orpc.event.reorderSpeakers.mutationOptions({
+      onSuccess: (_, { speakerIds }) => {
+        const place = ({ id }: Speaker) =>
+          speakerIds.includes(id) ? speakerIds.indexOf(id) : speakerIds.length
+        cacheSpeakers(queryClient, orgSlug, code, (cached) =>
+          [...cached].sort((a, b) => place(a) - place(b)),
+        )
+      },
+      // Awaited, so the refusal shows together with the current list.
+      onError: () =>
+        queryClient.invalidateQueries({ queryKey: speakersQuery(orgSlug, code).queryKey }),
+    }),
+  )
+  const reorderError = errorMessage(reorder.error)
+  /** What a button that swaps the Speakers at `from` and `to` takes. */
+  const swap = (from: number, to: number) => {
+    const [moved, other] = [speakers[from], speakers[to]]
+    const disabled = !moved || !other || reorder.isPending
+    return {
+      variant: 'outline',
+      size: 'icon-sm',
+      // `disabled` would drop the focus the moved Speaker keeps.
+      'aria-disabled': disabled,
+      onClick: () => {
+        if (disabled) return
+        const swapped = speakers.map((each, at) => (at === from ? other : at === to ? moved : each))
+        reorder.mutate({ orgSlug, code, speakerIds: swapped.map(({ id }) => id) })
+      },
+    } as const
+  }
 
   return (
     <section className="space-y-4">
@@ -73,9 +107,14 @@ export function Speakers({
           />
         )}
       </header>
+      {reorderError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{reorderError}</AlertDescription>
+        </Alert>
+      ) : null}
       {speakers.length ? (
         <ul className="divide-y border-y">
-          {speakers.map((speaker) => (
+          {speakers.map((speaker, index) => (
             <li key={speaker.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
               <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
                 <PersonAvatar person={speaker} size="sm" />
@@ -89,6 +128,18 @@ export function Speakers({
               </div>
               {readOnly ? null : (
                 <div className="flex gap-2">
+                  <Button
+                    {...swap(index, index - 1)}
+                    aria-label={m.speakers_move_up({ name: speaker.name })}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    {...swap(index, index + 1)}
+                    aria-label={m.speakers_move_down({ name: speaker.name })}
+                  >
+                    <ArrowDown />
+                  </Button>
                   <SpeakerDialog
                     orgSlug={orgSlug}
                     event={event}
