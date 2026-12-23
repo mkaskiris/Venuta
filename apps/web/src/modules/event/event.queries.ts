@@ -53,8 +53,9 @@ export function speakersQuery(orgSlug: string, code: string) {
 
 /** The Speakers to offer for a name. Not cached past its use: one added or removed since changes them. */
 export function speakerMatchesQuery(orgSlug: string, code: string, search: string) {
-  return orpc.event.speakerMatches.queryOptions({
-    input: { orgSlug, code, search },
+  return orpc.event.speakerMatches.infiniteOptions({
+    input: (cursor: string | undefined) => ({ orgSlug, code, search, cursor }),
+    ...paging,
     gcTime: 0,
     staleTime: 0,
   })

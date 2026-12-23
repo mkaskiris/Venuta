@@ -654,13 +654,16 @@ export const event = {
     }),
 
   /** The Org's Speakers named like `search` who aren't on its Event with short code `code` yet. */
-  speakerMatches: orgScopedWith({ code, search: searchInput }).handler(
+  speakerMatches: orgScopedWith({ code, search: searchInput, ...pageInput.shape }).handler(
     async ({ context, input }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const { org, getDb } = context
-      const found = await findSpeakerMatches(getDb(), org.id, input.code, input.search)
+      const found = await findSpeakerMatches(getDb(), org.id, input.code, input.search, input)
       if (!found) throw new ORPCError('NOT_FOUND')
-      return found.map((speaker) => withPhotoUrl(context, speaker))
+      return {
+        items: found.items.map((speaker) => withPhotoUrl(context, speaker)),
+        nextCursor: found.nextCursor,
+      }
     },
   ),
 

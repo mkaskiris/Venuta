@@ -280,6 +280,29 @@ test('an owner picks a Speaker from an earlier Event by name, or adds a new one 
   await expect(speakers(page)).toHaveCount(4)
 })
 
+test('an owner loads the matches past the first page without saving the form', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const earlier = await createEvent(owner, org, { title: 'Tech Summit 2098' })
+  const numbers = Array.from({ length: 21 }, (_, index) => String(index + 1).padStart(2, '0'))
+  await Promise.all(numbers.map((n) => addSpeaker(owner, org, earlier, { name: `Ada ${n}` })))
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const matches = dialog.getByRole('listitem')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill('ada')
+  await expect(matches).toHaveCount(20)
+  await settled(dialog)
+  await shot('first-page')
+  await dialog.getByRole('button', { name: 'Load more' }).click()
+  await expect(matches).toHaveCount(21)
+  await matches.getByRole('button', { name: 'Ada 21' }).click()
+  await expect(speakers(page)).toHaveText([/Ada 21/])
+})
+
 test('staff see the Speakers with their bio but cannot change them', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })

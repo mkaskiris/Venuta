@@ -1,8 +1,8 @@
 import { useForm } from '@tanstack/react-form'
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
-  useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
@@ -10,6 +10,7 @@ import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rul
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ImagePicker } from '#/components/image-picker'
+import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -316,16 +317,16 @@ function SpeakerMatches({
   onPick: (speakerId: string) => void
 }) {
   const search = name.trim()
-  const { data, isError } = useQuery({
+  const found = useInfiniteQuery({
     ...speakerMatchesQuery(orgSlug, event.shortCode, search),
     enabled: search !== '',
     placeholderData: keepPreviousData,
   })
-  const matches = (search && data) || []
+  const matches = (search && found.data?.pages.flatMap((page) => page.items)) || []
   return (
     <>
       <p aria-live="polite" className="text-sm text-muted-foreground not-empty:mt-2">
-        {isError ? m.speakers_matches_failed() : matches.length ? m.speakers_matches() : null}
+        {found.isError ? m.speakers_matches_failed() : matches.length ? m.speakers_matches() : null}
       </p>
       {matches.length ? (
         <ul className="mt-2 max-h-52 divide-y overflow-y-auto rounded-md border">
@@ -346,6 +347,11 @@ function SpeakerMatches({
             </li>
           ))}
         </ul>
+      ) : null}
+      {matches.length && !found.isPlaceholderData ? (
+        <div className="mt-2 empty:hidden">
+          <LoadMore query={found} />
+        </div>
       ) : null}
       {error ? (
         <div className="mt-2">

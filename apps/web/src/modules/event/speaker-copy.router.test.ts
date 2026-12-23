@@ -47,8 +47,9 @@ function speakersOf(org: Org, code: string, imageStore: InMemoryImageStore) {
   }
 }
 
-function matches(context: ORPCContext, { slug, code }: EventKey, search: string) {
-  return call(event.speakerMatches, { orgSlug: slug, code, search }, { context })
+async function matches(context: ORPCContext, { slug, code }: EventKey, search: string) {
+  const page = await call(event.speakerMatches, { orgSlug: slug, code, search }, { context })
+  return page.items
 }
 
 function copy(context: ORPCContext, { slug, code }: EventKey, speakerId: string) {
@@ -121,6 +122,26 @@ describe('event.speakerMatches', () => {
 
     await current.remove(renamed)
     expect(await current.matches('ada')).toMatchObject([{ id: original.id }])
+  })
+
+  it('reaches every match a page at a time, also those with the same name', async () => {
+    const { org, earlier, original } = await twoEvents()
+    const others = [await earlier.add(), await earlier.add(), await earlier.add({ name: 'Adam' })]
+
+    const found: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = await call(
+        event.speakerMatches,
+        { orgSlug: org.slug, code: org.code, search: 'ad', cursor, limit: 1 },
+        { context: org.owner },
+      )
+      found.push(...page.items.map(({ id }) => id))
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+
+    expect(found).toHaveLength(4)
+    expect(new Set(found)).toEqual(new Set([original, ...others].map(({ id }) => id)))
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {

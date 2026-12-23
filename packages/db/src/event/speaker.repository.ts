@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, notInArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, notInArray, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
+import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
 import {
   type EventTx,
@@ -96,15 +97,14 @@ export function listOfDraft(
     .orderBy(...listOrder)
 }
 
-const matchLimit = 20
-
 /** The Org's Speakers named like `text` and not on the Event `eventId`, each as most recently added. */
 export async function listMatching(
   db: Db,
   orgId: string,
   eventId: string,
   text: string,
-): Promise<SpeakerSummaryRow[]> {
+  { cursor, limit }: PageRequest,
+): Promise<Page<SpeakerSummaryRow>> {
   const ofOrg = eq(eventSpeaker.organizationId, orgId)
   const alreadyAdded = db
     .select({ speakerId: eventSpeaker.speakerId })
@@ -116,12 +116,18 @@ export async function listMatching(
     .where(and(ofOrg, notInArray(eventSpeaker.speakerId, alreadyAdded)))
     .orderBy(eventSpeaker.speakerId, desc(eventSpeaker.createdAt), desc(eventSpeaker.id))
     .as('latest')
-  return db
+  // Scoped to the Org, so another Org's cursor matches nothing.
+  const at = sql`(select ${eventSpeaker.name} from ${eventSpeaker} where ${and(ofOrg, eq(eventSpeaker.id, cursor ?? ''))})`
+  const after = cursor
+    ? or(gt(latest.name, at), and(eq(latest.name, at), gt(latest.id, cursor)))
+    : undefined
+  const rows = await db
     .select()
     .from(latest)
-    .where(contains(latest.name, text))
+    .where(and(contains(latest.name, text), after))
     .orderBy(asc(latest.name), asc(latest.id))
-    .limit(matchLimit)
+    .limit(limit + 1)
+  return toPage(rows, limit)
 }
 
 /** The Speaker `id` of any of the Org's Events, with the `speakerId` their copies share. */

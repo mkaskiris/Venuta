@@ -4,6 +4,7 @@ import * as speakers from '@venuta/db/event/speaker.repository'
 import type { ImageRefusal } from '../images/image-check.ts'
 import type { ImageStore } from '../images/image-store.ts'
 import { copyImage, discardImage, storeImage } from '../images/stored-image.ts'
+import type { PageInput } from '../page.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { SpeakerInput } from './speaker-input.ts'
 
@@ -37,11 +38,19 @@ export function addSpeaker(
 }
 
 /** The Speakers `copySpeaker` can add for the name `search`. Callers check the Member may. */
-export async function findSpeakerMatches(db: Db, orgId: string, shortCode: string, search: string) {
+export async function findSpeakerMatches(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  search: string,
+  page: PageInput,
+) {
   const event = await events.findByShortCode(db, orgId, shortCode)
   if (!event) return undefined
   const text = search.trim()
-  return text ? speakers.listMatching(db, orgId, event.id, text) : []
+  return text
+    ? speakers.listMatching(db, orgId, event.id, text, page)
+    : { items: [], nextCursor: null }
 }
 
 /**
