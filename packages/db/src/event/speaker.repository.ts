@@ -96,13 +96,9 @@ export function listOfDraft(
     .orderBy(...listOrder)
 }
 
-/** The most Speakers `listMatching` returns; a longer name narrows them. */
 const matchLimit = 20
 
-/**
- * The Org's Speakers whose name contains `text`, by name. Each human appears once, as they were
- * most recently added to an Event, unless they are on the Event `eventId` already.
- */
+/** The Org's Speakers named like `text` and not on the Event `eventId`, each as most recently added. */
 export async function listMatching(
   db: Db,
   orgId: string,
@@ -141,7 +137,6 @@ export async function findOfOrg(
   return found
 }
 
-/** Whether a copy of the human `speakerId` is on the Event. */
 export async function isOnEvent(tx: EventTx, of: LockedEvent, speakerId: string): Promise<boolean> {
   const [found] = await tx
     .select({ id: eventSpeaker.id })

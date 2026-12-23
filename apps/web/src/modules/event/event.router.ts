@@ -653,10 +653,7 @@ export const event = {
       return withPhotoUrl(context, orThrow(result, errors))
     }),
 
-  /**
-   * The Org's Speakers on its other Events whose name contains `search`, to copy to the Event
-   * with short code `code`: each human once, with the details most recently added.
-   */
+  /** The Org's Speakers named like `search` who aren't on its Event with short code `code` yet. */
   speakerMatches: orgScopedWith({ code, search: searchInput }).handler(
     async ({ context, input }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
@@ -667,10 +664,7 @@ export const event = {
     },
   ),
 
-  /**
-   * Adds a copy of the Speaker `speakerId` of another of the Org's Events, and of their photo, at
-   * the end of the list of its Event with short code `code`.
-   */
+  /** Adds a copy of the Speaker `speakerId` of another of the Org's Events to the one with `code`. */
   copySpeaker: orgScopedWith({ code, speakerId })
     .errors(errorsFor('SPEAKER_ALREADY_ADDED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {

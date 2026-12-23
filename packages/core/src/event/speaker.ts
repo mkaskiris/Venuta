@@ -36,11 +36,7 @@ export function addSpeaker(
   })
 }
 
-/**
- * The Org's Speakers whose name contains `search`, to copy to its Event with `shortCode`: each
- * human once, as most recently added, and none already on it. Undefined when the Org has no such
- * Event. Callers check the Member may.
- */
+/** The Speakers `copySpeaker` can add for the name `search`. Callers check the Member may. */
 export async function findSpeakerMatches(db: Db, orgId: string, shortCode: string, search: string) {
   const event = await events.findByShortCode(db, orgId, shortCode)
   if (!event) return undefined
@@ -49,9 +45,8 @@ export async function findSpeakerMatches(db: Db, orgId: string, shortCode: strin
 }
 
 /**
- * Adds a copy of the Speaker `id` of any of the Org's Events at the end of the list of its Event
- * with `shortCode`, as the same human and with their own copy of the photo. Returns undefined
- * when the Org has no such Speaker or Event. Callers check the Member may.
+ * Adds the Speaker `id` of another of the Org's Events, as the same human and with their own copy
+ * of the photo, as `addSpeaker` adds a new one.
  */
 export async function copySpeaker(
   db: Db,

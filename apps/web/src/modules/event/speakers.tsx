@@ -179,7 +179,7 @@ function SpeakerDialog({
   const copy = useMutation(
     orpc.event.copySpeaker.mutationOptions({
       onSuccess: onSaved,
-      // A refusal means the Speakers changed elsewhere, so the list and the matches are outdated.
+      // A refusal means the Speakers changed elsewhere.
       onError: () => {
         void queryClient.invalidateQueries({ queryKey: speakersQuery(orgSlug, code).queryKey })
         void queryClient.invalidateQueries({ queryKey: orpc.event.speakerMatches.key() })
@@ -302,7 +302,6 @@ function SpeakerDialog({
   )
 }
 
-/** The Org's Speakers on other Events whose name contains `name`, each a button that picks them. */
 function SpeakerMatches({
   orgSlug,
   event,
@@ -380,7 +379,6 @@ function SpeakerForm({
   saving: boolean
   disabled: boolean
   error: string | null
-  /** What shows under the name once typing it pauses. */
   matches: (name: string) => ReactNode
   onSave: (input: SpeakerInput) => void
 }) {
