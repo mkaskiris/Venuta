@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { byAgendaOrder, endsNextDay, lastDayOf, sessionDate } from './agenda.ts'
+import { lastDayOf, sessionDate } from './agenda.ts'
+import { byAgendaOrder, endsNextDay } from './agenda-order.ts'
 
 const athens = (startsAt: string, endsAt = startsAt) => ({
   startsAt: new Date(startsAt),

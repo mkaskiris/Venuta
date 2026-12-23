@@ -1,7 +1,7 @@
-import { type Db, fail, ok, type Result } from '@venuta/db'
+import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as sessions from '@venuta/db/event/session.repository'
-import { byAgendaOrder } from './agenda.ts'
+import { byAgendaOrder } from './agenda-order.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { SessionInput } from './session-input.ts'
 
@@ -48,10 +48,7 @@ export function updateSession(
   version: number,
   { speakerIds, ...values }: SessionInput,
 ): Promise<Result<Session, 'SESSION_CONFLICT' | 'SPEAKER_NOT_ON_EVENT' | EventClosed> | undefined> {
-  const now = new Date()
-  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
-    const refused = await refusalOf(tx, event, id, version, now)
-    if (refused !== null) return refused && fail(refused)
+  return withSession(db, orgId, shortCode, id, version, async (tx, event) => {
     if (!(await allOnEvent(tx, event, speakerIds))) return fail('SPEAKER_NOT_ON_EVENT')
     const updated = await sessions.update(tx, event, id, version, values, speakerIds)
     return updated && ok(updated)
@@ -66,28 +63,30 @@ export function deleteSession(
   id: string,
   version: number,
 ): Promise<Result<null, 'SESSION_CONFLICT' | EventClosed> | undefined> {
-  const now = new Date()
-  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
-    const refused = await refusalOf(tx, event, id, version, now)
-    if (refused !== null) return refused && fail(refused)
+  return withSession(db, orgId, shortCode, id, version, async (tx, event) => {
     await sessions.remove(tx, event, id, version)
     return ok(null)
   })
 }
 
-/** Why the Session `id` can't be written from `version`: undefined when there is none, null when it can. */
-async function refusalOf(
-  tx: events.EventTx,
-  event: events.LockedEvent,
+/** Runs `write` with the Event locked, once it takes edits and has the Session `id` at `version`. */
+function withSession<T, R extends BusinessErrorCode = never>(
+  db: Db,
+  orgId: string,
+  shortCode: string,
   id: string,
   version: number,
-  now: Date,
-) {
-  const closed = closedToEdits(event, now)
-  if (closed) return closed
-  const stored = await sessions.findVersion(tx, event, id)
-  if (stored === undefined) return undefined
-  return stored === version ? null : 'SESSION_CONFLICT'
+  write: (tx: events.EventTx, event: events.LockedEvent) => Promise<Result<T, R> | undefined>,
+): Promise<Result<T, R | 'SESSION_CONFLICT' | EventClosed> | undefined> {
+  const now = new Date()
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    const stored = await sessions.findVersion(tx, event, id)
+    if (stored === undefined) return undefined
+    if (stored !== version) return fail('SESSION_CONFLICT')
+    return write(tx, event)
+  })
 }
 
 async function allOnEvent(tx: events.EventTx, event: events.LockedEvent, speakerIds: string[]) {
