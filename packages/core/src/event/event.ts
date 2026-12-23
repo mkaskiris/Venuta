@@ -58,7 +58,7 @@ export function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) 
 export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
 
 /**
- * Why the Event takes no edits, to it, its Ticket Types or its Speakers, at `now`: it is
+ * Why the Event takes no edits, to it, its Ticket Types, Speakers or Sessions, at `now`: it is
  * Cancelled, or Published and ended. Undefined when it takes them.
  */
 export function closedToEdits(

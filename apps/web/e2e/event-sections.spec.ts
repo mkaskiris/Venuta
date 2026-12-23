@@ -43,6 +43,7 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
     { name: 'Event', path: '/details', current: ['Event', 'Details'], shows: 'Event details' },
     { name: 'Media', path: '/media', current: ['Event', 'Media'], shows: 'Media' },
     { name: 'Speakers', path: '/speakers', current: ['Event', 'Speakers'], shows: 'Speakers' },
+    { name: 'Agenda', path: '/agenda', current: ['Event', 'Agenda'], shows: 'Agenda' },
     { name: 'Tickets', path: '/tickets', current: ['Tickets'], shows: 'Ticket types' },
     { name: 'Attendees', path: '/attendees', current: ['Attendees'], shows: 'Attendees' },
     { name: 'Overview', path: '', current: ['Overview'], shows: 'Tech Summit' },
@@ -100,6 +101,7 @@ test.describe('on a phone', () => {
       'Details',
       'Media',
       'Speakers',
+      'Agenda',
       'Tickets',
       'Attendees',
     ])
@@ -132,7 +134,15 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(`${url}/details`)
     await expect(sheet).toHaveCount(0)
 
-    for (const path of ['', '/details', '/media', '/speakers', '/tickets', '/attendees']) {
+    for (const path of [
+      '',
+      '/details',
+      '/media',
+      '/speakers',
+      '/agenda',
+      '/tickets',
+      '/attendees',
+    ]) {
       await gotoHydrated(page, `${url}${path}`)
       await expect(back(page)).toBeInViewport()
       await expect(trigger).toBeVisible()

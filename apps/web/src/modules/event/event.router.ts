@@ -1,5 +1,6 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
+  addSession,
   addSpeaker,
   addTicketType,
   attendanceFilters,
@@ -13,6 +14,7 @@ import {
   checkInByCode,
   copySpeaker,
   createEvent,
+  deleteSession,
   deleteTicketType,
   editAttendee,
   eventImageSlots,
@@ -26,6 +28,7 @@ import {
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
+  listSessions,
   listSpeakers,
   listTicketCodes,
   listTicketTypes,
@@ -36,6 +39,7 @@ import {
   registerForEvent,
   removeSpeaker,
   searchInput,
+  sessionInput,
   setEventImage,
   setSpeakerPhoto,
   speakerInput,
@@ -45,6 +49,7 @@ import {
   ticketTypeInput,
   undoCheckIn,
   updateEvent,
+  updateSession,
   updateSpeaker,
   updateTicketType,
 } from '@venuta/core'
@@ -65,11 +70,12 @@ import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
 const code = z.string()
-/** The `version` of the Event, Ticket Type or Speaker the change was made from; an outdated one is refused. */
+/** The `version` of the Event, Ticket Type, Speaker or Session the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
 /** The Speaker's `id` on its Event, never the one its copies on other Events share. */
 const speakerId = z.string()
+const sessionId = z.string()
 /** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
 const needsInvoice = z.boolean().default(false)
 
@@ -742,6 +748,59 @@ export const event = {
         context.org.id,
         input.code,
         input.speakerId,
+        input.version,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
+    }),
+
+  /**
+   * The Sessions of the Org's Event with short code `code`, in agenda order. Only its Members
+   * read them: no public read returns a Session.
+   */
+  sessions: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const listed = await listSessions(context.getDb(), context.org.id, input.code)
+    if (!listed) throw new ORPCError('NOT_FOUND')
+    return listed
+  }),
+
+  /** Adds a Session with its Speakers to the agenda of the Org's Event with short code `code`. */
+  addSession: orgScopedWith({ code, session: sessionInput })
+    .errors(errorsFor('SPEAKER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await addSession(context.getDb(), context.org.id, input.code, input.session)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Changes the Session `sessionId` of the Org's Event with short code `code`, its Speakers included. */
+  updateSession: orgScopedWith({ code, sessionId, version, session: sessionInput })
+    .errors(errorsFor('SESSION_CONFLICT', 'SPEAKER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updateSession(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.sessionId,
+        input.version,
+        input.session,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Deletes the Session `sessionId` from the agenda of the Org's Event with short code `code`. */
+  deleteSession: orgScopedWith({ code, sessionId, version })
+    .errors(errorsFor('SESSION_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await deleteSession(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.sessionId,
         input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')

@@ -25,10 +25,14 @@ module.exports = {
       name: 'core-stays-pure',
       severity: 'error',
       comment:
-        'packages/core holds services: business rules and Zod schemas (docs/adr/0001-layering.md). At runtime it may import packages/db (repositories and types) and pure libraries without I/O that docs/STACK.md lists, added to pathNot below (today only `zod`). Everything else is forbidden, including `drizzle-orm` (queries belong in repositories), frameworks and vendor SDKs; depend on an interface in core and implement it in packages/adapters.',
+        'packages/core holds services: business rules and Zod schemas (docs/adr/0001-layering.md). At runtime it may import packages/db (repositories and types) and pure libraries without I/O that docs/STACK.md lists, added to pathNot below (today `zod` and `temporal-polyfill`). Everything else is forbidden, including `drizzle-orm` (queries belong in repositories), frameworks and vendor SDKs; depend on an interface in core and implement it in packages/adapters.',
       from: { path: '^packages/core/src', pathNot: '\\.test\\.ts$' },
       to: {
-        pathNot: ['^packages/core/src', '^packages/db/src', 'node_modules/zod/'],
+        pathNot: [
+          '^packages/core/src',
+          '^packages/db/src',
+          'node_modules/(zod|temporal-polyfill)/',
+        ],
         dependencyTypesNot: ['type-only'],
       },
     },

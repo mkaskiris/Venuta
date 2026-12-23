@@ -69,6 +69,10 @@ export type BusinessErrorCode =
   | 'SPEAKER_CONFLICT'
   /** The same human is on the Event already. */
   | 'SPEAKER_ALREADY_ADDED'
+  /** The Session changed since the write's copy (docs/adr/0005). */
+  | 'SESSION_CONFLICT'
+  /** A Session names a Speaker who was removed from its Event, or was never on it. */
+  | 'SPEAKER_NOT_ON_EVENT'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
   | 'IMAGE_TOO_LARGE'

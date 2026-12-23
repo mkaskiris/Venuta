@@ -34,6 +34,9 @@ const instant = z
 /** Trimmed text of 1 to `max` characters. */
 export const text = (max: number) => z.string().trim().min(1).max(max)
 
+/** Trimmed text of up to `max` characters, blank when left out. */
+export const optionalText = (max: number) => z.string().trim().max(max).default('')
+
 /** Where an Event happens: exactly one of a venue (name and free-text address) or a join link. */
 const eventLocation = z.discriminatedUnion('kind', [
   z.strictObject({

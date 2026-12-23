@@ -1,0 +1,388 @@
+import { call } from '@orpc/server'
+import { sessionDate } from '@venuta/core'
+import { describe, expect, it } from 'vitest'
+import type { ORPCContext } from '#/orpc/procedures'
+import { contextOf, createTestAuth, ownedOrg, refusals, testContext } from '#/testing/auth'
+import {
+  cancelEvent,
+  moveEvent,
+  orgWithPublishedEvent,
+  past,
+  summit,
+  versionOf,
+} from '#/testing/event'
+import { event } from './event.router'
+
+type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
+type SessionFields = typeof lunch & { description?: string; room?: string; speakerIds?: string[] }
+
+const keynote = {
+  title: 'Keynote',
+  description: 'Opens the Event.',
+  day: 1,
+  startsAt: '09:00',
+  endsAt: '10:00',
+  room: 'Hall A',
+}
+const lunch = { title: 'Lunch', day: 1, startsAt: '12:30', endsAt: '13:30' }
+
+function list(context: ORPCContext, org: Org) {
+  return call(event.sessions, { orgSlug: org.slug, code: org.code }, { context })
+}
+
+function add(context: ORPCContext, org: Org, session: SessionFields) {
+  return call(event.addSession, { orgSlug: org.slug, code: org.code, session }, { context })
+}
+
+function update(
+  context: ORPCContext,
+  org: Org,
+  { id, version }: { id: string; version: number },
+  session: SessionFields,
+) {
+  return call(
+    event.updateSession,
+    { orgSlug: org.slug, code: org.code, sessionId: id, version, session },
+    { context },
+  )
+}
+
+function remove(context: ORPCContext, org: Org, { id, version }: { id: string; version: number }) {
+  return call(
+    event.deleteSession,
+    { orgSlug: org.slug, code: org.code, sessionId: id, version },
+    { context },
+  )
+}
+
+function addSpeaker(org: Org, name: string) {
+  return call(
+    event.addSpeaker,
+    { orgSlug: org.slug, code: org.code, speaker: { name } },
+    { context: org.owner },
+  )
+}
+
+function removeSpeaker(org: Org, { id, version }: { id: string; version: number }) {
+  return call(
+    event.removeSpeaker,
+    { orgSlug: org.slug, code: org.code, speakerId: id, version },
+    { context: org.owner },
+  )
+}
+
+/** An Org whose Event has the Speakers Ada and Grace, and a keynote by Ada. */
+async function withKeynote({ draft = false } = {}) {
+  const org = await orgWithPublishedEvent({}, { draft })
+  const ada = await addSpeaker(org, 'Ada')
+  const grace = await addSpeaker(org, 'Grace')
+  const added = await add(org.owner, org, { ...keynote, speakerIds: [ada.id] })
+  return { org, ada, grace, added }
+}
+
+/** What each of the three changes was refused with; false for one that landed. */
+async function changesRefusedWith(
+  context: ORPCContext,
+  org: Org,
+  session: { id: string; version: number },
+  speakerIds: string[] = [],
+) {
+  const taken = { ...lunch, title: 'Taken', speakerIds }
+  const results = await Promise.allSettled([
+    add(context, org, taken),
+    update(context, org, session, taken),
+    remove(context, org, session),
+  ])
+  return results.map((result) => result.status === 'rejected' && result.reason.code)
+}
+
+describe('event.sessions', () => {
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, added } = await withKeynote()
+
+    const listed = list(await contextOf(caller, org), org)
+
+    if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
+    else await expect(listed).resolves.toEqual([added])
+  })
+
+  it('is in agenda order, and empty for an Event without Sessions', async () => {
+    const org = await orgWithPublishedEvent()
+    expect(await list(org.owner, org)).toEqual([])
+
+    await add(org.owner, org, { ...lunch, title: 'Breakfast', day: 2, startsAt: '08:00' })
+    await add(org.owner, org, lunch)
+    await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0 })
+    await add(org.owner, org, keynote)
+
+    const titles = (await list(org.owner, org)).map(({ title }) => title)
+    expect(titles).toEqual(['Dinner', 'Keynote', 'Lunch', 'Breakfast'])
+  })
+})
+
+describe('event.addSession', () => {
+  it('adds one with only a title, day and times, past midnight too', async () => {
+    const org = await orgWithPublishedEvent()
+
+    const party = await add(org.owner, org, {
+      title: '  Party ',
+      day: 1,
+      startsAt: '22:00',
+      endsAt: '01:00',
+    })
+
+    expect(party).toEqual({
+      id: expect.any(String),
+      title: 'Party',
+      description: '',
+      day: 1,
+      startsAt: '22:00',
+      endsAt: '01:00',
+      room: '',
+      speakers: [],
+      version: 0,
+    })
+    expect(await list(org.owner, org)).toEqual([party])
+  })
+
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const org = await orgWithPublishedEvent()
+
+    const added = add(await contextOf(caller, org), org, keynote)
+
+    if (refusal) await expect(added).rejects.toMatchObject({ code: refusal })
+    else await expect(added).resolves.toMatchObject(keynote)
+    expect(await list(org.owner, org)).toHaveLength(refusal ? 0 : 1)
+  })
+})
+
+describe('event.updateSession', () => {
+  it.each(
+    refusals('FORBIDDEN'),
+  )('as %s, every field and the Speakers: refused with %s', async (caller, refusal) => {
+    const { org, ada, grace, added } = await withKeynote()
+    const changed = {
+      title: 'Panel',
+      description: '',
+      day: 2,
+      startsAt: '14:00',
+      endsAt: '15:30',
+      room: 'Hall B',
+    }
+
+    const updated = update(await contextOf(caller, org), org, added, {
+      ...changed,
+      speakerIds: [grace.id, ada.id],
+    })
+
+    if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
+    else {
+      await expect(updated).resolves.toEqual({
+        id: added.id,
+        ...changed,
+        speakers: [
+          { id: grace.id, name: 'Grace' },
+          { id: ada.id, name: 'Ada' },
+        ],
+        version: 1,
+      })
+    }
+    expect(await list(org.owner, org)).toEqual([refusal ? added : await updated])
+  })
+
+  it('outdates other copies even when only the Speakers change', async () => {
+    const { org, added } = await withKeynote()
+
+    const latest = await update(org.owner, org, added, keynote)
+
+    expect(latest).toMatchObject({ speakers: [], version: 1 })
+    await expect(update(org.owner, org, added, keynote)).rejects.toMatchObject({
+      code: 'SESSION_CONFLICT',
+    })
+  })
+})
+
+describe('event.deleteSession', () => {
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, added } = await withKeynote()
+
+    const removed = remove(await contextOf(caller, org), org, added)
+
+    if (refusal) await expect(removed).rejects.toMatchObject({ code: refusal })
+    else await expect(removed).resolves.toBeUndefined()
+    expect(await list(org.owner, org)).toHaveLength(refusal ? 1 : 0)
+  })
+})
+
+describe('a change that is refused', () => {
+  it('leaves a Session that changed since it was loaded, with SESSION_CONFLICT', async () => {
+    const { org, ada, added } = await withKeynote()
+    const latest = await update(org.owner, org, added, { ...keynote, title: 'First save' })
+    await removeSpeaker(org, ada)
+
+    const refused = { code: 'SESSION_CONFLICT', defined: true }
+    await expect(
+      update(org.owner, org, added, { ...keynote, speakerIds: [ada.id] }),
+    ).rejects.toMatchObject(refused)
+    await expect(remove(org.owner, org, added)).rejects.toMatchObject(refused)
+    expect(await list(org.owner, org)).toEqual([latest])
+  })
+
+  it('names Cancelled before ended, and either before an outdated Session', async () => {
+    const { org, added } = await withKeynote()
+    const outdated = { ...added, version: added.version + 1 }
+
+    await moveEvent(org.owner, org.id, past)
+    expect(await changesRefusedWith(org.owner, org, outdated, ['gone'])).toEqual(
+      Array(3).fill('EVENT_ENDED'),
+    )
+
+    // Only an Event that hasn't started can be cancelled.
+    await moveEvent(org.owner, org.id, {
+      startsAt: new Date('2099-05-20T06:00:00Z'),
+      endsAt: new Date('2099-05-20T14:00:00Z'),
+    })
+    await cancelEvent(org.owner, org, await versionOf(org))
+    await moveEvent(org.owner, org.id, past)
+    expect(await changesRefusedWith(org.owner, org, outdated, ['gone'])).toEqual(
+      Array(3).fill('EVENT_CANCELLED'),
+    )
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it.each([
+    [
+      'removed from the Event',
+      async (org: Org) => {
+        const removed = await addSpeaker(org, 'Hedy')
+        await removeSpeaker(org, removed)
+        return removed.id
+      },
+    ],
+    [
+      "on another Org's Event",
+      async () => {
+        const other = await orgWithPublishedEvent()
+        return (await addSpeaker(other, 'Hedy')).id
+      },
+    ],
+  ])('saves nothing when one of its Speakers was %s', async (_, speakerElsewhere) => {
+    const { org, ada, added } = await withKeynote()
+    const speakerIds = [ada.id, await speakerElsewhere(org)]
+
+    const refused = { code: 'SPEAKER_NOT_ON_EVENT', defined: true }
+    await expect(add(org.owner, org, { ...lunch, speakerIds })).rejects.toMatchObject(refused)
+    await expect(update(org.owner, org, added, { ...lunch, speakerIds })).rejects.toMatchObject(
+      refused,
+    )
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it("saves nothing with a Speaker of the same Org's other Event", async () => {
+    const { org, added } = await withKeynote()
+    const other = await call(
+      event.create,
+      { orgSlug: org.slug, event: { ...summit, title: 'Other' } },
+      { context: org.owner },
+    )
+    const speaker = await addSpeaker({ ...org, code: other.shortCode }, 'Hedy')
+
+    await expect(
+      update(org.owner, org, added, { ...keynote, speakerIds: [speaker.id] }),
+    ).rejects.toMatchObject({ code: 'SPEAKER_NOT_ON_EVENT' })
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it("answers another Org's owner as if the Event weren't there", async () => {
+    const { org, added } = await withKeynote()
+    const other = await ownedOrg()
+    const asOther = { ...org, slug: other.slug }
+
+    await expect(list(other.owner, asOther)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await changesRefusedWith(other.owner, asOther, added)).toEqual(
+      Array(3).fill('NOT_FOUND'),
+    )
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it("can't reach another Org's Session through its own Event", async () => {
+    const { org, added } = await withKeynote()
+    const mine = await orgWithPublishedEvent()
+
+    expect(await changesRefusedWith(mine.owner, mine, added)).toEqual([
+      false,
+      'NOT_FOUND',
+      'NOT_FOUND',
+    ])
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+})
+
+it('removing a Speaker from the Event keeps their Sessions, without them', async () => {
+  const { org, ada, added } = await withKeynote()
+
+  await removeSpeaker(org, ada)
+
+  expect(await list(org.owner, org)).toEqual([{ ...added, speakers: [] }])
+})
+
+describe("changing the Event's times", () => {
+  /** Saves the Event's Details with `change`, from a form opened before the agenda was built. */
+  async function saveDetails(change: Partial<typeof summit>) {
+    const org = await orgWithPublishedEvent()
+    const opened = await versionOf(org)
+    await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0 })
+    await add(org.owner, org, keynote)
+    await add(org.owner, org, { ...lunch, title: 'Workshop', day: 3 })
+    const before = await list(org.owner, org)
+    const saved = await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: opened,
+        event: { ...summit, ...change },
+      },
+      { context: org.owner },
+    )
+    const after = await list(org.owner, org)
+    return { before, after, dates: after.map(({ day }) => sessionDate(saved, day)) }
+  }
+
+  it('moves every Session with its start date', async () => {
+    const { dates } = await saveDetails({
+      startsAt: '2099-06-01T09:00',
+      endsAt: '2099-06-01T17:00',
+    })
+
+    expect(dates).toEqual(['2099-05-31', '2099-06-01', '2099-06-03'])
+  })
+
+  it.each([
+    ['start time', { startsAt: '2099-05-20T00:15' }],
+    ['end', { endsAt: '2099-05-22T23:00' }],
+    ['time zone', { timeZone: 'Pacific/Auckland' }],
+  ])('leaves every Session as it was when its %s changes', async (_, change) => {
+    const { before, after, dates } = await saveDetails(change)
+
+    expect(after).toEqual(before)
+    expect(dates).toEqual(['2099-05-19', '2099-05-20', '2099-05-22'])
+  })
+})
+
+it('no public read returns Sessions', async () => {
+  const { org } = await withKeynote()
+  const { org: draft } = await withKeynote({ draft: true })
+  const visitor = testContext(createTestAuth())
+
+  const reads = await Promise.all([
+    call(event.getPublished, { code: org.code }, { context: visitor }),
+    call(event.getPublished, { code: org.code }, { context: org.owner }),
+    call(event.preview, { orgSlug: draft.slug, code: draft.code }, { context: draft.owner }),
+  ])
+
+  for (const read of reads) {
+    expect(read.event.title).toBe(summit.title)
+    expect(JSON.stringify(read)).not.toMatch(/Keynote|Hall A|"sessions?"/)
+  }
+})
