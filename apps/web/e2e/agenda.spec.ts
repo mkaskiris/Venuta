@@ -116,7 +116,7 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
   await expect(start).toHaveAccessibleDescription(
     "Times are in the Event's time zone. If you change the date, the agenda moves with it.",
   )
-  await start.scrollIntoViewIfNeeded()
+  await page.getByText('the agenda moves with it').scrollIntoViewIfNeeded()
   await shot('details-hint')
   await start.fill('2099-06-01T09:00')
   await page.getByLabel('Ends').fill('2099-06-03T17:00')
@@ -153,6 +153,7 @@ test('an owner whose Session or Speaker changed elsewhere reloads and saves', as
   await save(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText(changed)
   await expect(dialog.getByLabel('Room')).toHaveValue('Hall B')
+  await dialog.getByRole('button', { name: 'Reload' }).scrollIntoViewIfNeeded()
   await shot('edit-refused')
   await dialog.getByRole('button', { name: 'Reload' }).click()
   await expect(dialog.getByLabel('Title')).toHaveValue('Closing keynote')
