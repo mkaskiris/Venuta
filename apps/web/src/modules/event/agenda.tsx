@@ -148,8 +148,16 @@ function OutdatedAlert({
 }: AgendaProps & { sessionId: string; onReloaded: (latest: Session | undefined) => void }) {
   const queryClient = useQueryClient()
   const reload = useMutation({
-    mutationFn: () =>
-      queryClient.fetchQuery({ ...sessionsQuery(orgSlug, event.shortCode), staleTime: 0 }),
+    mutationFn: async () => {
+      const code = event.shortCode
+      const sessions = await queryClient.fetchQuery({
+        ...sessionsQuery(orgSlug, code),
+        staleTime: 0,
+      })
+      // Read after the Sessions, so a Speaker they name and this lacks really was removed.
+      await queryClient.fetchQuery({ ...speakersQuery(orgSlug, code), staleTime: 0 })
+      return sessions
+    },
     onSuccess: (sessions) => onReloaded(sessions.find(({ id }) => id === sessionId)),
   })
   return (
@@ -351,7 +359,7 @@ function SessionForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(Number(e.target.value))}
               >
-                {daysToChoose(event, session?.day ?? 1).map((day) => (
+                {daysToChoose(event, [session?.day ?? 1, field.state.value]).map((day) => (
                   <NativeSelectOption key={day} value={day}>
                     {dayLabel(event, day, 'short')}
                   </NativeSelectOption>

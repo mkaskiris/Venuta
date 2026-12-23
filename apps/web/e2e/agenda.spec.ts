@@ -6,13 +6,14 @@ import {
   addSpeaker,
   createEvent,
   createOrg,
+  editEvent,
   publishEvent,
   signedInPerson,
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
 const keynote = {
@@ -31,6 +32,13 @@ const days = (page: Page) => main(page).getByRole('heading', { level: 3 })
 const settled = (dialog: Locator) =>
   dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 const save = (dialog: Locator) => dialog.getByRole('button', { name: 'Save Session' })
+/** Comes back to the tab once what it shows is stale, which refetches it. Needs a faked clock. */
+async function refocus(page: Page, query: 'sessions' | 'get') {
+  await page.clock.fastForward(31_000)
+  const refetched = page.waitForResponse(`**/api/rpc/event/${query}*`)
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await (await refetched).finished()
+}
 
 test('an owner builds the agenda of a Draft by day, and it moves with the start date', async ({
   page,
@@ -181,13 +189,6 @@ test('a refetch under an open edit that deletes or moves its Session keeps what 
   const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
   const { id: sessionId } = await addSession(owner, org, slug, keynote)
   const dialog = page.getByRole('dialog')
-  /** Comes back to the tab once the list is stale, which refetches it. */
-  const refocus = async () => {
-    await page.clock.fastForward(31_000)
-    const refetched = page.waitForResponse('**/api/rpc/event/sessions*')
-    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
-    await (await refetched).finished()
-  }
 
   await page.clock.install()
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
@@ -195,9 +196,9 @@ test('a refetch under an open edit that deletes or moves its Session keeps what 
   await dialog.getByLabel('Description').fill('A long draft.')
   const session = { ...keynote, day: 2 }
   await owner.rpc('event/updateSession', { ...event, sessionId, version: 0, session })
-  await refocus()
+  await refocus(page, 'sessions')
   await owner.rpc('event/deleteSession', { ...event, sessionId, version: 1 })
-  await refocus()
+  await refocus(page, 'sessions')
   await save(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText('This Session changed since you opened it.')
   await expect(dialog.getByLabel('Description')).toHaveValue('A long draft.')
@@ -205,6 +206,86 @@ test('a refetch under an open edit that deletes or moves its Session keeps what 
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('No Sessions yet.')).toBeVisible()
 })
+
+test('Reload shows a Speaker added meanwhile as picked, and marks one removed meanwhile', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  const { id: sessionId } = await addSession(owner, org, slug, keynote)
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const reload = dialog.getByRole('button', { name: 'Reload' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
+  await page.getByRole('button', { name: 'Edit Opening keynote' }).click()
+  const ada = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  const session = { ...keynote, speakerIds: [ada.id] }
+  await owner.rpc('event/updateSession', { ...event, sessionId, version: 0, session })
+  await save(dialog).click()
+  await reload.click()
+  await expect(dialog.getByLabel('Ada Lovelace', { exact: true })).toBeChecked()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByLabel('Ada Lovelace').scrollIntoViewIfNeeded()
+  await shot('reloaded-with-new-speaker')
+  await save(dialog).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sessions(page)).toHaveText([/Hall A · Ada Lovelace/])
+
+  await page.getByRole('button', { name: 'Edit Opening keynote' }).click()
+  await owner.rpc('event/updateSession', { ...event, sessionId, version: 2, session })
+  await save(dialog).click()
+  // Removed once the Session is read, so the form gets a Session that still names her.
+  const release = await holdRequest(page, '**/api/rpc/event/speakers*')
+  const read = page.waitForResponse('**/api/rpc/event/sessions*')
+  await reload.click()
+  await (await read).finished()
+  await owner.rpc('event/removeSpeaker', { ...event, speakerId: ada.id, version: 0 })
+  release()
+  await expect(dialog.getByLabel('Ada Lovelace (no longer on the Event)')).toBeChecked()
+  await shot('reloaded-with-removed-speaker')
+})
+
+for (const { action, title } of [
+  { action: 'Add Session', title: 'Closing party' },
+  { action: 'Edit Opening keynote', title: 'Opening keynote' },
+]) {
+  test(`${action} keeps the picked day when the Event is shortened meanwhile`, async ({ page }) => {
+    const owner = await signInPage(page, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, {
+      title: 'Tech Summit',
+      endsAt: '2099-05-22T17:00',
+    })
+    await addSession(owner, org, slug, keynote)
+    const shot = screenshots(page)
+    const dialog = page.getByRole('dialog')
+    const day = dialog.getByLabel('Day')
+
+    await page.clock.install()
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
+    await page.getByRole('button', { name: action }).click()
+    await dialog.getByLabel('Title').fill(title)
+    await dialog.getByLabel('Starts').fill('18:00')
+    await dialog.getByLabel('Ends').fill('19:00')
+    await day.selectOption('Day 3 · Fri 22 May')
+    await editEvent(owner, org, slug, { title: 'Tech Summit' })
+    await refocus(page, 'get')
+    await expect(day.getByRole('option')).toHaveText([
+      'Tue 19 May',
+      'Day 1 · Wed 20 May',
+      'Thu 21 May',
+      'Fri 22 May',
+    ])
+    await expect(day.getByRole('option', { selected: true })).toHaveText('Fri 22 May')
+    await shot('event-shortened')
+    await save(dialog).click()
+    await expect(days(page).last()).toHaveText('Friday 22 May')
+    await expect(sessions(page).last()).toContainText(title)
+  })
+}
 
 test('staff see the agenda but cannot change it, and visitors do not see it', async ({
   page,

@@ -354,15 +354,25 @@ export async function publishedEvent(
   return slug
 }
 
-/** `manager` renames the Org's Event at URL segment `slug`, keeping the rest as `createEvent` sets it. */
-export async function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string, title: string) {
+/** `manager` edits the Org's Event at URL segment `slug`; what `event` leaves out is as `createEvent` sets it. */
+export async function editEvent(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  event: { title: string; endsAt?: string },
+) {
   const { version } = await getEvent(manager, org, slug)
   await manager.rpc('event/update', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     version,
-    event: { ...defaultEvent, title },
+    event: { ...defaultEvent, ...event },
   })
+}
+
+/** `manager` renames the Org's Event at URL segment `slug`, keeping the rest as `createEvent` sets it. */
+export function renameEvent(manager: ApiPerson, org: ApiOrg, slug: string, title: string) {
+  return editEvent(manager, org, slug, { title })
 }
 
 /**
