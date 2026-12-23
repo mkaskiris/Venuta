@@ -571,6 +571,7 @@
   "agenda_hidden": "Visitors can't see the agenda.",
   "agenda_shown": "Visitors can see the agenda. Changes to it show at once.",
   "agenda_shown_draft": "Visitors will see the agenda once the Event is published.",
+  "agenda_shown_empty": "The agenda is switched on, but visitors see nothing until it has a Session.",
   "agenda_show": "Show to visitors",
   "agenda_hide": "Hide from visitors",
   "agenda_none": "No Sessions yet.",

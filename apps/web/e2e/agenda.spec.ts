@@ -418,13 +418,14 @@ test('a Draft’s preview has the agenda once it is shown and has a Session, wit
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
   await page.getByRole('button', { name: 'Show to visitors' }).click()
-  await expect(
-    page.getByText('Visitors will see the agenda once the Event is published.'),
-  ).toBeVisible()
-  await shot('shown-on-a-draft')
+  await expect(page.getByText('visitors see nothing until it has a Session')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide from visitors' })).toBeEnabled()
+  await shot('shown-without-sessions')
   await preview.click()
   await expect(inPreview).toBeVisible()
   await expect(publicAgenda(page)).toHaveCount(0)
+  await inPreview.scrollIntoViewIfNeeded()
+  await shot('preview-without-sessions')
   await page.goBack()
 
   // Saved right after the preview was cached without it.
@@ -435,6 +436,10 @@ test('a Draft’s preview has the agenda once it is shown and has a Session, wit
   await dialog.getByLabel('Ada Lovelace').check()
   await save(dialog).click()
   await expect(sessions(page)).toHaveText([/Panel/])
+  await expect(
+    page.getByText('Visitors will see the agenda once the Event is published.'),
+  ).toBeVisible()
+  await shot('shown-on-a-draft')
   await preview.click()
   await expect(publicAgenda(page).getByRole('listitem')).toHaveText([
     /\(next day\)PanelAda Lovelace$/,

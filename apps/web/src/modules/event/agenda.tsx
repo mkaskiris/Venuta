@@ -59,6 +59,7 @@ export function Agenda({
   // would close the dialog and lose what was typed.
   const [whileEditing, setWhileEditing] = useState<Session[] | null>(null)
   const sessions = whileEditing ?? latest
+  const shownText = visibility(event, latest.length > 0)
 
   return (
     <section className="space-y-4">
@@ -76,7 +77,11 @@ export function Agenda({
           />
         )}
       </header>
-      {readOnly ? <p>{visibility(event)}</p> : <AgendaVisibility key={reloads} {...writer} />}
+      {readOnly ? (
+        <p>{shownText}</p>
+      ) : (
+        <AgendaVisibility key={reloads} {...writer} text={shownText} />
+      )}
       {sessions.length ? (
         byDay(sessions).map(({ day, sessions }) => (
           <section key={day} className="space-y-2">
@@ -121,8 +126,9 @@ export function Agenda({
   )
 }
 
-function visibility({ agendaPublishedAt, status }: Event) {
+function visibility({ agendaPublishedAt, status }: Event, hasSessions: boolean) {
   if (!agendaPublishedAt) return m.agenda_hidden()
+  if (!hasSessions) return m.agenda_shown_empty()
   return status === 'draft' ? m.agenda_shown_draft() : m.agenda_shown()
 }
 
@@ -133,7 +139,8 @@ function AgendaVisibility({
   writing,
   onWritten,
   onReloaded,
-}: EventWriter) {
+  text,
+}: EventWriter & { text: string }) {
   const queryClient = useQueryClient()
   const code = event.shortCode
   const change = useMutation(
@@ -155,7 +162,7 @@ function AgendaVisibility({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
-        <p>{visibility(event)}</p>
+        <p>{text}</p>
         <Button
           variant={shown ? 'outline' : 'default'}
           disabled={writing}
