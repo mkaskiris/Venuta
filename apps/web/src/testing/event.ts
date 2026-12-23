@@ -317,6 +317,10 @@ export function lockProbingImageStore(org: { owner: ORPCContext; id: string }) {
       await whileUnlocked('put')
       await super.put(...args)
     }
+    override async copy(from: string, to: string) {
+      await whileUnlocked('copy')
+      await super.copy(from, to)
+    }
     override async delete(key: string) {
       await whileUnlocked('delete')
       await super.delete(key)

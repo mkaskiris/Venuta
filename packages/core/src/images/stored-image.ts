@@ -13,10 +13,19 @@ export async function storeImage(
 ): Promise<Result<string, ImageRefusal>> {
   const checked = await checkImage(file)
   if (!checked.ok) return checked
-  const key = `${folder}/${crypto.randomUUID()}`
+  const key = freshKey(folder)
   await store.put(key, checked.value)
   return ok(key)
 }
+
+/** Copies the stored image `key` to a fresh key in `folder`, returning it. Call it as `storeImage`. */
+export async function copyImage(store: ImageStore, folder: string, key: string): Promise<string> {
+  const copy = freshKey(folder)
+  await store.copy(key, copy)
+  return copy
+}
+
+const freshKey = (folder: string) => `${folder}/${crypto.randomUUID()}`
 
 /** Deletes an image no row points to. A failure only leaves the file behind (docs/adr/0009), so it is logged. */
 export async function discardImage(store: ImageStore, key: string) {

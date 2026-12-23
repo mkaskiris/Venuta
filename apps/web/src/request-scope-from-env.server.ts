@@ -46,7 +46,11 @@ function createImages(): { imageStore: ImageStore; imageUrl: ImageUrl } {
     throw new Error('No image store configured: set the S3_* variables and IMAGE_BASE_URL')
   }
   return {
-    imageStore: { put: async () => unconfigured(), delete: async () => unconfigured() },
+    imageStore: {
+      put: async () => unconfigured(),
+      copy: async () => unconfigured(),
+      delete: async () => unconfigured(),
+    },
     imageUrl: unconfigured,
   }
 }

@@ -10,6 +10,7 @@ export function LoadMore({
   if (!query.hasNextPage) return null
   return (
     <Button
+      type="button"
       variant="outline"
       size="sm"
       disabled={query.isFetchingNextPage}

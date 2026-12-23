@@ -12,6 +12,12 @@ export class InMemoryImageStore implements ImageStore {
     this.objects.set(key, image)
   }
 
+  async copy(from: string, to: string): Promise<void> {
+    const image = this.objects.get(from)
+    if (!image) throw new Error(`No image has the key ${from}`)
+    this.objects.set(to, image)
+  }
+
   async delete(key: string): Promise<void> {
     if (this.#deletesFail) throw new Error(`Deleting ${key} failed`)
     this.objects.delete(key)

@@ -12,6 +12,7 @@ import {
   changeEventStatus,
   checkInAttendee,
   checkInByCode,
+  copySpeaker,
   createEvent,
   deleteSession,
   deleteTicketType,
@@ -23,6 +24,7 @@ import {
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
+  findSpeakerMatches,
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
@@ -653,6 +655,36 @@ export const event = {
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await addSpeaker(context.getDb(), context.org.id, input.code, input.speaker)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return withPhotoUrl(context, orThrow(result, errors))
+    }),
+
+  /** The Org's Speakers named like `search` who aren't on its Event with short code `code` yet. */
+  speakerMatches: orgScopedWith({ code, search: searchInput, ...pageInput.shape }).handler(
+    async ({ context, input }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const found = await findSpeakerMatches(getDb(), org.id, input.code, input.search, input)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return {
+        items: found.items.map((speaker) => withPhotoUrl(context, speaker)),
+        nextCursor: found.nextCursor,
+      }
+    },
+  ),
+
+  /** Adds a copy of the Speaker `speakerId` of another of the Org's Events to the one with `code`. */
+  copySpeaker: orgScopedWith({ code, speakerId })
+    .errors(errorsFor('SPEAKER_ALREADY_ADDED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await copySpeaker(
+        context.getDb(),
+        context.imageStore,
+        context.org.id,
+        input.code,
+        input.speakerId,
+      )
       if (!result) throw new ORPCError('NOT_FOUND')
       return withPhotoUrl(context, orThrow(result, errors))
     }),

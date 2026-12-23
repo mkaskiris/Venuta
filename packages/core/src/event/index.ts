@@ -51,6 +51,8 @@ export {
 } from './session.ts'
 export {
   addSpeaker,
+  copySpeaker,
+  findSpeakerMatches,
   listSpeakers,
   removeSpeaker,
   type Speaker,

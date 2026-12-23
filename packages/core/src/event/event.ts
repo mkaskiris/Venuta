@@ -352,7 +352,7 @@ async function toPublicPage(
   db: Db,
   row: events.PublishedEventRow,
   ticketTypes: PublishedTicketTypeRow[],
-  listed: speakers.PublishedSpeakerRow[],
+  listed: speakers.SpeakerSummaryRow[],
 ) {
   const { venueName, venueAddress, organizationId, ...event } = row
   const org = await findOrg(db, organizationId)

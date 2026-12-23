@@ -51,6 +51,16 @@ export function speakersQuery(orgSlug: string, code: string) {
   return orpc.event.speakers.queryOptions({ input: { orgSlug, code } })
 }
 
+/** The Speakers to offer for a name. Not cached past its use: one added or removed since changes them. */
+export function speakerMatchesQuery(orgSlug: string, code: string, search: string) {
+  return orpc.event.speakerMatches.infiniteOptions({
+    input: (cursor: string | undefined) => ({ orgSlug, code, search, cursor }),
+    ...paging,
+    gcTime: 0,
+    staleTime: 0,
+  })
+}
+
 /** Caches the Event's Speakers after a write to one, and marks its Sessions, public page and preview stale. */
 export function cacheSpeakers(
   queryClient: QueryClient,

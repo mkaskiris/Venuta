@@ -1,5 +1,7 @@
-import { and, asc, eq, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, notInArray, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
+import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { contains } from '../search.ts'
 import {
   type EventTx,
   isPublic,
@@ -48,7 +50,7 @@ export async function listOfEvent(
   return rows.length ? rows.flatMap(({ speaker }) => speaker ?? []) : undefined
 }
 
-const publishedFields = {
+const summaryFields = {
   id: eventSpeaker.id,
   name: eventSpeaker.name,
   headline: eventSpeaker.headline,
@@ -56,13 +58,13 @@ const publishedFields = {
   photoKey: eventSpeaker.photoKey,
 } as const
 
-/** A Speaker as the public Event page lists them. */
-export type PublishedSpeakerRow = RowOf<typeof publishedFields>
+/** A Speaker without their bio, as the public Event page and the picker list them. */
+export type SpeakerSummaryRow = RowOf<typeof summaryFields>
 
 /** The Speakers of the Published or Cancelled Event with `shortCode`, in any Org, in order. */
-export function listOfPublished(db: Db, shortCode: string): Promise<PublishedSpeakerRow[]> {
+export function listOfPublished(db: Db, shortCode: string): Promise<SpeakerSummaryRow[]> {
   return db
-    .select(publishedFields)
+    .select(summaryFields)
     .from(eventSpeaker)
     .innerJoin(
       event,
@@ -80,9 +82,9 @@ export function listOfDraft(
   db: Db,
   orgId: string,
   shortCode: string,
-): Promise<PublishedSpeakerRow[]> {
+): Promise<SpeakerSummaryRow[]> {
   return db
-    .select(publishedFields)
+    .select(summaryFields)
     .from(eventSpeaker)
     .innerJoin(event, and(eq(event.id, eventSpeaker.eventId), eq(event.organizationId, orgId)))
     .where(
@@ -95,11 +97,65 @@ export function listOfDraft(
     .orderBy(...listOrder)
 }
 
+/** The Org's Speakers named like `text` and not on the Event `eventId`, each as most recently added. */
+export async function listMatching(
+  db: Db,
+  orgId: string,
+  eventId: string,
+  text: string,
+  { cursor, limit }: PageRequest,
+): Promise<Page<SpeakerSummaryRow>> {
+  const ofOrg = eq(eventSpeaker.organizationId, orgId)
+  const alreadyAdded = db
+    .select({ speakerId: eventSpeaker.speakerId })
+    .from(eventSpeaker)
+    .where(and(ofOrg, eq(eventSpeaker.eventId, eventId)))
+  const latest = db
+    .selectDistinctOn([eventSpeaker.speakerId], summaryFields)
+    .from(eventSpeaker)
+    .where(and(ofOrg, notInArray(eventSpeaker.speakerId, alreadyAdded)))
+    .orderBy(eventSpeaker.speakerId, desc(eventSpeaker.createdAt), desc(eventSpeaker.id))
+    .as('latest')
+  // Scoped to the Org, so another Org's cursor matches nothing.
+  const at = sql`(select ${eventSpeaker.name} from ${eventSpeaker} where ${and(ofOrg, eq(eventSpeaker.id, cursor ?? ''))})`
+  const after = cursor
+    ? or(gt(latest.name, at), and(eq(latest.name, at), gt(latest.id, cursor)))
+    : undefined
+  const rows = await db
+    .select()
+    .from(latest)
+    .where(and(contains(latest.name, text), after))
+    .orderBy(asc(latest.name), asc(latest.id))
+    .limit(limit + 1)
+  return toPage(rows, limit)
+}
+
+/** The Speaker `id` of any of the Org's Events, with the `speakerId` their copies share. */
+export async function findOfOrg(
+  db: Db,
+  orgId: string,
+  id: string,
+): Promise<(SpeakerRow & { speakerId: string }) | undefined> {
+  const [found] = await db
+    .select({ ...speakerFields, speakerId: eventSpeaker.speakerId })
+    .from(eventSpeaker)
+    .where(and(eq(eventSpeaker.organizationId, orgId), eq(eventSpeaker.id, id)))
+  return found
+}
+
+export async function isOnEvent(tx: EventTx, of: LockedEvent, speakerId: string): Promise<boolean> {
+  const [found] = await tx
+    .select({ id: eventSpeaker.id })
+    .from(eventSpeaker)
+    .where(and(underEvent(of, eventSpeaker), eq(eventSpeaker.speakerId, speakerId)))
+  return Boolean(found)
+}
+
 /** Adds the Speaker at the end of the Event's list. */
 export async function insert(
   tx: EventTx,
   of: LockedEvent,
-  values: SpeakerValues & { id: string; speakerId: string },
+  values: SpeakerValues & { id: string; speakerId: string; photoKey?: string | null },
 ): Promise<SpeakerRow> {
   const [inserted] = await tx
     .insert(eventSpeaker)

@@ -6,6 +6,12 @@ const objects = new Map()
 
 createServer(async (request, response) => {
   if (request.method === 'PUT') {
+    const source = request.headers['x-amz-copy-source']
+    if (source) {
+      if (objects.has(source)) objects.set(request.url, objects.get(source))
+      response.writeHead(objects.has(source) ? 200 : 404).end()
+      return
+    }
     const chunks = await Array.fromAsync(request)
     objects.set(request.url, {
       type: request.headers['content-type'],

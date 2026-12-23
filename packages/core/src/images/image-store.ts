@@ -4,6 +4,8 @@
  */
 export interface ImageStore {
   put(key: string, image: { contentType: string; bytes: Uint8Array<ArrayBuffer> }): Promise<void>
+  /** Copies the image at `from` to `to`, and fails when no object has `from`. */
+  copy(from: string, to: string): Promise<void>
   /** Does nothing when no object has `key`. */
   delete(key: string): Promise<void>
 }
