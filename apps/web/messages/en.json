@@ -546,6 +546,8 @@
   "speakers_remove_description": "They disappear from the Event's page. You can add them again later.",
   "speakers_remove_keep": "Keep them",
   "speakers_removing": "Removing…",
+  "speakers_photo": "Photo",
+  "speakers_photo_later": "You can add a photo once the Speaker is saved.",
   "speakers_field_name": "Name",
   "speakers_field_headline": "Headline",
   "speakers_field_company": "Company",

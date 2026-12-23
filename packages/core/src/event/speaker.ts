@@ -1,6 +1,9 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as speakers from '@venuta/db/event/speaker.repository'
+import type { ImageRefusal } from '../images/image-check.ts'
+import type { ImageStore } from '../images/image-store.ts'
+import { discardImage, storeImage } from '../images/stored-image.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { SpeakerInput } from './speaker-input.ts'
 
@@ -51,37 +54,72 @@ export function updateSpeaker(
   )
 }
 
-/** Removes the Speaker `id` as `updateSpeaker` changes them. */
-export function removeSpeaker(
+/** Sets the photo of the Speaker `id`, or removes it when null, as `updateSpeaker` changes them. */
+export async function setSpeakerPhoto(
   db: Db,
+  store: ImageStore,
+  orgId: string,
+  shortCode: string,
+  id: string,
+  version: number,
+  file: Blob | null,
+): Promise<Result<Speaker, ImageRefusal | 'SPEAKER_CONFLICT' | EventClosed> | undefined> {
+  const found = await events.findByShortCode(db, orgId, shortCode)
+  if (!found) return undefined
+  const stored = file ? await storeImage(store, `events/${found.id}/speakers`, file) : ok(null)
+  if (!stored.ok) return stored
+  const photoKey = stored.value
+  const saved = await withSpeaker(db, orgId, shortCode, id, version, async (tx, event, before) => {
+    const speaker = await speakers.update(tx, event, id, version, { photoKey })
+    return speaker && { speaker, replacedKey: before.photoKey }
+  })
+  const unused = saved?.ok ? saved.value.replacedKey : photoKey
+  if (unused) await discardImage(store, unused)
+  return saved?.ok ? ok(saved.value.speaker) : saved
+}
+
+/** Removes the Speaker `id` as `updateSpeaker` changes them, and their photo's file. */
+export async function removeSpeaker(
+  db: Db,
+  store: ImageStore,
   orgId: string,
   shortCode: string,
   id: string,
   version: number,
 ): Promise<Result<null, 'SPEAKER_CONFLICT' | EventClosed> | undefined> {
-  return withSpeaker(db, orgId, shortCode, id, version, async (tx, event) => {
-    await speakers.remove(tx, event, id, version)
-    return null
-  })
+  const removed = await withSpeaker(
+    db,
+    orgId,
+    shortCode,
+    id,
+    version,
+    async (tx, event, { photoKey }) => {
+      await speakers.remove(tx, event, id, version)
+      return { photoKey }
+    },
+  )
+  if (!removed?.ok) return removed
+  if (removed.value.photoKey) await discardImage(store, removed.value.photoKey)
+  return ok(null)
 }
 
 /** Runs `write` with the Event locked, once it takes edits and has the Speaker `id` at `version`. */
-function withSpeaker<T extends object | null>(
+function withSpeaker<T extends object>(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
   version: number,
-  write: (tx: events.EventTx, event: events.LockedEvent) => Promise<T | undefined>,
+  write: (tx: events.EventTx, event: events.LockedEvent, before: Speaker) => Promise<T | undefined>,
 ): Promise<Result<T, 'SPEAKER_CONFLICT' | EventClosed> | undefined> {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    const stored = await speakers.findVersion(tx, event, id)
-    if (stored === undefined) return undefined
-    if (stored !== version) return fail('SPEAKER_CONFLICT')
-    const written = await write(tx, event)
+    const stored = await speakers.find(tx, event, id)
+    if (!stored) return undefined
+    if (stored.version !== version) return fail('SPEAKER_CONFLICT')
+    const written = await write(tx, event, stored)
     return written === undefined ? undefined : ok(written)
   })
 }

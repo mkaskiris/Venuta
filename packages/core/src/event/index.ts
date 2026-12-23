@@ -54,6 +54,7 @@ export {
   listSpeakers,
   removeSpeaker,
   type Speaker,
+  setSpeakerPhoto,
   updateSpeaker,
 } from './speaker.ts'
 export {

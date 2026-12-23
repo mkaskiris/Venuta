@@ -1,11 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Session, Speaker, TicketType } from '@venuta/core'
+import type { Session, TicketType } from '@venuta/core'
 import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
 import { type client, orpc } from '#/orpc/client'
 
 /** An Event as its manage page gets it. */
 export type Event = Awaited<ReturnType<typeof client.event.get>>
+
+/** A Speaker as their Event's workspace gets them. */
+export type Speaker = Awaited<ReturnType<typeof client.event.speakers>>[number]
 
 /** The Org's Events, latest start first. */
 export function orgEventsQuery(orgSlug: string) {

@@ -1,9 +1,9 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Speaker } from '@venuta/core'
 import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rules'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { ImagePicker } from '#/components/image-picker'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -17,9 +17,15 @@ import {
 } from '#/components/ui/dialog'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { cacheSpeakers, type Event, speakersQuery } from '#/modules/event/event.queries'
+import {
+  cacheSpeakers,
+  type Event,
+  type Speaker,
+  speakersQuery,
+} from '#/modules/event/event.queries'
 import { TextAreaField, TextField } from '#/modules/event/event-form'
-import { SpeakerInitials, SpeakerRole } from '#/modules/event/public-speakers'
+import { SpeakerRole } from '#/modules/event/public-speakers'
+import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -64,7 +70,7 @@ export function Speakers({
           {speakers.map((speaker) => (
             <li key={speaker.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
               <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
-                <SpeakerInitials name={speaker.name} size="sm" />
+                <PersonAvatar person={speaker} size="sm" />
                 <div className="min-w-0 wrap-anywhere">
                   <p className="font-semibold">{speaker.name}</p>
                   <SpeakerRole speaker={speaker} />
@@ -133,7 +139,7 @@ function OutdatedAlert({
   )
 }
 
-/** Adds a Speaker, or edits `speaker`, in a dialog. */
+/** Adds a Speaker, or edits `speaker` and their photo, in a dialog. */
 function SpeakerDialog({
   orgSlug,
   event,
@@ -152,6 +158,8 @@ function SpeakerDialog({
   }
   // The copy the form edits. A background refetch mustn't replace what is being typed.
   const [loaded, setLoaded] = useState(speaker)
+  // Keys the picker and the form, so only a Reload, not a new photo, drops what is typed.
+  const [reloads, setReloads] = useState(0)
   const queryClient = useQueryClient()
   const code = event.shortCode
   const onSaved = (saved: Speaker) => {
@@ -163,14 +171,42 @@ function SpeakerDialog({
   const add = useMutation(orpc.event.addSpeaker.mutationOptions({ onSuccess: onSaved }))
   const update = useMutation(orpc.event.updateSpeaker.mutationOptions({ onSuccess: onSaved }))
   const save = loaded ? update : add
-  const outdated = loaded && isOutdated(update.error) ? loaded : null
+  const setPhoto = useMutation(
+    orpc.event.setSpeakerPhoto.mutationOptions({
+      onMutate: () => update.reset(),
+      onSuccess: (saved, { speakerId }) => {
+        setLoaded((current) => current && { ...current, ...saved })
+        cacheSpeakers(queryClient, orgSlug, code, (cached) =>
+          cached.map((each) => (each.id === speakerId ? { ...each, ...saved } : each)),
+        )
+      },
+    }),
+  )
+  const writing = save.isPending || setPhoto.isPending
+  const outdatedAlert = (error: unknown) =>
+    loaded && isOutdated(error) ? (
+      <OutdatedAlert
+        orgSlug={orgSlug}
+        event={event}
+        speakerId={loaded.id}
+        onReloaded={(latest) => {
+          update.reset()
+          setPhoto.reset()
+          if (!latest) return show(false)
+          setLoaded(latest)
+          setReloads((count) => count + 1)
+        }}
+      />
+    ) : null
+  const saveOutdated = outdatedAlert(update.error)
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (save.isPending) return
+        if (writing) return
         save.reset()
+        setPhoto.reset()
         setLoaded(speaker)
         show(next)
       }}
@@ -186,11 +222,30 @@ function SpeakerDialog({
             {loaded ? m.speakers_edit_named({ name: loaded.name }) : m.speakers_add_title()}
           </DialogTitle>
         </DialogHeader>
+        {loaded ? (
+          <ImagePicker
+            key={`photo-${reloads}`}
+            label={m.speakers_photo()}
+            preview={<PersonAvatar person={loaded} size="xl" />}
+            hasImage={loaded.photoUrl !== null}
+            ratio="1:1"
+            outputWidth={1024}
+            disabled={writing}
+            alert={outdatedAlert(setPhoto.error) ?? undefined}
+            save={async (file) => {
+              const { id: speakerId, version } = loaded
+              await setPhoto.mutateAsync({ orgSlug, code, speakerId, version, file })
+            }}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">{m.speakers_photo_later()}</p>
+        )}
         <SpeakerForm
-          key={loaded?.version}
+          key={`form-${reloads}`}
           speaker={loaded}
-          pending={save.isPending}
-          error={outdated ? null : errorMessage(save.error)}
+          saving={save.isPending}
+          disabled={writing}
+          error={saveOutdated ? null : errorMessage(save.error)}
           onSave={(input) => {
             if (loaded) {
               const { id: speakerId, version } = loaded
@@ -198,21 +253,10 @@ function SpeakerDialog({
             } else add.mutate({ orgSlug, code, speaker: input })
           }}
         />
-        {outdated ? (
-          <OutdatedAlert
-            orgSlug={orgSlug}
-            event={event}
-            speakerId={outdated.id}
-            onReloaded={(latest) => {
-              update.reset()
-              if (latest) setLoaded(latest)
-              else show(false)
-            }}
-          />
-        ) : null}
+        {saveOutdated}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost" disabled={save.isPending}>
+            <Button variant="ghost" disabled={writing}>
               {m.dialog_close()}
             </Button>
           </DialogClose>
@@ -233,12 +277,14 @@ const fieldAtPath = { name: 'name', headline: 'headline', company: 'company', bi
 
 function SpeakerForm({
   speaker,
-  pending,
+  saving,
+  disabled,
   error,
   onSave,
 }: {
   speaker: Speaker | undefined
-  pending: boolean
+  saving: boolean
+  disabled: boolean
   error: string | null
   onSave: (input: SpeakerInput) => void
 }) {
@@ -314,8 +360,8 @@ function SpeakerForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" disabled={pending}>
-        {pending ? m.events_saving() : m.speakers_save()}
+      <Button type="submit" disabled={disabled}>
+        {saving ? m.events_saving() : m.speakers_save()}
       </Button>
     </form>
   )

@@ -21,6 +21,7 @@ const speakerFields = {
   headline: eventSpeaker.headline,
   company: eventSpeaker.company,
   bio: eventSpeaker.bio,
+  photoKey: eventSpeaker.photoKey,
   version: eventSpeaker.version,
 } as const
 
@@ -52,6 +53,7 @@ const publishedFields = {
   name: eventSpeaker.name,
   headline: eventSpeaker.headline,
   company: eventSpeaker.company,
+  photoKey: eventSpeaker.photoKey,
 } as const
 
 /** A Speaker as the public Event page lists them. */
@@ -116,16 +118,13 @@ export async function insert(
 const theSpeaker = (of: LockedEvent, id: string): SQL | undefined =>
   and(underEvent(of, eventSpeaker), eq(eventSpeaker.id, id))
 
-export async function findVersion(
+export async function find(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-): Promise<number | undefined> {
-  const [found] = await tx
-    .select({ version: eventSpeaker.version })
-    .from(eventSpeaker)
-    .where(theSpeaker(of, id))
-  return found?.version
+): Promise<SpeakerRow | undefined> {
+  const [found] = await tx.select(speakerFields).from(eventSpeaker).where(theSpeaker(of, id))
+  return found
 }
 
 export async function update(
@@ -133,7 +132,7 @@ export async function update(
   of: LockedEvent,
   id: string,
   version: number,
-  values: SpeakerValues,
+  values: SpeakerValues | Pick<SpeakerRow, 'photoKey'>,
 ): Promise<SpeakerRow | undefined> {
   const [updated] = await tx
     .update(eventSpeaker)

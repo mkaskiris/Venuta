@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Session, Speaker } from '@venuta/core'
+import type { Session } from '@venuta/core'
 import { endsNextDay, type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
@@ -23,6 +23,7 @@ import { byDay, dayLabel, daysToChoose } from '#/modules/event/agenda-days'
 import {
   cacheSessions,
   type Event,
+  type Speaker,
   sessionsQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'

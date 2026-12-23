@@ -39,6 +39,7 @@ import {
   searchInput,
   sessionInput,
   setEventImage,
+  setSpeakerPhoto,
   speakerInput,
   startCheckoutAgain,
   statusTargets,
@@ -61,6 +62,7 @@ import {
   sendChangedTicket,
   sendOrderEmails,
 } from '#/modules/event/send-after-commit'
+import { withPhotoUrl } from '#/modules/identity/photo-url'
 import { logoUrl } from '#/modules/organization/logo-url'
 import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
@@ -89,12 +91,13 @@ const registeringErrors = errorsFor(
 
 type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
-/** A public page's Event with its cover's and Org logo's URLs instead of their keys. */
+/** A public page's Event with its images' URLs instead of their keys. */
 function withImageUrls(context: ORPCContext, event: PublicPage) {
   const { logo, ...org } = event.org
   return {
     ...withCoverUrl(context, event, 'page'),
     org: { ...org, logoUrl: logoUrl(context, { logo }) },
+    speakers: event.speakers.map((speaker) => withPhotoUrl(context, speaker)),
   }
 }
 
@@ -641,7 +644,7 @@ export const event = {
   speakers: orgScopedWith({ code }).handler(async ({ context, input }) => {
     const listed = await listSpeakers(context.getDb(), context.org.id, input.code)
     if (!listed) throw new ORPCError('NOT_FOUND')
-    return listed
+    return listed.map((speaker) => withPhotoUrl(context, speaker))
   }),
 
   /** Adds a Speaker at the end of the list of the Org's Event with short code `code`. */
@@ -651,7 +654,7 @@ export const event = {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await addSpeaker(context.getDb(), context.org.id, input.code, input.speaker)
       if (!result) throw new ORPCError('NOT_FOUND')
-      return orThrow(result, errors)
+      return withPhotoUrl(context, orThrow(result, errors))
     }),
 
   /** Changes the Speaker `speakerId` of the Org's Event with short code `code`. */
@@ -668,16 +671,48 @@ export const event = {
         input.speaker,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      return orThrow(result, errors)
+      return withPhotoUrl(context, orThrow(result, errors))
     }),
 
-  /** Removes the Speaker `speakerId` from the Org's Event with short code `code`. */
+  /**
+   * Sets the photo of the Speaker `speakerId` of the Org's Event with short code `code` to
+   * `file`, or removes it when null. Returns the photo's URL and the Speaker's new version.
+   */
+  setSpeakerPhoto: orgScopedWith({ code, speakerId, version, file: z.file().nullable() })
+    .errors(
+      errorsFor(
+        'IMAGE_TOO_LARGE',
+        'IMAGE_UNSUPPORTED',
+        'IMAGE_TOO_MANY_PIXELS',
+        'SPEAKER_CONFLICT',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await setSpeakerPhoto(
+        context.getDb(),
+        context.imageStore,
+        context.org.id,
+        input.code,
+        input.speakerId,
+        input.version,
+        input.file,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      const { photoUrl, version } = withPhotoUrl(context, orThrow(result, errors))
+      return { photoUrl, version }
+    }),
+
+  /** Removes the Speaker `speakerId` from the Org's Event with short code `code`, and their photo. */
   removeSpeaker: orgScopedWith({ code, speakerId, version })
     .errors(errorsFor('SPEAKER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await removeSpeaker(
         context.getDb(),
+        context.imageStore,
         context.org.id,
         input.code,
         input.speakerId,

@@ -1,6 +1,6 @@
 import { call } from '@orpc/server'
 import type { OrderTickets } from '@venuta/core'
-import type { InMemoryPayments } from '@venuta/core/testing'
+import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
 import { event } from '#/modules/event/event.router'
@@ -10,6 +10,7 @@ import {
   createTestAuth,
   emailOf,
   newSignUp,
+  onOwnConnection,
   ownedOrg,
   signedInPerson,
   signUpVerifiedAndSignIn,
@@ -296,4 +297,30 @@ export async function buy(
   const checkout = org.payments.checkouts.at(-1)
   if (!checkoutUrl || checkout?.url !== checkoutUrl) throw new Error('No Checkout')
   return checkout
+}
+
+/** An image store whose every call, listed in `calls`, fails while the Event is locked. */
+export function lockProbingImageStore(org: { owner: ORPCContext; id: string }) {
+  const calls: string[] = []
+  /** Takes the Event's lock from another connection, failing if it is held. */
+  async function whileUnlocked(name: string) {
+    await onOwnConnection(org.owner)
+      .getDb()
+      .select({ id: schema.event.id })
+      .from(schema.event)
+      .where(eq(schema.event.id, org.id))
+      .for('no key update', { noWait: true })
+    calls.push(name)
+  }
+  class ProbingImageStore extends InMemoryImageStore {
+    override async put(...args: Parameters<InMemoryImageStore['put']>) {
+      await whileUnlocked('put')
+      await super.put(...args)
+    }
+    override async delete(key: string) {
+      await whileUnlocked('delete')
+      await super.delete(key)
+    }
+  }
+  return { imageStore: new ProbingImageStore(), calls }
 }

@@ -109,6 +109,7 @@ describe('event.addSpeaker', () => {
       headline: '',
       company: '',
       bio: '',
+      photoUrl: null,
       version: 0,
     })
     expect(await list(org.owner, org)).toEqual([added, grace])
@@ -150,7 +151,7 @@ describe('event.updateSpeaker', () => {
     const updated = update(await contextOf(caller, org), org, added, changed)
 
     if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
-    else await expect(updated).resolves.toEqual({ id: added.id, ...changed, version: 1 })
+    else await expect(updated).resolves.toEqual({ ...added, ...changed, version: 1 })
     expect(await list(org.owner, org)).toMatchObject([refusal ? ada : changed])
   })
 })
@@ -252,8 +253,8 @@ describe('the public page', () => {
     const { name, headline, company } = ada
 
     expect(await publicSpeakers(org)).toEqual([
-      { id: added.id, name, headline, company },
-      { id: grace.id, name: 'Grace Hopper', headline: '', company: '' },
+      { id: added.id, name, headline, company, photoUrl: null },
+      { id: grace.id, name: 'Grace Hopper', headline: '', company: '', photoUrl: null },
     ])
   })
 
