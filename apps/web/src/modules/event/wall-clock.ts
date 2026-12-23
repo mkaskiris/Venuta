@@ -2,7 +2,8 @@ import { Temporal } from 'temporal-polyfill'
 import { getLocale } from '#/paraglide/runtime'
 
 // Events are entered and shown as wall-clock times in their own time zone and
-// stored as UTC instants (docs/adr/0003). Core sees only instants.
+// stored as UTC instants (docs/adr/0003). Core sees only an Event's instants; a
+// Session's day and clock times it keeps as entered.
 
 /** A wall-clock time to the minute, as `<input type="datetime-local">` reads and writes it. */
 export const wallClockPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
@@ -40,5 +41,27 @@ export function formatInZone(instant: Date, timeZone: string) {
     minute: '2-digit',
     timeZone,
     timeZoneName: 'short',
+  })
+}
+
+/** The date `date` (`YYYY-MM-DD`) as "Friday 7 May", or "Fri 7 May" when `short`, in the page's locale. */
+export function formatDay(date: string, width: 'long' | 'short') {
+  const parts = new Intl.DateTimeFormat(getLocale(), {
+    weekday: width,
+    day: 'numeric',
+    month: width,
+    timeZone: 'UTC',
+  }).formatToParts(new Date(`${date}T00:00Z`))
+  return (['weekday', 'day', 'month'] as const)
+    .map((type) => parts.find((part) => part.type === type)?.value)
+    .join(' ')
+}
+
+/** The clock time `time` (`HH:mm`) in the page's locale. */
+export function formatClockTime(time: string) {
+  return new Date(`1970-01-01T${time}Z`).toLocaleTimeString(getLocale(), {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
   })
 }

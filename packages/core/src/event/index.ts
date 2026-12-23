@@ -1,4 +1,4 @@
-// The event module's public API (Event, Ticket Type, Speaker). Other modules and apps
+// The event module's public API (Event, Ticket Type, Speaker, Session). Other modules and apps
 // import event only through this file. Its browser-safe rules are in ../rules.ts.
 
 export { completeCheckout, expireCheckout, findInvoiceUrl } from './checkout.ts'
@@ -42,6 +42,13 @@ export {
   type TicketChange,
   undoCheckIn,
 } from './registration.ts'
+export {
+  addSession,
+  deleteSession,
+  listSessions,
+  type Session,
+  updateSession,
+} from './session.ts'
 export {
   addSpeaker,
   listSpeakers,

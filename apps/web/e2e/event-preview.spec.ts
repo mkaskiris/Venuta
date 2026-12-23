@@ -103,7 +103,15 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
   await addMember(owner, org, await signInPage(page, 'Sam Staff'), 'staff')
   const shot = screenshots(page)
 
-  for (const section of ['', '/details', '/media', '/speakers', '/tickets', '/attendees']) {
+  for (const section of [
+    '',
+    '/details',
+    '/media',
+    '/speakers',
+    '/agenda',
+    '/tickets',
+    '/attendees',
+  ]) {
     await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}${section}`)
     await expect(previewLink(page)).toBeVisible()
   }

@@ -36,6 +36,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
     { name: /^Details Tech Summit Done$/, path: '/details' },
     { name: /^Media Optional$/, path: '/media' },
     { name: /^Speakers Optional$/, path: '/speakers' },
+    { name: /^Agenda Optional$/, path: '/agenda' },
     { name: /^Tickets General admission · Free$/, path: '/tickets' },
   ]
 
@@ -169,6 +170,7 @@ test('staff see a Draft’s setup, open its sections read-only and cannot publis
     { name: /^Details /, path: 'details', shows: notice },
     { name: /^Media /, path: 'media', shows: notice },
     { name: /^Speakers /, path: 'speakers', shows: notice },
+    { name: /^Agenda /, path: 'agenda', shows: notice },
     { name: /^Tickets /, path: 'tickets', shows: page.getByText('0 taken') },
   ]) {
     await row(page, name).click()

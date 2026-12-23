@@ -8,6 +8,7 @@ import {
   eventAttendanceQuery,
   eventQuery,
   eventRegistrationsQuery,
+  sessionsQuery,
   speakersQuery,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
@@ -32,6 +33,7 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/')({
       await Promise.all([
         queryClient.prefetchQuery(ticketTypesQuery(orgSlug, code)),
         queryClient.prefetchQuery(speakersQuery(orgSlug, code)),
+        queryClient.prefetchQuery(sessionsQuery(orgSlug, code)),
       ])
     } else if (event.status === 'published') {
       await queryClient.prefetchQuery(eventAttendanceQuery(orgSlug, code))

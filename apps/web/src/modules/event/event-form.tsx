@@ -174,6 +174,7 @@ export function EventForm({
   disabled = false,
   error,
   registeredCount = 0,
+  hasAgenda = false,
   accountCurrency,
   currencyLocked = false,
 }: {
@@ -186,6 +187,8 @@ export function EventForm({
   error: string | null
   /** Attendees a change to the times or location emails; the form says so once one is made. */
   registeredCount?: number
+  /** The Event has Sessions, which move with its start date; the form says so beside it. */
+  hasAgenda?: boolean
   /** The Org's Stripe account's default currency, uppercase, or null with no account connected. */
   accountCurrency: string | null
   /** The Event has Orders, which fix its currency. */
@@ -235,7 +238,7 @@ export function EventForm({
             <TextField
               field={field}
               label={m.events_field_starts_at()}
-              hint={m.events_field_times_hint()}
+              hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
               type="datetime-local"
               required
             />

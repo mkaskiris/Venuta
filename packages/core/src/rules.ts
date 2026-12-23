@@ -2,6 +2,12 @@
 // path to @venuta/db at runtime (depcruise `rules-stay-off-the-server`).
 // Browser code imports only this entry; the root `@venuta/core` is server-only.
 
+export {
+  byAgendaOrder,
+  endsNextDay,
+  lastDayOf,
+  sessionDate,
+} from './event/agenda.ts'
 export { type AttendanceFilter, admitsCheckIns, attendanceFilters } from './event/check-in.ts'
 export {
   amountText,
@@ -29,6 +35,7 @@ export {
   type TicketAttendee,
   ticketAttendee,
 } from './event/order-input.ts'
+export { type SessionInput, sessionInput, sessionLimits } from './event/session-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
 export { type SpeakerInput, speakerInput, speakerLimits } from './event/speaker-input.ts'
 export {

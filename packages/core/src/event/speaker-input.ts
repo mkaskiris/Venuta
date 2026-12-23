@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { text } from './event-input.ts'
+import { optionalText, text } from './event-input.ts'
 
 /** Limits shared by the schema and the Speaker form. */
 export const speakerLimits = {
@@ -8,8 +8,6 @@ export const speakerLimits = {
   company: 120,
   bio: 3000,
 }
-
-const optionalText = (max: number) => z.string().trim().max(max).default('')
 
 /** What an owner or admin enters for a Speaker. */
 export const speakerInput = z.object({
