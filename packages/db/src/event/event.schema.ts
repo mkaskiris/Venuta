@@ -8,7 +8,9 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -48,6 +50,8 @@ export const event = pgTable(
     shortCode: char('short_code', { length: 8 }).notNull().unique(),
     /** Its Ticket Types' and Orders' currency, an ISO 4217 code; `core` holds the list. */
     currency: varchar('currency', { length: 3 }).notNull(),
+    /** When the agenda became public; null while it is hidden. */
+    agendaPublishedAt: timestamp('agenda_published_at', { withTimezone: true }),
     /** Bumped by every update, so a write from an outdated copy is refused (docs/adr/0005). */
     version: integer('version')
       .notNull()
@@ -319,5 +323,111 @@ export const refund = pgTable(
     index('refund_payment_id_idx').on(table.paymentId),
     check('refund_amount_cents', sql`${table.amountCents} > 0`),
     check('refund_status', sql`${table.status} in ('pending', 'succeeded', 'failed')`),
+  ],
+)
+
+/** A Speaker's details on one Event. Every Event keeps its own copy. */
+export const eventSpeaker = pgTable(
+  'event_speaker',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    /** The same on every copy of one human within the Org. No table holds it. */
+    speakerId: text('speaker_id').notNull(),
+    name: text('name').notNull(),
+    headline: text('headline').notNull().default(''),
+    company: text('company').notNull().default(''),
+    bio: text('bio').notNull().default(''),
+    photoKey: text('photo_key'),
+    /** The order in the Event's list. Not unique: ties break by `id`. */
+    position: integer('position').notNull(),
+    /** Bumped by an edit of the details or photo, not `$onUpdate`: reordering mustn't refuse an edit. */
+    version: integer('version').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
+    // Target of session_speaker's foreign key, which keeps a Session to its own Event's Speakers.
+    unique('event_speaker_org_id_event_id_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.id,
+    ),
+    unique('event_speaker_event_id_speaker_id_unique').on(table.eventId, table.speakerId),
+    index('event_speaker_org_id_speaker_id_idx').on(table.organizationId, table.speakerId),
+  ],
+)
+
+/** A Session on an Event's agenda. Named so it isn't confused with `auth_session`. */
+export const agendaSession = pgTable(
+  'agenda_session',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    /** 1 is the Event's start date, so moving the Event moves its agenda. */
+    day: integer('day').notNull(),
+    /** Clock times in the Event's time zone. An end before the start is on the next day. */
+    startsAt: time('starts_at').notNull(),
+    endsAt: time('ends_at').notNull(),
+    room: text('room').notNull().default(''),
+    /** Bumped by an edit, including one that changes only its Speakers. */
+    version: integer('version').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
+    // Target of session_speaker's foreign key.
+    unique('agenda_session_org_id_event_id_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.id,
+    ),
+    check('agenda_session_day', sql`${table.day} between 0 and 1000`),
+    check('agenda_session_ends_at', sql`${table.endsAt} <> ${table.startsAt}`),
+  ],
+)
+
+/** Who speaks in a Session. Both sides share `event_id`, so they are on the same Event. */
+export const sessionSpeaker = pgTable(
+  'session_speaker',
+  {
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    eventSpeakerId: text('event_speaker_id').notNull(),
+    /** The order within the Session. */
+    position: integer('position').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.sessionId, table.eventSpeakerId] }),
+    // Both named: the default names pass Postgres's 63-character limit.
+    foreignKey({
+      name: 'session_speaker_org_id_event_id_session_id_fk',
+      columns: [table.organizationId, table.eventId, table.sessionId],
+      foreignColumns: [agendaSession.organizationId, agendaSession.eventId, agendaSession.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'session_speaker_org_id_event_id_event_speaker_id_fk',
+      columns: [table.organizationId, table.eventId, table.eventSpeakerId],
+      foreignColumns: [eventSpeaker.organizationId, eventSpeaker.eventId, eventSpeaker.id],
+    }).onDelete('cascade'),
+    index('session_speaker_event_speaker_id_idx').on(table.eventSpeakerId),
   ],
 )

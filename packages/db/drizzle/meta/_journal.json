@@ -169,6 +169,13 @@
       "when": 1797808309565,
       "tag": "0023_image_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798060225728,
+      "tag": "0024_event_speakers_and_agenda",
+      "breakpoints": true
     }
   ]
 }
