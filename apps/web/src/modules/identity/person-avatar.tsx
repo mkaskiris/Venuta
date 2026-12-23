@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { Avatar } from '#/components/ui/avatar'
 
-/** The Person's Profile photo, or their first and last initials. Decorative, so show the name beside it. */
+/** A Person's or Speaker's photo, or their first and last initials. Decorative, so show the name beside it. */
 export function PersonAvatar({
   person,
   size,

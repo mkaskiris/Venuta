@@ -8,7 +8,6 @@ import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
   createTestAuth,
-  onOwnConnection,
   ownedOrg,
   refusals,
   signedInPerson,
@@ -16,6 +15,7 @@ import {
 } from '#/testing/auth'
 import {
   cancelEvent,
+  lockProbingImageStore,
   moveEvent,
   orgWithPublishedEvent,
   past,
@@ -142,28 +142,8 @@ describe('event.setImage', () => {
 
   it('never calls the image store while the Event is locked', async () => {
     const org = await orgWithPublishedEvent()
-    const calls: string[] = []
-    /** Takes the Event's lock from another connection, failing if it is held. */
-    async function whileUnlocked(name: string) {
-      await onOwnConnection(org.owner)
-        .getDb()
-        .select({ id: schema.event.id })
-        .from(schema.event)
-        .where(eq(schema.event.id, org.id))
-        .for('no key update', { noWait: true })
-      calls.push(name)
-    }
-    class ProbingImageStore extends InMemoryImageStore {
-      override async put(...args: Parameters<InMemoryImageStore['put']>) {
-        await whileUnlocked('put')
-        await super.put(...args)
-      }
-      override async delete(key: string) {
-        await whileUnlocked('delete')
-        await super.delete(key)
-      }
-    }
-    const setCover = coverSetter(org, new ProbingImageStore())
+    const { imageStore, calls } = lockProbingImageStore(org)
+    const setCover = coverSetter(org, imageStore)
 
     const { version } = await setCover(png(), org.current.version)
     await setCover(jpeg(), version)

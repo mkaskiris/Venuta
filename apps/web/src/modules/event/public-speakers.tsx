@@ -1,4 +1,4 @@
-import type { Speaker } from '@venuta/core'
+import type { Speaker } from '#/modules/event/event.queries'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { m } from '#/paraglide/messages'
 
@@ -9,7 +9,7 @@ import { m } from '#/paraglide/messages'
 export function PublicSpeakers({
   speakers,
 }: {
-  speakers: Pick<Speaker, 'id' | 'name' | 'headline' | 'company'>[]
+  speakers: Pick<Speaker, 'id' | 'name' | 'headline' | 'company' | 'photoUrl'>[]
 }) {
   if (!speakers.length) return null
   return (
@@ -18,7 +18,7 @@ export function PublicSpeakers({
       <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
         {speakers.map((speaker) => (
           <li key={speaker.id} className="flex min-w-0 items-center gap-4">
-            <SpeakerInitials name={speaker.name} size="lg" />
+            <PersonAvatar person={speaker} size="lg" />
             <div className="min-w-0 wrap-anywhere">
               <p className="font-semibold">{speaker.name}</p>
               <SpeakerRole speaker={speaker} />
@@ -28,10 +28,6 @@ export function PublicSpeakers({
       </ul>
     </section>
   )
-}
-
-export function SpeakerInitials({ name, size }: { name: string; size: 'sm' | 'lg' }) {
-  return <PersonAvatar person={{ name, photoUrl: null }} size={size} />
 }
 
 export function SpeakerRole({ speaker }: { speaker: Pick<Speaker, 'headline' | 'company'> }) {
