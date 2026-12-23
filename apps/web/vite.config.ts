@@ -22,7 +22,8 @@ const config = defineConfig({
       outdir: './src/paraglide',
       strategy: ['url', 'baseLocale'],
     }),
-    cloudflare({ viteEnvironment: { name: 'ssr' } }),
+    // The default inspector port is probed, then bound, so two worktrees starting together collide.
+    cloudflare({ viteEnvironment: { name: 'ssr' }, inspectorPort: 0 }),
     tailwindcss(),
     tanstackStart({
       // Fails the build when browser code reaches server-only packages; browser

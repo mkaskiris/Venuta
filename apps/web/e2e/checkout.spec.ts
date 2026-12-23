@@ -126,6 +126,9 @@ async function expectTermsAgreement(page: Page, url: string) {
   await agreement.scrollIntoViewIfNeeded()
 }
 
+// Stripe's pages are slow, and more so while another worktree runs its own suite.
+test.beforeEach(() => test.slow())
+
 test('a guest buys three paid tickets with an emailed code and one Stripe Checkout', async ({
   page,
   request,
@@ -264,8 +267,6 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  // Three Stripe pages and a payment outlast the default timeout under parallel workers.
-  test.slow()
   const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
@@ -422,8 +423,6 @@ test('a Person who bought with an invoice opens the paid invoice from the ticket
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  // Two Stripe pages and a payment outlast the default timeout.
-  test.slow()
   const { slug } = await paidEvent(request, accountId ?? '')
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
@@ -455,8 +454,6 @@ test('a signed-out buyer opening the invoice link in their email signs in first,
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  // Two Stripe pages, a payment and two sign-ins outlast the default timeout.
-  test.slow()
   const { slug } = await paidEvent(request, accountId ?? '')
   const buyer = await signInPage(page, 'Ada Attendee')
   await buyInvoiced(page, request, { slug, accountId: accountId ?? '' })
@@ -577,8 +574,6 @@ test('an owner who cancels an Event sees which paid Orders still need a refund',
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  // Two Stripe Checkouts paid one after the other outlast the default timeout.
-  test.slow()
   await setOwnClientIp(page)
   const { org, slug } = await paidEvent(page.request, accountId ?? '')
   const buyTicket = async (name: string) => {
@@ -641,8 +636,6 @@ test('an owner who refunds an invoiced payment is reminded to check for a credit
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  // Two Stripe Checkouts paid one after the other outlast the default timeout.
-  test.slow()
   await setOwnClientIp(page)
   const { org, slug } = await paidEvent(page.request, accountId ?? '')
   const buyTicket = async (name: string, needsInvoice: boolean) => {

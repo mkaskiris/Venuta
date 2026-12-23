@@ -32,7 +32,7 @@ test('interactive assignments use the provider’s effort option and keep review
   assert.equal(run('venuta-reviewer-spec', 'opus', 'low').status, 0)
   assert.deepEqual(JSON.parse(run('--target', 'venuta-reviewer-spec').stdout), {
     providerInstanceId: 'claudeAgent',
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     options: { effort: 'low' },
   })
   assert.deepEqual(read()['venuta-reviewer-correctness'], before['venuta-reviewer-correctness'])
