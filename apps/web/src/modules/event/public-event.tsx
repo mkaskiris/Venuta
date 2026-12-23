@@ -126,7 +126,7 @@ export function PublicEvent({
             <p className="max-w-[60ch] whitespace-pre-line">{event.description}</p>
           </section>
         ) : null}
-        <PublicSpeakers speakers={event.speakers} />
+        <PublicSpeakers speakers={event.speakers} eventSlug={preview ? null : event.slug} />
         <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
           <div className="flex items-center gap-3">
             <OrgLogo org={event.org} size="md" />
