@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
-import { ticketTypesQuery } from './event.queries'
+import { speakersQuery, ticketTypesQuery } from './event.queries'
 import { SectionLink, sections } from './event-sections'
 import { EventStatusActions } from './event-status-actions'
 import { useEventWorkspace } from './event-workspace'
@@ -16,6 +16,7 @@ export function EventSetup() {
   const { orgSlug, event } = writer
   // Not suspended on: Publish shows even when they fail to load.
   const { data: ticketTypes, isError } = useQuery(ticketTypesQuery(orgSlug, event.shortCode))
+  const speakers = useQuery(speakersQuery(orgSlug, event.shortCode))
   const simpleFree = ticketTypes?.length === 1 && ticketTypes[0]?.priceCents === 0
 
   return (
@@ -27,6 +28,15 @@ export function EventSetup() {
         </SetupRow>
         <SetupRow section="media" done={event.coverUrl !== null}>
           {event.coverUrl === null ? m.events_setup_optional() : m.events_setup_cover_added()}
+        </SetupRow>
+        <SetupRow section="speakers" done={Boolean(speakers.data?.length)}>
+          {speakers.data
+            ? speakers.data.length
+              ? m.speakers_added({ count: speakers.data.length })
+              : m.events_setup_optional()
+            : speakers.isError
+              ? m.auth_something_wrong()
+              : null}
         </SetupRow>
         <SetupRow section="tickets">
           {ticketTypes
@@ -61,7 +71,7 @@ function SetupRow({
   done = false,
   children,
 }: {
-  section: 'details' | 'media' | 'tickets'
+  section: 'details' | 'media' | 'speakers' | 'tickets'
   done?: boolean
   children: ReactNode
 }) {

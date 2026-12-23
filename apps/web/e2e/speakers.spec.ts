@@ -1,0 +1,263 @@
+import type { Locator, Page } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core/rules'
+import {
+  addMember,
+  addSpeaker,
+  cancelEvent,
+  createEvent,
+  createOrg,
+  publishEvent,
+  signedInPerson,
+  signInPage,
+} from './arrange'
+import { expect, test } from './fixtures'
+import { fitsViewport } from './layout'
+import { gotoHydrated } from './session'
+import { screenshots } from './shots'
+
+const ada = {
+  name: 'Ada Lovelace',
+  headline: 'Mathematician',
+  company: 'Analytical Engines',
+  bio: 'Wrote the first program.',
+}
+
+const main = (page: Page) => page.getByRole('main')
+const speakers = (page: Page) => main(page).getByRole('listitem')
+const title = (page: Page) => main(page).getByRole('heading', { name: 'Speakers', exact: true })
+/** Waits for a dialog to finish fading in, so a still shows it whole. */
+const settled = (dialog: Locator) =>
+  dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+const remove = (page: Page, name: string) => page.getByRole('button', { name: `Remove ${name}` })
+
+test('an owner adds, edits and removes Speakers of a Draft, and its preview and setup follow', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const url = `/orgs/${org.slug}/events/${slug}`
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const preview = page.getByRole('link', { name: 'Preview public page' })
+
+  await gotoHydrated(page, url)
+  await page.getByRole('link', { name: /^Speakers Optional$/ }).click()
+  await expect(page.getByText('No Speakers yet.')).toBeVisible()
+  await shot('no-speakers')
+
+  await preview.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tech Summit' })).toBeVisible()
+  await expect(title(page)).toHaveCount(0)
+  await page.goBack()
+
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(dialog.getByText('Enter a name of up to 120 characters.')).toBeVisible()
+  await dialog.getByLabel('Name').fill('Grace Hopper')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill('Ada')
+  await dialog.getByLabel('Headline').fill(ada.headline)
+  await dialog.getByLabel('Company').fill(ada.company)
+  await dialog.getByLabel('Bio').fill(ada.bio)
+  await settled(dialog)
+  await shot('adding')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(speakers(page)).toHaveText([/Grace Hopper/, /Mathematician · Analytical Engines/])
+
+  await page.getByRole('button', { name: 'Edit Ada' }).click()
+  await expect(dialog.getByLabel('Bio')).toHaveValue(ada.bio)
+  await dialog.getByLabel('Name').fill(ada.name)
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(speakers(page)).toHaveText([/Grace Hopper/, /Ada Lovelace/])
+  await shot('added')
+
+  await preview.click()
+  await expect(title(page)).toBeVisible()
+  await expect(speakers(page).filter({ hasText: 'Grace Hopper' })).toBeVisible()
+  await speakers(page).filter({ hasText: ada.name }).scrollIntoViewIfNeeded()
+  await shot('preview')
+  await page.goBack()
+
+  await remove(page, 'Grace Hopper').click()
+  const confirm = page.getByRole('alertdialog', { name: 'Remove Grace Hopper?' })
+  await settled(confirm)
+  await shot('confirm-remove')
+  await confirm.getByRole('button', { name: 'Remove' }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(speakers(page)).toHaveText([/Ada Lovelace/])
+
+  await page
+    .getByRole('navigation', { name: 'Event sections' })
+    .getByRole('link', { name: 'Overview' })
+    .click()
+  await expect(page.getByRole('link', { name: /^Speakers 1 added Done$/ })).toBeVisible()
+  await shot('setup')
+})
+
+test('a visitor sees the Speakers in order as soon as they are added, and no Speakers part before', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    description: 'Talks and workshops.',
+  })
+  await publishEvent(owner, org, slug)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.getByText('Talks and workshops.')).toBeVisible()
+  await expect(title(page)).toHaveCount(0)
+
+  await addSpeaker(owner, org, slug, ada)
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper', headline: 'g'.repeat(160) })
+  await addSpeaker(owner, org, slug, { name: 'H'.repeat(120), company: 'Bell Labs' })
+  await gotoHydrated(page, `/events/${slug}`)
+  const shown = main(page)
+    .locator('section', { has: page.getByRole('heading', { name: 'Speakers', exact: true }) })
+    .getByRole('listitem')
+  await expect(shown).toHaveText([
+    /^ALAda LovelaceMathematician · Analytical Engines$/,
+    /Grace Hopper/,
+    /Bell Labs$/,
+  ])
+  await expect(page.getByText(ada.bio)).toHaveCount(0)
+  await title(page).scrollIntoViewIfNeeded()
+  await shot('public')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fitsViewport(page)
+  await title(page).scrollIntoViewIfNeeded()
+  await shot('public-on-a-phone')
+})
+
+test('an owner whose Speaker changed elsewhere reloads and then saves or removes them', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  const { id: speakerId } = await addSpeaker(owner, org, slug, ada)
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  const changeElsewhere = (version: number, name: string) =>
+    owner.rpc('event/updateSpeaker', { ...event, speakerId, version, speaker: { ...ada, name } })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const confirm = page.getByRole('alertdialog')
+  const changed = 'This Speaker changed since you opened it. Reload to see the latest version.'
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
+  await changeElsewhere(0, 'Ada King')
+  await dialog.getByLabel('Headline').fill('Countess')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(changed)
+  await expect(dialog.getByLabel('Headline')).toHaveValue('Countess')
+  await shot('edit-refused')
+  await dialog.getByRole('button', { name: 'Reload' }).click()
+  await expect(dialog.getByLabel('Name')).toHaveValue('Ada King')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByLabel('Headline').fill('Countess')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(speakers(page).first()).toContainText('Countess')
+
+  await remove(page, 'Ada King').click()
+  await changeElsewhere(2, 'Ada Byron')
+  await confirm.getByRole('button', { name: 'Remove' }).click()
+  await expect(confirm.getByRole('alert')).toContainText(changed)
+  await confirm.getByRole('button', { name: 'Reload' }).click()
+  await expect(confirm).toHaveAccessibleName('Remove Ada Byron?')
+  await confirm.getByRole('button', { name: 'Remove' }).click()
+  await expect(speakers(page)).toHaveText([/Grace Hopper/])
+})
+
+test('a refetch under an open dialog neither removes an unseen edit nor drops what is typed', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  const { id: speakerId } = await addSpeaker(owner, org, slug, ada)
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const confirm = page.getByRole('alertdialog')
+  const changed = 'This Speaker changed since you opened it.'
+  /** Comes back to the tab once the list is stale, which refetches it. */
+  const refocus = async () => {
+    await page.clock.fastForward(31_000)
+    const refetched = page.waitForResponse('**/api/rpc/event/speakers*')
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await (await refetched).finished()
+  }
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await remove(page, ada.name).click()
+  const speaker = { ...ada, headline: 'Countess', bio: 'Rewritten elsewhere.' }
+  await owner.rpc('event/updateSpeaker', { ...event, speakerId, version: 0, speaker })
+  await refocus()
+  await expect(page.getByText('Countess')).toBeAttached()
+  await confirm.getByRole('button', { name: 'Remove' }).click()
+  await expect(confirm.getByRole('alert')).toContainText(changed)
+  await shot('remove-refused')
+  await confirm.getByRole('button', { name: 'Keep them' }).click()
+
+  await page.getByRole('button', { name: `Edit ${ada.name}` }).click()
+  await dialog.getByLabel('Bio').fill('A long draft.')
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  await owner.rpc('event/removeSpeaker', { ...event, speakerId, version: 1 })
+  await refocus()
+  await expect(page.getByText('Grace Hopper')).toBeAttached()
+  await expect(dialog.getByLabel('Bio')).toHaveValue('A long draft.')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(changed)
+  await expect(dialog.getByLabel('Bio')).toHaveValue('A long draft.')
+  await shot('draft-kept')
+  await dialog.getByRole('button', { name: 'Reload' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(speakers(page)).toHaveText([/Grace Hopper/])
+})
+
+test('staff see the Speakers with their bio but cannot change them', async ({ page, request }) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addSpeaker(owner, org, slug, ada)
+  await addMember(owner, org, await signInPage(page, 'Sam Staff'), 'staff')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
+  await expect(speakers(page)).toContainText(ada.bio)
+  await expect(main(page).getByRole('button')).toHaveCount(0)
+  await shot('read-only')
+})
+
+test('an owner cannot change the Speakers of a Cancelled Event', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addSpeaker(owner, org, slug, ada)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
+  await cancelEvent(owner, org, slug)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await shot('edit-refused-as-cancelled')
+
+  await page.reload()
+  await expect(speakers(page)).toContainText(ada.name)
+  await expect(main(page).getByRole('button')).toHaveCount(0)
+})

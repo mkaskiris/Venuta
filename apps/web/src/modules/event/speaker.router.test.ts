@@ -1,0 +1,274 @@
+import { call } from '@orpc/server'
+import { describe, expect, it } from 'vitest'
+import type { ORPCContext } from '#/orpc/procedures'
+import { contextOf, createTestAuth, ownedOrg, refusals, testContext } from '#/testing/auth'
+import {
+  cancelEvent,
+  moveEvent,
+  orgWithPublishedEvent,
+  past,
+  publish,
+  summit,
+  versionOf,
+} from '#/testing/event'
+import { event } from './event.router'
+
+type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
+type SpeakerFields = { name: string; headline?: string; company?: string; bio?: string }
+
+const ada = {
+  name: 'Ada Lovelace',
+  headline: 'Mathematician',
+  company: 'Analytical Engines',
+  bio: 'Wrote the first program.',
+}
+
+function list(context: ORPCContext, org: Org) {
+  return call(event.speakers, { orgSlug: org.slug, code: org.code }, { context })
+}
+
+function add(context: ORPCContext, org: Org, speaker: SpeakerFields = ada) {
+  return call(event.addSpeaker, { orgSlug: org.slug, code: org.code, speaker }, { context })
+}
+
+function update(
+  context: ORPCContext,
+  org: Org,
+  { id, version }: { id: string; version: number },
+  speaker: SpeakerFields,
+) {
+  return call(
+    event.updateSpeaker,
+    { orgSlug: org.slug, code: org.code, speakerId: id, version, speaker },
+    { context },
+  )
+}
+
+function remove(context: ORPCContext, org: Org, { id, version }: { id: string; version: number }) {
+  return call(
+    event.removeSpeaker,
+    { orgSlug: org.slug, code: org.code, speakerId: id, version },
+    { context },
+  )
+}
+
+async function publicSpeakers(org: Org) {
+  const page = await call(
+    event.getPublished,
+    { code: org.code },
+    { context: testContext(createTestAuth()) },
+  )
+  return page.event.speakers
+}
+
+async function withAda({ draft = false } = {}) {
+  const org = await orgWithPublishedEvent({}, { draft })
+  return { org, added: await add(org.owner, org) }
+}
+
+/** What each of the three changes was refused with; false for one that landed. */
+async function changesRefusedWith(
+  context: ORPCContext,
+  org: Org,
+  speaker: { id: string; version: number },
+) {
+  const results = await Promise.allSettled([
+    add(context, org, { name: 'Taken' }),
+    update(context, org, speaker, { name: 'Taken' }),
+    remove(context, org, speaker),
+  ])
+  return results.map((result) => result.status === 'rejected' && result.reason.code)
+}
+
+describe('event.speakers', () => {
+  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, added } = await withAda()
+
+    const listed = list(await contextOf(caller, org), org)
+
+    if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
+    else await expect(listed).resolves.toEqual([added])
+  })
+
+  it('is empty for an Event without Speakers', async () => {
+    const org = await orgWithPublishedEvent()
+
+    expect(await list(org.owner, org)).toEqual([])
+  })
+})
+
+describe('event.addSpeaker', () => {
+  it('adds one with only a name to the end of the list', async () => {
+    const { org, added } = await withAda()
+
+    const grace = await add(org.owner, org, { name: '  Grace Hopper ' })
+
+    expect(grace).toEqual({
+      id: expect.any(String),
+      name: 'Grace Hopper',
+      headline: '',
+      company: '',
+      bio: '',
+      version: 0,
+    })
+    expect(await list(org.owner, org)).toEqual([added, grace])
+  })
+
+  it('still adds to the end after one in the middle was removed', async () => {
+    const { org, added } = await withAda()
+    await add(org.owner, org, { name: 'Grace' })
+    await add(org.owner, org, { name: 'Hedy' })
+    await remove(org.owner, org, added)
+
+    await add(org.owner, org, { name: 'Ada again' })
+
+    expect((await list(org.owner, org)).map(({ name }) => name)).toEqual([
+      'Grace',
+      'Hedy',
+      'Ada again',
+    ])
+  })
+
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const org = await orgWithPublishedEvent()
+
+    const added = add(await contextOf(caller, org), org)
+
+    if (refusal) await expect(added).rejects.toMatchObject({ code: refusal })
+    else await expect(added).resolves.toMatchObject(ada)
+    expect(await list(org.owner, org)).toHaveLength(refusal ? 0 : 1)
+  })
+})
+
+describe('event.updateSpeaker', () => {
+  it.each(
+    refusals('FORBIDDEN'),
+  )('as %s, every text field: refused with %s', async (caller, refusal) => {
+    const { org, added } = await withAda()
+    const changed = { name: 'Ada King', headline: 'Countess', company: '', bio: 'Notes on G.' }
+
+    const updated = update(await contextOf(caller, org), org, added, changed)
+
+    if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
+    else await expect(updated).resolves.toEqual({ id: added.id, ...changed, version: 1 })
+    expect(await list(org.owner, org)).toMatchObject([refusal ? ada : changed])
+  })
+})
+
+describe('event.removeSpeaker', () => {
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, added } = await withAda()
+
+    const removed = remove(await contextOf(caller, org), org, added)
+
+    if (refusal) await expect(removed).rejects.toMatchObject({ code: refusal })
+    else await expect(removed).resolves.toBeUndefined()
+    expect(await list(org.owner, org)).toHaveLength(refusal ? 1 : 0)
+  })
+})
+
+describe('a change that is refused', () => {
+  it('leaves a Speaker who changed since it was loaded, with SPEAKER_CONFLICT', async () => {
+    const { org, added } = await withAda()
+    const latest = await update(org.owner, org, added, { ...ada, name: 'First save' })
+
+    const refused = { code: 'SPEAKER_CONFLICT', defined: true }
+    await expect(
+      update(org.owner, org, added, { ...ada, name: 'Second save' }),
+    ).rejects.toMatchObject(refused)
+    await expect(remove(org.owner, org, added)).rejects.toMatchObject(refused)
+    expect(await list(org.owner, org)).toEqual([latest])
+  })
+
+  it('names Cancelled before ended, and either before an outdated Speaker', async () => {
+    const { org, added } = await withAda()
+    const outdated = { ...added, version: added.version + 1 }
+
+    await moveEvent(org.owner, org.id, past)
+    expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(Array(3).fill('EVENT_ENDED'))
+
+    // Only an Event that hasn't started can be cancelled.
+    await moveEvent(org.owner, org.id, {
+      startsAt: new Date('2099-05-20T06:00:00Z'),
+      endsAt: new Date('2099-05-20T14:00:00Z'),
+    })
+    await cancelEvent(org.owner, org, await versionOf(org))
+    await moveEvent(org.owner, org.id, past)
+    expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(
+      Array(3).fill('EVENT_CANCELLED'),
+    )
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it("answers another Org's owner as if the Event weren't there", async () => {
+    const { org, added } = await withAda()
+    const other = await ownedOrg()
+    const asOther = { ...org, slug: other.slug }
+
+    await expect(list(other.owner, asOther)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await changesRefusedWith(other.owner, asOther, added)).toEqual(
+      Array(3).fill('NOT_FOUND'),
+    )
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it("can't reach another Org's Speaker through its own Event", async () => {
+    const { org, added } = await withAda()
+    const mine = await orgWithPublishedEvent()
+
+    expect(await changesRefusedWith(mine.owner, mine, added)).toEqual([
+      false,
+      'NOT_FOUND',
+      'NOT_FOUND',
+    ])
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+})
+
+it("changing Speakers doesn't make an open Details form stale", async () => {
+  const org = await orgWithPublishedEvent()
+  const opened = await versionOf(org)
+  const added = await add(org.owner, org)
+  await remove(org.owner, org, await update(org.owner, org, added, { name: 'Ada King' }))
+
+  const saved = call(
+    event.update,
+    {
+      orgSlug: org.slug,
+      code: org.code,
+      version: opened,
+      event: { ...summit, title: 'Tech Summit 2099' },
+    },
+    { context: org.owner },
+  )
+
+  await expect(saved).resolves.toMatchObject({ title: 'Tech Summit 2099' })
+})
+
+describe('the public page', () => {
+  it('shows the Speakers in list order as soon as they are added, without their bio', async () => {
+    const { org, added } = await withAda()
+    const grace = await add(org.owner, org, { name: 'Grace Hopper' })
+    const { name, headline, company } = ada
+
+    expect(await publicSpeakers(org)).toEqual([
+      { id: added.id, name, headline, company },
+      { id: grace.id, name: 'Grace Hopper', headline: '', company: '' },
+    ])
+  })
+
+  it("is previewed with a Draft's Speakers, which nobody else sees yet", async () => {
+    const { org } = await withAda({ draft: true })
+    await expect(publicSpeakers(org)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    const preview = await call(
+      event.preview,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    await publish(org.owner, org.slug, org.current)
+
+    expect(preview.event.speakers).toMatchObject([{ name: 'Ada Lovelace' }])
+    expect(await publicSpeakers(org)).toEqual(preview.event.speakers)
+  })
+})

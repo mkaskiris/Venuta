@@ -9,6 +9,7 @@ const avatarVariants = cva(
     variants: {
       size: {
         sm: "size-8",
+        lg: "size-16 font-display text-2xl",
         xl: "size-32 font-display text-5xl",
       },
     },

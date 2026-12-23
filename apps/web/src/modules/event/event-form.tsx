@@ -503,7 +503,7 @@ export function TextField({
   )
 }
 
-function TextAreaField({
+export function TextAreaField({
   field,
   label,
   hint,

@@ -54,6 +54,7 @@ export const businessErrors = {
   TICKET_TYPE_HAS_REGISTRATIONS: { status: 409, message: m.ticket_types_has_registrations() },
   CAPACITY_BELOW_REGISTERED: { status: 409, message: m.ticket_types_capacity_below_registered() },
   LAST_TICKET_TYPE: { status: 409, message: m.ticket_types_last() },
+  SPEAKER_CONFLICT: { status: 409, message: m.speakers_conflict() },
   CURRENCY_LOCKED: { status: 409, message: m.events_currency_locked() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 

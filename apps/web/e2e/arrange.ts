@@ -476,6 +476,20 @@ export async function addTicketType(
   })
 }
 
+/** `manager` adds a Speaker to the Org's Event at URL segment `slug`. */
+export function addSpeaker(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  speaker: { name: string; headline?: string; company?: string; bio?: string },
+) {
+  return manager.rpc<{ id: string; version: number }>('event/addSpeaker', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    speaker,
+  })
+}
+
 /** An in-person Event and the two codes its Buyer can show at the door. */
 export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
   const staff = await signInPage(page, 'Sam Staff')

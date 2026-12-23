@@ -65,6 +65,8 @@ export type BusinessErrorCode =
   | 'CAPACITY_BELOW_REGISTERED'
   /** An Event keeps at least one Ticket Type. */
   | 'LAST_TICKET_TYPE'
+  /** The Speaker changed since the write's copy (docs/adr/0005). */
+  | 'SPEAKER_CONFLICT'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
   | 'IMAGE_TOO_LARGE'
