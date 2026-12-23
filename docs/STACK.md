@@ -92,7 +92,7 @@ Two Neon projects, because Neon API keys cannot be scoped to a branch:
 
 ### Local development
 
-`docker-compose.yml` runs Postgres (`pgvector/pgvector`, same major version as Neon), Mailpit and RustFS, with a publicly readable `venuta` bucket. `wrangler dev` points the Hyperdrive binding at local Postgres, so app code is identical in every environment. For realistic data, use a `venuta-nonprod` `dev-*` branch.
+`docker-compose.yml` runs Postgres (`pgvector/pgvector`, same major version as Neon), Mailpit and RustFS, with a publicly readable `venuta` bucket. Every worktree shares these containers and has its own database and app port, set up by `scripts/worktree.mjs`, so never run `docker compose down` while another one is in use. `wrangler dev` points the Hyperdrive binding at local Postgres, so app code is identical in every environment. For realistic data, use a `venuta-nonprod` `dev-*` branch.
 
 ### Environments (planned)
 

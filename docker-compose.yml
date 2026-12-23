@@ -1,5 +1,7 @@
 # Local development services. Start with `pnpm db:up`.
 # Keep the Postgres major version in sync with the Neon projects.
+# The fixed name makes every worktree use the same containers; each has its own database in them.
+name: venuta
 services:
   postgres:
     image: pgvector/pgvector:pg17

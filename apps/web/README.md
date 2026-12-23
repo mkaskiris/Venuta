@@ -23,6 +23,11 @@ trusted_config_paths = ["~/Projects/venuta", "~/.t3/worktrees/Venuta"]
 
 Without mise, load the file yourself: `set -a; . ./.env.local; set +a`.
 
+In a linked worktree, run `node scripts/worktree.mjs setup` instead of the first
+three commands above. It copies the main checkout's `.env.local` with a database
+and app port of its own, on the same Docker services. `node scripts/worktree.mjs
+drop` removes that database when you are done.
+
 # Building For Production
 
 To build this application for production:
