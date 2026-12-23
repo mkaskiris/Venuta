@@ -61,7 +61,7 @@ export function speakerMatchesQuery(orgSlug: string, code: string, search: strin
   })
 }
 
-/** Caches the Event's Speakers after a write to one, and marks its Sessions, public page and preview stale. */
+/** Caches the Event's Speakers after a write to one, and marks its Sessions, public pages and preview stale. */
 export function cacheSpeakers(
   queryClient: QueryClient,
   orgSlug: string,
@@ -72,6 +72,7 @@ export function cacheSpeakers(
     cached ? update(cached) : cached,
   )
   void queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey })
+  void invalidatePublishedSpeakers(queryClient)
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
   void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
 }
@@ -139,6 +140,16 @@ export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })
 }
 
+/** The Speaker `speakerId` of the Published Event with short code `code`, as their public page shows them. */
+export function publishedSpeakerQuery(code: string, speakerId: string) {
+  return orpc.event.getPublishedSpeaker.queryOptions({ input: { code, speakerId } })
+}
+
+/** Marks every cached public Speaker page stale: each also lists the Org's other Events. */
+function invalidatePublishedSpeakers(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: orpc.event.getPublishedSpeaker.key() })
+}
+
 /** The Org's Draft with short code `code`, as its public page will show it. */
 export function draftPreviewQuery(orgSlug: string, code: string) {
   return orpc.event.preview.queryOptions({ input: { orgSlug, code } })
@@ -182,7 +193,7 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
   ])
 }
 
-/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public page, preview and the lists it is on stale. */
+/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public pages, preview and the lists it is on stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
@@ -190,14 +201,16 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   void queryClient.invalidateQueries({
     queryKey: draftPreviewQuery(orgSlug, event.shortCode).queryKey,
   })
+  void invalidatePublishedSpeakers(queryClient)
   void queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }
 
-/** Marks every cached public Event page and preview stale: they show their Org's name and logo, and a Member the join link. */
+/** Marks every cached public Event page, Speaker page and preview stale: they show their Org's name and logo, and a Member the join link. */
 export function invalidatePublishedEvents(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.event.preview.key() }),
+    invalidatePublishedSpeakers(queryClient),
   ])
 }

@@ -5,7 +5,8 @@ import type { ImageRefusal } from '../images/image-check.ts'
 import type { ImageStore } from '../images/image-store.ts'
 import { copyImage, discardImage, storeImage } from '../images/stored-image.ts'
 import type { PageInput } from '../page.ts'
-import { closedToEdits, type EventClosed } from './event.ts'
+import { closedToEdits, type EventClosed, orgOfEvent } from './event.ts'
+import { eventSlug } from './short-code.ts'
 import type { SpeakerInput } from './speaker-input.ts'
 
 export type Speaker = speakers.SpeakerRow
@@ -16,6 +17,26 @@ export type Speaker = speakers.SpeakerRow
  */
 export function listSpeakers(db: Db, orgId: string, shortCode: string) {
   return speakers.listOfEvent(db, orgId, shortCode)
+}
+
+/** The Speaker `id` of the Published or Cancelled Event with `shortCode`, as anyone may see them. */
+export async function findPublishedSpeaker(db: Db, shortCode: string, id: string) {
+  const found = await speakers.findOfPublished(db, shortCode, id)
+  if (!found) return undefined
+  const { speaker, speakerId, event } = found
+  const [org, others] = await Promise.all([
+    orgOfEvent(db, event.organizationId),
+    speakers.listOtherPublishedEvents(db, event.organizationId, speakerId, event.id),
+  ])
+  return {
+    speaker,
+    event: { title: event.title, slug: eventSlug(event.title, event.shortCode) },
+    org: { name: org.name },
+    otherEvents: others.map(({ shortCode, ...other }) => ({
+      ...other,
+      slug: eventSlug(other.title, shortCode),
+    })),
+  }
 }
 
 /**

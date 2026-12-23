@@ -7,7 +7,9 @@ import {
   cancelEvent,
   createEvent,
   createOrg,
+  endEvent,
   publishEvent,
+  renameEvent,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -210,6 +212,91 @@ test('an owner who moves a Speaker after one was added elsewhere sees the curren
   await moveUp.click()
   await expect(speakers(page)).toHaveText([/Grace Hopper/, /Ada Lovelace/, /Hedy Lamarr/])
   await expect(main(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('an owner puts the same Speaker on two Events, and a visitor goes from one to the other through their page', async ({
+  page,
+  browser,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const earlier = await createEvent(owner, org, { title: 'Tech Summit 2098' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const dialog = page.getByRole('dialog')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${earlier}/speakers`)
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill(ada.name)
+  await dialog.getByLabel('Headline').fill(ada.headline)
+  await dialog.getByLabel('Company').fill(ada.company)
+  await dialog.getByLabel('Bio').fill(ada.bio)
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(speakers(page)).toHaveText([/Ada Lovelace/])
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill('ada')
+  await dialog.getByRole('listitem').getByRole('button', { name: ada.name }).click()
+  await expect(speakers(page)).toHaveText([/Ada Lovelace/])
+
+  await page.getByRole('link', { name: 'Preview public page' }).click()
+  await expect(title(page)).toBeVisible()
+  await expect(main(page).getByText(ada.name)).toBeVisible()
+  await expect(main(page).getByRole('link', { name: ada.name })).toHaveCount(0)
+
+  await publishEvent(owner, org, earlier)
+  await publishEvent(owner, org, slug)
+  const visitor = await (await browser.newContext()).newPage()
+  const shot = screenshots(visitor)
+  await gotoHydrated(visitor, `/events/${slug}`)
+  await main(visitor).getByRole('link', { name: ada.name }).scrollIntoViewIfNeeded()
+  await shot('event-with-speaker')
+  // The name's link covers the photo, so force the click past the check that the photo gets it.
+  await main(visitor).locator('[data-slot=avatar]').click({ force: true })
+
+  await expect(visitor.getByRole('heading', { level: 1, name: ada.name })).toBeVisible()
+  await expect(visitor).toHaveTitle('Ada Lovelace · Tech Summit · Venuta')
+  await expect(main(visitor).getByText('Mathematician · Analytical Engines')).toBeVisible()
+  await expect(main(visitor).getByText(ada.bio)).toBeVisible()
+  await expect(visitor.getByRole('heading', { name: 'Other events by Acme' })).toBeVisible()
+  await expect(speakers(visitor)).toHaveText([/^Tech Summit 2098May 20, 2099/])
+  await shot('speaker-page')
+
+  await main(visitor).getByRole('link', { name: 'Tech Summit 2098' }).click()
+  await expect(visitor).toHaveURL(`/events/${earlier}`)
+  await expect(visitor.getByRole('heading', { level: 1, name: 'Tech Summit 2098' })).toBeVisible()
+  await visitor.context().close()
+})
+
+test('a visitor opens the shared page of a Speaker with no other Events, under the Event as it is named now', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const name = 'H'.repeat(120)
+  const speaker = { name, headline: 'g'.repeat(160), bio: `First line.\n${'b'.repeat(300)}` }
+  const { id, version } = await addSpeaker(owner, org, slug, speaker)
+  const target = { orgSlug: org.slug, code: shortCodeOf(slug), speakerId: id, version }
+  await owner.upload('event/setSpeakerPhoto', target, redPng)
+  await renameEvent(owner, org, slug, 'Tech Summit Athens')
+  await endEvent(slug)
+  const shot = screenshots(page)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await gotoHydrated(page, `/events/${slug}/speakers/${id}`)
+  await expect(page).toHaveURL(new RegExp(`/events/tech-summit-athens-[^/]+/speakers/${id}$`))
+  await expect(main(page).locator('[data-slot=avatar] img')).toBeVisible()
+  await expect(main(page).getByRole('heading')).toHaveText([name])
+  await fitsViewport(page)
+  await shot('no-other-events-on-a-phone')
+  await main(page).getByRole('link', { name: 'Tech Summit Athens' }).click()
+  await expect(page.getByText('Ended', { exact: true })).toBeVisible()
+  await main(page).getByRole('link', { name }).click()
+  await expect(main(page).getByRole('heading')).toHaveText([name])
+
+  expect((await request.get(`/events/${slug}/speakers/no-such-speaker`)).status()).toBe(404)
 })
 
 test('an owner whose Speaker changed elsewhere reloads and then saves or removes them', async ({

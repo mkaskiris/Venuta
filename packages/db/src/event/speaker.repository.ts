@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, notInArray, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
@@ -95,6 +95,74 @@ export function listOfDraft(
       ),
     )
     .orderBy(...listOrder)
+}
+
+const publicPageFields = { ...summaryFields, bio: eventSpeaker.bio } as const
+
+const eventOfSpeakerFields = {
+  id: event.id,
+  organizationId: event.organizationId,
+  title: event.title,
+  shortCode: event.shortCode,
+} as const
+
+export type PublishedSpeakerRow = {
+  speaker: RowOf<typeof publicPageFields>
+  speakerId: string
+  event: RowOf<typeof eventOfSpeakerFields>
+}
+
+/** The Speaker `id` of the Published or Cancelled Event with `shortCode`, in any Org. */
+export async function findOfPublished(
+  db: Db,
+  shortCode: string,
+  id: string,
+): Promise<PublishedSpeakerRow | undefined> {
+  const [found] = await db
+    .select({
+      speaker: publicPageFields,
+      speakerId: eventSpeaker.speakerId,
+      event: eventOfSpeakerFields,
+    })
+    .from(eventSpeaker)
+    .innerJoin(
+      event,
+      and(
+        eq(event.id, eventSpeaker.eventId),
+        eq(event.organizationId, eventSpeaker.organizationId),
+      ),
+    )
+    .where(and(eq(event.shortCode, shortCode), eq(eventSpeaker.id, id), isPublic))
+  return found
+}
+
+const otherEventFields = {
+  title: event.title,
+  shortCode: event.shortCode,
+  startsAt: event.startsAt,
+  timeZone: event.timeZone,
+} as const
+
+/** The Org's Published Events with a copy of `speakerId`, but for the Event `eventId`, latest start first. */
+export function listOtherPublishedEvents(
+  db: Db,
+  orgId: string,
+  speakerId: string,
+  eventId: string,
+): Promise<RowOf<typeof otherEventFields>[]> {
+  return db
+    .select(otherEventFields)
+    .from(eventSpeaker)
+    .innerJoin(event, and(eq(event.id, eventSpeaker.eventId), eq(event.organizationId, orgId)))
+    .where(
+      and(
+        eq(eventSpeaker.organizationId, orgId),
+        eq(eventSpeaker.speakerId, speakerId),
+        ne(event.id, eventId),
+        eq(event.status, 'published'),
+      ),
+    )
+    .orderBy(desc(event.startsAt), desc(event.id))
 }
 
 /** The Org's Speakers named like `text` and not on the Event `eventId`, each as most recently added. */
