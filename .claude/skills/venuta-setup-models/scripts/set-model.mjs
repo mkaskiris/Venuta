@@ -6,7 +6,7 @@ const roles = JSON.parse(readFileSync(file, 'utf8'))
 const aliases = new Map([
   ['haiku', 'claude-haiku-5-5'],
   ['sonnet', 'claude-sonnet-5-5'],
-  ['opus', 'claude-opus-5-5'],
+  ['opus', 'claude-opus-5-6'],
   ['fable', 'claude-fable-5-2'],
 ])
 const efforts = ['low', 'medium', 'high', 'xhigh']

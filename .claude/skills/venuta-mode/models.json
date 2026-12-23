@@ -1,6 +1,6 @@
 {
   "coordinator": {
-    "model": "claude-opus-5-5",
+    "model": "claude-opus-5-6",
     "effort": "medium"
   },
   "venuta-scout": {
@@ -24,11 +24,11 @@
     "effort": "medium"
   },
   "venuta-reviewer-spec": {
-    "model": "claude-opus-5-5",
-    "effort": "medium"
+    "model": "gpt-6.3-astra",
+    "effort": "high"
   },
   "venuta-reviewer-correctness": {
-    "model": "claude-opus-5-5",
+    "model": "gpt-6.3-astra",
     "effort": "high"
   }
 }
