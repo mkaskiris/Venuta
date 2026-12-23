@@ -1,5 +1,6 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
+  addSpeaker,
   addTicketType,
   attendanceFilters,
   attendanceOfEvent,
@@ -23,6 +24,7 @@ import {
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
+  listSpeakers,
   listTicketCodes,
   listTicketTypes,
   listVisibleTickets,
@@ -30,14 +32,17 @@ import {
   orderTickets,
   pageInput,
   registerForEvent,
+  removeSpeaker,
   searchInput,
   setEventImage,
+  speakerInput,
   startCheckoutAgain,
   statusTargets,
   ticketAttendee,
   ticketTypeInput,
   undoCheckIn,
   updateEvent,
+  updateSpeaker,
   updateTicketType,
 } from '@venuta/core'
 import { z } from 'zod'
@@ -56,9 +61,11 @@ import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
 const code = z.string()
-/** The `version` of the Event or Ticket Type the change was made from; an outdated one is refused. */
+/** The `version` of the Event, Ticket Type or Speaker the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
+/** The Speaker's `id` on its Event, never the one its copies on other Events share. */
+const speakerId = z.string()
 /** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
 const needsInvoice = z.boolean().default(false)
 
@@ -619,6 +626,56 @@ export const event = {
         context.org.id,
         input.code,
         input.ticketTypeId,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
+    }),
+
+  /** The Speakers of the Org's Event with short code `code`, in the order its public page lists them. */
+  speakers: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const listed = await listSpeakers(context.getDb(), context.org.id, input.code)
+    if (!listed) throw new ORPCError('NOT_FOUND')
+    return listed
+  }),
+
+  /** Adds a Speaker at the end of the list of the Org's Event with short code `code`. */
+  addSpeaker: orgScopedWith({ code, speaker: speakerInput })
+    .errors(errorsFor('EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await addSpeaker(context.getDb(), context.org.id, input.code, input.speaker)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Changes the Speaker `speakerId` of the Org's Event with short code `code`. */
+  updateSpeaker: orgScopedWith({ code, speakerId, version, speaker: speakerInput })
+    .errors(errorsFor('SPEAKER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updateSpeaker(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.speakerId,
+        input.version,
+        input.speaker,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Removes the Speaker `speakerId` from the Org's Event with short code `code`. */
+  removeSpeaker: orgScopedWith({ code, speakerId, version })
+    .errors(errorsFor('SPEAKER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await removeSpeaker(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.speakerId,
+        input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)

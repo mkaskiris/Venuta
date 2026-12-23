@@ -6,6 +6,7 @@ import {
   hasCheckIns,
   type TicketHolder,
 } from '@venuta/db/event/registration.repository'
+import * as speakers from '@venuta/db/event/speaker.repository'
 import {
   hasPaid,
   listOfDraft,
@@ -54,14 +55,16 @@ export function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) 
   return event.startsAt <= now
 }
 
+export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
+
 /**
- * Why the Event takes no edits, to it or its Ticket Types, at `now`: it is
+ * Why the Event takes no edits, to it, its Ticket Types or its Speakers, at `now`: it is
  * Cancelled, or Published and ended. Undefined when it takes them.
  */
 export function closedToEdits(
   event: Pick<events.EventDetails, 'status' | 'endsAt'>,
   now: Date,
-): 'EVENT_CANCELLED' | 'EVENT_ENDED' | undefined {
+): EventClosed | undefined {
   if (event.status === 'cancelled') return 'EVENT_CANCELLED'
   if (event.status === 'published' && hasEnded(event, now)) return 'EVENT_ENDED'
   return undefined
@@ -320,15 +323,16 @@ export async function cancelEvent(
 
 /**
  * The Published or Cancelled Event with `shortCode` as anyone may see it, with
- * its Ticket Types and their prices, or undefined. It has no join link: only
+ * its Speakers, and its Ticket Types and their prices, or undefined. It has no join link: only
  * Members and registered attendees get that.
  */
 export async function findPublishedEvent(db: Db, shortCode: string) {
-  const [row, ticketTypes] = await Promise.all([
+  const [row, ticketTypes, listed] = await Promise.all([
     events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
+    speakers.listOfPublished(db, shortCode),
   ])
-  return row && toPublicPage(db, row, ticketTypes)
+  return row && toPublicPage(db, row, ticketTypes, listed)
 }
 
 /**
@@ -336,17 +340,19 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
  * undefined. It has no join link either. Callers check the reader is a Member.
  */
 export async function findDraftPreview(db: Db, orgId: string, shortCode: string) {
-  const [row, ticketTypes] = await Promise.all([
+  const [row, ticketTypes, listed] = await Promise.all([
     events.findDraftByShortCode(db, orgId, shortCode),
     listOfDraft(db, orgId, shortCode),
+    speakers.listOfDraft(db, orgId, shortCode),
   ])
-  return row && toPublicPage(db, row, ticketTypes)
+  return row && toPublicPage(db, row, ticketTypes, listed)
 }
 
 async function toPublicPage(
   db: Db,
   row: events.PublishedEventRow,
   ticketTypes: PublishedTicketTypeRow[],
+  listed: speakers.PublishedSpeakerRow[],
 ) {
   const { venueName, venueAddress, organizationId, ...event } = row
   const org = await findOrg(db, organizationId)
@@ -363,6 +369,7 @@ async function toPublicPage(
     location,
     slug: eventSlug(event.title, event.shortCode),
     org: { name: org.name, slug: org.slug, termsUrl: org.termsUrl, logo: org.logo },
+    speakers: listed,
     ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
       const limit = quantityLimit({ capacity, registeredCount })
       return {

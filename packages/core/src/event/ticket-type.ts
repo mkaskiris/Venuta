@@ -2,13 +2,11 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as ticketTypes from '@venuta/db/event/ticket-type.repository'
 import type { Payments } from '../payments/payments.ts'
-import { closedToEdits } from './event.ts'
+import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
 import type { TicketTypeInput } from './ticket-type-input.ts'
 
 export type TicketType = ticketTypes.TicketTypeRow
-
-type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
 
 /**
  * The Org's Event with `shortCode`'s Ticket Types, first created first, or

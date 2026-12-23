@@ -30,6 +30,7 @@ export {
   ticketAttendee,
 } from './event/order-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
+export { type SpeakerInput, speakerInput, speakerLimits } from './event/speaker-input.ts'
 export {
   type TicketTypeInput,
   ticketTypeInput,
