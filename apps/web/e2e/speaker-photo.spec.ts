@@ -51,6 +51,8 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await expect(picker(page)).toContainText('AL')
   await expect(picker(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  // Fully faded in, so the still shows it whole.
+  await editing(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   await shot('initials')
 
   await editing(page).getByLabel('Headline').fill('Mathematician')
@@ -74,7 +76,10 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   await expect(photoIn(page, 'Ada Lovelace')).toBeVisible()
   await shot('listed')
 
-  await page.getByRole('link', { name: 'Preview public page' }).click()
+  const toPreview = page.getByRole('link', { name: 'Preview public page' })
+  await toPreview.click()
+  // The workspace lists the photo too, so first wait to have left it.
+  await expect(toPreview).toHaveCount(0)
   await expect(photoIn(page, 'Ada Lovelace')).toBeVisible()
   await row(page, 'Ada Lovelace').scrollIntoViewIfNeeded()
   await shot('preview')
