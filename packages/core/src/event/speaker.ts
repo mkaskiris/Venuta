@@ -151,6 +151,26 @@ export async function setSpeakerPhoto(
   return saved?.ok ? ok(saved.value.speaker) : saved
 }
 
+/** Puts the Event's Speakers in the order of `ids`; of two at once the later wins. Callers check the Member may. */
+export function reorderSpeakers(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  ids: string[],
+): Promise<Result<null, 'SPEAKERS_CHANGED' | EventClosed> | undefined> {
+  const now = new Date()
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    const onEvent = await speakers.idsOnEvent(tx, event)
+    const sent = new Set(ids)
+    const eachOnce = ids.length === sent.size && sent.size === onEvent.size
+    if (!eachOnce || !ids.every((id) => onEvent.has(id))) return fail('SPEAKERS_CHANGED')
+    await speakers.reorder(tx, event, ids)
+    return ok(null)
+  })
+}
+
 /** Removes the Speaker `id` as `updateSpeaker` changes them, and their photo's file. */
 export async function removeSpeaker(
   db: Db,

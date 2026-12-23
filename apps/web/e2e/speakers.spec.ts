@@ -140,6 +140,80 @@ test('a visitor sees the Speakers in order as soon as they are added, and no Spe
   await shot('public-on-a-phone')
 })
 
+test('an owner moves Speakers up and down with the keyboard, and visitors see the new order', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addSpeaker(owner, org, slug, ada)
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  await addSpeaker(owner, org, slug, { name: 'Hedy Lamarr' })
+  const shot = screenshots(page)
+  const move = (name: string, to: 'up' | 'down') =>
+    page.getByRole('button', { name: `Move ${name} ${to}` })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await expect(move('Ada Lovelace', 'up')).toBeDisabled()
+  await expect(move('Hedy Lamarr', 'down')).toBeDisabled()
+  await shot('added-order')
+
+  await move('Hedy Lamarr', 'up').focus()
+  await page.keyboard.press('Enter')
+  await expect(speakers(page)).toHaveText([/Ada Lovelace/, /Hedy Lamarr/, /Grace Hopper/])
+  await expect(move('Hedy Lamarr', 'up')).toBeFocused()
+  await expect(move('Hedy Lamarr', 'up')).toBeEnabled()
+  await page.keyboard.press('Enter')
+  await expect(speakers(page)).toHaveText([/Hedy Lamarr/, /Ada Lovelace/, /Grace Hopper/])
+  await expect(move('Hedy Lamarr', 'up')).toBeDisabled()
+  await expect(move('Hedy Lamarr', 'up')).toBeFocused()
+
+  await move('Ada Lovelace', 'down').focus()
+  await page.keyboard.press('Space')
+  await expect(speakers(page)).toHaveText([/Hedy Lamarr/, /Grace Hopper/, /Ada Lovelace/])
+  await expect(move('Ada Lovelace', 'down')).toBeDisabled()
+  await expect(move('Ada Lovelace', 'down')).toBeFocused()
+  await shot('moved')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fitsViewport(page)
+  await shot('moved-on-a-phone')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(title(page)).toBeVisible()
+  await expect(
+    main(page)
+      .getByRole('listitem')
+      .filter({ hasText: /Hedy Lamarr|Grace Hopper|Ada Lovelace/ }),
+  ).toHaveText([/Hedy Lamarr/, /Grace Hopper/, /Ada Lovelace/])
+  await title(page).scrollIntoViewIfNeeded()
+  await shot('public-order')
+})
+
+test('an owner who moves a Speaker after one was added elsewhere sees the current list instead', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addSpeaker(owner, org, slug, ada)
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  const shot = screenshots(page)
+  const moveUp = page.getByRole('button', { name: 'Move Grace Hopper up' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await expect(speakers(page)).toHaveCount(2)
+  await addSpeaker(owner, org, slug, { name: 'Hedy Lamarr' })
+  await moveUp.click()
+  await expect(main(page).getByRole('alert')).toContainText('This is the current list.')
+  await expect(speakers(page)).toHaveText([/Ada Lovelace/, /Grace Hopper/, /Hedy Lamarr/])
+  await shot('order-refused')
+
+  await moveUp.click()
+  await expect(speakers(page)).toHaveText([/Grace Hopper/, /Ada Lovelace/, /Hedy Lamarr/])
+  await expect(main(page).getByRole('alert')).toHaveCount(0)
+})
+
 test('an owner puts the same Speaker on two Events, and a visitor goes from one to the other through their page', async ({
   page,
   browser,

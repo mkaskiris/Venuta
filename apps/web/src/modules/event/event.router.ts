@@ -39,6 +39,7 @@ import {
   pageInput,
   registerForEvent,
   removeSpeaker,
+  reorderSpeakers,
   searchInput,
   sessionInput,
   setEventImage,
@@ -745,6 +746,17 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       const { photoUrl, version } = withPhotoUrl(context, orThrow(result, errors))
       return { photoUrl, version }
+    }),
+
+  /** Puts the Speakers of the Org's Event with short code `code` in the order of `speakerIds`. */
+  reorderSpeakers: orgScopedWith({ code, speakerIds: z.array(speakerId) })
+    .errors(errorsFor('SPEAKERS_CHANGED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const result = await reorderSpeakers(getDb(), org.id, input.code, input.speakerIds)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
     }),
 
   /** Removes the Speaker `speakerId` from the Org's Event with short code `code`, and their photo. */

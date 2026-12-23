@@ -75,15 +75,6 @@ export async function findVersion(
   return found?.version
 }
 
-/** The ids of the Speakers on the Event now. */
-export async function speakersOnEvent(tx: EventTx, of: LockedEvent): Promise<Set<string>> {
-  const rows = await tx
-    .select({ id: eventSpeaker.id })
-    .from(eventSpeaker)
-    .where(underEvent(of, eventSpeaker))
-  return new Set(rows.map(({ id }) => id))
-}
-
 /** Adds the Session with `speakerIds`, in that order. */
 export async function insert(
   tx: EventTx,

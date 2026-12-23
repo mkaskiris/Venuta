@@ -52,6 +52,10 @@ function remove(context: ORPCContext, org: Org, { id, version }: { id: string; v
   )
 }
 
+function reorder(context: ORPCContext, org: Org, speakerIds: string[]) {
+  return call(event.reorderSpeakers, { orgSlug: org.slug, code: org.code, speakerIds }, { context })
+}
+
 async function publicSpeakers(org: Org) {
   const page = await call(
     event.getPublished,
@@ -66,7 +70,14 @@ async function withAda({ draft = false } = {}) {
   return { org, added: await add(org.owner, org) }
 }
 
-/** What each of the three changes was refused with; false for one that landed. */
+async function withThree({ draft = false } = {}) {
+  const { org, added } = await withAda({ draft })
+  const grace = await add(org.owner, org, { name: 'Grace Hopper' })
+  const hedy = await add(org.owner, org, { name: 'Hedy Lamarr' })
+  return { org, ada: added, grace, hedy }
+}
+
+/** What each of the four changes was refused with; false for one that landed. */
 async function changesRefusedWith(
   context: ORPCContext,
   org: Org,
@@ -76,6 +87,7 @@ async function changesRefusedWith(
     add(context, org, { name: 'Taken' }),
     update(context, org, speaker, { name: 'Taken' }),
     remove(context, org, speaker),
+    reorder(context, org, [speaker.id, 'since-removed']),
   ])
   return results.map((result) => result.status === 'rejected' && result.reason.code)
 }
@@ -168,6 +180,42 @@ describe('event.removeSpeaker', () => {
   })
 })
 
+describe('event.reorderSpeakers', () => {
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, ada, grace, hedy } = await withThree()
+
+    const reordered = reorder(await contextOf(caller, org), org, [hedy.id, ada.id, grace.id])
+
+    if (refusal) await expect(reordered).rejects.toMatchObject({ code: refusal })
+    else await expect(reordered).resolves.toBeUndefined()
+    // Whole rows, so each Speaker's version is as it was.
+    expect(await list(org.owner, org)).toEqual(refusal ? [ada, grace, hedy] : [hedy, ada, grace])
+  })
+
+  it.each<[string, (ids: string[]) => string[]]>([
+    ['misses one added since', (ids) => ids.slice(1)],
+    ['has one removed since', (ids) => [...ids, 'since-removed']],
+    ['has one removed and misses one added since', (ids) => ['since-removed', ...ids.slice(1)]],
+    ['repeats one', ([first = '', second = '']) => [first, second, second]],
+  ])('refuses an order that %s with SPEAKERS_CHANGED', async (_, outdated) => {
+    const { org, ada, grace, hedy } = await withThree()
+
+    const reordered = reorder(org.owner, org, outdated([hedy.id, grace.id, ada.id]))
+
+    await expect(reordered).rejects.toMatchObject({ code: 'SPEAKERS_CHANGED', defined: true })
+    expect(await list(org.owner, org)).toEqual([ada, grace, hedy])
+  })
+
+  it('still adds to the end afterwards', async () => {
+    const { org, ada, grace, hedy } = await withThree()
+    await reorder(org.owner, org, [hedy.id, grace.id, ada.id])
+
+    const last = await add(org.owner, org, { name: 'Katherine Johnson' })
+
+    expect(await list(org.owner, org)).toEqual([hedy, grace, ada, last])
+  })
+})
+
 describe('a change that is refused', () => {
   it('leaves a Speaker who changed since it was loaded, with SPEAKER_CONFLICT', async () => {
     const { org, added } = await withAda()
@@ -186,7 +234,7 @@ describe('a change that is refused', () => {
     const outdated = { ...added, version: added.version + 1 }
 
     await moveEvent(org.owner, org.id, past)
-    expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(Array(3).fill('EVENT_ENDED'))
+    expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(Array(4).fill('EVENT_ENDED'))
 
     // Only an Event that hasn't started can be cancelled.
     await moveEvent(org.owner, org.id, {
@@ -196,7 +244,7 @@ describe('a change that is refused', () => {
     await cancelEvent(org.owner, org, await versionOf(org))
     await moveEvent(org.owner, org.id, past)
     expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(
-      Array(3).fill('EVENT_CANCELLED'),
+      Array(4).fill('EVENT_CANCELLED'),
     )
     expect(await list(org.owner, org)).toEqual([added])
   })
@@ -208,7 +256,7 @@ describe('a change that is refused', () => {
 
     await expect(list(other.owner, asOther)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(await changesRefusedWith(other.owner, asOther, added)).toEqual(
-      Array(3).fill('NOT_FOUND'),
+      Array(4).fill('NOT_FOUND'),
     )
     expect(await list(org.owner, org)).toEqual([added])
   })
@@ -221,6 +269,7 @@ describe('a change that is refused', () => {
       false,
       'NOT_FOUND',
       'NOT_FOUND',
+      'SPEAKERS_CHANGED',
     ])
     expect(await list(org.owner, org)).toEqual([added])
   })
@@ -230,6 +279,8 @@ it("changing Speakers doesn't make an open Details form stale", async () => {
   const org = await orgWithPublishedEvent()
   const opened = await versionOf(org)
   const added = await add(org.owner, org)
+  const grace = await add(org.owner, org, { name: 'Grace Hopper' })
+  await reorder(org.owner, org, [grace.id, added.id])
   await remove(org.owner, org, await update(org.owner, org, added, { name: 'Ada King' }))
 
   const saved = call(
@@ -258,8 +309,9 @@ describe('the public page', () => {
     ])
   })
 
-  it("is previewed with a Draft's Speakers, which nobody else sees yet", async () => {
-    const { org } = await withAda({ draft: true })
+  it("is previewed with a Draft's Speakers in their new order, which nobody else sees yet", async () => {
+    const { org, ada, grace, hedy } = await withThree({ draft: true })
+    await reorder(org.owner, org, [hedy.id, ada.id, grace.id])
     await expect(publicSpeakers(org)).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
     const preview = await call(
@@ -269,7 +321,11 @@ describe('the public page', () => {
     )
     await publish(org.owner, org.slug, org.current)
 
-    expect(preview.event.speakers).toMatchObject([{ name: 'Ada Lovelace' }])
+    expect(preview.event.speakers).toMatchObject([
+      { name: 'Hedy Lamarr' },
+      { name: 'Ada Lovelace' },
+      { name: 'Grace Hopper' },
+    ])
     expect(await publicSpeakers(org)).toEqual(preview.event.speakers)
   })
 })

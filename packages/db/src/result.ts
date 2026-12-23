@@ -67,6 +67,8 @@ export type BusinessErrorCode =
   | 'LAST_TICKET_TYPE'
   /** The Speaker changed since the write's copy (docs/adr/0005). */
   | 'SPEAKER_CONFLICT'
+  /** A Speaker was added to or removed from the Event since its list was read. */
+  | 'SPEAKERS_CHANGED'
   /** The same human is on the Event already. */
   | 'SPEAKER_ALREADY_ADDED'
   /** The Session changed since the write's copy (docs/adr/0005). */
