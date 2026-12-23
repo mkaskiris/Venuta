@@ -1,10 +1,6 @@
 #!/usr/bin/env node
 // Gives a checkout its own database on the shared Docker Postgres.
-// Usage: node scripts/worktree.mjs <setup|drop|reset>
-//   setup  In a linked worktree: installs, writes .env.local with its own database and app port,
-//          starts Docker and migrates. Safe to run again; it keeps an existing .env.local.
-//   drop   In a linked worktree: drops its database. `setup` brings it back, empty.
-//   reset  In any checkout: recreates only its own database.
+// setup, safe to rerun, and drop are for linked worktrees; reset works in any checkout.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -20,7 +16,6 @@ export function databaseName(folder) {
   return `venuta_${folder.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`.slice(0, 55)
 }
 
-/** The main checkout's .env.local with the worktree's own database and app address. */
 export function worktreeEnv(mainEnv, database, port) {
   const url = new URL(parseEnv(mainEnv).DATABASE_URL)
   url.pathname = `/${database}`
