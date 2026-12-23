@@ -6,6 +6,7 @@ import {
   hasCheckIns,
   type TicketHolder,
 } from '@venuta/db/event/registration.repository'
+import * as sessions from '@venuta/db/event/session.repository'
 import * as speakers from '@venuta/db/event/speaker.repository'
 import {
   hasPaid,
@@ -17,6 +18,7 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { findOrg } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
+import { byAgendaOrder } from './agenda-order.ts'
 import { currency } from './currency.ts'
 import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
@@ -263,6 +265,24 @@ export async function changeEventStatus(
   })
 }
 
+/** Shows the agenda to visitors, or hides it, if `updateEvent` could change the Event. */
+export function setAgendaShown(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  version: number,
+  shown: boolean,
+): Promise<Result<Event, EventClosed | 'EVENT_CONFLICT'> | undefined> {
+  const now = new Date()
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    if (event.version !== version) return fail('EVENT_CONFLICT')
+    const updated = await events.updateAgendaPublishedAt(tx, event, version, shown ? now : null)
+    return updated && ok(toManagedEvent(updated))
+  })
+}
+
 /**
  * Cancels the Org's Published Event with `shortCode`, as `personId`, if it is
  * still at `version` and hasn't started, with every pending Order and every
@@ -327,16 +347,17 @@ export async function cancelEvent(
 
 /**
  * The Published or Cancelled Event with `shortCode` as anyone may see it, with
- * its Speakers, and its Ticket Types and their prices, or undefined. It has no join link: only
- * Members and registered attendees get that.
+ * its Speakers, its Sessions while its agenda is shown, and its Ticket Types and their prices,
+ * or undefined. It has no join link: only Members and registered attendees get that.
  */
 export async function findPublishedEvent(db: Db, shortCode: string) {
-  const [row, ticketTypes, listed] = await Promise.all([
+  const [row, ticketTypes, listed, agenda] = await Promise.all([
     events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
     speakers.listOfPublished(db, shortCode),
+    sessions.listOfPublished(db, shortCode),
   ])
-  return row && toPublicPage(db, row, ticketTypes, listed)
+  return row && toPublicPage(db, row, ticketTypes, listed, agenda)
 }
 
 /**
@@ -344,12 +365,13 @@ export async function findPublishedEvent(db: Db, shortCode: string) {
  * undefined. It has no join link either. Callers check the reader is a Member.
  */
 export async function findDraftPreview(db: Db, orgId: string, shortCode: string) {
-  const [row, ticketTypes, listed] = await Promise.all([
+  const [row, ticketTypes, listed, agenda] = await Promise.all([
     events.findDraftByShortCode(db, orgId, shortCode),
     listOfDraft(db, orgId, shortCode),
     speakers.listOfDraft(db, orgId, shortCode),
+    sessions.listOfDraft(db, orgId, shortCode),
   ])
-  return row && toPublicPage(db, row, ticketTypes, listed)
+  return row && toPublicPage(db, row, ticketTypes, listed, agenda)
 }
 
 async function toPublicPage(
@@ -357,6 +379,7 @@ async function toPublicPage(
   row: events.PublishedEventRow,
   ticketTypes: PublishedTicketTypeRow[],
   listed: speakers.SpeakerSummaryRow[],
+  agenda: sessions.PublicSessionRow[],
 ) {
   const { venueName, venueAddress, organizationId, ...event } = row
   const org = await orgOfEvent(db, organizationId)
@@ -372,6 +395,7 @@ async function toPublicPage(
     slug: eventSlug(event.title, event.shortCode),
     org: { name: org.name, slug: org.slug, termsUrl: org.termsUrl, logo: org.logo },
     speakers: listed,
+    sessions: agenda.sort(byAgendaOrder),
     ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
       const limit = quantityLimit({ capacity, registeredCount })
       return {

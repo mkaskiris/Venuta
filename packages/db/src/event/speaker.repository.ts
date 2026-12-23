@@ -104,6 +104,9 @@ const eventOfSpeakerFields = {
   organizationId: event.organizationId,
   title: event.title,
   shortCode: event.shortCode,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
 } as const
 
 export type PublishedSpeakerRow = {

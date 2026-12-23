@@ -84,6 +84,7 @@ const eventDetailFields = {
   shortCode: event.shortCode,
   currency: event.currency,
   namedTickets: event.namedTickets,
+  agendaPublishedAt: event.agendaPublishedAt,
   version: event.version,
   /** Its Ticket Types' pending and active Registrations. */
   registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
@@ -329,6 +330,20 @@ export async function update(
   const [updated] = await tx
     .update(event)
     .set(values)
+    .where(and(theEvent(of), eq(event.version, version)))
+    .returning(eventDetailFields)
+  return updated
+}
+
+export async function updateAgendaPublishedAt(
+  tx: EventTx,
+  of: LockedEvent,
+  version: number,
+  at: Date | null,
+): Promise<EventDetails | undefined> {
+  const [updated] = await tx
+    .update(event)
+    .set({ agendaPublishedAt: at })
     .where(and(theEvent(of), eq(event.version, version)))
     .returning(eventDetailFields)
   return updated

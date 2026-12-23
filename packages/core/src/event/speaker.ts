@@ -1,10 +1,12 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
+import * as sessions from '@venuta/db/event/session.repository'
 import * as speakers from '@venuta/db/event/speaker.repository'
 import type { ImageRefusal } from '../images/image-check.ts'
 import type { ImageStore } from '../images/image-store.ts'
 import { copyImage, discardImage, storeImage } from '../images/stored-image.ts'
 import type { PageInput } from '../page.ts'
+import { byAgendaOrder } from './agenda-order.ts'
 import { closedToEdits, type EventClosed, orgOfEvent } from './event.ts'
 import { eventSlug } from './short-code.ts'
 import type { SpeakerInput } from './speaker-input.ts'
@@ -24,13 +26,16 @@ export async function findPublishedSpeaker(db: Db, shortCode: string, id: string
   const found = await speakers.findOfPublished(db, shortCode, id)
   if (!found) return undefined
   const { speaker, speakerId, event } = found
-  const [org, others] = await Promise.all([
-    orgOfEvent(db, event.organizationId),
-    speakers.listOtherPublishedEvents(db, event.organizationId, speakerId, event.id),
+  const { organizationId, title, startsAt, endsAt, timeZone } = event
+  const [org, others, listed] = await Promise.all([
+    orgOfEvent(db, organizationId),
+    speakers.listOtherPublishedEvents(db, organizationId, speakerId, event.id),
+    sessions.listOfPublished(db, shortCode, id),
   ])
   return {
     speaker,
-    event: { title: event.title, slug: eventSlug(event.title, event.shortCode) },
+    event: { title, slug: eventSlug(title, event.shortCode), startsAt, endsAt, timeZone },
+    sessions: listed.sort(byAgendaOrder),
     org: { name: org.name },
     otherEvents: others.map(({ shortCode, ...other }) => ({
       ...other,

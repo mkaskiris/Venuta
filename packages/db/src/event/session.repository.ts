@@ -1,7 +1,13 @@
-import { and, type Column, eq, type SQL, sql } from 'drizzle-orm'
+import { and, type Column, eq, exists, isNotNull, type SQL, sql } from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
-import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
+import {
+  type EventTx,
+  isPublic,
+  type LockedEvent,
+  type RowOf,
+  underEvent,
+} from './event.repository.ts'
 import { agendaSession, event, eventSpeaker, sessionSpeaker } from './event.schema.ts'
 
 /** What an owner or admin sets on a Session, as stored. */
@@ -19,7 +25,7 @@ const sessionColumn = (column: Column): SQL => qualified(agendaSession, column)
 const speakerColumn = (column: Column): SQL => qualified(eventSpeaker, column)
 const pickColumn = (column: Column): SQL => qualified(sessionSpeaker, column)
 
-const sessionFields = {
+const publicFields = {
   id: agendaSession.id,
   title: agendaSession.title,
   description: agendaSession.description,
@@ -27,7 +33,6 @@ const sessionFields = {
   startsAt: toMinute(agendaSession.startsAt),
   endsAt: toMinute(agendaSession.endsAt),
   room: agendaSession.room,
-  version: agendaSession.version,
   /** In the order they were picked. */
   speakers: sql<{ id: string; name: string }[]>`(select coalesce(
       json_agg(json_build_object('id', ${speakerColumn(eventSpeaker.id)},
@@ -39,6 +44,10 @@ const sessionFields = {
     where ${pickColumn(sessionSpeaker.sessionId)} = ${sessionColumn(agendaSession.id)}
       and ${pickColumn(sessionSpeaker.organizationId)} = ${sessionColumn(agendaSession.organizationId)})`,
 } as const
+
+export type PublicSessionRow = RowOf<typeof publicFields>
+
+const sessionFields = { ...publicFields, version: agendaSession.version } as const
 
 /** A Session as its Event's workspace shows it. */
 export type SessionRow = RowOf<typeof sessionFields>
@@ -58,6 +67,56 @@ export async function listOfEvent(
     .select(sessionFields)
     .from(agendaSession)
     .where(and(eq(agendaSession.organizationId, orgId), eq(agendaSession.eventId, found.id)))
+}
+
+/** The Sessions of the Events in `scope` that show their agenda, in no order. */
+function listShown(db: Db, scope: SQL | undefined): Promise<PublicSessionRow[]> {
+  return db
+    .select(publicFields)
+    .from(agendaSession)
+    .innerJoin(
+      event,
+      and(
+        eq(event.id, agendaSession.eventId),
+        eq(event.organizationId, agendaSession.organizationId),
+      ),
+    )
+    .where(and(isNotNull(event.agendaPublishedAt), scope))
+}
+
+/**
+ * The Sessions of the Published or Cancelled Event with `shortCode`, in any Org, only those of
+ * its Speaker `speakerId` when given. None while its agenda is hidden.
+ */
+export function listOfPublished(
+  db: Db,
+  shortCode: string,
+  speakerId?: string,
+): Promise<PublicSessionRow[]> {
+  const theirs =
+    speakerId === undefined
+      ? undefined
+      : exists(
+          db
+            .select({ id: sessionSpeaker.sessionId })
+            .from(sessionSpeaker)
+            .where(
+              and(
+                eq(sessionSpeaker.sessionId, agendaSession.id),
+                eq(sessionSpeaker.organizationId, agendaSession.organizationId),
+                eq(sessionSpeaker.eventSpeakerId, speakerId),
+              ),
+            ),
+        )
+  return listShown(db, and(eq(event.shortCode, shortCode), isPublic, theirs))
+}
+
+/** The Sessions of the Org's Draft with `shortCode` as its public page will list them. */
+export function listOfDraft(db: Db, orgId: string, shortCode: string): Promise<PublicSessionRow[]> {
+  return listShown(
+    db,
+    and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode), eq(event.status, 'draft')),
+  )
 }
 
 const theSession = (of: LockedEvent, id: string): SQL | undefined =>
