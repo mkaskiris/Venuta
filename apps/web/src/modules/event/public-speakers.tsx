@@ -32,5 +32,6 @@ export function PublicSpeakers({
 
 export function SpeakerRole({ speaker }: { speaker: Pick<Speaker, 'headline' | 'company'> }) {
   const role = [speaker.headline, speaker.company].filter(Boolean).join(' · ')
-  return role ? <p className="text-sm text-muted-foreground">{role}</p> : null
+  // A span, so it can sit in a button.
+  return role ? <span className="block text-sm text-muted-foreground">{role}</span> : null
 }

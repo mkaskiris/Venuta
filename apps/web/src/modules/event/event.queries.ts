@@ -51,6 +51,18 @@ export function speakersQuery(orgSlug: string, code: string) {
   return orpc.event.speakers.queryOptions({ input: { orgSlug, code } })
 }
 
+/**
+ * The Org's Speakers on other Events whose name contains `search`, to copy to its Event with short
+ * code `code`. Not cached past its use: a Speaker added or removed since changes them.
+ */
+export function speakerMatchesQuery(orgSlug: string, code: string, search: string) {
+  return orpc.event.speakerMatches.queryOptions({
+    input: { orgSlug, code, search },
+    gcTime: 0,
+    staleTime: 0,
+  })
+}
+
 /** Caches the Event's Speakers after a write to one, and marks its public page and preview stale. */
 export function cacheSpeakers(
   queryClient: QueryClient,

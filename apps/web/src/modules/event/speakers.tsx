@@ -1,5 +1,11 @@
 import { useForm } from '@tanstack/react-form'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query'
 import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rules'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
@@ -21,6 +27,7 @@ import {
   cacheSpeakers,
   type Event,
   type Speaker,
+  speakerMatchesQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'
 import { TextAreaField, TextField } from '#/modules/event/event-form'
@@ -139,7 +146,7 @@ function OutdatedAlert({
   )
 }
 
-/** Adds a Speaker, or edits `speaker` and their photo, in a dialog. */
+/** Adds a Speaker, new or picked from another Event, or edits `speaker` and their photo, in a dialog. */
 function SpeakerDialog({
   orgSlug,
   event,
@@ -169,6 +176,16 @@ function SpeakerDialog({
     show(false)
   }
   const add = useMutation(orpc.event.addSpeaker.mutationOptions({ onSuccess: onSaved }))
+  const copy = useMutation(
+    orpc.event.copySpeaker.mutationOptions({
+      onSuccess: onSaved,
+      // A refusal means the Speakers changed elsewhere, so the list and the matches are outdated.
+      onError: () => {
+        void queryClient.invalidateQueries({ queryKey: speakersQuery(orgSlug, code).queryKey })
+        void queryClient.invalidateQueries({ queryKey: orpc.event.speakerMatches.key() })
+      },
+    }),
+  )
   const update = useMutation(orpc.event.updateSpeaker.mutationOptions({ onSuccess: onSaved }))
   const save = loaded ? update : add
   const setPhoto = useMutation(
@@ -182,7 +199,7 @@ function SpeakerDialog({
       },
     }),
   )
-  const writing = save.isPending || setPhoto.isPending
+  const writing = save.isPending || copy.isPending || setPhoto.isPending
   const outdatedAlert = (error: unknown) =>
     loaded && isOutdated(error) ? (
       <OutdatedAlert
@@ -206,6 +223,7 @@ function SpeakerDialog({
       onOpenChange={(next) => {
         if (writing) return
         save.reset()
+        copy.reset()
         setPhoto.reset()
         setLoaded(speaker)
         show(next)
@@ -246,11 +264,29 @@ function SpeakerDialog({
           saving={save.isPending}
           disabled={writing}
           error={saveOutdated ? null : errorMessage(save.error)}
+          matches={(name) =>
+            loaded ? null : (
+              <SpeakerMatches
+                orgSlug={orgSlug}
+                event={event}
+                name={name}
+                disabled={writing}
+                error={errorMessage(copy.error)}
+                onPick={(speakerId) => {
+                  add.reset()
+                  copy.mutate({ orgSlug, code, speakerId })
+                }}
+              />
+            )
+          }
           onSave={(input) => {
             if (loaded) {
               const { id: speakerId, version } = loaded
               update.mutate({ orgSlug, code, speakerId, version, speaker: input })
-            } else add.mutate({ orgSlug, code, speaker: input })
+            } else {
+              copy.reset()
+              add.mutate({ orgSlug, code, speaker: input })
+            }
           }}
         />
         {saveOutdated}
@@ -263,6 +299,63 @@ function SpeakerDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The Org's Speakers on other Events whose name contains `name`, each a button that picks them. */
+function SpeakerMatches({
+  orgSlug,
+  event,
+  name,
+  disabled,
+  error,
+  onPick,
+}: SpeakersProps & {
+  name: string
+  disabled: boolean
+  error: string | null
+  onPick: (speakerId: string) => void
+}) {
+  const search = name.trim()
+  const { data, isError } = useQuery({
+    ...speakerMatchesQuery(orgSlug, event.shortCode, search),
+    enabled: search !== '',
+    placeholderData: keepPreviousData,
+  })
+  const matches = (search && data) || []
+  return (
+    <>
+      <p aria-live="polite" className="text-sm text-muted-foreground not-empty:mt-2">
+        {isError ? m.speakers_matches_failed() : matches.length ? m.speakers_matches() : null}
+      </p>
+      {matches.length ? (
+        <ul className="mt-2 max-h-52 divide-y overflow-y-auto rounded-md border">
+          {matches.map((match) => (
+            <li key={match.id}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onPick(match.id)}
+                className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:-outline-offset-2 disabled:opacity-50"
+              >
+                <PersonAvatar person={match} size="sm" />
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="block font-semibold">{match.name}</span>
+                  <SpeakerRole speaker={match} />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {error ? (
+        <div className="mt-2">
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -280,14 +373,18 @@ function SpeakerForm({
   saving,
   disabled,
   error,
+  matches,
   onSave,
 }: {
   speaker: Speaker | undefined
   saving: boolean
   disabled: boolean
   error: string | null
+  /** What shows under the name once typing it pauses. */
+  matches: (name: string) => ReactNode
   onSave: (input: SpeakerInput) => void
 }) {
+  const [typedName, setTypedName] = useState('')
   const form = useForm({
     defaultValues: {
       name: speaker?.name ?? '',
@@ -315,17 +412,23 @@ function SpeakerForm({
         void form.handleSubmit()
       }}
     >
-      <form.Field name="name">
-        {(field) => (
-          <TextField
-            field={field}
-            label={m.speakers_field_name()}
-            maxLength={speakerLimits.name}
-            autoComplete="off"
-            required
-          />
-        )}
-      </form.Field>
+      <div>
+        <form.Field
+          name="name"
+          listeners={{ onChangeDebounceMs: 250, onChange: ({ value }) => setTypedName(value) }}
+        >
+          {(field) => (
+            <TextField
+              field={field}
+              label={m.speakers_field_name()}
+              maxLength={speakerLimits.name}
+              autoComplete="off"
+              required
+            />
+          )}
+        </form.Field>
+        {matches(typedName)}
+      </div>
       <form.Field name="headline">
         {(field) => (
           <TextField

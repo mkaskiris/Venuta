@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
+import { redPng } from '@venuta/core/testing'
 import {
   addMember,
   addSpeaker,
@@ -224,6 +225,59 @@ test('a refetch under an open dialog neither removes an unseen edit nor drops wh
   await dialog.getByRole('button', { name: 'Reload' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(speakers(page)).toHaveText([/Grace Hopper/])
+})
+
+test('an owner picks a Speaker from an earlier Event by name, or adds a new one of that name', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const earlier = await createEvent(owner, org, { title: 'Tech Summit 2098' })
+  const { id: speakerId, version } = await addSpeaker(owner, org, earlier, ada)
+  const target = { orgSlug: org.slug, code: shortCodeOf(earlier), speakerId, version }
+  await owner.upload('event/setSpeakerPhoto', target, redPng)
+  const adam = await addSpeaker(owner, org, earlier, { name: 'Adam Smith' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const matches = dialog.getByRole('listitem')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill('ada')
+  await expect(matches).toHaveText([/Ada Lovelace.*Mathematician/, /Adam Smith/])
+  await expect(matches.first().locator('img')).toBeVisible()
+  await settled(dialog)
+  await shot('matches')
+
+  await matches.getByRole('button', { name: /Ada Lovelace/ }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(speakers(page)).toHaveText([/Grace Hopper/, /Ada Lovelace.*Mathematician/])
+  await expect(speakers(page).last().locator('img')).toBeVisible()
+  await shot('picked')
+  await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
+  await expect(dialog.getByLabel('Bio')).toHaveValue(ada.bio)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill('Adam Smith')
+  await expect(matches).toHaveText([/Adam Smith/])
+  await dialog.getByLabel('Headline').fill('Another Adam')
+  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  await expect(speakers(page)).toHaveText([/Grace Hopper/, /Ada Lovelace/, /Another Adam/])
+
+  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await dialog.getByLabel('Name').fill('Adam')
+  await expect(matches).toHaveText([/Adam Smith/])
+  const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  await owner.rpc('event/copySpeaker', { ...event, speakerId: adam.id })
+  await matches.getByRole('button').click()
+  await expect(dialog.getByRole('alert')).toContainText('This Speaker is already on this Event.')
+  await expect(matches).toHaveCount(0)
+  await shot('already-added')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(speakers(page)).toHaveCount(4)
 })
 
 test('staff see the Speakers with their bio but cannot change them', async ({ page, request }) => {
