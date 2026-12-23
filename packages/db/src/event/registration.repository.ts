@@ -21,6 +21,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { contains } from '../search.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import { event, order, payment, refund, registration, ticketType } from './event.schema.ts'
 
@@ -972,11 +973,9 @@ function matching({ search, attendance }: AttendeeFilter): SQL | undefined {
 
 function searching(filter: AttendeeFilter['search']): SQL | undefined {
   if (!filter) return undefined
-  const fold = (value: Column | string): SQL => sql`replace(lower(${value}), 'ς', 'σ')`
-  const has = (column: Column): SQL => sql`strpos(${fold(column)}, ${fold(filter.text)}) > 0`
   return or(
-    has(registration.attendeeName),
-    has(registration.attendeeEmail),
+    contains(registration.attendeeName, filter.text),
+    contains(registration.attendeeEmail, filter.text),
     filter.buyerIds.length ? inArray(order.personId, filter.buyerIds) : undefined,
   )
 }

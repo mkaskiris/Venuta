@@ -44,6 +44,8 @@ export {
 } from './registration.ts'
 export {
   addSpeaker,
+  copySpeaker,
+  findSpeakerMatches,
   listSpeakers,
   removeSpeaker,
   type Speaker,

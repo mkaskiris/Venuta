@@ -3,7 +3,7 @@ import * as events from '@venuta/db/event/event.repository'
 import * as speakers from '@venuta/db/event/speaker.repository'
 import type { ImageRefusal } from '../images/image-check.ts'
 import type { ImageStore } from '../images/image-store.ts'
-import { discardImage, storeImage } from '../images/stored-image.ts'
+import { copyImage, discardImage, storeImage } from '../images/stored-image.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { SpeakerInput } from './speaker-input.ts'
 
@@ -34,6 +34,54 @@ export function addSpeaker(
     const ids = { id: crypto.randomUUID(), speakerId: crypto.randomUUID() }
     return ok(await speakers.insert(tx, event, { ...input, ...ids }))
   })
+}
+
+/**
+ * The Org's Speakers whose name contains `search`, to copy to its Event with `shortCode`: each
+ * human once, as most recently added, and none already on it. Undefined when the Org has no such
+ * Event. Callers check the Member may.
+ */
+export async function findSpeakerMatches(db: Db, orgId: string, shortCode: string, search: string) {
+  const event = await events.findByShortCode(db, orgId, shortCode)
+  if (!event) return undefined
+  const text = search.trim()
+  return text ? speakers.listMatching(db, orgId, event.id, text) : []
+}
+
+/**
+ * Adds a copy of the Speaker `id` of any of the Org's Events at the end of the list of its Event
+ * with `shortCode`, as the same human and with their own copy of the photo. Returns undefined
+ * when the Org has no such Speaker or Event. Callers check the Member may.
+ */
+export async function copySpeaker(
+  db: Db,
+  store: ImageStore,
+  orgId: string,
+  shortCode: string,
+  id: string,
+): Promise<Result<Speaker, 'SPEAKER_ALREADY_ADDED' | EventClosed> | undefined> {
+  const [found, source] = await Promise.all([
+    events.findByShortCode(db, orgId, shortCode),
+    speakers.findOfOrg(db, orgId, id),
+  ])
+  if (!found || !source) return undefined
+  const { speakerId, name, headline, company, bio } = source
+  const photoKey =
+    source.photoKey && (await copyImage(store, `events/${found.id}/speakers`, source.photoKey))
+  const now = new Date()
+  const added = await events.withLockedEvent(
+    db,
+    { orgId, shortCode },
+    async (tx, event): Promise<Result<Speaker, 'SPEAKER_ALREADY_ADDED' | EventClosed>> => {
+      const closed = closedToEdits(event, now)
+      if (closed) return fail(closed)
+      if (await speakers.isOnEvent(tx, event, speakerId)) return fail('SPEAKER_ALREADY_ADDED')
+      const values = { name, headline, company, bio, photoKey, speakerId }
+      return ok(await speakers.insert(tx, event, { ...values, id: crypto.randomUUID() }))
+    },
+  )
+  if (!added?.ok && photoKey) await discardImage(store, photoKey)
+  return added
 }
 
 /**

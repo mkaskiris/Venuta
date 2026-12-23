@@ -11,6 +11,7 @@ import {
   changeEventStatus,
   checkInAttendee,
   checkInByCode,
+  copySpeaker,
   createEvent,
   deleteTicketType,
   editAttendee,
@@ -21,6 +22,7 @@ import {
   findOrgMembership,
   findPublishedEvent,
   findRegistration,
+  findSpeakerMatches,
   listEventsOfOrg,
   listRegisteredEvents,
   listRegistrationsOfEvent,
@@ -647,6 +649,39 @@ export const event = {
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await addSpeaker(context.getDb(), context.org.id, input.code, input.speaker)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return withPhotoUrl(context, orThrow(result, errors))
+    }),
+
+  /**
+   * The Org's Speakers on its other Events whose name contains `search`, to copy to the Event
+   * with short code `code`: each human once, with the details most recently added.
+   */
+  speakerMatches: orgScopedWith({ code, search: searchInput }).handler(
+    async ({ context, input }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const found = await findSpeakerMatches(getDb(), org.id, input.code, input.search)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return found.map((speaker) => withPhotoUrl(context, speaker))
+    },
+  ),
+
+  /**
+   * Adds a copy of the Speaker `speakerId` of another of the Org's Events, and of their photo, at
+   * the end of the list of its Event with short code `code`.
+   */
+  copySpeaker: orgScopedWith({ code, speakerId })
+    .errors(errorsFor('SPEAKER_ALREADY_ADDED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await copySpeaker(
+        context.getDb(),
+        context.imageStore,
+        context.org.id,
+        input.code,
+        input.speakerId,
+      )
       if (!result) throw new ORPCError('NOT_FOUND')
       return withPhotoUrl(context, orThrow(result, errors))
     }),

@@ -67,6 +67,8 @@ export type BusinessErrorCode =
   | 'LAST_TICKET_TYPE'
   /** The Speaker changed since the write's copy (docs/adr/0005). */
   | 'SPEAKER_CONFLICT'
+  /** The same human is on the Event already. */
+  | 'SPEAKER_ALREADY_ADDED'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
   | 'IMAGE_TOO_LARGE'
