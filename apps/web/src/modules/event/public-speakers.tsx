@@ -4,9 +4,8 @@ import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { m } from '#/paraglide/messages'
 
 /**
- * The Speakers part of an Event's public page, each linking to their own unless `eventSlug` is
- * null, as in a preview; nothing when there are none. Apart from `speakers.tsx`, so visitors
- * don't download the organizer's forms.
+ * The Speakers part of an Event's public page, not links when `eventSlug` is null. Apart from
+ * `speakers.tsx`, so visitors don't download the organizer's forms.
  */
 export function PublicSpeakers({
   speakers,

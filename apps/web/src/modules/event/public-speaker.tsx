@@ -7,7 +7,6 @@ import { PersonAvatar } from '#/modules/identity/person-avatar'
 import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** A Speaker's own public page: their details on this Event, and the Org's other Events they are on. */
 export function PublicSpeaker({
   page: { speaker, event, org, otherEvents },
 }: {

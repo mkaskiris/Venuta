@@ -106,7 +106,6 @@ const eventOfSpeakerFields = {
   shortCode: event.shortCode,
 } as const
 
-/** A Speaker as their public page shows them, with their Event and the `speakerId` their copies share. */
 export type PublishedSpeakerRow = {
   speaker: RowOf<typeof publicPageFields>
   speakerId: string

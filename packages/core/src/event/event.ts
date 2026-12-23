@@ -98,7 +98,6 @@ export function toEvent<TEvent extends StoredEvent>({
   return { ...event, location, slug: eventSlug(event.title, event.shortCode) }
 }
 
-/** The Org `orgId`, which runs an Event. */
 export async function orgOfEvent(db: Db, orgId: string) {
   const org = await findOrg(db, orgId)
   // The foreign key cascades, so an Event's Org always exists.

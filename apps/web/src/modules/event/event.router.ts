@@ -162,10 +162,7 @@ export const event = {
     }
   }),
 
-  /**
-   * The Speaker `speakerId` of the Published Event with short code `code`, for anyone, with
-   * their bio and the Org's other Published Events they are on.
-   */
+  /** The Speaker `speakerId` of the Published Event with short code `code`, for anyone. */
   getPublishedSpeaker: pub
     .input(z.object({ code, speakerId }))
     .handler(async ({ context, input }) => {

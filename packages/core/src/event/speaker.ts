@@ -19,10 +19,7 @@ export function listSpeakers(db: Db, orgId: string, shortCode: string) {
   return speakers.listOfEvent(db, orgId, shortCode)
 }
 
-/**
- * The Speaker `id` of the Published or Cancelled Event with `shortCode` as anyone may see them,
- * with the Org's other Published Events they are on, or undefined.
- */
+/** The Speaker `id` of the Published or Cancelled Event with `shortCode`, as anyone may see them. */
 export async function findPublishedSpeaker(db: Db, shortCode: string, id: string) {
   const found = await speakers.findOfPublished(db, shortCode, id)
   if (!found) return undefined
