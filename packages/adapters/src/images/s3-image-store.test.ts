@@ -32,6 +32,23 @@ describe.skipIf(!endpoint)('S3ImageStore on RustFS', () => {
     await expect(store.delete(key)).resolves.toBeUndefined()
   })
 
+  it('copies an image, which stays when the original is deleted', async () => {
+    const original = `test/${randomUUID()}`
+    const copy = `test/${randomUUID()}`
+    await store.put(original, { contentType: 'image/webp', bytes: images.webpLossy })
+
+    await store.copy(original, copy)
+    await store.delete(original)
+
+    const served = await fetch(`${baseUrl}/${copy}`)
+    expect(served.status).toBe(200)
+    expect(served.headers.get('content-type')).toBe('image/webp')
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(images.webpLossy)
+    await store.delete(copy)
+
+    await expect(store.copy(original, copy)).rejects.toThrow(/^S3 PUT test.*: 404/)
+  })
+
   it('throws what the store answers when it refuses', async () => {
     const wrongKey = new S3ImageStore({
       endpoint,
