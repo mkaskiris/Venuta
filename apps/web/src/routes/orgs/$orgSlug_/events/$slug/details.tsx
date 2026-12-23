@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { shortCodeOf } from '@venuta/core/rules'
 import { errorMessage } from '#/lib/orpc-errors'
-import type { Event } from '#/modules/event/event.queries'
+import { type Event, sessionsQuery } from '#/modules/event/event.queries'
 import { CoverImage } from '#/modules/event/event-cover'
 import { EventForm, matchesInput } from '#/modules/event/event-form'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
@@ -12,6 +14,11 @@ import { m } from '#/paraglide/messages'
 /** An Event's details: a form for owners and admins while it takes edits, read-only otherwise. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/details')({
   ssr: 'data-only',
+  loader: async ({ context, params: { orgSlug, slug } }) => {
+    const code = shortCodeOf(slug)
+    // Never throws: the workspace's loader answers for a missing Event or a signed-out visitor.
+    if (code) await context.queryClient.prefetchQuery(sessionsQuery(orgSlug, code))
+  },
   component: Details,
 })
 
@@ -29,6 +36,7 @@ function EditEvent({
   details: { draft, update },
 }: Pick<ReturnType<typeof useEventWorkspace>, 'writer' | 'details'>) {
   const accountCurrency = useAccountCurrency(orgSlug)
+  const { data: sessions } = useQuery(sessionsQuery(orgSlug, event.shortCode))
 
   return (
     <section className="space-y-4">
@@ -42,6 +50,7 @@ function EditEvent({
           disabled={writing}
           error={isConflict(update.error) ? null : errorMessage(update.error)}
           registeredCount={event.registeredCount}
+          hasAgenda={Boolean(sessions?.length)}
           accountCurrency={accountCurrency}
           currencyLocked={event.hasOrders}
         />

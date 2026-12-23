@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { TicketType } from '@venuta/core'
-import type { AttendanceFilter } from '@venuta/core/rules'
+import type { Session, TicketType } from '@venuta/core'
+import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
 import { type client, orpc } from '#/orpc/client'
 
@@ -51,7 +51,7 @@ export function speakersQuery(orgSlug: string, code: string) {
   return orpc.event.speakers.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Caches the Event's Speakers after a write to one, and marks its public page and preview stale. */
+/** Caches the Event's Speakers after a write to one, and marks its Sessions, public page and preview stale. */
 export function cacheSpeakers(
   queryClient: QueryClient,
   orgSlug: string,
@@ -61,8 +61,26 @@ export function cacheSpeakers(
   queryClient.setQueryData(speakersQuery(orgSlug, code).queryKey, (cached) =>
     cached ? update(cached) : cached,
   )
+  void queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
   void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
+}
+
+/** The Sessions of the Org's Event with short code `code`, in agenda order. */
+export function sessionsQuery(orgSlug: string, code: string) {
+  return orpc.event.sessions.queryOptions({ input: { orgSlug, code } })
+}
+
+/** Caches the Event's Sessions after a write to one, back in agenda order. */
+export function cacheSessions(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  update: (sessions: Session[]) => Session[],
+) {
+  queryClient.setQueryData(sessionsQuery(orgSlug, code).queryKey, (cached) =>
+    cached ? [...update(cached)].sort(byAgendaOrder) : cached,
+  )
 }
 
 /**

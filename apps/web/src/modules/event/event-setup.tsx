@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
-import { speakersQuery, ticketTypesQuery } from './event.queries'
+import { sessionsQuery, speakersQuery, ticketTypesQuery } from './event.queries'
 import { SectionLink, sections } from './event-sections'
 import { EventStatusActions } from './event-status-actions'
 import { useEventWorkspace } from './event-workspace'
@@ -17,6 +17,7 @@ export function EventSetup() {
   // Not suspended on: Publish shows even when they fail to load.
   const { data: ticketTypes, isError } = useQuery(ticketTypesQuery(orgSlug, event.shortCode))
   const speakers = useQuery(speakersQuery(orgSlug, event.shortCode))
+  const sessions = useQuery(sessionsQuery(orgSlug, event.shortCode))
   const simpleFree = ticketTypes?.length === 1 && ticketTypes[0]?.priceCents === 0
 
   return (
@@ -29,15 +30,8 @@ export function EventSetup() {
         <SetupRow section="media" done={event.coverUrl !== null}>
           {event.coverUrl === null ? m.events_setup_optional() : m.events_setup_cover_added()}
         </SetupRow>
-        <SetupRow section="speakers" done={Boolean(speakers.data?.length)}>
-          {speakers.data
-            ? speakers.data.length
-              ? m.speakers_added({ count: speakers.data.length })
-              : m.events_setup_optional()
-            : speakers.isError
-              ? m.auth_something_wrong()
-              : null}
-        </SetupRow>
+        <OptionalRow section="speakers" added={speakers} label={m.speakers_added} />
+        <OptionalRow section="agenda" added={sessions} label={m.agenda_added} />
         <SetupRow section="tickets">
           {ticketTypes
             ? ticketTypes.map(({ id, name, priceCents }) => (
@@ -66,12 +60,35 @@ export function EventSetup() {
   )
 }
 
+/** A part a Draft can do without: optional while empty, then how many were added. */
+function OptionalRow({
+  section,
+  added: { data, isError },
+  label,
+}: {
+  section: 'speakers' | 'agenda'
+  added: { data: unknown[] | undefined; isError: boolean }
+  label: (inputs: { count: number }) => string
+}) {
+  return (
+    <SetupRow section={section} done={Boolean(data?.length)}>
+      {data
+        ? data.length
+          ? label({ count: data.length })
+          : m.events_setup_optional()
+        : isError
+          ? m.auth_something_wrong()
+          : null}
+    </SetupRow>
+  )
+}
+
 function SetupRow({
   section,
   done = false,
   children,
 }: {
-  section: 'details' | 'media' | 'speakers' | 'tickets'
+  section: 'details' | 'media' | 'speakers' | 'agenda' | 'tickets'
   done?: boolean
   children: ReactNode
 }) {

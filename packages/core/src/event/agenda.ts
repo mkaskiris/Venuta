@@ -1,0 +1,26 @@
+import { Temporal } from 'temporal-polyfill'
+
+/** When an Event happens, which its Sessions' day numbers count from. */
+type EventDates = { startsAt: Date; endsAt: Date; timeZone: string }
+
+function dateIn(timeZone: string, epochMilliseconds: number) {
+  return Temporal.Instant.fromEpochMilliseconds(epochMilliseconds)
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+}
+
+/**
+ * The date (`YYYY-MM-DD`) of an Event's day `day`. Day 1 is the date the Event starts on in
+ * its own time zone, and Day 0 the day before. The only place that turns a day into a date.
+ */
+export function sessionDate({ startsAt, timeZone }: Omit<EventDates, 'endsAt'>, day: number) {
+  return dateIn(timeZone, startsAt.getTime())
+    .add({ days: day - 1 })
+    .toString()
+}
+
+/** The number of the Event's last day. One that ends at midnight doesn't reach the next day. */
+export function lastDayOf({ startsAt, endsAt, timeZone }: EventDates) {
+  const first = dateIn(timeZone, startsAt.getTime())
+  return first.until(dateIn(timeZone, endsAt.getTime() - 1)).days + 1
+}

@@ -490,6 +490,27 @@ export function addSpeaker(
   })
 }
 
+export function addSession(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  session: {
+    title: string
+    day: number
+    startsAt: string
+    endsAt: string
+    description?: string
+    room?: string
+    speakerIds?: string[]
+  },
+) {
+  return manager.rpc<{ id: string; version: number }>('event/addSession', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    session,
+  })
+}
+
 /** An in-person Event and the two codes its Buyer can show at the door. */
 export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
   const staff = await signInPage(page, 'Sam Staff')

@@ -1,5 +1,15 @@
 import { Link, useMatches } from '@tanstack/react-router'
-import { CalendarDays, Image, LayoutGrid, Menu, Mic, Text, Ticket, Users } from 'lucide-react'
+import {
+  CalendarDays,
+  Image,
+  LayoutGrid,
+  ListOrdered,
+  Menu,
+  Mic,
+  Text,
+  Ticket,
+  Users,
+} from 'lucide-react'
 import { type ComponentProps, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '#/components/ui/dialog'
 import { m } from '#/paraglide/messages'
@@ -29,6 +39,12 @@ export const sections = {
     label: m.speakers_title,
     icon: Mic,
   },
+  agenda: {
+    routeId: '/orgs/$orgSlug_/events/$slug/agenda',
+    to: '/orgs/$orgSlug/events/$slug/agenda',
+    label: m.agenda_title,
+    icon: ListOrdered,
+  },
   tickets: {
     routeId: '/orgs/$orgSlug_/events/$slug/tickets',
     to: '/orgs/$orgSlug/events/$slug/tickets',
@@ -49,7 +65,11 @@ const sectionIds = Object.keys(sections) as Section[]
 /** A group of one section shows as that section. */
 const groups: { label: () => string; icon: typeof Ticket; items: [Section, ...Section[]] }[] = [
   { ...sections.overview, items: ['overview'] },
-  { label: m.events_section_event, icon: CalendarDays, items: ['details', 'media', 'speakers'] },
+  {
+    label: m.events_section_event,
+    icon: CalendarDays,
+    items: ['details', 'media', 'speakers', 'agenda'],
+  },
   { ...sections.tickets, items: ['tickets'] },
   { ...sections.attendees, items: ['attendees'] },
 ]
