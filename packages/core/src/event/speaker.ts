@@ -130,11 +130,7 @@ export async function setSpeakerPhoto(
   return saved?.ok ? ok(saved.value.speaker) : saved
 }
 
-/**
- * Puts the Speakers of the Org's Event with `shortCode` in the order of `ids`, unless one was added
- * or removed since `ids` was read, or returns undefined when the Org has no such Event. Of two
- * orders at once the later wins, and no `version` changes. Callers check the Member may.
- */
+/** Puts the Event's Speakers in the order of `ids`; of two at once the later wins. Callers check the Member may. */
 export function reorderSpeakers(
   db: Db,
   orgId: string,

@@ -44,8 +44,8 @@ interface SpeakersProps {
 }
 
 /**
- * An Event's Speakers, in the order its public page lists them. Owners and admins add, edit,
- * move and remove them unless `readOnly` says why not, which shows each bio in the list instead.
+ * An Event's Speakers, in the order its public page lists them. Owners and admins add, edit and
+ * remove them unless `readOnly` says why not, which shows each bio in the list instead.
  */
 export function Speakers({
   orgSlug,
@@ -75,8 +75,7 @@ export function Speakers({
     }),
   )
   const reorderError = errorMessage(reorder.error)
-  /** What a button that swaps the Speakers at `from` and `to` takes. */
-  const swap = (from: number, to: number) => {
+  const swapButton = (from: number, to: number) => {
     const [moved, other] = [speakers[from], speakers[to]]
     const disabled = !moved || !other || reorder.isPending
     return {
@@ -129,13 +128,13 @@ export function Speakers({
               {readOnly ? null : (
                 <div className="flex gap-2">
                   <Button
-                    {...swap(index, index - 1)}
+                    {...swapButton(index, index - 1)}
                     aria-label={m.speakers_move_up({ name: speaker.name })}
                   >
                     <ArrowUp />
                   </Button>
                   <Button
-                    {...swap(index, index + 1)}
+                    {...swapButton(index, index + 1)}
                     aria-label={m.speakers_move_down({ name: speaker.name })}
                   >
                     <ArrowDown />
