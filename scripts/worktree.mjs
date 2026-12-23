@@ -2,21 +2,28 @@
 // Gives a checkout its own database on the shared Docker Postgres.
 // setup, safe to rerun, and drop are for linked worktrees; reset works in any checkout.
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-/** A database name for the worktree folder, short enough to leave room for `_before` (pr-evidence.mjs). */
-export function databaseName(folder) {
-  return `venuta_${folder.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`.slice(0, 55)
+// Short enough for the `_before` pr-evidence.mjs adds; the port is below the ones outgoing connections use.
+export function worktreeOwn(root) {
+  const hash = createHash('sha256').update(root).digest('hex').slice(0, 8)
+  const folder = basename(root)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+  return {
+    database: `venuta_${folder.slice(0, 38)}_${hash}`,
+    port: 20_000 + (Number.parseInt(hash, 16) % 10_000),
+  }
 }
 
-export function worktreeEnv(mainEnv, database, port) {
+export function worktreeEnv(mainEnv, { database, port }) {
   const url = new URL(parseEnv(mainEnv).DATABASE_URL)
   url.pathname = `/${database}`
   const own = {
@@ -29,12 +36,17 @@ export function worktreeEnv(mainEnv, database, port) {
   return `${[...kept, ...added].join('\n').trim()}\n`
 }
 
-/** The database `url` names, refused unless it is on this machine: it is about to be dropped. */
-export function localDatabase(url) {
-  const { hostname, pathname } = new URL(url)
-  if (!localHosts.has(hostname)) throw new Error(`${hostname} is not a local database server`)
+/** Guards every drop. A query is refused because `pg` lets `?host=` override the address. */
+export function localDatabase(url, expected) {
+  const { hostname, pathname, search } = new URL(url)
+  if (!localHosts.has(hostname) || search) {
+    throw new Error('DATABASE_URL must be a plain address of a server on this machine')
+  }
   const name = decodeURIComponent(pathname.slice(1))
   if (!/^\w+$/.test(name) || name === 'postgres') throw new Error(`won't touch database "${name}"`)
+  if (expected && name !== expected) {
+    throw new Error(`.env.local names "${name}", not this worktree's own database "${expected}"`)
+  }
   return name
 }
 
@@ -49,7 +61,8 @@ async function main(action) {
   if (!['setup', 'drop', 'reset'].includes(action)) {
     throw new Error('usage: node scripts/worktree.mjs <setup|drop|reset>')
   }
-  if (action !== 'reset' && root === mainRoot) {
+  const own = root === mainRoot ? null : worktreeOwn(root)
+  if (action !== 'reset' && !own) {
     throw new Error(`${action} is for a linked worktree, not the main checkout`)
   }
 
@@ -57,20 +70,12 @@ async function main(action) {
     run('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'])
     if (!existsSync(envFile)) {
       const mainEnv = readFileSync(join(mainRoot, '.env.local'), 'utf8')
-      const env = worktreeEnv(mainEnv, databaseName(basename(root)), await freePort())
-      writeFileSync(envFile, env, { mode: 0o600 })
+      writeFileSync(envFile, worktreeEnv(mainEnv, own), { mode: 0o600 })
     }
   }
 
   const url = parseEnv(readFileSync(envFile, 'utf8')).DATABASE_URL
-  const database = localDatabase(url)
-  // A .env.local copied by hand still names the main checkout's database.
-  if (
-    action !== 'reset' &&
-    url === parseEnv(readFileSync(join(mainRoot, '.env.local'), 'utf8')).DATABASE_URL
-  ) {
-    throw new Error(`${envFile} uses the main checkout's database; delete the file and run setup`)
-  }
+  const database = localDatabase(url, own?.database)
 
   run('docker', ['compose', 'up', '-d', '--wait'])
   await onServer(root, url, async (client) => {
@@ -95,17 +100,6 @@ async function onServer(root, url, work) {
   } finally {
     await client.end()
   }
-}
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.once('error', reject)
-    server.listen(0, () => {
-      const { port } = server.address()
-      server.close(() => resolve(port))
-    })
-  })
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
