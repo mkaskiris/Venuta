@@ -37,7 +37,12 @@ export function Speakers({
   event,
   readOnly,
 }: SpeakersProps & { readOnly: string | null }) {
-  const { data: speakers } = useSuspenseQuery(speakersQuery(orgSlug, event.shortCode))
+  const { data: latest } = useSuspenseQuery(speakersQuery(orgSlug, event.shortCode))
+  // Keeps the row of the Speaker being edited when a refetch finds them removed: its dialog
+  // holds what was typed.
+  const [editing, setEditing] = useState<Speaker | null>(null)
+  const removed = editing && !latest.some(({ id }) => id === editing.id)
+  const speakers = removed ? [...latest, editing] : latest
 
   return (
     <section className="space-y-4">
@@ -74,6 +79,7 @@ export function Speakers({
                     orgSlug={orgSlug}
                     event={event}
                     speaker={speaker}
+                    onOpenChange={(open) => setEditing(open ? speaker : null)}
                     trigger={
                       <Button
                         variant="outline"
@@ -136,21 +142,18 @@ function isOutdated(error: unknown) {
   return isCode(error, 'SPEAKER_CONFLICT') || isCode(error, 'NOT_FOUND')
 }
 
-/** Offers the latest Speakers after an outdated write. A removed Speaker's row, and this in it, then goes. */
+/** Offers the latest Speakers after an outdated write; `onReloaded` gets none when they were removed. */
 function OutdatedAlert({
   orgSlug,
   event,
   speakerId,
   onReloaded,
-}: SpeakersProps & { speakerId: string; onReloaded: (latest: Speaker) => void }) {
+}: SpeakersProps & { speakerId: string; onReloaded: (latest: Speaker | undefined) => void }) {
   const queryClient = useQueryClient()
   const reload = useMutation({
     mutationFn: () =>
       queryClient.fetchQuery({ ...speakersQuery(orgSlug, event.shortCode), staleTime: 0 }),
-    onSuccess: (speakers) => {
-      const latest = speakers.find(({ id }) => id === speakerId)
-      if (latest) onReloaded(latest)
-    },
+    onSuccess: (speakers) => onReloaded(speakers.find(({ id }) => id === speakerId)),
   })
   return (
     <Alert variant="destructive">
@@ -170,8 +173,17 @@ function SpeakerDialog({
   event,
   speaker,
   trigger,
-}: SpeakersProps & { speaker?: Speaker; trigger: ReactNode }) {
+  onOpenChange,
+}: SpeakersProps & {
+  speaker?: Speaker
+  trigger: ReactNode
+  onOpenChange?: (open: boolean) => void
+}) {
   const [open, setOpen] = useState(false)
+  const show = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
   // The copy the form edits. A background refetch mustn't replace what is being typed.
   const [loaded, setLoaded] = useState(speaker)
   const queryClient = useQueryClient()
@@ -180,7 +192,7 @@ function SpeakerDialog({
     cacheSpeakers(queryClient, orgSlug, code, (cached) =>
       speaker ? cached.map((each) => (each.id === saved.id ? saved : each)) : [...cached, saved],
     )
-    setOpen(false)
+    show(false)
   }
   const add = useMutation(orpc.event.addSpeaker.mutationOptions({ onSuccess: onSaved }))
   const update = useMutation(orpc.event.updateSpeaker.mutationOptions({ onSuccess: onSaved }))
@@ -194,7 +206,7 @@ function SpeakerDialog({
         if (save.isPending) return
         save.reset()
         setLoaded(speaker)
-        setOpen(next)
+        show(next)
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -226,8 +238,9 @@ function SpeakerDialog({
             event={event}
             speakerId={outdated.id}
             onReloaded={(latest) => {
-              setLoaded(latest)
               update.reset()
+              if (latest) setLoaded(latest)
+              else show(false)
             }}
           />
         ) : null}
@@ -346,6 +359,8 @@ function SpeakerForm({
 function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: Speaker }) {
   const queryClient = useQueryClient()
   const code = event.shortCode
+  // The copy the person confirms. A background refetch mustn't have them remove a newer one unseen.
+  const [loaded, setLoaded] = useState(speaker)
   const remove = useMutation(orpc.event.removeSpeaker.mutationOptions())
 
   return (
@@ -355,11 +370,12 @@ function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: S
           variant="outline"
           size="sm"
           aria-label={m.speakers_remove_named({ name: speaker.name })}
+          onClick={() => setLoaded(speaker)}
         >
           {m.speakers_remove()}
         </Button>
       }
-      title={m.speakers_remove_title({ name: speaker.name })}
+      title={m.speakers_remove_title({ name: loaded.name })}
       description={[m.speakers_remove_description()]}
       keepLabel={m.speakers_remove_keep()}
       confirmLabel={m.speakers_remove()}
@@ -371,13 +387,16 @@ function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: S
             orgSlug={orgSlug}
             event={event}
             speakerId={speaker.id}
-            onReloaded={() => remove.reset()}
+            onReloaded={(latest) => {
+              if (latest) setLoaded(latest)
+              remove.reset()
+            }}
           />
         ) : null
       }
       onConfirm={(close) =>
         remove.mutate(
-          { orgSlug, code, speakerId: speaker.id, version: speaker.version },
+          { orgSlug, code, speakerId: speaker.id, version: loaded.version },
           {
             onSuccess: () => {
               cacheSpeakers(queryClient, orgSlug, code, (cached) =>
