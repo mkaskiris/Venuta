@@ -219,6 +219,15 @@ export async function isOnEvent(tx: EventTx, of: LockedEvent, speakerId: string)
   return Boolean(found)
 }
 
+/** The ids of the Speakers on the Event now. */
+export async function idsOnEvent(tx: EventTx, of: LockedEvent): Promise<Set<string>> {
+  const rows = await tx
+    .select({ id: eventSpeaker.id })
+    .from(eventSpeaker)
+    .where(underEvent(of, eventSpeaker))
+  return new Set(rows.map(({ id }) => id))
+}
+
 /** Adds the Speaker at the end of the Event's list. */
 export async function insert(
   tx: EventTx,
@@ -264,6 +273,14 @@ export async function update(
     .where(and(theSpeaker(of, id), eq(eventSpeaker.version, version)))
     .returning(speakerFields)
   return updated
+}
+
+/** Puts the Event's Speakers in the order of `ids`, which must hold each of them once. */
+export async function reorder(tx: EventTx, of: LockedEvent, ids: string[]): Promise<void> {
+  await tx
+    .update(eventSpeaker)
+    .set({ position: sql`array_position(${sql.param(ids)}::text[], ${eventSpeaker.id}) - 1` })
+    .where(underEvent(of, eventSpeaker))
 }
 
 export async function remove(

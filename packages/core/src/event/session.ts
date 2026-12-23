@@ -1,6 +1,7 @@
 import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as sessions from '@venuta/db/event/session.repository'
+import * as speakers from '@venuta/db/event/speaker.repository'
 import { byAgendaOrder } from './agenda-order.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { SessionInput } from './session-input.ts'
@@ -91,6 +92,6 @@ function withSession<T, R extends BusinessErrorCode = never>(
 
 async function allOnEvent(tx: events.EventTx, event: events.LockedEvent, speakerIds: string[]) {
   if (!speakerIds.length) return true
-  const onEvent = await sessions.speakersOnEvent(tx, event)
+  const onEvent = await speakers.idsOnEvent(tx, event)
   return speakerIds.every((id) => onEvent.has(id))
 }
