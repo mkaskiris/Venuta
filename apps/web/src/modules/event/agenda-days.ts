@@ -14,12 +14,12 @@ export function dayLabel(event: EventDates, day: number, width: 'long' | 'short'
 
 /**
  * The days a Session can be put on: from the day before the Event to the day after it, and
- * `current` when the Event's dates have changed since and left it outside them.
+ * each of `kept` that the Event's dates have since changed to leave outside them.
  */
-export function daysToChoose(event: EventDates, current: number) {
+export function daysToChoose(event: EventDates, kept: number[]) {
   const last = Math.min(lastDayOf(event) + 1, sessionLimits.day)
-  const days = Array.from({ length: last + 1 }, (_, day) => day)
-  return days.includes(current) ? days : [...days, current]
+  const offered = Array.from({ length: last + 1 }, (_, day) => day)
+  return [...new Set([...offered, ...kept])].sort((a, b) => a - b)
 }
 
 /** `sessions`, which are in agenda order, under the day each is on. */
