@@ -14,6 +14,7 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { CoverImage } from '#/modules/event/event-cover'
 import { priceLabel } from '#/modules/event/price'
+import { PublicAgenda } from '#/modules/event/public-agenda'
 import { PublicSpeakers } from '#/modules/event/public-speakers'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { useResetSession } from '#/modules/identity/auth-card'
@@ -116,7 +117,7 @@ export function PublicEvent({
           )}
         </dl>
         {cancelled || ended ? null : (
-          <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start">
+          <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1 lg:self-start">
             <Registration key={event.shortCode} page={page} preview={preview} />
           </div>
         )}
@@ -127,6 +128,7 @@ export function PublicEvent({
           </section>
         ) : null}
         <PublicSpeakers speakers={event.speakers} eventSlug={preview ? null : event.slug} />
+        <PublicAgenda event={event} linked={!preview} />
         <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
           <div className="flex items-center gap-3">
             <OrgLogo org={event.org} size="md" />

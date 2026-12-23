@@ -29,6 +29,7 @@ import {
   cacheSpeakers,
   type Event,
   type Speaker,
+  sessionsQuery,
   speakerMatchesQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'
@@ -529,6 +530,8 @@ function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: S
   const code = event.shortCode
   // The copy the person confirms. A background refetch mustn't have them remove a newer one unseen.
   const [loaded, setLoaded] = useState(speaker)
+  const { data: sessions } = useSuspenseQuery(sessionsQuery(orgSlug, code))
+  const theirs = sessions.filter(({ speakers }) => speakers.some(({ id }) => id === speaker.id))
   const remove = useMutation(orpc.event.removeSpeaker.mutationOptions())
 
   return (
@@ -544,7 +547,12 @@ function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: S
         </Button>
       }
       title={m.speakers_remove_title({ name: loaded.name })}
-      description={[m.speakers_remove_description()]}
+      description={[
+        m.speakers_remove_description(),
+        ...(theirs.length
+          ? [m.speakers_remove_sessions({ titles: theirs.map(({ title }) => title).join(', ') })]
+          : []),
+      ]}
       keepLabel={m.speakers_remove_keep()}
       confirmLabel={m.speakers_remove()}
       pendingLabel={m.speakers_removing()}

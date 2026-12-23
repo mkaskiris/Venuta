@@ -82,7 +82,7 @@ export function sessionsQuery(orgSlug: string, code: string) {
   return orpc.event.sessions.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Caches the Event's Sessions after a write to one, back in agenda order. */
+/** Caches the Event's Sessions after a write to one, back in agenda order, and marks what visitors see stale. */
 export function cacheSessions(
   queryClient: QueryClient,
   orgSlug: string,
@@ -92,6 +92,9 @@ export function cacheSessions(
   queryClient.setQueryData(sessionsQuery(orgSlug, code).queryKey, (cached) =>
     cached ? [...update(cached)].sort(byAgendaOrder) : cached,
   )
+  void invalidatePublishedSpeakers(queryClient)
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+  void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
 }
 
 /**

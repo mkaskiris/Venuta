@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { PosterHeadline } from '#/components/ui/poster-headline'
+import { dayLabel, sessionTimes } from '#/modules/event/agenda-days'
+import { PublicSession } from '#/modules/event/public-agenda'
 import { SpeakerRole } from '#/modules/event/public-speakers'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
@@ -8,7 +10,7 @@ import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 export function PublicSpeaker({
-  page: { speaker, event, org, otherEvents },
+  page: { speaker, event, sessions, org, otherEvents },
 }: {
   page: Awaited<ReturnType<typeof client.event.getPublishedSpeaker>>
 }) {
@@ -30,6 +32,21 @@ export function PublicSpeaker({
         </div>
       </div>
       {speaker.bio ? <p className="max-w-[60ch] whitespace-pre-line">{speaker.bio}</p> : null}
+      {sessions.length ? (
+        <section className="space-y-3">
+          <h2 className="text-2xl">{m.speakers_public_sessions()}</h2>
+          <ul className="divide-y border-y">
+            {sessions.map((session) => (
+              // Dated one by one: nothing else on this page says when the Event is.
+              <PublicSession
+                key={session.id}
+                session={session}
+                when={`${dayLabel(event, session.day, 'long')} · ${sessionTimes(session)}`}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {otherEvents.length ? (
         <section className="space-y-3">
           <h2 className="text-2xl">{m.speakers_public_other_events({ org: org.name })}</h2>

@@ -8,6 +8,7 @@ import {
   createOrg,
   editEvent,
   publishEvent,
+  renameEvent,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -302,6 +303,7 @@ test('staff see the agenda but cannot change it, and visitors do not see it', as
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
   await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
+  await expect(page.getByText("Visitors can't see the agenda.")).toBeVisible()
   await expect(sessions(page)).toContainText('Hall A · Ada Lovelace')
   await expect(sessions(page)).toContainText(keynote.description)
   await expect(main(page).getByRole('button')).toHaveCount(0)
@@ -310,4 +312,167 @@ test('staff see the agenda but cannot change it, and visitors do not see it', as
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText('Ada Lovelace')).toBeVisible()
   await expect(page.getByText(keynote.title)).toHaveCount(0)
+})
+
+/** The agenda part of an Event's public page. */
+const publicAgenda = (page: Page) =>
+  main(page).locator('section', {
+    has: page.getByRole('heading', { name: 'Agenda', exact: true }),
+  })
+
+test('an owner builds the agenda of a Published Event unseen, shows it, moves the Event and hides it again', async ({
+  page,
+  browser,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const ada = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  const visitor = await (await browser.newContext()).newPage()
+  const shot = screenshots(page)
+  const visitorShot = screenshots(visitor)
+  const dialog = page.getByRole('dialog')
+  const sections = page.getByRole('navigation', { name: 'Event sections' })
+  const show = page.getByRole('button', { name: 'Show to visitors' })
+  const hide = page.getByRole('button', { name: 'Hide from visitors' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
+  await page.getByRole('button', { name: 'Add Session' }).click()
+  await dialog.getByLabel('Title').fill(keynote.title)
+  await dialog.getByLabel('Starts').fill('09:00')
+  await dialog.getByLabel('Ends').fill('10:00')
+  await dialog.getByLabel('Room').fill('Hall A')
+  await dialog.getByLabel('Ada Lovelace').check()
+  await dialog.getByLabel('Description').fill(keynote.description)
+  await save(dialog).click()
+  await expect(sessions(page)).toHaveText([/Opening keynote/])
+  await expect(page.getByText("Visitors can't see the agenda.")).toBeVisible()
+  await shot('hidden')
+  await gotoHydrated(visitor, `/events/${slug}`)
+  await expect(visitor.getByText('Ada Lovelace')).toBeVisible()
+  await expect(publicAgenda(visitor)).toHaveCount(0)
+
+  await show.click()
+  await expect(page.getByText('Visitors can see the agenda.')).toBeVisible()
+  await expect(hide).toBeEnabled()
+  await shot('shown')
+  await gotoHydrated(visitor, `/events/${slug}`)
+  await expect(publicAgenda(visitor).getByRole('listitem')).toHaveText([
+    /^9:00.AM – 10:00.AM · Hall AOpening keynoteAda LovelaceWhere the industry goes next\.$/,
+  ])
+  await expect(publicAgenda(visitor).getByRole('heading', { level: 3 })).toHaveCount(0)
+  await publicAgenda(visitor).scrollIntoViewIfNeeded()
+  await visitorShot('public-one-day')
+
+  await addSession(owner, org, slug, { ...keynote, title: 'Welcome dinner', day: 0 })
+  // Right after the switch, without a reload.
+  await sections.getByRole('link', { name: 'Details' }).click()
+  await page.getByLabel('Starts').fill('2099-06-01T09:00')
+  await page.getByLabel('Ends').fill('2099-06-01T17:00')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Event saved.')).toBeVisible()
+  await gotoHydrated(visitor, `/events/${slug}`)
+  await expect(publicAgenda(visitor).getByRole('heading', { level: 3 })).toHaveText([
+    'Sunday 31 May',
+    'Day 1 · Monday 1 June',
+  ])
+  await publicAgenda(visitor).scrollIntoViewIfNeeded()
+  await visitorShot('public-moved')
+  await visitor.setViewportSize({ width: 390, height: 844 })
+  await fitsViewport(visitor)
+
+  await publicAgenda(visitor).getByRole('link', { name: 'Ada Lovelace' }).click()
+  await expect(visitor).toHaveURL(`/events/${slug}/speakers/${ada.id}`)
+  await expect(visitor.getByRole('heading', { name: 'Sessions' })).toBeVisible()
+  await expect(sessions(visitor)).toHaveText([
+    /^Day 1 · Monday 1 June · 9:00.AM – 10:00.AM · Hall AOpening keynoteWhere/,
+  ])
+  await fitsViewport(visitor)
+  await visitorShot('speaker-page')
+
+  await sections.getByRole('link', { name: 'Agenda' }).click()
+  await hide.click()
+  await expect(show).toBeEnabled()
+  await expect(page.getByText("Visitors can't see the agenda.")).toBeVisible()
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeVisible()
+  await expect(sessions(visitor)).toHaveCount(0)
+  await gotoHydrated(visitor, `/events/${slug}`)
+  await expect(visitor.getByText('Ada Lovelace')).toBeVisible()
+  await expect(publicAgenda(visitor)).toHaveCount(0)
+  await visitor.context().close()
+})
+
+test('a Draft’s preview has the agenda once it is shown and has a Session, without links', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const preview = page.getByRole('link', { name: 'Preview public page' })
+  const inPreview = page.getByRole('heading', { level: 2, name: 'Speakers' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
+  await page.getByRole('button', { name: 'Show to visitors' }).click()
+  await expect(
+    page.getByText('Visitors will see the agenda once the Event is published.'),
+  ).toBeVisible()
+  await shot('shown-on-a-draft')
+  await preview.click()
+  await expect(inPreview).toBeVisible()
+  await expect(publicAgenda(page)).toHaveCount(0)
+  await page.goBack()
+
+  // Saved right after the preview was cached without it.
+  await page.getByRole('button', { name: 'Add Session' }).click()
+  await dialog.getByLabel('Title').fill('Panel')
+  await dialog.getByLabel('Starts').fill('22:00')
+  await dialog.getByLabel('Ends').fill('01:00')
+  await dialog.getByLabel('Ada Lovelace').check()
+  await save(dialog).click()
+  await expect(sessions(page)).toHaveText([/Panel/])
+  await preview.click()
+  await expect(publicAgenda(page).getByRole('listitem')).toHaveText([
+    /\(next day\)PanelAda Lovelace$/,
+  ])
+  await expect(publicAgenda(page).getByRole('link')).toHaveCount(0)
+  await publicAgenda(page).scrollIntoViewIfNeeded()
+  await shot('preview')
+  await page.goBack()
+
+  await page
+    .getByRole('navigation', { name: 'Event sections' })
+    .getByRole('link', { name: 'Speakers' })
+    .click()
+  await page.getByRole('button', { name: 'Remove Ada Lovelace' }).click()
+  const confirm = page.getByRole('alertdialog', { name: 'Remove Ada Lovelace?' })
+  await expect(
+    confirm.getByText('These Sessions stay on the agenda without them: Panel.'),
+  ).toBeVisible()
+  await settled(confirm)
+  await shot('confirm-remove-speaker')
+})
+
+test('an owner whose Event changed elsewhere reloads and then shows its agenda', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const show = page.getByRole('button', { name: 'Show to visitors' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
+  await renameEvent(owner, org, slug, 'Tech Summit Athens')
+  await show.click()
+  await expect(page.getByRole('alert')).toContainText('changed')
+  await shot('refused')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await show.click()
+  await expect(page.getByRole('button', { name: 'Hide from visitors' })).toBeVisible()
 })

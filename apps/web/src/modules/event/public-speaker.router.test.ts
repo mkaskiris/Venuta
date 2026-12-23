@@ -84,7 +84,7 @@ describe('event.getPublishedSpeaker', () => {
     const page = await visit(org.code, added.id)
 
     expect(page.speaker).toEqual({ id: added.id, ...ada, photoUrl })
-    expect(page.event).toEqual({ title: 'Tech Summit', slug: org.eventSlug })
+    expect(page.event).toMatchObject({ title: 'Tech Summit', slug: org.eventSlug })
   })
 
   it("lists the Org's other Published Events with them, upcoming and ended, latest first", async () => {

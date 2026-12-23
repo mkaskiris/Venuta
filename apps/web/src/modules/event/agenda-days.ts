@@ -1,8 +1,7 @@
-import type { Session } from '@venuta/core'
-import { lastDayOf, sessionDate, sessionLimits } from '@venuta/core/rules'
+import { endsNextDay, lastDayOf, sessionDate, sessionLimits } from '@venuta/core/rules'
 import { m } from '#/paraglide/messages'
 import type { Event } from './event.queries'
-import { formatDay } from './wall-clock'
+import { formatClockTime, formatDay } from './wall-clock'
 
 type EventDates = Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
 
@@ -23,9 +22,24 @@ export function daysToChoose(event: EventDates, kept: number[]) {
 }
 
 /** `sessions`, which are in agenda order, under the day each is on. */
-export function byDay(sessions: Session[]) {
+export function byDay<T extends { day: number }>(sessions: T[]) {
   return [...new Set(sessions.map(({ day }) => day))].map((day) => ({
     day,
     sessions: sessions.filter((session) => session.day === day),
   }))
+}
+
+/** `byDay` with visitors' headings: none when one day holds the Event and all its `sessions`. */
+export function byHeadedDay<T extends { day: number }>(event: EventDates, sessions: T[]) {
+  const oneDay = lastDayOf(event) === 1 && sessions.every(({ day }) => day === 1)
+  return byDay(sessions).map(({ day, sessions }) => ({
+    day,
+    heading: oneDay ? null : dayLabel(event, day, 'long'),
+    sessions,
+  }))
+}
+
+export function sessionTimes(session: { startsAt: string; endsAt: string }) {
+  const times = { start: formatClockTime(session.startsAt), end: formatClockTime(session.endsAt) }
+  return endsNextDay(session) ? m.agenda_times_next_day(times) : m.agenda_times(times)
 }

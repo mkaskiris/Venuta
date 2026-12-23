@@ -42,6 +42,7 @@ import {
   reorderSpeakers,
   searchInput,
   sessionInput,
+  setAgendaShown,
   setEventImage,
   setSpeakerPhoto,
   speakerInput,
@@ -777,14 +778,30 @@ export const event = {
     }),
 
   /**
-   * The Sessions of the Org's Event with short code `code`, in agenda order. Only its Members
-   * read them: no public read returns a Session.
+   * The Sessions of the Org's Event with short code `code`, in agenda order, for its Members even
+   * while the agenda is hidden.
    */
   sessions: orgScopedWith({ code }).handler(async ({ context, input }) => {
     const listed = await listSessions(context.getDb(), context.org.id, input.code)
     if (!listed) throw new ORPCError('NOT_FOUND')
     return listed
   }),
+
+  /** Shows the agenda of the Org's Event with short code `code` to visitors, or hides it. */
+  setAgendaShown: orgScopedWith({ code, version, shown: z.boolean() })
+    .errors(errorsFor('EVENT_CANCELLED', 'EVENT_ENDED', 'EVENT_CONFLICT'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await setAgendaShown(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.version,
+        input.shown,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return withCoverUrl(context, orThrow(result, errors), 'page')
+    }),
 
   /** Adds a Session with its Speakers to the agenda of the Org's Event with short code `code`. */
   addSession: orgScopedWith({ code, session: sessionInput })
