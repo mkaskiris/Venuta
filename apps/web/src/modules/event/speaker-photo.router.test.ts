@@ -1,18 +1,16 @@
 import { call } from '@orpc/server'
 import { gif, InMemoryImageStore, images } from '@venuta/core/testing'
-import { schema } from '@venuta/db'
-import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
+import { contextOf, createTestAuth, ownedOrg, refusals, testContext } from '#/testing/auth'
 import {
-  contextOf,
-  createTestAuth,
-  onOwnConnection,
-  ownedOrg,
-  refusals,
-  testContext,
-} from '#/testing/auth'
-import { cancelEvent, moveEvent, orgWithPublishedEvent, past, versionOf } from '#/testing/event'
+  cancelEvent,
+  lockProbingImageStore,
+  moveEvent,
+  orgWithPublishedEvent,
+  past,
+  versionOf,
+} from '#/testing/event'
 import { event } from './event.router'
 
 const png = () => new File([images.png], 'ada.png')
@@ -26,13 +24,13 @@ type Caller = { as?: ORPCContext; orgSlug?: string; code?: string }
 
 /** An Org's Event with the Speaker `ada`, and the calls that reach one image store. */
 async function withAda({
-  draft = false,
+  org,
   imageStore = new InMemoryImageStore(),
 }: {
-  draft?: boolean
+  org?: Org
   imageStore?: InMemoryImageStore
 } = {}) {
-  const org = await orgWithPublishedEvent({}, { draft })
+  org ??= await orgWithPublishedEvent()
   const ada = await call(
     event.addSpeaker,
     { orgSlug: org.slug, code: org.code, speaker: { name: 'Ada Lovelace' } },
@@ -204,33 +202,9 @@ it('removing a Speaker deletes the file of their photo', async () => {
 })
 
 it('never calls the image store while the Event is locked', async () => {
-  const calls: string[] = []
-  let org: Org | undefined
-  /** Takes the Event's lock from another connection, failing if it is held. */
-  async function whileUnlocked(name: string) {
-    if (!org) throw new Error('No Event yet')
-    await onOwnConnection(org.owner)
-      .getDb()
-      .select({ id: schema.event.id })
-      .from(schema.event)
-      .where(eq(schema.event.id, org.id))
-      .for('no key update', { noWait: true })
-    calls.push(name)
-  }
-  class ProbingImageStore extends InMemoryImageStore {
-    override async put(...args: Parameters<InMemoryImageStore['put']>) {
-      await whileUnlocked('put')
-      await super.put(...args)
-    }
-    override async delete(key: string) {
-      await whileUnlocked('delete')
-      await super.delete(key)
-    }
-  }
-  const { ada, setPhoto, removeAda, ...arranged } = await withAda({
-    imageStore: new ProbingImageStore(),
-  })
-  org = arranged.org
+  const org = await orgWithPublishedEvent()
+  const { imageStore, calls } = lockProbingImageStore(org)
+  const { ada, setPhoto, removeAda } = await withAda({ org, imageStore })
 
   const first = await setPhoto(png(), ada.version)
   const second = await setPhoto(jpeg(), first.version)
@@ -244,7 +218,7 @@ it.each([
   ['the public page', false],
   ['the Draft preview', true],
 ])("%s shows each Speaker's photo, or none, without its key", async (_, draft) => {
-  const { org, ada, setPhoto } = await withAda({ draft })
+  const { org, ada, setPhoto } = await withAda({ org: await orgWithPublishedEvent({}, { draft }) })
   const { photoUrl } = await setPhoto(png(), ada.version)
   await call(
     event.addSpeaker,
