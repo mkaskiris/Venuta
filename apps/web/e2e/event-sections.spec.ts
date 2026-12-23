@@ -42,6 +42,7 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
   for (const { name, path, current, shows } of [
     { name: 'Event', path: '/details', current: ['Event', 'Details'], shows: 'Event details' },
     { name: 'Media', path: '/media', current: ['Event', 'Media'], shows: 'Media' },
+    { name: 'Speakers', path: '/speakers', current: ['Event', 'Speakers'], shows: 'Speakers' },
     { name: 'Tickets', path: '/tickets', current: ['Tickets'], shows: 'Ticket types' },
     { name: 'Attendees', path: '/attendees', current: ['Attendees'], shows: 'Attendees' },
     { name: 'Overview', path: '', current: ['Overview'], shows: 'Tech Summit' },
@@ -98,6 +99,7 @@ test.describe('on a phone', () => {
       'Overview',
       'Details',
       'Media',
+      'Speakers',
       'Tickets',
       'Attendees',
     ])
@@ -130,7 +132,7 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(`${url}/details`)
     await expect(sheet).toHaveCount(0)
 
-    for (const path of ['', '/details', '/media', '/tickets', '/attendees']) {
+    for (const path of ['', '/details', '/media', '/speakers', '/tickets', '/attendees']) {
       await gotoHydrated(page, `${url}${path}`)
       await expect(back(page)).toBeInViewport()
       await expect(trigger).toBeVisible()

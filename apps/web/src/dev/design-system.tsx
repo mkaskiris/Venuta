@@ -77,6 +77,7 @@ const buttonSizes = every<Variant<VariantProps<typeof buttonVariants>['size']>>(
 })
 const avatarSizes = every<Variant<VariantProps<typeof avatarVariants>['size']>>({
   sm: true,
+  lg: true,
   xl: true,
 })
 const alertVariants = every<Variant<ComponentProps<typeof Alert>['variant']>>({

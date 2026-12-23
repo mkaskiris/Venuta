@@ -8,6 +8,7 @@ import {
   eventAttendanceQuery,
   eventQuery,
   eventRegistrationsQuery,
+  speakersQuery,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { EventAttendance } from '#/modules/event/event-attendance'
@@ -28,7 +29,10 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/')({
     const event = queryClient.getQueryData(eventQuery(orgSlug, code).queryKey)
     if (event?.slug !== slug) return
     if (event.status === 'draft') {
-      await queryClient.prefetchQuery(ticketTypesQuery(orgSlug, code))
+      await Promise.all([
+        queryClient.prefetchQuery(ticketTypesQuery(orgSlug, code)),
+        queryClient.prefetchQuery(speakersQuery(orgSlug, code)),
+      ])
     } else if (event.status === 'published') {
       await queryClient.prefetchQuery(eventAttendanceQuery(orgSlug, code))
     } else {
