@@ -23,6 +23,7 @@ import {
   findInvoiceUrl,
   findOrgMembership,
   findPublishedEvent,
+  findPublishedSpeaker,
   findRegistration,
   findSpeakerMatches,
   listEventsOfOrg,
@@ -160,6 +161,18 @@ export const event = {
       },
     }
   }),
+
+  /**
+   * The Speaker `speakerId` of the Published Event with short code `code`, for anyone, with
+   * their bio and the Org's other Published Events they are on.
+   */
+  getPublishedSpeaker: pub
+    .input(z.object({ code, speakerId }))
+    .handler(async ({ context, input }) => {
+      const found = await findPublishedSpeaker(context.getDb(), input.code, input.speakerId)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return { ...found, speaker: withPhotoUrl(context, found.speaker) }
+    }),
 
   getTickets: authed
     .input(z.object({ code, orderId: z.string().min(1).max(100).optional() }))

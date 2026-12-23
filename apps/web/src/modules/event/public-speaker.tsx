@@ -1,0 +1,53 @@
+import { Link } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { PosterHeadline } from '#/components/ui/poster-headline'
+import { SpeakerRole } from '#/modules/event/public-speakers'
+import { formatInZone } from '#/modules/event/wall-clock'
+import { PersonAvatar } from '#/modules/identity/person-avatar'
+import type { client } from '#/orpc/client'
+import { m } from '#/paraglide/messages'
+
+/** A Speaker's own public page: their details on this Event, and the Org's other Events they are on. */
+export function PublicSpeaker({
+  page: { speaker, event, org, otherEvents },
+}: {
+  page: Awaited<ReturnType<typeof client.event.getPublishedSpeaker>>
+}) {
+  return (
+    <main className="mx-auto max-w-3xl space-y-8 px-4 py-8 wrap-anywhere sm:px-8">
+      <Link
+        to="/events/$slug"
+        params={{ slug: event.slug }}
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm"
+      >
+        <ArrowLeft aria-hidden className="size-4 shrink-0" />
+        {event.title}
+      </Link>
+      <div className="flex flex-col gap-6 border-b-2 border-foreground pb-8 sm:flex-row sm:items-center">
+        <PersonAvatar person={speaker} size="xl" />
+        <div className="min-w-0 space-y-2">
+          <PosterHeadline size="compact">{speaker.name}</PosterHeadline>
+          <SpeakerRole speaker={speaker} />
+        </div>
+      </div>
+      {speaker.bio ? <p className="max-w-[60ch] whitespace-pre-line">{speaker.bio}</p> : null}
+      {otherEvents.length ? (
+        <section className="space-y-3">
+          <h2 className="text-2xl">{m.speakers_public_other_events({ org: org.name })}</h2>
+          <ul className="divide-y">
+            {otherEvents.map((other) => (
+              <li key={other.slug} className="space-y-1 py-3">
+                <Link to="/events/$slug" params={{ slug: other.slug }} className="font-semibold">
+                  {other.title}
+                </Link>
+                <p className="text-sm text-muted-foreground">
+                  {formatInZone(other.startsAt, other.timeZone)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </main>
+  )
+}

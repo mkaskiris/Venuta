@@ -98,12 +98,17 @@ export function toEvent<TEvent extends StoredEvent>({
   return { ...event, location, slug: eventSlug(event.title, event.shortCode) }
 }
 
-/** The support email of the Org `orgId`, which runs an Event. */
-export async function supportEmailOf(db: Db, orgId: string) {
+/** The Org `orgId`, which runs an Event. */
+export async function orgOfEvent(db: Db, orgId: string) {
   const org = await findOrg(db, orgId)
   // The foreign key cascades, so an Event's Org always exists.
   if (!org) throw new Error(`Org ${orgId} is missing`)
-  return org.supportEmail
+  return org
+}
+
+/** The support email of the Org `orgId`, which runs an Event. */
+export async function supportEmailOf(db: Db, orgId: string) {
+  return (await orgOfEvent(db, orgId)).supportEmail
 }
 
 /** A stored Event as the manage page shows it, its currency narrowed to the list. */
@@ -355,9 +360,7 @@ async function toPublicPage(
   listed: speakers.SpeakerSummaryRow[],
 ) {
   const { venueName, venueAddress, organizationId, ...event } = row
-  const org = await findOrg(db, organizationId)
-  // The foreign key cascades, so an Event's Org always exists.
-  if (!org) throw new Error(`Org ${organizationId} of Event ${event.shortCode} is missing`)
+  const org = await orgOfEvent(db, organizationId)
   // The schema's CHECK guarantees a venue or a join link; no venue means online.
   const location =
     venueName === null

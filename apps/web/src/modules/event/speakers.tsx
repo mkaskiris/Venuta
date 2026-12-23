@@ -457,7 +457,6 @@ function SpeakerForm({
           <TextAreaField
             field={field}
             label={m.speakers_field_bio()}
-            hint={m.speakers_field_bio_hint()}
             maxLength={speakerLimits.bio}
           />
         )}

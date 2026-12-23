@@ -52,6 +52,7 @@ export {
 export {
   addSpeaker,
   copySpeaker,
+  findPublishedSpeaker,
   findSpeakerMatches,
   listSpeakers,
   removeSpeaker,
