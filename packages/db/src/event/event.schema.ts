@@ -342,9 +342,8 @@ export const eventSpeaker = pgTable(
     company: text('company').notNull().default(''),
     bio: text('bio').notNull().default(''),
     photoKey: text('photo_key'),
-    /** The order in the Event's list. Not unique: ties break by `id`. */
     position: integer('position').notNull(),
-    /** Bumped by an edit of the details or photo, not `$onUpdate`: reordering mustn't refuse an edit. */
+    /** Bumped by an edit only, not `$onUpdate`: reordering mustn't refuse an edit. */
     version: integer('version').notNull().default(0),
     ...timestamps,
   },
@@ -353,7 +352,6 @@ export const eventSpeaker = pgTable(
       columns: [table.organizationId, table.eventId],
       foreignColumns: [event.organizationId, event.id],
     }).onDelete('cascade'),
-    // Target of session_speaker's foreign key, which keeps a Session to its own Event's Speakers.
     unique('event_speaker_org_id_event_id_id_unique').on(
       table.organizationId,
       table.eventId,
@@ -381,7 +379,6 @@ export const agendaSession = pgTable(
     startsAt: time('starts_at').notNull(),
     endsAt: time('ends_at').notNull(),
     room: text('room').notNull().default(''),
-    /** Bumped by an edit, including one that changes only its Speakers. */
     version: integer('version').notNull().default(0),
     ...timestamps,
   },
@@ -390,7 +387,6 @@ export const agendaSession = pgTable(
       columns: [table.organizationId, table.eventId],
       foreignColumns: [event.organizationId, event.id],
     }).onDelete('cascade'),
-    // Target of session_speaker's foreign key.
     unique('agenda_session_org_id_event_id_id_unique').on(
       table.organizationId,
       table.eventId,
@@ -411,7 +407,6 @@ export const sessionSpeaker = pgTable(
     eventId: text('event_id').notNull(),
     sessionId: text('session_id').notNull(),
     eventSpeakerId: text('event_speaker_id').notNull(),
-    /** The order within the Session. */
     position: integer('position').notNull(),
     ...timestamps,
   },
