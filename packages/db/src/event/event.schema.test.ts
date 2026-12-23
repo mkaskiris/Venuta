@@ -371,3 +371,213 @@ describe('money', () => {
     expect(row).toEqual({ totalCents })
   })
 })
+
+const agendaTables = {
+  columns: [
+    'agenda_session created_at timestamp with time zone not null default now()',
+    'agenda_session day integer not null',
+    "agenda_session description text not null default ''::text",
+    'agenda_session ends_at time without time zone not null',
+    'agenda_session event_id text not null',
+    'agenda_session id text not null',
+    'agenda_session org_id text not null',
+    "agenda_session room text not null default ''::text",
+    'agenda_session starts_at time without time zone not null',
+    'agenda_session title text not null',
+    'agenda_session updated_at timestamp with time zone not null default now()',
+    'agenda_session version integer not null default 0',
+    'event agenda_published_at timestamp with time zone null',
+    "event_speaker bio text not null default ''::text",
+    "event_speaker company text not null default ''::text",
+    'event_speaker created_at timestamp with time zone not null default now()',
+    'event_speaker event_id text not null',
+    "event_speaker headline text not null default ''::text",
+    'event_speaker id text not null',
+    'event_speaker name text not null',
+    'event_speaker org_id text not null',
+    'event_speaker photo_key text null',
+    'event_speaker position integer not null',
+    'event_speaker speaker_id text not null',
+    'event_speaker updated_at timestamp with time zone not null default now()',
+    'event_speaker version integer not null default 0',
+    'session_speaker created_at timestamp with time zone not null default now()',
+    'session_speaker event_id text not null',
+    'session_speaker event_speaker_id text not null',
+    'session_speaker org_id text not null',
+    'session_speaker position integer not null',
+    'session_speaker session_id text not null',
+    'session_speaker updated_at timestamp with time zone not null default now()',
+  ],
+  constraints: [
+    'agenda_session CHECK (((day >= 0) AND (day <= 1000)))',
+    'agenda_session CHECK ((ends_at <> starts_at))',
+    'agenda_session FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'agenda_session FOREIGN KEY (org_id, event_id) REFERENCES event(org_id, id) ON DELETE CASCADE',
+    'agenda_session PRIMARY KEY (id)',
+    'agenda_session UNIQUE (org_id, event_id, id)',
+    'event_speaker FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'event_speaker FOREIGN KEY (org_id, event_id) REFERENCES event(org_id, id) ON DELETE CASCADE',
+    'event_speaker PRIMARY KEY (id)',
+    'event_speaker UNIQUE (event_id, speaker_id)',
+    'event_speaker UNIQUE (org_id, event_id, id)',
+    'session_speaker FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'session_speaker FOREIGN KEY (org_id, event_id, event_speaker_id) REFERENCES event_speaker(org_id, event_id, id) ON DELETE CASCADE',
+    'session_speaker FOREIGN KEY (org_id, event_id, session_id) REFERENCES agenda_session(org_id, event_id, id) ON DELETE CASCADE',
+    'session_speaker PRIMARY KEY (session_id, event_speaker_id)',
+  ],
+  indexes: [
+    'event_speaker USING btree (org_id, speaker_id)',
+    'session_speaker USING btree (event_speaker_id)',
+  ],
+}
+
+async function describeTables(db: Db) {
+  const columns = await db.$client.query<{ definition: string }>(`
+    select concat_ws(' ', table_name, column_name, data_type,
+      case is_nullable when 'YES' then 'null' else 'not null' end,
+      'default ' || column_default) as definition
+    from information_schema.columns
+    where table_schema = 'public'
+      and (table_name in ('event_speaker', 'agenda_session', 'session_speaker')
+        or column_name = 'agenda_published_at')
+  `)
+  const constraints = await db.$client.query<{ definition: string }>(`
+    select conrelid::regclass || ' ' || pg_get_constraintdef(oid) as definition
+    from pg_constraint
+    where contype in ('p', 'u', 'f', 'c')
+      and conrelid in ('event_speaker'::regclass, 'agenda_session'::regclass, 'session_speaker'::regclass)
+  `)
+  const indexes = await db.$client.query<{ definition: string }>(`
+    select indrelid::regclass || ' ' || substring(pg_get_indexdef(indexrelid) from 'USING.*') as definition
+    from pg_index
+    where indrelid in ('event_speaker'::regclass, 'agenda_session'::regclass, 'session_speaker'::regclass)
+      and not exists (select 1 from pg_constraint where conindid = indexrelid and contype in ('p', 'u'))
+  `)
+  const definitions = (result: { rows: { definition: string }[] }) =>
+    result.rows.map((row) => row.definition).sort()
+  return {
+    columns: definitions(columns),
+    constraints: definitions(constraints),
+    indexes: definitions(indexes),
+  }
+}
+
+describe('Speakers and Sessions', () => {
+  it.each([
+    ['an empty database', false],
+    ['a database that already holds an Event', true],
+  ])('get exactly their tables on %s', async (_case, seeded) => {
+    const upgrade = await createEmptyTestDatabase()
+    const db = createDb(upgrade.url)
+    try {
+      const agendaMigration = 24
+      await applyMigrations(db, 0, agendaMigration)
+      if (seeded) await db.$client.query(eventFixture)
+      await applyMigrations(db, agendaMigration, agendaMigration + 1)
+
+      expect(await describeTables(db)).toEqual(agendaTables)
+      const events = await db.$client.query(`select id, agenda_published_at from event`)
+      expect(events.rows).toEqual(seeded ? [{ id: 'event', agenda_published_at: null }] : [])
+    } finally {
+      await db.$client.end()
+      await upgrade.drop()
+    }
+  })
+
+  const insertSpeaker = (id: string, eventId: string, speakerId = id) =>
+    pool.query(
+      `insert into event_speaker (id, org_id, event_id, speaker_id, name, position)
+        values ($1, 'org', $2, $3, 'Grace', 0)`,
+      [id, eventId, speakerId],
+    )
+  const insertSession = (id: string, { day = 1, startsAt = '10:00', endsAt = '11:00' } = {}) =>
+    pool.query(
+      `insert into agenda_session (id, org_id, event_id, title, day, starts_at, ends_at)
+        values ($1, 'org', 'event', 'Keynote', $2, $3, $4)`,
+      [id, day, startsAt, endsAt],
+    )
+  const assignSpeaker = (sessionId: string, eventSpeakerId: string, eventId = 'event') =>
+    pool.query(
+      `insert into session_speaker (org_id, event_id, session_id, event_speaker_id, position)
+        values ('org', $3, $1, $2, 0)`,
+      [sessionId, eventSpeakerId, eventId],
+    )
+
+  beforeAll(async () => {
+    await pool.query(`
+      insert into organization (id, name, slug, support_email)
+        values ('other-org', 'Other', 'other', 'help@other.example');
+      insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+        values
+          ('event-2', 'org', 'Meetup', '2026-08-01T10:00Z', '2026-08-01T18:00Z',
+            'Europe/Athens', 'https://example.com/join', 'efgh2345', 'EUR'),
+          ('other-event', 'other-org', 'Expo', '2026-08-01T10:00Z', '2026-08-01T18:00Z',
+            'Europe/Athens', 'https://example.com/join', 'jkmn2345', 'EUR');
+      insert into event_speaker (id, org_id, event_id, speaker_id, name, position)
+        values ('other-org-speaker', 'other-org', 'other-event', 'linus', 'Linus', 0);
+    `)
+  })
+
+  it('refuse a Session a Speaker from another Event', async () => {
+    await insertSession('session-own')
+    await insertSpeaker('own-speaker', 'event')
+    await insertSpeaker('event-2-speaker', 'event-2')
+
+    for (const speaker of ['event-2-speaker', 'other-org-speaker']) {
+      await expect(assignSpeaker('session-own', speaker)).rejects.toMatchObject({
+        code: '23503',
+        constraint: 'session_speaker_org_id_event_id_event_speaker_id_fk',
+      })
+    }
+    await expect(assignSpeaker('session-own', 'event-2-speaker', 'event-2')).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'session_speaker_org_id_event_id_session_id_fk',
+    })
+    await expect(assignSpeaker('session-own', 'own-speaker')).resolves.toBeDefined()
+  })
+
+  it('allow one human on two Events but not twice on one', async () => {
+    await insertSpeaker('hopper-1', 'event', 'hopper')
+    await expect(insertSpeaker('hopper-2', 'event', 'hopper')).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'event_speaker_event_id_speaker_id_unique',
+    })
+    await expect(insertSpeaker('hopper-3', 'event-2', 'hopper')).resolves.toBeDefined()
+  })
+
+  it.each([
+    ['a day below 0', { day: -1 }, 'agenda_session_day'],
+    ['a day over 1000', { day: 1001 }, 'agenda_session_day'],
+    ['equal start and end times', { endsAt: '10:00' }, 'agenda_session_ends_at'],
+  ])('refuse a Session with %s', async (_case, values, constraint) => {
+    await expect(insertSession(`session-${next++}`, values)).rejects.toMatchObject({
+      code: '23514',
+      constraint,
+    })
+  })
+
+  it.each([
+    ['on Day 0', { day: 0 }],
+    ['on Day 1000', { day: 1000 }],
+    ['that ends the next day', { startsAt: '22:00', endsAt: '01:00' }],
+  ])('allow a Session %s', async (_case, values) => {
+    await expect(insertSession(`session-${next++}`, values)).resolves.toBeDefined()
+  })
+
+  it('keep the Session when one of its Speakers is deleted', async () => {
+    await insertSession('panel')
+    await insertSpeaker('leaving', 'event')
+    await insertSpeaker('staying', 'event')
+    await assignSpeaker('panel', 'leaving')
+    await assignSpeaker('panel', 'staying')
+
+    await pool.query(`delete from event_speaker where org_id = 'org' and id = 'leaving'`)
+
+    const { rows } = await pool.query(`
+      select s.id, ss.event_speaker_id from agenda_session s
+      left join session_speaker ss on ss.session_id = s.id
+      where s.org_id = 'org' and s.id = 'panel'
+    `)
+    expect(rows).toEqual([{ id: 'panel', event_speaker_id: 'staying' }])
+  })
+})

@@ -1,1 +1,11 @@
-export { event, order, payment, refund, registration, ticketType } from './event.schema.ts'
+export {
+  agendaSession,
+  event,
+  eventSpeaker,
+  order,
+  payment,
+  refund,
+  registration,
+  sessionSpeaker,
+  ticketType,
+} from './event.schema.ts'
