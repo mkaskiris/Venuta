@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 /** A client IP for `cf-connecting-ip` that no other test uses. */
 export function newClientIp() {
@@ -53,6 +53,49 @@ export async function holdRequest(page: Page, url: string) {
 export async function refocus(page: Page, query: string) {
   await page.clock.fastForward(31_000)
   const refetched = page.waitForResponse(`**/api/rpc/${query}*`)
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await showTab(page)
   await (await refetched).finished()
+}
+
+/** TanStack Query's focusManager refetches stale queries on it. */
+function showTab(page: Page) {
+  return page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+}
+
+/**
+ * Like `refocus`, but holds the answer once the server has read it. The returned function
+ * delivers it, unless the page has dropped that refetch by then.
+ */
+export async function refocusSlowly(page: Page, query: string) {
+  await page.clock.fastForward(31_000)
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let settled = Promise.resolve()
+  const read = new Promise<void>((resolve, reject) => {
+    const answer = async (route: Route) => {
+      const response = await route.fetch()
+      resolve()
+      await released
+      await route.fulfill({ response })
+      // Null when the page dropped the refetch.
+      await (await route.request().response())?.finished()
+    }
+    void page.route(
+      `**/api/rpc/${query}*`,
+      (route) => {
+        settled = answer(route)
+        settled.catch(reject)
+        return settled
+      },
+      { times: 1 },
+    )
+  })
+  await showTab(page)
+  await read
+  return () => {
+    release()
+    return settled
+  }
 }

@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { Session, TicketType } from '@venuta/core'
 import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
@@ -9,6 +9,14 @@ export type Event = Awaited<ReturnType<typeof client.event.get>>
 
 /** A Speaker as their Event's workspace gets them. */
 export type Speaker = Awaited<ReturnType<typeof client.event.speakers>>[number]
+
+/**
+ * Restarts a fetch in flight for data a write was just cached in: it may have been read before
+ * the write. Restarted, not cancelled, so what else it would have brought still arrives.
+ */
+function restartFetch(queryClient: QueryClient, queryKey: QueryKey) {
+  void queryClient.invalidateQueries({ queryKey, fetchStatus: 'fetching' })
+}
 
 /** The Org's Events, latest start first. */
 export function orgEventsQuery(orgSlug: string) {
@@ -41,6 +49,7 @@ export function cacheTicketTypes(
   queryClient.setQueryData(ticketTypesQuery(orgSlug, code).queryKey, (cached) =>
     cached ? update(cached) : cached,
   )
+  restartFetch(queryClient, ticketTypesQuery(orgSlug, code).queryKey)
   void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
   void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
@@ -71,6 +80,7 @@ export function cacheSpeakers(
   queryClient.setQueryData(speakersQuery(orgSlug, code).queryKey, (cached) =>
     cached ? update(cached) : cached,
   )
+  restartFetch(queryClient, speakersQuery(orgSlug, code).queryKey)
   void queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey })
   invalidatePublicPages(queryClient, orgSlug, code)
 }
@@ -90,6 +100,7 @@ export function cacheSessions(
   queryClient.setQueryData(sessionsQuery(orgSlug, code).queryKey, (cached) =>
     cached ? [...update(cached)].sort(byAgendaOrder) : cached,
   )
+  restartFetch(queryClient, sessionsQuery(orgSlug, code).queryKey)
   invalidatePublicPages(queryClient, orgSlug, code)
 }
 
@@ -202,6 +213,7 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
 /** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public pages, preview and the lists it is on stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
+  restartFetch(queryClient, eventQuery(orgSlug, event.shortCode).queryKey)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
   invalidatePublicPages(queryClient, orgSlug, event.shortCode)
   void queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey })
