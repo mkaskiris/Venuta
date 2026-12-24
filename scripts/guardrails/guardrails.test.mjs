@@ -39,6 +39,20 @@ const DENIED = [
   'FOO=1 git push --force',
   'bash -c "git push origin main"',
   'echo $(git reset --hard)',
+  // package managers other than pnpm
+  'npm install zod',
+  'npx cowsay hi',
+  'cd apps/web && yarn add zod',
+  'bunx cowsay hi',
+  'corepack npm install',
+  '/usr/bin/npm ci',
+  'CI=1 npm ci',
+  'bash -c "npm install zod"',
+  'pip3 install requests',
+  'pip3.13 install requests',
+  'pipenv install requests',
+  'python3 -m pip install requests',
+  'uvx ruff',
 ]
 
 const ALLOWED = [
@@ -59,6 +73,12 @@ const ALLOWED = [
   'wrangler deploy',
   'wrangler rollback',
   'echo x > .github/workflows/ci.yml',
+  'pnpm add zod',
+  'pnpm dlx cowsay hi',
+  'command -v npm',
+  'rg npm docs',
+  'git commit -m "chore: drop npm install"',
+  'python3 -m json.tool package.json',
 ]
 
 describe('Bash commands', () => {
