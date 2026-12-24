@@ -17,8 +17,10 @@ export async function setOwnClientIp(page: Page, ip = newClientIp()) {
   )
 }
 
-/** Fills in and submits the sign-in form on the current page. */
+/** Fills in and submits the sign-in form on the current page, or the one it is opening. */
 export async function signIn(page: Page, email: string, password: string) {
+  // The page being left may have an Email field of its own.
+  await page.getByLabel('Password').waitFor()
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
