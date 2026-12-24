@@ -10,6 +10,11 @@ export async function fitsViewport(page: Page) {
   )
 }
 
+/** Waits for running animations and transitions to end, or to be cut short by a newer one. */
+export async function settled(page: Page) {
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
+}
+
 /** Tabs through every control inside `scope`, expecting to reach each one and see a focus ring on it. */
 export async function focusIsVisible(page: Page, scope = 'body > header, body > main') {
   const controls = await page.evaluateHandle(
@@ -53,7 +58,7 @@ export async function layoutShots(page: Page, shot: ReturnType<typeof screenshot
       await page.emulateMedia({ colorScheme })
       await fitsViewport(page)
       await page.evaluate(() =>
-        Promise.all(
+        Promise.allSettled(
           document
             .getAnimations()
             .filter((animation) => animation instanceof CSSTransition)

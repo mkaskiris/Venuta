@@ -1,4 +1,5 @@
 import type { TicketLook } from '@venuta/core/rules'
+import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 const stamp =
@@ -11,21 +12,26 @@ export function Ticket({
   ticketType,
   startsAt,
   timeZone,
+  soldOut = false,
 }: {
   look: TicketLook
   orgName: string
   ticketType: string
   startsAt: Date
   timeZone: string
+  soldOut?: boolean
 }) {
   const at = new Date(startsAt)
   const part = (options: Intl.DateTimeFormatOptions) =>
     at.toLocaleString(getLocale(), { ...options, timeZone })
   return (
-    <div data-slot="ticket" data-look={look} className="@container">
+    <div data-slot="ticket" data-look={look} className="@container relative">
       {/* The mask would cut the shadow off, so it is on an element of its own. */}
       <div className="filter-[drop-shadow(0_5cqw_7cqw_var(--look-shade))]">
-        <div className="flex aspect-[4/6.6] flex-col overflow-hidden rounded-[5.2cqw] [background:var(--look)] text-look-foreground [--tear:calc(100%-25cqw)] [mask:radial-gradient(circle_3.7cqw_at_0_var(--tear),#0000_97%,#000)_intersect,radial-gradient(circle_3.7cqw_at_100%_var(--tear),#0000_97%,#000)]">
+        <div
+          data-sold-out={soldOut || undefined}
+          className="ticket-face relative flex aspect-[4/6.6] flex-col overflow-hidden rounded-[5.2cqw] [background:var(--look)] text-look-foreground [--tear:calc(100%-25cqw)] [mask:radial-gradient(circle_3.7cqw_at_0_var(--tear),#0000_97%,#000)_intersect,radial-gradient(circle_3.7cqw_at_100%_var(--tear),#0000_97%,#000)] data-sold-out:contrast-78 data-sold-out:brightness-108 data-sold-out:saturate-50 dark:data-sold-out:contrast-100 dark:data-sold-out:brightness-74 dark:data-sold-out:saturate-58"
+        >
           <div className="flex min-h-0 flex-1 flex-col px-[6.8cqw] pt-[6.3cqw] pb-[5.6cqw]">
             {/* Each name gets what the other leaves, and half when both are long. */}
             <p className={`${stamp} grid grid-cols-[auto_auto] border-b pb-[3.6cqw]`}>
@@ -61,6 +67,11 @@ export function Ticket({
           </div>
         </div>
       </div>
+      {soldOut ? (
+        <p className="absolute top-[91.5%] left-1/2 -translate-1/2 -rotate-4 rounded-[2.4cqw] bg-[#14161c] px-[6cqw] py-[2.6cqw] font-ticket text-[11.5cqw] leading-none whitespace-nowrap text-white uppercase">
+          {m.registration_sold_out()}
+        </p>
+      ) : null}
     </div>
   )
 }

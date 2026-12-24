@@ -177,11 +177,26 @@ export async function createEvent(
   return created.slug
 }
 
-export async function eventWithFreeTicketTypes(request: APIRequestContext) {
+/** A Published Event with General admission and a free Ticket Type for each of `names`, and `cover` if given. */
+export async function eventWithFreeTicketTypes(
+  request: APIRequestContext,
+  { names = ['VIP'], cover }: { names?: string[]; cover?: Uint8Array } = {},
+) {
   const owner = await signedInPerson(request, 'Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    category: 'Conference',
+    description: 'Talks and workshops.',
+  })
+  for (const name of names) {
+    await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })
+  }
+  if (cover) {
+    const { version } = await getEvent(owner, org, slug)
+    const event = { orgSlug: org.slug, code: shortCodeOf(slug), version }
+    await owner.upload('event/setImage', { ...event, slot: 'cover' }, cover)
+  }
   await publishEvent(owner, org, slug)
   return slug
 }
@@ -472,17 +487,17 @@ export async function recordPayment(
   })
 }
 
-/** `manager` adds a paid Ticket Type to the Org's Draft Event at URL segment `slug`. */
+/** `manager` adds a Ticket Type, without a limit unless told otherwise, to the Org's Draft Event at URL segment `slug`. */
 export async function addTicketType(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  ticketType: { name: string; priceCents: number; vatRateBp: number },
+  ticketType: { name: string; priceCents: number; vatRateBp: number; capacity?: number },
 ) {
   await manager.rpc('event/addTicketType', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
-    ticketType: { ...ticketType, capacity: null },
+    ticketType: { capacity: null, ...ticketType },
   })
 }
 

@@ -11,7 +11,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, settled } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -117,8 +117,7 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
   }
   await previewLink(page).click()
   await expect(banner(page)).toBeVisible()
-  const cover = page.locator('[data-slot=event-cover]')
-  await expect(cover).toBeVisible()
+  await expect(page.locator('[data-slot=cover-glow]')).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(tickets(page).getByRole('listitem')).toContainText('€121.00')
   await expect(tickets(page).getByRole('button', { name: /^Buy/ })).toBeDisabled()
@@ -126,8 +125,11 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
 
   await page.setViewportSize({ width: 390, height: 844 })
   await fitsViewport(page)
+  await settled(page)
   await shot('phone')
+  await page.getByRole('button', { name: 'Get ticket' }).click()
   await tickets(page).getByRole('button').scrollIntoViewIfNeeded()
+  await settled(page)
   await shot('phone-tickets')
 })
 

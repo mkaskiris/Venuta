@@ -124,7 +124,7 @@ test('a visitor sees a full Event as sold out', async ({ page, request }) => {
 
   await gotoHydrated(page, `/events/${slug}`)
 
-  await expect(page.getByText('Sold out')).toBeVisible()
+  await expect(page.getByRole('region').getByText('Sold out')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Use a password' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')
@@ -141,7 +141,7 @@ test('a signed-in Person sees a full Event as sold out, with nothing to register
 
   await gotoHydrated(page, `/events/${slug}`)
 
-  await expect(page.getByText('Sold out')).toBeVisible()
+  await expect(page.getByRole('region').getByText('Sold out')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')

@@ -2,6 +2,8 @@
 @import 'tw-animate-css';
 @import '@fontsource/anton';
 @import '@fontsource-variable/plus-jakarta-sans';
+@import './modules/event/ticket-stack.css';
+@import './modules/event/ticket-sheet.css';
 @plugin '@tailwindcss/typography';
 
 :root {
@@ -100,6 +102,11 @@
   --radius-xl: 26px;
   --shadow-card: inset 0 1px 0 #ffffff14, 0 20px 40px -24px #00000059;
   --shadow-primary: 0 8px 24px -8px var(--glow-green);
+}
+
+/* What a Card is made of, for the panels that can't be one. */
+@utility card-surface {
+  @apply rounded-lg border bg-card shadow-card backdrop-blur-lg backdrop-saturate-130;
 }
 
 /* The five looks of a ticket, the same in both modes. */
