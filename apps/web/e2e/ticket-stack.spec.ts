@@ -211,6 +211,7 @@ test('eight Ticket Types can all be reached, on a wide screen and by swiping', a
   }
 
   await page.setViewportSize(phone)
+  await expect(panel(page)).toBeHidden()
   await stack(page).scrollIntoViewIfNeeded()
   for (const name of [...all.slice(1), 'General admission']) {
     await swipe(page, 'left')
