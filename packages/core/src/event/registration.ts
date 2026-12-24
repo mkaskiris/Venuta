@@ -9,7 +9,7 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
-import { hasStarted, recipientOf, supportEmailOf, toEvent } from './event.ts'
+import { closedToRegistration, hasEnded, recipientOf, supportEmailOf, toEvent } from './event.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -65,6 +65,7 @@ export function registerForEvent(
 /**
  * Expire the old Checkout outside the Event lock, then reserve the same tickets
  * with the terms previously accepted. The Buyer chooses whether to invoice again.
+ * Refused first when the Event is closed, so a Checkout open when it ends stays payable.
  */
 export async function startCheckoutAgain(
   db: Db,
@@ -74,6 +75,8 @@ export async function startCheckoutAgain(
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
+  const event = await events.findPublishedByShortCode(db, shortCode)
+  if (event && closedToRegistration(event, new Date())) return fail('REGISTRATION_CLOSED')
   const held = await checkouts.findHeldOf(db, shortCode, buyer.id)
   if (!held) return undefined
   if ((await findRegistration(db, shortCode, buyer.id)).registered)
@@ -183,7 +186,7 @@ async function register(
       if (!existing.some((row) => row.personId === buyer.id && row.status === 'active'))
         return fail('EVENT_CONFLICT')
     } else if (existing.length) return fail('ALREADY_REGISTERED')
-    if (event.status !== 'published' || hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
     const lines = []
     for (const { ticketTypeId, quantity, attendees } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
@@ -290,7 +293,7 @@ const maxAttendeeEmailChanges = 5
 
 /**
  * Names the Attendee of the active, unclaimed ticket `registrationId` from the Order of
- * `buyer`, until the Event starts, from the ticket's `version`. Naming the Buyer's own email
+ * `buyer`, until the Event ends, from the ticket's `version`. Naming the Buyer's own email
  * links the ticket to them unless they hold a live ticket for the Event already.
  * Undefined when the Event has no such ticket from the Buyer's Order.
  */
@@ -320,7 +323,7 @@ export async function editAttendee(
     if (!found) return undefined
     if (found.checkedIn) return fail('TICKET_CHECKED_IN')
     if (found.status !== 'active' || found.personId !== null) return fail('TICKET_NOT_EDITABLE')
-    if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    if (hasEnded(event, now)) return fail('REGISTRATION_CLOSED')
     if (found.version !== version) return fail('REGISTRATION_CONFLICT')
     const emailChanged = attendee.email !== found.attendeeEmail
     let personId: string | null = null
@@ -400,7 +403,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
 
 /**
  * Cancels the active, free ticket `registrationId` for the Event with `shortCode`, until it
- * starts, as its Buyer or as the Attendee who claimed it; a paid one only the organizers
+ * ends, as its Buyer or as the Attendee who claimed it; a paid one only the organizers
  * cancel. Returns whom to email, or null when that is the Person themselves. Undefined
  * when the Event has no such ticket of theirs.
  */
@@ -423,7 +426,7 @@ export function cancelRegistration(
 
 /**
  * Cancels the Org's active ticket `registrationId` at its Event with `shortCode`, as the
- * organizer `organizer`, until the Event starts. Returns whom to email, or null when that is
+ * organizer `organizer`, until the Event ends. Returns whom to email, or null when that is
  * the organizer themselves, or undefined when the Org's Event has no such ticket.
  * The organizer handles refunds in Stripe. Callers check the Member may.
  */
@@ -448,7 +451,7 @@ type Canceller = { id: string; email: string }
 
 /**
  * Cancels the Event's active ticket `registrationId`, unless checked in, until the Event
- * starts. `holder` limits it to a ticket the canceller bought or claimed, and refuses a paid
+ * ends. `holder` limits it to a ticket the canceller bought or claimed, and refuses a paid
  * one with its reason; without it the canceller is an organizer.
  */
 async function cancelTicket<R extends BusinessErrorCode = never>(
@@ -482,7 +485,7 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
     if (ticket.checkedIn) return fail('TICKET_CHECKED_IN')
     const paid = ticket.priceCents > 0
     if (paid && holder) return fail(holder.paid)
-    if (hasStarted(event, now)) return fail('REGISTRATION_CLOSED')
+    if (hasEnded(event, now)) return fail('REGISTRATION_CLOSED')
     await registrations.cancel(tx, event, ticket, canceller.id)
     const { title, startsAt, endsAt, timeZone } = event
     return ok({

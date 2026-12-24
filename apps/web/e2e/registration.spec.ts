@@ -11,6 +11,7 @@ import {
   register,
   signedInPerson,
   signInPage,
+  startEvent,
   supportEmail,
 } from './arrange'
 import { expect, test } from './fixtures'
@@ -475,6 +476,66 @@ test('a Buyer sees a checked-in ticket locked, with the rest of the Order editab
   await shot('checked-in-ticket')
 })
 
+test('a signed-out visitor is offered tickets while the Event is running, until it ends', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  await startEvent(slug)
+  const shot = screenshots(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Get ticket' }).click()
+  await settled(page)
+  await expect(page.getByText('Sign in to register')).toBeVisible()
+  await expect(page.getByText('Registration closed')).toHaveCount(0)
+  await shot('running')
+
+  await endEvent(slug)
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.getByText('Registration closed')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Get ticket' })).toHaveCount(0)
+  await shot('ended')
+})
+
+test('a Buyer registers, names one ticket and cancels another while the Event is running', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  await startEvent(slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByLabel('Quantity for General admission').selectOption('3')
+  await shot('tickets-offered')
+  await page.getByRole('button', { name: 'Register' }).click()
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+
+  const seats = page.getByRole('region', { name: 'Tickets' }).getByRole('listitem')
+  await expect(seats).toHaveCount(3)
+  await shot('tickets')
+  const unnamed = seats.filter({ hasText: 'Unnamed' })
+  await unnamed
+    .first()
+    .getByRole('button', { name: /Edit the attendee/ })
+    .click()
+  const guest = newEmail()
+  await seats.getByRole('textbox', { name: 'Name' }).fill('Grace Hopper')
+  await seats.getByRole('textbox', { name: 'Email' }).fill(guest)
+  await seats.getByRole('button', { name: 'Save' }).click()
+  await expect(seats.filter({ hasText: 'Grace Hopper' })).toBeVisible()
+  await shot('named')
+  await emailTo(guest, 'You have a ticket for Tech Summit')
+
+  await unnamed.getByRole('button', { name: /Cancel this/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(page.getByText('Ticket cancelled')).toBeVisible()
+  await shot('cancelled')
+})
+
 test('a Buyer can still read tickets after the Event ends, without codes or actions', async ({
   page,
   request,
@@ -485,6 +546,7 @@ test('a Buyer can still read tickets after the Event ends, without codes or acti
   await endEvent(slug)
   const shot = screenshots(page)
   await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.getByText('Registration closed')).toBeVisible()
   await page.getByRole('link', { name: 'View your tickets' }).click()
   const tickets = page.getByRole('region', { name: 'Tickets' })
   await expect(tickets.getByRole('listitem')).toHaveCount(2)

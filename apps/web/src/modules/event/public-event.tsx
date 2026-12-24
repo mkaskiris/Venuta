@@ -70,7 +70,12 @@ export function PublicEvent({
                 </p>
                 <Headline>{event.title}</Headline>
                 {cancelled ? <StatusText variant="cancelled" /> : null}
-                {ended ? <p className="font-semibold">{m.events_public_ended()}</p> : null}
+                {ended ? (
+                  <div className="font-semibold">
+                    <p>{m.events_public_ended()}</p>
+                    <p>{m.registration_closed()}</p>
+                  </div>
+                ) : null}
                 {!sellsTickets && viewer?.hasTickets ? (
                   <TicketsLink slug={event.slug} registered={viewer.registered} />
                 ) : null}
@@ -131,10 +136,7 @@ export function PublicEvent({
               </span>
             </p>
             <Button size="lg" onClick={sheet.show}>
-              {event.soldOut ||
-              hasPassed(event.startsAt) ||
-              viewer?.hasTickets ||
-              viewer?.paymentPending
+              {event.soldOut || viewer?.hasTickets || viewer?.paymentPending
                 ? m.events_public_see_tickets()
                 : m.events_public_get_ticket()}
             </Button>
@@ -294,12 +296,11 @@ function Registration({
   const startAgain = useMutation(
     orpc.event.startCheckoutAgain.mutationOptions({ onSettled, onSuccess: toCheckout }),
   )
-  const started = hasPassed(event.startsAt)
   const pending = register.isPending || startAgain.isPending
 
   function status() {
     if (viewer?.paymentPending) {
-      const canPay = viewer.canResumeCheckout && !started
+      const canPay = viewer.canResumeCheckout
       return (
         <div className="space-y-3">
           <StatusLine
@@ -328,7 +329,6 @@ function Registration({
     const cancelled = viewer?.cancelled ? (
       <StatusLine title={m.registration_cancelled()} status={<StatusText variant="cancelled" />} />
     ) : null
-    if (started) return [cancelled, <StatusLine key="closed" title={m.registration_closed()} />]
     if (event.soldOut) {
       return [cancelled, <StatusLine key="sold-out" title={m.registration_sold_out()} />]
     }
@@ -349,7 +349,7 @@ function Registration({
     return cancelled
   }
 
-  const picking = !viewer?.paymentPending && !started
+  const picking = !viewer?.paymentPending
   const available = event.ticketTypes.filter(
     (type) => !type.soldOut && (!viewer?.registered || type.priceCents === 0),
   )

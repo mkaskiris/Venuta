@@ -40,6 +40,7 @@ import {
   past,
   publish,
   register,
+  running,
   summit,
   ticketTypesOf,
   versionOf,
@@ -441,7 +442,7 @@ describe('editing an unclaimed ticket', () => {
     ['claimed', 'TICKET_NOT_EDITABLE'],
     ['pending', 'TICKET_NOT_EDITABLE'],
     ['cancelled', 'TICKET_NOT_EDITABLE'],
-    ['started', 'REGISTRATION_CLOSED'],
+    ['ended', 'REGISTRATION_CLOSED'],
   ] as const)('refuses an edit to a %s ticket', async (state, code) => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const context = org.owner
@@ -457,9 +458,7 @@ describe('editing an unclaimed ticket', () => {
         { context },
       )
     }
-    if (state === 'started') {
-      await moveEvent(context, org.id, { startsAt: past.startsAt, endsAt: org.current.endsAt })
-    }
+    if (state === 'ended') await moveEvent(context, org.id, past)
     org.mailer.clear()
 
     await expect(editAttendee(context, org.code, ticket, lin)).rejects.toMatchObject({
@@ -958,16 +957,35 @@ describe('a checked-in ticket', () => {
     await markCheckedIn(org.owner, target.id)
     const before = await registrationsOf(org.owner, org.id)
     const count = await registeredCountOf(org.owner, org.id)
-
-    await expect(actions[action](arranged)).rejects.toMatchObject({
+    const refusal = {
       code: 'TICKET_CHECKED_IN',
       defined: true,
       message: "This ticket has been checked in, so it can't be changed or cancelled.",
-    })
+    }
+
+    await expect(actions[action](arranged)).rejects.toMatchObject(refusal)
+    await moveEvent(org.owner, org.id, running)
+    await expect(actions[action](arranged)).rejects.toMatchObject(refusal)
 
     expect(await registrationsOf(org.owner, org.id)).toEqual(before)
     expect(await registeredCountOf(org.owner, org.id)).toBe(count)
     expect(arranged.sent()).toEqual([])
+  })
+
+  it.each(
+    Object.keys(actions) as (keyof typeof actions)[],
+  )('is still open while the Event is running when %s one not checked in', async (action) => {
+    const arranged = await adasOrder()
+    const { org } = arranged
+    const target = action === 'its claimed Attendee cancels' ? arranged.grace : arranged.lin
+    await moveEvent(org.owner, org.id, running)
+
+    await actions[action](arranged)
+
+    const row = (await registrationsOf(org.owner, org.id)).find(({ id }) => id === target.id)
+    expect(row).toMatchObject(
+      action === 'the Buyer edits' ? { attendeeEmail: 'max@example.com' } : { status: 'cancelled' },
+    )
   })
 
   it('leaves the Order’s other tickets to the usual rules', async () => {
@@ -1091,7 +1109,7 @@ describe('event.register', () => {
 
   it.each([
     [
-      'an Event that has started',
+      'an Event that has ended',
       'REGISTRATION_CLOSED',
       async () => {
         const org = await orgWithPublishedEvent()
@@ -1474,14 +1492,11 @@ describe('event.cancelRegistration', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
-  it('refuses once the Event has started with REGISTRATION_CLOSED', async () => {
+  it('refuses once the Event has ended with REGISTRATION_CLOSED', async () => {
     const org = await orgWithPublishedEvent()
     const attendee = await signedInPerson('Attendee')
     await register(attendee, org.code)
-    await moveEvent(org.owner, org.id, {
-      startsAt: new Date(Date.now() - 60_000),
-      endsAt: new Date(Date.now() + 3_600_000),
-    })
+    await moveEvent(org.owner, org.id, past)
 
     await expect(cancelOwnTicket(attendee, org.code)).rejects.toMatchObject({
       code: 'REGISTRATION_CLOSED',
@@ -1757,9 +1772,9 @@ describe('cancelling one ticket of an Order', () => {
     ])
   })
 
-  it('refuses once the Event has started with REGISTRATION_CLOSED', async () => {
+  it('refuses once the Event has ended with REGISTRATION_CLOSED', async () => {
     const { org, bea, own, theirs } = await beasOrder('named')
-    await moveEvent(org.owner, org.id, { startsAt: past.startsAt, endsAt: org.current.endsAt })
+    await moveEvent(org.owner, org.id, past)
 
     await expect(cancelTicket(bea, org.code, theirs)).rejects.toMatchObject({
       code: 'REGISTRATION_CLOSED',
@@ -2046,12 +2061,9 @@ describe('event.cancelAttendeeRegistration', () => {
     expect(mailer.sent).toEqual([])
   })
 
-  it('refuses once the Event has started with REGISTRATION_CLOSED', async () => {
+  it('refuses once the Event has ended with REGISTRATION_CLOSED', async () => {
     const { org, registrationId } = await withAttendee()
-    await moveEvent(org.owner, org.id, {
-      startsAt: new Date(Date.now() - 60_000),
-      endsAt: new Date(Date.now() + 3_600_000),
-    })
+    await moveEvent(org.owner, org.id, past)
 
     await expect(cancelAttendee(org.owner, org, registrationId)).rejects.toMatchObject({
       code: 'REGISTRATION_CLOSED',

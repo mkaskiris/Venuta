@@ -18,7 +18,7 @@ export type BusinessErrorCode =
   | 'EVENT_CANCELLED'
   /** The Event has ended, so it can't be edited. */
   | 'EVENT_ENDED'
-  /** The Event isn't Published or has started, so its Registrations can't change. */
+  /** The Event isn't Published or has ended, so its Registrations can't change. */
   | 'REGISTRATION_CLOSED'
   /** The Ticket Type has fewer places than requested. */
   | 'SOLD_OUT'

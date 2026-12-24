@@ -28,6 +28,7 @@ import {
   past,
   publish,
   register,
+  running,
   summit,
   ticketTypesOf,
   vip,
@@ -1717,6 +1718,35 @@ describe('starting a paid Checkout again', () => {
       registrations: [{ status: 'cancelled' }, { status: 'cancelled' }, { status: 'cancelled' }],
       registeredCount: 0,
     })
+  })
+
+  it('starts again while the Event is running', async () => {
+    const { org, startAgain } = await leftUnpaid()
+    await moveEvent(org.owner, org.id, running)
+
+    await startAgain()
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }, { status: 'open' }])
+  })
+
+  it('refuses once the Event has ended with REGISTRATION_CLOSED, keeping the open Checkout payable', async () => {
+    const { org, startAgain } = await leftUnpaid()
+    await moveEvent(org.owner, org.id, past)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'REGISTRATION_CLOSED', defined: true })
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'open' }])
+    expect(await salesOf(org)).toMatchObject({
+      orders: [{ status: 'pending' }],
+      registeredCount: 1,
+    })
+  })
+
+  it('refuses once the Event is Cancelled with REGISTRATION_CLOSED', async () => {
+    const { org, startAgain } = await leftUnpaid()
+    await cancelEvent(org.owner, org, org.current.version)
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'REGISTRATION_CLOSED', defined: true })
   })
 
   it('answers NOT_FOUND for a Person with no Checkout in progress', async () => {
