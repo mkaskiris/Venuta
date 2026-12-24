@@ -29,6 +29,7 @@ describe('profile', () => {
     const context = await signedInPerson('Katherine Johnson')
 
     expect(await call(profile.get, undefined, { context })).toEqual({
+      personId: expect.any(String),
       name: 'Katherine Johnson',
       headline: null,
       company: null,
@@ -39,7 +40,7 @@ describe('profile', () => {
   it('saves changes to the Profile', async () => {
     const context = await signedInPerson('Grace')
 
-    const saved = { ...changes, photoUrl: null }
+    const saved = { personId: expect.any(String), ...changes, photoUrl: null }
     expect(await call(profile.update, changes, { context })).toEqual(saved)
     expect(await call(profile.get, undefined, { context })).toEqual(saved)
   })
@@ -125,7 +126,10 @@ describe('profile.setPhoto', () => {
     const { context, setPhoto } = await photographed()
     const { photoUrl } = await setPhoto(new File([images.png], 'me'))
 
-    expect(await call(profile.update, changes, { context })).toEqual({ ...changes, photoUrl })
+    expect(await call(profile.update, changes, { context })).toMatchObject({
+      ...changes,
+      photoUrl,
+    })
   })
 
   it('deletes the replaced image, and the last one on removal', async () => {
@@ -226,6 +230,7 @@ describe('a Person without a Profile row', () => {
     const context = await withoutProfile('  Grace Hopper ')
 
     expect(await call(profile.get, undefined, { context })).toEqual({
+      personId: expect.any(String),
       name: 'Grace Hopper',
       headline: null,
       company: null,

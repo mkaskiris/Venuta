@@ -15,7 +15,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
 const ada = {
@@ -352,20 +352,13 @@ test('a refetch under an open dialog neither removes an unseen edit nor drops wh
   const dialog = page.getByRole('dialog')
   const confirm = page.getByRole('alertdialog')
   const changed = 'This Speaker changed since you opened it.'
-  /** Comes back to the tab once the list is stale, which refetches it. */
-  const refocus = async () => {
-    await page.clock.fastForward(31_000)
-    const refetched = page.waitForResponse('**/api/rpc/event/speakers*')
-    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
-    await (await refetched).finished()
-  }
 
   await page.clock.install()
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
   await remove(page, ada.name).click()
   const speaker = { ...ada, headline: 'Countess', bio: 'Rewritten elsewhere.' }
   await owner.rpc('event/updateSpeaker', { ...event, speakerId, version: 0, speaker })
-  await refocus()
+  await refocus(page, 'event/speakers')
   await expect(page.getByText('Countess')).toBeAttached()
   await confirm.getByRole('button', { name: 'Remove' }).click()
   await expect(confirm.getByRole('alert')).toContainText(changed)
@@ -376,7 +369,7 @@ test('a refetch under an open dialog neither removes an unseen edit nor drops wh
   await dialog.getByLabel('Bio').fill('A long draft.')
   await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
   await owner.rpc('event/removeSpeaker', { ...event, speakerId, version: 1 })
-  await refocus()
+  await refocus(page, 'event/speakers')
   await expect(page.getByText('Grace Hopper')).toBeAttached()
   await expect(dialog.getByLabel('Bio')).toHaveValue('A long draft.')
   await dialog.getByRole('button', { name: 'Save Speaker' }).click()

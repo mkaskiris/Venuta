@@ -1,7 +1,7 @@
-import { password, signedInPerson } from './arrange'
+import { password, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, refocus, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page, request }) => {
@@ -36,4 +36,45 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
   await shot('saved-after-reload')
+})
+
+test('the Profile form keeps what is typed when the Profile changes elsewhere', async ({
+  page,
+}) => {
+  const grace = await signInPage(page, 'Grace Hopper')
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, '/profile')
+  await page.getByLabel('Headline').fill('Rear admiral')
+  await grace.rpc('profile/update', {
+    name: 'Grace Brewster Hopper',
+    headline: 'Countess',
+    company: 'US Navy',
+  })
+  await refocus(page, 'profile/get')
+  await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper')
+  await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
+  await shot('typed-text-kept')
+
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Profile saved.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
+})
+
+test('the Profile form drops what was typed when another Person signs in elsewhere', async ({
+  page,
+}) => {
+  await signInPage(page, 'Alice Admin')
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, '/profile')
+  await page.getByLabel('Headline').fill("Alice's headline")
+  await signInPage(page, 'Bob Buyer')
+  await refocus(page, 'profile/get')
+  await expect(page.getByLabel('Name')).toHaveValue('Bob Buyer')
+  await expect(page.getByLabel('Headline')).toHaveValue('')
+  await shot('other-person')
 })
