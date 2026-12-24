@@ -40,7 +40,7 @@
   --aurora-blue: #77a4f6;
   --aurora-cyan: #6ce7ed;
   --aurora-foreground: #090f1c;
-  --radius: 14px;
+  --status-tint: 14%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -100,7 +100,7 @@
   --color-aurora-foreground: var(--aurora-foreground);
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: calc(var(--radius) * 1.2);
+  --radius-lg: 17px;
   --radius-xl: 26px;
   --shadow-card: inset 0 1px 0 #ffffff14, 0 20px 40px -24px #00000059;
   --shadow-primary: 0 8px 24px -8px var(--glow-green);

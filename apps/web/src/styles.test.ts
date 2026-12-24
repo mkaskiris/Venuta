@@ -104,7 +104,10 @@ for (const [mode, theme] of Object.entries({ light, dark })) {
       'muted-foreground',
     ])('%s meets WCAG AA on the status badge tinted with it', (text) => {
       const ink = color(theme, text)
-      const badge = over({ ...ink, alpha: 0.14 }, color(theme, 'background'))
+      const badge = over(
+        { ...ink, alpha: Number.parseFloat(theme['status-tint'] ?? '') / 100 },
+        color(theme, 'background'),
+      )
       expect(contrast(ink, badge)).toBeGreaterThanOrEqual(4.5)
     })
 

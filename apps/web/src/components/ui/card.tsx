@@ -103,7 +103,7 @@ function StubPanel({
     <div
       data-slot="stub-panel"
       className={cn(
-        "flex overflow-hidden rounded-lg bg-aurora text-aurora-foreground [--tear:calc(100%-min(100%/6,4.25rem))] [mask:radial-gradient(circle_10px_at_var(--tear)_0,#0000_97%,#000)_intersect,radial-gradient(circle_10px_at_var(--tear)_100%,#0000_97%,#000)]",
+        "flex overflow-hidden rounded-lg bg-aurora text-aurora-foreground [--stub:min(100%/6,4.25rem)] [--tear:calc(100%-var(--stub))] [mask:radial-gradient(circle_10px_at_var(--tear)_0,#0000_97%,#000)_intersect,radial-gradient(circle_10px_at_var(--tear)_100%,#0000_97%,#000)]",
         className
       )}
       {...props}
@@ -113,7 +113,7 @@ function StubPanel({
       </div>
       <div
         aria-hidden="true"
-        className="relative w-1/6 max-w-17 border-l-2 border-dashed border-current/55"
+        className="relative w-(--stub) shrink-0 border-l-2 border-dashed border-current/55"
       >
         {barcode && (
           <svg

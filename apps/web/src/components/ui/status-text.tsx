@@ -17,7 +17,7 @@ export function StatusText({ variant }: { variant: keyof typeof statuses }) {
   return (
     <span
       data-slot="status-text"
-      className={cn("inline-flex w-fit items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,currentColor_14%,var(--background))] px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap", color)}
+      className={cn("inline-flex w-fit items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,currentColor_var(--status-tint),var(--background))] px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap", color)}
     >
       {Icon ? (
         <Icon aria-hidden="true" className="size-3.5" />
