@@ -47,10 +47,10 @@ export function PublicEvent({
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-8">
       <section
-        className={`grid gap-8 border-b-2 border-foreground py-8 lg:gap-12 ${event.coverUrl ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_26rem]'}`}
+        className={`grid gap-8 border-b py-8 lg:gap-12 ${event.coverUrl ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_26rem]'}`}
       >
         <div className="flex min-w-0 flex-col justify-end gap-4">
-          <p className="flex items-center gap-3.5 text-[13px] font-semibold tracking-[0.09em] uppercase before:h-2.5 before:w-9 before:shrink-0 before:bg-gold">
+          <p className="text-sm font-semibold text-accent-foreground">
             {[event.category, format].filter(Boolean).join(' · ')}
           </p>
           <PosterHeadline>{event.title}</PosterHeadline>
@@ -67,7 +67,7 @@ export function PublicEvent({
         )}
       </section>
       <div className="grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-x-12">
-        <dl className="grid gap-x-8 gap-y-4 border-b pb-8 sm:grid-cols-2 [&_dd]:whitespace-pre-line [&_dt]:text-[13px] [&_dt]:font-semibold [&_dt]:tracking-[0.09em] [&_dt]:text-muted-foreground [&_dt]:uppercase">
+        <dl className="grid gap-x-8 gap-y-4 border-b pb-8 sm:grid-cols-2 [&_dd]:whitespace-pre-line [&_dt]:text-[13px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
           <div>
             <dt>{m.events_field_starts_at()}</dt>
             <dd>
@@ -154,7 +154,7 @@ export function PublicEvent({
   )
 }
 
-/** The header of an Event without a cover: a gold ticket stub with the Org, the start date and its time. */
+/** The header of an Event without a cover: a ticket stub with the Org, the start date and its time. */
 function TicketStub({
   startsAt,
   timeZone,
@@ -173,7 +173,7 @@ function TicketStub({
       <p className={`${stamp} border-b border-current pb-3`}>
         <span className="truncate">{orgName}</span>
       </p>
-      <p className="text-center font-display text-[clamp(4.5rem,20vw,6.5rem)] leading-none whitespace-nowrap uppercase">
+      <p className="text-center font-ticket text-[clamp(4.5rem,20vw,6.5rem)] leading-none whitespace-nowrap uppercase">
         {part({ day: 'numeric' })} {part({ month: 'short' })}
       </p>
       <p className={`${stamp} border-t border-current pt-3`}>
@@ -383,7 +383,7 @@ function Registration({
                     </p>
                   ) : null}
                 </div>
-                <p className="font-display text-xl uppercase">
+                <p className="text-lg font-bold tracking-[-0.02em]">
                   {priceLabel(ticketType.priceCents, event.currency)}
                 </p>
                 {ticketType.soldOut ? (

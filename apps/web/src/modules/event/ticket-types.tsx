@@ -92,9 +92,9 @@ export function TicketTypes({
                 </p>
               </div>
               {ticketType.capacity === null ? null : (
-                <div aria-hidden="true" className="h-1 bg-muted">
+                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full bg-gold"
+                    className="h-full rounded-full bg-primary"
                     style={{
                       width: `${Math.min(100, (100 * ticketType.registeredCount) / ticketType.capacity)}%`,
                     }}

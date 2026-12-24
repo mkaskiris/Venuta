@@ -4,20 +4,21 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex max-w-full items-center justify-center gap-2 rounded-md text-center text-[13px] font-bold tracking-[0.055em] uppercase transition-colors disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex max-w-full items-center justify-center gap-2 rounded-full text-center text-sm font-semibold transition-[color,background-color,filter] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground",
+        default:
+          "bg-linear-120 from-primary to-primary-end text-primary-foreground shadow-primary hover:brightness-95",
         destructive:
-          "bg-destructive text-destructive-foreground",
+          "bg-destructive text-destructive-foreground hover:brightness-95",
         outline:
-          "border bg-background text-foreground hover:bg-accent hover:text-accent-foreground",
+          "border border-input bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground",
         secondary:
-          "bg-secondary text-secondary-foreground",
+          "bg-secondary text-secondary-foreground hover:brightness-95",
         ghost:
           "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-foreground underline-offset-4 hover:underline",
       },
       size: {
         default: "min-h-10 px-4 py-2 has-[>svg]:px-3",
@@ -30,12 +31,6 @@ const buttonVariants = cva(
         "icon-lg": "size-12",
       },
     },
-    compoundVariants: [
-      {
-        variant: ["default", "destructive", "secondary"],
-        class: "hover:not-focus-visible:outline hover:not-focus-visible:-outline-offset-4",
-      },
-    ],
     defaultVariants: {
       variant: "default",
       size: "default",

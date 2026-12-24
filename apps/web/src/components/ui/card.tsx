@@ -6,7 +6,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-6 rounded-lg border bg-card py-6 text-card-foreground",
+        "flex flex-col gap-6 rounded-lg border bg-card py-6 text-card-foreground shadow-card backdrop-blur-lg backdrop-saturate-130",
         className
       )}
       {...props}
@@ -31,7 +31,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("font-display text-2xl leading-tight tracking-[0.01em] uppercase", className)}
+      className={cn("text-xl leading-tight font-bold tracking-[-0.025em]", className)}
       {...props}
     />
   )
@@ -80,21 +80,19 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** A torn-ticket rule across a Card: a dashed line notched at both edges. */
+/** A torn-ticket rule across a Card. */
 function CardPerforation({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-perforation"
       aria-hidden="true"
-      className={cn(
-        "relative border-t-2 border-dashed before:absolute before:-top-2.5 before:-left-2.5 before:size-5 before:rounded-full before:bg-background after:absolute after:-top-2.5 after:-right-2.5 after:size-5 after:rounded-full after:bg-background",
-        className
-      )}
+      className={cn("border-t-2 border-dashed border-input", className)}
       {...props}
     />
   )
 }
 
+/** A ticket in the Aurora colours. The mask cuts a notch at each end of the tear line, so the page shows through. */
 function StubPanel({
   barcode = false,
   className,
@@ -104,7 +102,10 @@ function StubPanel({
   return (
     <div
       data-slot="stub-panel"
-      className={cn("flex overflow-hidden bg-gold text-black", className)}
+      className={cn(
+        "flex overflow-hidden rounded-lg bg-aurora text-aurora-foreground [--tear:calc(100%-min(100%/6,4.25rem))] [mask:radial-gradient(circle_10px_at_var(--tear)_0,#0000_97%,#000)_intersect,radial-gradient(circle_10px_at_var(--tear)_100%,#0000_97%,#000)]",
+        className
+      )}
       {...props}
     >
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-5">
@@ -112,7 +113,7 @@ function StubPanel({
       </div>
       <div
         aria-hidden="true"
-        className="relative w-1/6 max-w-17 border-l-2 border-dashed border-[#715519] before:absolute before:-top-2.5 before:-left-3 before:size-5 before:rounded-full before:bg-background after:absolute after:-bottom-2.5 after:-left-3 after:size-5 after:rounded-full after:bg-background"
+        className="relative w-1/6 max-w-17 border-l-2 border-dashed border-current/55"
       >
         {barcode && (
           <svg

@@ -82,7 +82,7 @@ function Count({ label, children }: { label: string; children: string | number }
   return (
     <div className="flex flex-col-reverse">
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="font-display text-4xl">{children}</dd>
+      <dd className="text-3xl font-bold tracking-[-0.03em]">{children}</dd>
     </div>
   )
 }

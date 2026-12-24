@@ -17,12 +17,12 @@ export function StatusText({ variant }: { variant: keyof typeof statuses }) {
   return (
     <span
       data-slot="status-text"
-      className={cn("inline-flex items-center gap-1.5 text-[13px] font-semibold", color)}
+      className={cn("inline-flex w-fit items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,currentColor_14%,var(--background))] px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap", color)}
     >
       {Icon ? (
-        <Icon aria-hidden="true" className="size-4" />
+        <Icon aria-hidden="true" className="size-3.5" />
       ) : (
-        <span aria-hidden="true" className="size-[7px] rounded-full bg-current" />
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       )}
       {label()}
     </span>

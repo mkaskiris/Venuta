@@ -17,13 +17,13 @@ import { m } from '#/paraglide/messages'
 export function AppHeader() {
   const orgSlug = useParams({ strict: false, select: (params) => params.orgSlug })
   return (
-    <header className="border-b border-secondary-foreground/15 bg-black text-secondary-foreground">
+    <header>
       <div className="mx-auto grid max-w-7xl grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 px-4 sm:px-8 md:grid-cols-[1fr_auto_1fr]">
         <Link
           to="/"
-          className="flex h-17 items-center justify-self-start gap-1.5 font-display text-[25px] tracking-[0.01em] uppercase no-underline focus-visible:outline-gold"
+          className="flex h-17 items-center justify-self-start gap-2.5 text-xl font-extrabold tracking-[-0.03em] lowercase no-underline"
         >
-          <img src="/venuta.svg" alt="" className="size-10" />
+          <img src="/venuta.svg" alt="" className="size-6" />
           Venuta
         </Link>
         {orgSlug ? <OrgNavigation orgSlug={orgSlug} /> : <PublicAccount />}
@@ -44,16 +44,16 @@ function HeaderMenu({
   const path = useLocation({ select: (location) => location.pathname })
   return (
     <Popover.Root key={path}>
-      <Popover.Trigger className="col-start-2 row-start-1 flex min-h-11 min-w-0 max-w-full items-center justify-self-end gap-2 text-left text-sm font-semibold hover:text-gold focus-visible:outline-gold md:col-start-3">
+      <Popover.Trigger className="col-start-2 row-start-1 flex min-h-11 min-w-0 max-w-full items-center justify-self-end gap-2 rounded-full border px-3.5 py-1 text-left text-sm font-semibold hover:bg-accent hover:text-accent-foreground has-data-[slot=avatar]:pl-1.5 has-data-[slot=org-logo]:pl-2 md:col-start-3">
         {trigger}
-        <ChevronDown aria-hidden className="size-4 shrink-0 text-gold" />
+        <ChevronDown aria-hidden className="size-4 shrink-0" />
       </Popover.Trigger>
       <Popover.Content
         aria-label={label}
         align="end"
         sideOffset={10}
         collisionPadding={16}
-        className="z-50 grid max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) gap-4 overflow-y-auto rounded-md border bg-popover p-4 text-sm text-foreground shadow-lg"
+        className="z-50 grid max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) gap-4 overflow-y-auto rounded-lg border bg-popover p-4 text-sm text-foreground shadow-lg"
       >
         <Link to="/your-events" preload={false} className="font-semibold">
           {m.home_your_events_title()}
@@ -126,10 +126,10 @@ function OrgNavigation({ orgSlug }: { orgSlug: string }) {
   if (!membership.isSuccess) return null
   const org = membership.data
   const linkStyle =
-    'flex min-h-11 items-center no-underline hover:text-gold focus-visible:outline-gold md:min-h-17 aria-[current=page]:font-semibold aria-[current=page]:text-gold aria-[current=page]:shadow-[inset_0_-3px_var(--gold)]'
+    'flex min-h-11 items-center no-underline hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-[inset_0_-2px_var(--primary)]'
   return (
     <>
-      <nav className="col-span-full row-start-2 flex justify-between text-sm text-secondary-foreground/75 md:col-span-1 md:col-start-2 md:row-start-1 md:gap-7">
+      <nav className="col-span-full row-start-2 flex justify-between text-sm text-muted-foreground md:col-span-1 md:col-start-2 md:row-start-1 md:gap-7">
         <Link
           className={linkStyle}
           to="/orgs/$orgSlug"
@@ -157,7 +157,7 @@ function OrgNavigation({ orgSlug }: { orgSlug: string }) {
             <OrgLogo org={org} size="sm" />
             <span className="min-w-0">
               <span className="block truncate">{org.name}</span>
-              <span className="block text-xs font-normal text-secondary-foreground/75 capitalize">
+              <span className="block text-xs font-normal text-muted-foreground capitalize">
                 {roleLabel(org.role)}
               </span>
             </span>

@@ -41,7 +41,7 @@ function DraftPreview() {
 
   return (
     <>
-      <aside aria-label={m.events_preview_title()} className="border-b-2 border-foreground bg-card">
+      <aside aria-label={m.events_preview_title()} className="border-b bg-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm sm:px-8">
           <p>
             <span className="font-semibold">{m.events_preview_title()}</span>{' '}

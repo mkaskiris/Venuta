@@ -1,68 +1,78 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource/anton';
-@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource-variable/plus-jakarta-sans';
 @plugin '@tailwindcss/typography';
 
 :root {
   color-scheme: light;
-  --black: #12110f;
-  --gold: #ffca4b;
-  --background: #fcfbf7;
-  --foreground: #161512;
-  --card: #f3f1ea;
+  --background: #f8fafd;
+  --foreground: #1a2029;
+  --card: #ffffff9e;
   --card-foreground: var(--foreground);
-  --popover: var(--card);
+  --popover: #ebedf0;
   --popover-foreground: var(--foreground);
-  --primary: var(--black);
-  --primary-foreground: var(--gold);
-  --secondary: var(--black);
-  --secondary-foreground: #fffefa;
-  --muted: #e5e3db;
-  --muted-foreground: #55534f;
-  --accent: #ffebae;
-  --accent-foreground: #191608;
-  --success: #11613d;
-  --warning: #8d4300;
-  --destructive: #af3226;
-  --destructive-foreground: #fffefa;
-  --border: #ceccc4;
-  --input: var(--muted-foreground);
-  --ring: #705004;
-  --chart-1: #211f19;
-  --chart-2: #706d62;
-  --radius: 2px;
+  /* The main button runs from primary to primary-end, with the same dark text in both modes. */
+  --primary: #32b364;
+  --primary-end: #00a6ae;
+  --primary-foreground: #021109;
+  --secondary: #e2edf8cc;
+  --secondary-foreground: #1b2e4c;
+  --muted: #eef2f7cc;
+  --muted-foreground: #5c646f;
+  --accent: #cbf1eeb3;
+  --accent-foreground: #004d5a;
+  --success: #007433;
+  --warning: #945500;
+  --destructive: #bc2c30;
+  --destructive-foreground: #ffffff;
+  --border: #1a202917;
+  --input: #1a20294d;
+  --ring: #007192;
+  --chart-1: var(--primary);
+  --chart-2: var(--ring);
+  --glow-green: #69d98d59;
+  --glow-blue: #80adff4d;
+  --glow-cyan: #8ceaef66;
+  /* A ticket's colours, the same in both modes. */
+  --aurora: #3bcabb;
+  --aurora-green: #50da79;
+  --aurora-blue: #77a4f6;
+  --aurora-cyan: #6ce7ed;
+  --aurora-foreground: #090f1c;
+  --radius: 14px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: #100f0e;
-    --foreground: #f9f7ee;
-    --card: #1e1d1a;
-    --primary: var(--gold);
-    --primary-foreground: var(--black);
-    --secondary: #302e29;
-    --muted: #34322e;
-    --muted-foreground: #bcb9ae;
-    --accent: #403419;
-    --accent-foreground: #ffdb7b;
-    --success: #7bd9a7;
-    --warning: #ffb079;
-    --destructive: #ff938e;
-    --destructive-foreground: var(--black);
-    --border: #403e37;
-    --ring: var(--gold);
-    --chart-1: var(--gold);
-    --chart-2: #a39574;
+    --background: #11161f;
+    --foreground: #e9ebee;
+    --card: #1e252e8c;
+    --popover: #1e232b;
+    --secondary: #2a3c4fb3;
+    --secondary-foreground: var(--foreground);
+    --muted: #292e3599;
+    --muted-foreground: #b0b5ba;
+    --accent: #00535659;
+    --accent-foreground: #76e2e7;
+    --success: #4eca7a;
+    --warning: #ebbd57;
+    --destructive: #ff968d;
+    --destructive-foreground: var(--primary-foreground);
+    --border: #ffffff17;
+    --input: #e9ebee4d;
+    --ring: #50ddd5;
+    --glow-green: #20b56159;
+    --glow-blue: #5283e059;
+    --glow-cyan: #56d3da38;
   }
 }
 
 @theme inline {
-  --font-sans: 'IBM Plex Sans Variable', Arial, sans-serif;
-  --font-display: 'Anton', Impact, sans-serif;
-  --color-black: var(--black);
-  --color-gold: var(--gold);
+  --font-sans: 'Plus Jakarta Sans Variable', Arial, sans-serif;
+  /* The date on a ticket. */
+  --font-ticket: 'Anton', Impact, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -70,6 +80,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-end: var(--primary-end);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -86,9 +97,22 @@
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
-  --radius-sm: var(--radius);
-  --radius-md: var(--radius);
-  --radius-lg: var(--radius);
+  --color-aurora-foreground: var(--aurora-foreground);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: calc(var(--radius) * 1.2);
+  --radius-xl: 26px;
+  --shadow-card: inset 0 1px 0 #ffffff14, 0 20px 40px -24px #00000059;
+  --shadow-primary: 0 8px 24px -8px var(--glow-green);
+}
+
+/* The Aurora ticket. */
+@utility bg-aurora {
+  background:
+    radial-gradient(ellipse at 12% 18%, var(--aurora-green), transparent 60%),
+    radial-gradient(ellipse at 95% 22%, var(--aurora-blue), transparent 58%),
+    radial-gradient(ellipse at 55% 100%, var(--aurora-cyan), transparent 62%),
+    var(--aurora);
 }
 
 @layer base {
@@ -100,13 +124,29 @@
     @apply outline-2 outline-offset-2 outline-ring;
   }
 
+  /* The body's background paints the whole canvas, so a short page keeps its lower glow at the bottom. */
+  html {
+    min-height: 100%;
+  }
+
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background bg-no-repeat font-sans text-foreground antialiased;
+    background-image:
+      radial-gradient(600px 380px at 12% -3rem, var(--glow-green), transparent 70%),
+      radial-gradient(560px 420px at 88% 0, var(--glow-blue), transparent 70%),
+      radial-gradient(700px 400px at 55% calc(100% + 3rem), var(--glow-cyan), transparent 70%);
   }
 
   h1, h2, h3 {
-    @apply font-display font-normal tracking-[0.01em] uppercase;
-    font-synthesis: none;
+    @apply font-bold tracking-[-0.025em];
+  }
+
+  h1 {
+    @apply font-extrabold tracking-[-0.04em];
+  }
+
+  [type='checkbox'], [type='radio'] {
+    accent-color: var(--primary);
   }
 
   a:not([data-slot="button"]) {
