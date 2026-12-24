@@ -237,6 +237,9 @@ export const past = {
   endsAt: new Date('2020-05-20T14:00:00Z'),
 }
 
+/** The times of an Event that has started and not ended, for `moveEvent`. */
+export const running = { startsAt: past.startsAt, endsAt: new Date('2099-05-20T14:00:00Z') }
+
 /** Moves the Event's times, as no procedure may: into the past, or on a Published Event with Registrations. */
 export function moveEvent(
   context: ORPCContext,

@@ -36,7 +36,7 @@ import {
   livePolling,
   publishedEventQuery,
 } from '#/modules/event/event.queries'
-import { checkInOpen } from '#/modules/event/event-writer'
+import { checkInOpen, hasEnded } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
 import { TicketScanner } from '#/modules/event/ticket-scanner'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -58,8 +58,8 @@ const attendanceLabels = {
  * the active count against capacity, how many active seats are checked in, and how many paid
  * Orders still need a refund. Every Member sees it, searches it by Attendee or Buyer, narrows
  * it to the active seats checked in or not, and checks seats in or undoes their Check-in;
- * owners and admins (`canCancel`) cancel one and get the Stripe link of each one needing a
- * refund, and of each invoice whose refund should have a credit note.
+ * owners and admins (`canCancel`) cancel one until the Event ends, and get the Stripe link of
+ * each one needing a refund, and of each invoice whose refund should have a credit note.
  * Until a new search or filter answers, the last results stay on screen but can't be used.
  */
 export function AttendeeList({
@@ -99,6 +99,7 @@ export function AttendeeList({
   const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
   const { shortCode, timeZone, currency } = event
   const canCheckIn = checkInOpen(event)
+  const ended = hasEnded(event)
   const columns = useMemo(
     () =>
       column.columns([
@@ -193,12 +194,12 @@ export function AttendeeList({
               timeZone={timeZone}
               attendee={row.original}
               checkInOpen={canCheckIn}
-              canCancel={canCancel}
+              canCancel={canCancel && !ended}
             />
           ),
         }),
       ]),
-    [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn],
+    [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn, ended],
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 

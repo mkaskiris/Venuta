@@ -49,12 +49,20 @@ function toValues({ location, ...rest }: ValidEventInput): events.EventValues {
   }
 }
 
-function hasEnded(event: Pick<events.EventDetails, 'endsAt'>, now: Date) {
+export function hasEnded(event: Pick<events.EventDetails, 'endsAt'>, now: Date) {
   return event.endsAt <= now
 }
 
-export function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) {
+function hasStarted(event: Pick<events.EventRow, 'startsAt'>, now: Date) {
   return event.startsAt <= now
+}
+
+/** Whether the Event sells no tickets at `now`: it isn't Published, or has ended. */
+export function closedToRegistration(
+  event: Pick<events.EventDetails, 'status' | 'endsAt'>,
+  now: Date,
+) {
+  return event.status !== 'published' || hasEnded(event, now)
 }
 
 export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'

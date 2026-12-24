@@ -67,7 +67,7 @@ function TicketsPage() {
   const { slug, location, timeZone } = event
   if (checkout?.status === 'cancelled')
     return <Navigate to="/events/$slug" params={{ slug }} replace />
-  const canEdit = new Date(event.startsAt).getTime() > Date.now()
+  const canEdit = new Date(event.endsAt).getTime() > Date.now()
   const orders = [...new Set(tickets.map((ticket) => ticket.orderId).filter((id) => id !== null))]
   const paid = tickets.some((ticket) => ticket.priceCents > 0 && !ticket.cancelled)
   return (
@@ -88,9 +88,7 @@ function TicketsPage() {
                 orders={orders}
                 code={code}
                 canEdit={canEdit}
-                inPerson={
-                  location.kind === 'in_person' && new Date(event.endsAt).getTime() > Date.now()
-                }
+                inPerson={canEdit && location.kind === 'in_person'}
               />
             </section>
           </CardContent>
@@ -151,7 +149,7 @@ function TicketsPage() {
 type YourTicket = Awaited<ReturnType<typeof client.event.getTickets>>['tickets'][number]
 
 /**
- * The viewer's tickets. Until the Event starts, the Buyer names or renames an unclaimed one,
+ * The viewer's tickets. Until the Event ends, the Buyer names or renames an unclaimed one,
  * and cancels any free one; an attendee cancels their own free one. A checked-in one is locked.
  * At an in-person Event, each one its holder may show at the door has its QR code, which only
  * the browser fetches, so no server-rendered page holds one.

@@ -22,6 +22,7 @@ import {
   type PublishedEventInput,
   past,
   register,
+  running,
   versionOf,
 } from '#/testing/event'
 import { buyAndPay } from '#/testing/payments'
@@ -133,6 +134,18 @@ describe('event.checkIn', () => {
       const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
       await call(event.register, { code: org.code, tickets }, { context: buyer })
       return { org, seat: await seatOf(org.owner, org, null) }
+    },
+    'a seat registered while the Event is running': async () => {
+      const org = await orgWithPublishedEvent()
+      await moveEvent(org.owner, org.id, running)
+      await register(await signedInPerson('Late'), org.code)
+      return { org, seat: await seatOf(org.owner, org, 'Late') }
+    },
+    'a seat bought while the Event is running': async () => {
+      const org = await orgWithPaidTicketType()
+      await moveEvent(org.owner, org.id, running)
+      await buyAndPay(await signedInPerson('Late'), org)
+      return { org, seat: await seatOf(org.owner, org, 'Late') }
     },
     'an unclaimed named seat': async () => {
       const org = await orgWithPublishedEvent({ namedTickets: true })
