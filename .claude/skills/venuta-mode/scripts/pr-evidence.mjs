@@ -61,6 +61,7 @@ if (!existsSync(specPath)) {
   process.exit(2)
 }
 const appDir = resolve(root, 'apps/web')
+const withEnv = join(root, 'scripts/with-env.sh')
 const hasMotion = readFileSync(specPath, 'utf8').includes('@motion')
 const work = mkdtempSync(join(tmpdir(), 'pr-evidence-'))
 
@@ -80,7 +81,7 @@ function record(label, serverDir, reuseExistingServer, databaseUrl) {
   mkdirSync(shots, { recursive: true })
   const report = join(dir, 'report.json')
   // Next to the app's own config, which it imports for the app's URL and the variables it sets.
-  // Only pnpm's mise shim loads .env.local (E2E_PORT), so this script can't work out the URL itself.
+  // Only mise loads .env.local (E2E_PORT), so this script can't work out the URL itself.
   const cfgPath = join(appDir, `.pr-shots.${process.pid}.config.mjs`)
   writeFileSync(
     cfgPath,
@@ -88,7 +89,7 @@ function record(label, serverDir, reuseExistingServer, databaseUrl) {
 import app from './playwright.config.ts'
 ${
   // The spec's own database writes (e2e/arrange.ts) go where the app reads, and the web server
-  // inherits it; pnpm's mise shim would replace one passed in env with this checkout's.
+  // inherits it; mise would replace one passed in env with this checkout's.
   databaseUrl ? `process.env.DATABASE_URL = ${JSON.stringify(databaseUrl)}\n` : ''
 }const viewport = { width: 1280, height: 800 }
 export default defineConfig({
@@ -123,15 +124,12 @@ ${
 `,
   )
   try {
-    const pwArgs = ['exec', 'playwright', 'test', '-c', basename(cfgPath)]
-    // Quoted on Windows, where the shell would split a pattern at a space.
-    if (grep) pwArgs.push('--grep', isWin ? JSON.stringify(grep) : grep)
-    // Relative to cwd: on Windows the shell would split an absolute path at a space.
-    const t = spawnSync('pnpm', pwArgs, {
+    const pwArgs = [withEnv, 'pnpm', 'exec', 'playwright', 'test', '-c', basename(cfgPath)]
+    if (grep) pwArgs.push('--grep', grep)
+    const t = spawnSync('sh', pwArgs, {
       cwd: appDir,
       // Playwright's report goes to stderr: stdout carries only the Markdown for the PR body.
       stdio: ['inherit', process.stderr, 'inherit'],
-      shell: isWin,
       // A base from before VEN-69 doesn't set this itself.
       env: { ...process.env, SHOTS: shots, CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true' },
     })
@@ -191,7 +189,7 @@ if (baseRef) {
   // The branch's database has the branch's schema, which the base app's writes may not satisfy
   // (a new NOT NULL column), so the base gets a database of its own on the same server.
   const branchDb = new URL(
-    run('pnpm', ['exec', 'node', '-p', 'process.env.DATABASE_URL'], { cwd: root }).trim(),
+    run('sh', [withEnv, 'node', '-p', 'process.env.DATABASE_URL'], { cwd: root }).trim(),
   )
   const beforeDb = new URL(branchDb)
   beforeDb.pathname = `${branchDb.pathname}_before`
