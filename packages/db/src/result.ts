@@ -4,6 +4,10 @@
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export type BusinessErrorCode =
+  /** The Person has a password, and only a reset may replace it. */
+  | 'PASSWORD_ALREADY_SET'
+  /** The Person signed in too long ago to choose a first password without a reset. */
+  | 'SIGN_IN_TOO_OLD'
   /** The Event changed since the write's copy (docs/adr/0005), or isn't in the move's start status. */
   | 'EVENT_CONFLICT'
   /** The Event can't go back to Draft while Persons are registered for it. */

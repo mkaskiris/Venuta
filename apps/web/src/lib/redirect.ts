@@ -18,11 +18,6 @@ export function redirectSearch(search: Record<string, unknown>): { redirect?: st
   return redirect ? { redirect } : {}
 }
 
-/** The page that asks a new Person to confirm their email, keeping where to send them after. */
-export function verifyEmailPath(redirect?: string) {
-  return redirect ? `/verify-email?${new URLSearchParams({ redirect })}` : '/verify-email'
-}
-
 /** For a loader: sends a signed-out visitor to sign in, and back to `location` afterwards. */
 export function toSignIn(location: { href: string }) {
   return redirect({ to: '/sign-in', search: { redirect: location.href } })

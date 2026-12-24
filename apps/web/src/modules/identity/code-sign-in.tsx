@@ -5,7 +5,14 @@ import { Button } from '#/components/ui/button'
 import { m } from '#/paraglide/messages'
 import { AuthForm, EmailField, useAuthForm } from './auth-card'
 
-export function CodeSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+/** Signs someone in with an emailed code, creating the Person if the address is new. */
+export function CodeSignIn({
+  confirmLabel = m.auth_sign_in(),
+  onSignedIn,
+}: {
+  confirmLabel?: string
+  onSignedIn: () => Promise<void>
+}) {
   const [{ email, sent }, setDelivery] = useState({ email: '', sent: false })
   const request = useAuthForm(async (data) => {
     const address = String(data.get('email')).trim()
@@ -24,6 +31,7 @@ export function CodeSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) 
     return (
       <ConfirmCode
         email={email}
+        confirmLabel={confirmLabel}
         onBack={() => setDelivery({ email, sent: false })}
         onSignedIn={onSignedIn}
       />
@@ -39,10 +47,12 @@ export function CodeSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) 
 
 function ConfirmCode({
   email,
+  confirmLabel,
   onBack,
   onSignedIn,
 }: {
   email: string
+  confirmLabel: string
   onBack: () => void
   onSignedIn: () => Promise<void>
 }) {
@@ -65,7 +75,7 @@ function ConfirmCode({
 
   return (
     <div className="grid gap-2">
-      <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
+      <AuthForm form={form} submitLabel={confirmLabel} pendingLabel={m.auth_signing_in()}>
         <p className="text-sm text-muted-foreground wrap-anywhere">{m.auth_code_sent({ email })}</p>
         <TextField
           name="otp"

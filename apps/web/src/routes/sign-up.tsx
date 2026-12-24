@@ -1,21 +1,12 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { profileLimits } from '@venuta/core/rules'
 import { useState } from 'react'
-import { authClient } from '#/auth/auth-client'
-import { TextField } from '#/components/text-field'
-import { redirectSearch, verifyEmailPath } from '#/lib/redirect'
-import {
-  AuthCard,
-  AuthForm,
-  type Credentials,
-  EmailField,
-  PasswordField,
-  ResendVerification,
-  useAuthForm,
-} from '#/modules/identity/auth-card'
+import { redirectSearch } from '#/lib/redirect'
+import { AuthCard, useFinishSignIn, useResetSession } from '#/modules/identity/auth-card'
+import { CodeSignIn } from '#/modules/identity/code-sign-in'
+import { NameAndPassword, nameToFinishWith } from '#/modules/identity/name-and-password'
 import { m } from '#/paraglide/messages'
 
-/** `redirect`: the same-site path to go back to once verified and signed in. */
+/** `redirect`: the same-site path to go back to once signed up. */
 export const Route = createFileRoute('/sign-up')({
   ssr: 'data-only',
   validateSearch: redirectSearch,
@@ -24,37 +15,15 @@ export const Route = createFileRoute('/sign-up')({
 
 function SignUp() {
   const search = Route.useSearch()
-  // Kept for resending the verification email, which takes the password.
-  const [signedUp, setSignedUp] = useState<Credentials | null>(null)
-  const form = useAuthForm(async (data) => {
-    const credentials = { email: String(data.get('email')), password: String(data.get('password')) }
-    const { error } = await authClient.signUp.email({
-      name: String(data.get('name')),
-      ...credentials,
-      // The server keeps only the path and a same-site redirect (auth.server.ts).
-      callbackURL: verifyEmailPath(search.redirect),
-    })
-    // A verified address gets the same answer as a new one (the owner is emailed).
-    if (error) return error.status === 429 ? m.auth_too_many_attempts() : m.auth_sign_up_failed()
-    setSignedUp(credentials)
-    return null
-  })
+  const finishSignIn = useFinishSignIn(search.redirect)
+  const resetSession = useResetSession()
+  // Set once the code is right and there is no password yet.
+  const [name, setName] = useState<string | null>(null)
 
-  if (signedUp) {
+  if (name !== null) {
     return (
-      <AuthCard
-        title={m.auth_check_email_title()}
-        description={m.auth_check_email_description({ email: signedUp.email })}
-        footer={
-          <span>
-            {m.auth_already_verified()}{' '}
-            <Link to="/sign-in" search={search}>
-              {m.auth_sign_in()}
-            </Link>
-          </span>
-        }
-      >
-        <ResendVerification credentials={signedUp} redirect={search.redirect} />
+      <AuthCard title={m.auth_finish_title()} description={m.auth_finish_description()}>
+        <NameAndPassword name={name} onDone={finishSignIn} />
       </AuthCard>
     )
   }
@@ -72,18 +41,16 @@ function SignUp() {
         </span>
       }
     >
-      <AuthForm form={form} submitLabel={m.auth_sign_up()} pendingLabel={m.auth_signing_up()}>
-        <TextField
-          name="name"
-          label={m.auth_name()}
-          size="lg"
-          autoComplete="name"
-          maxLength={profileLimits.name}
-          required
-        />
-        <EmailField />
-        <PasswordField isNew />
-      </AuthForm>
+      <CodeSignIn
+        confirmLabel={m.auth_continue()}
+        onSignedIn={async () => {
+          const startWith = await nameToFinishWith()
+          if (startWith === null) return finishSignIn()
+          // They are signed in from here on, even if they leave the last step.
+          await resetSession()
+          setName(startWith)
+        }}
+      />
     </AuthCard>
   )
 }

@@ -4,7 +4,7 @@ The shared vocabulary for code, tests, issues and PRs. When a term changes, chan
 
 | Term | Meaning |
 |---|---|
-| **Person** | A human using Venuta. Global: one Person across all events and organizations. Has a **Profile**: what Venuta shows of them (display name, photo, headline and company) for networking. Only the display name is seeded at sign-up. |
+| **Person** | A human using Venuta. Global: one Person across all events and organizations. Has a **Profile**: what Venuta shows of them (display name, photo, headline and company) for networking. Only the display name is seeded at sign-up. Exists only once their email is confirmed, so being signed in means a confirmed email. |
 | **Organization (Org)** | A tenant: the company or community that runs events. Owns events, communities and its members' roles. Sells its paid tickets itself, through the Stripe account its owner connects. Has a support email that its attendees see with their Registration, for free and paid Events, and may link to terms hosted on its own site (an https URL); only the owner changes either. May have a logo, set by an owner or admin and shown on its pages and its public Event pages. Every tenant-owned record carries `org_id`. |
 | **Member** | A Person's membership in an Org, with a role (owner, admin, staff). |
 | **Invitation** | An owner's or admin's offer, sent to an email address, to become a Member of their Org as admin or staff. Only a Person signed in with that address can accept it; it expires after 48 hours and can be revoked while pending. |

@@ -6,11 +6,8 @@ import { redirectSearch } from '#/lib/redirect'
 import {
   AuthCard,
   AuthForm,
-  type Credentials,
   EmailField,
-  isEmailNotVerified,
   PasswordField,
-  ResendVerification,
   useAuthForm,
   useFinishSignIn,
 } from '#/modules/identity/auth-card'
@@ -26,7 +23,6 @@ export const Route = createFileRoute('/sign-in')({
 
 /** Sign-in errors, worded so they don't reveal whether an address has an account. */
 function signInError(error: AuthClientError) {
-  if (isEmailNotVerified(error)) return m.auth_verify_first()
   switch (error.status) {
     case 401:
       return m.auth_wrong_credentials()
@@ -70,17 +66,12 @@ function SignIn() {
 function PasswordSignIn({ onUseCode }: { onUseCode: () => void }) {
   const search = Route.useSearch()
   const finishSignIn = useFinishSignIn(search.redirect)
-  // Kept for resending the verification email, which takes the password.
-  const [unverified, setUnverified] = useState<Credentials | null>(null)
   const form = useAuthForm(async (data) => {
-    const credentials = { email: String(data.get('email')), password: String(data.get('password')) }
-    setUnverified(null)
-    // An unverified Person is sent a fresh link (sendOnSignIn).
-    const { error } = await authClient.signIn.email(credentials)
-    if (error) {
-      if (isEmailNotVerified(error)) setUnverified(credentials)
-      return signInError(error)
-    }
+    const { error } = await authClient.signIn.email({
+      email: String(data.get('email')),
+      password: String(data.get('password')),
+    })
+    if (error) return signInError(error)
     await finishSignIn()
     return null
   })
@@ -91,9 +82,6 @@ function PasswordSignIn({ onUseCode }: { onUseCode: () => void }) {
         <EmailField />
         <PasswordField />
       </AuthForm>
-      {unverified ? (
-        <ResendVerification credentials={unverified} redirect={search.redirect} />
-      ) : null}
       <div className="flex flex-wrap justify-center">
         <Button type="button" variant="link" disabled={form.pending} onClick={onUseCode}>
           {m.auth_use_code()}

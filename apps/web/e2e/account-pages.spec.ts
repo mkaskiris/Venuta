@@ -19,12 +19,10 @@ async function isCard(page: Page, title: string) {
 
 for (const [path, title, mainButton] of [
   ['/sign-in', 'Sign in', 'Sign in'],
-  ['/sign-up', 'Create your account', 'Sign up'],
+  ['/sign-up', 'Create your account', 'Email me a code'],
   ['/forgot-password', 'Reset your password', 'Send reset link'],
   ['/reset-password?token=any', 'Set a new password', 'Set password'],
   ['/reset-password', 'Link expired or invalid', 'Request a new link'],
-  ['/verify-email', 'Email verified', 'Sign in'],
-  ['/verify-email?error=INVALID_TOKEN', 'Link expired or invalid', 'Back to sign up'],
   ['/invitations/unknown', "You're invited", 'Sign in'],
   ['/no-such-page', 'Page not found', 'Home'],
 ] as const) {
@@ -66,20 +64,29 @@ test('the home page has one main button, signed out and signed in', async ({ pag
   await focusIsVisible(page)
 })
 
-test('a visitor signs up by keyboard and is told to check their email', async ({ page }) => {
+test('a visitor signs up by keyboard', async ({ page }) => {
+  const email = newEmail()
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, '/sign-up')
-  await page.getByLabel('Name').focus()
-  for (const text of ['Ada Lovelace', newEmail(), password]) {
-    await page.keyboard.type(text)
-    await page.keyboard.press('Tab')
-  }
-  await expect(page.getByRole('button', { name: 'Sign up' })).toBeFocused()
+  await page.getByLabel('Email').focus()
+  await page.keyboard.type(email)
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
-  await mainButtonIs(page, null)
-  await layoutShots(page, shot, 'check-email')
+  const field = page.getByLabel('6-digit code')
+  await expect(field).toBeVisible()
+  await mainButtonIs(page, 'Continue')
+  await field.fill(await codeFor(email))
+  await layoutShots(page, shot, 'enter-code')
+  await field.press('Enter')
+  await isCard(page, 'Finish your account')
+  await mainButtonIs(page, 'Save and continue')
+  await layoutShots(page, shot, 'name-and-password')
+  await page.getByLabel('Name').focus()
+  await page.keyboard.type('Ada Lovelace')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(password)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
 })
 
 test('a Person signs in with a code by keyboard', async ({ page, request }) => {
