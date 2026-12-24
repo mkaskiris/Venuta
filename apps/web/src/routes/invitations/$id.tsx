@@ -42,7 +42,7 @@ function InvitationPage() {
       />
     )
   }
-  if (invitation.state === 'signedOut') return <SignedOut />
+  if (invitation.state === 'signedOut') return <SignedOut id={id} />
   if (invitation.state === 'someoneElse') {
     return (
       <Refusal
@@ -115,7 +115,8 @@ function AcceptInvitation({
   )
 }
 
-function SignedOut() {
+function SignedOut({ id }: { id: string }) {
+  const search = { redirect: `/invitations/${id}` }
   return (
     <AuthCard
       title={m.invitation_signed_out_title()}
@@ -123,10 +124,14 @@ function SignedOut() {
     >
       <AuthActions>
         <Button asChild size="lg">
-          <Link to="/sign-in">{m.auth_sign_in()}</Link>
+          <Link to="/sign-in" search={search}>
+            {m.auth_sign_in()}
+          </Link>
         </Button>
         <Button asChild variant="outline" size="lg">
-          <Link to="/sign-up">{m.auth_sign_up()}</Link>
+          <Link to="/sign-up" search={search}>
+            {m.auth_sign_up()}
+          </Link>
         </Button>
       </AuthActions>
     </AuthCard>

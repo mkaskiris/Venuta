@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import type { Page, Route } from '@playwright/test'
+import { codeFor } from './mailpit'
 
 /** A client IP for `cf-connecting-ip` that no other test uses. */
 export function newClientIp() {
@@ -21,6 +22,14 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+/** Fills in the email on the sign-up page and the code sent to it. */
+export async function confirmEmail(page: Page, email: string) {
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: 'Email me a code' }).click()
+  await page.getByLabel('6-digit code').fill(await codeFor(email))
+  await page.getByRole('button', { name: 'Continue' }).click()
 }
 
 /** Navigates and waits for React to hydrate, so the first click isn't lost on a server-rendered page. */
