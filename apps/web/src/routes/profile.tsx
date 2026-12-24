@@ -43,6 +43,8 @@ function ProfilePage() {
     // The loader just fetched it.
     refetchOnMount: false,
   })
+  // The Profile as this form loaded or last saved it. A background refetch mustn't replace what is being typed.
+  const [saved, setSaved] = useState(profile)
   const queryClient = useQueryClient()
   const [pending, setPending] = useState(false)
   const [invalid, setInvalid] = useState<Field[]>([])
@@ -64,12 +66,13 @@ function ProfilePage() {
     setInvalid([])
     setOutcome(null)
     try {
-      const saved = await client.profile.update({
+      const updated = await client.profile.update({
         name: String(data.get('name')),
         headline: String(data.get('headline')),
         company: String(data.get('company')),
       })
-      queryClient.setQueryData(orpc.profile.get.queryKey(), saved)
+      queryClient.setQueryData(orpc.profile.get.queryKey(), updated)
+      setSaved(updated)
       // `me` and Member lists show the Profile's name, so they changed too.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.me.queryKey() }),
@@ -99,9 +102,9 @@ function ProfilePage() {
         round
         save={savePhoto}
       />
-      {/* Keyed by the values it saves, so the inputs show them after a save and keep edits when the photo changes. */}
+      {/* Keyed by the values it saves, so the inputs show them after a save. */}
       <form
-        key={JSON.stringify([profile.name, profile.headline, profile.company])}
+        key={JSON.stringify([saved.name, saved.headline, saved.company])}
         method="post"
         onSubmit={onSubmit}
         className="grid gap-4"
@@ -110,7 +113,7 @@ function ProfilePage() {
         <ProfileField
           name="name"
           label={m.profile_name()}
-          defaultValue={profile.name}
+          defaultValue={saved.name}
           invalid={invalid}
           autoComplete="name"
           maxLength={profileLimits.name}
@@ -119,14 +122,14 @@ function ProfilePage() {
         <ProfileField
           name="headline"
           label={m.profile_headline()}
-          defaultValue={profile.headline}
+          defaultValue={saved.headline}
           invalid={invalid}
           maxLength={profileLimits.headline}
         />
         <ProfileField
           name="company"
           label={m.profile_company()}
-          defaultValue={profile.company}
+          defaultValue={saved.company}
           invalid={invalid}
           autoComplete="organization"
           maxLength={profileLimits.company}

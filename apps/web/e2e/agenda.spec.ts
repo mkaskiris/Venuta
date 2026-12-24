@@ -14,7 +14,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated, holdRequest } from './session'
+import { gotoHydrated, holdRequest, refocus } from './session'
 import { screenshots } from './shots'
 
 const keynote = {
@@ -33,13 +33,6 @@ const days = (page: Page) => main(page).getByRole('heading', { level: 3 })
 const settled = (dialog: Locator) =>
   dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 const save = (dialog: Locator) => dialog.getByRole('button', { name: 'Save Session' })
-/** Comes back to the tab once what it shows is stale, which refetches it. Needs a faked clock. */
-async function refocus(page: Page, query: 'sessions' | 'get') {
-  await page.clock.fastForward(31_000)
-  const refetched = page.waitForResponse(`**/api/rpc/event/${query}*`)
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
-  await (await refetched).finished()
-}
 
 test('an owner builds the agenda of a Draft by day, and it moves with the start date', async ({
   page,
@@ -197,9 +190,9 @@ test('a refetch under an open edit that deletes or moves its Session keeps what 
   await dialog.getByLabel('Description').fill('A long draft.')
   const session = { ...keynote, day: 2 }
   await owner.rpc('event/updateSession', { ...event, sessionId, version: 0, session })
-  await refocus(page, 'sessions')
+  await refocus(page, 'event/sessions')
   await owner.rpc('event/deleteSession', { ...event, sessionId, version: 1 })
-  await refocus(page, 'sessions')
+  await refocus(page, 'event/sessions')
   await save(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText('This Session changed since you opened it.')
   await expect(dialog.getByLabel('Description')).toHaveValue('A long draft.')
@@ -273,7 +266,7 @@ for (const { action, title } of [
     await dialog.getByLabel('Ends').fill('19:00')
     await day.selectOption('Day 3 · Fri 22 May')
     await editEvent(owner, org, slug, { title: 'Tech Summit' })
-    await refocus(page, 'get')
+    await refocus(page, 'event/get')
     await expect(day.getByRole('option')).toHaveText([
       'Tue 19 May',
       'Day 1 · Wed 20 May',
