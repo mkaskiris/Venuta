@@ -10,6 +10,7 @@ import { m } from '#/paraglide/messages'
 /** One ticket of the Order being made, and its Attendee as typed so far. */
 export type NamedTicket = {
   key: string
+  ticketTypeId: string
   type: string
   look: TicketLook
   attendee: TicketAttendee
@@ -25,18 +26,26 @@ function unfinishedFields(attendee: TicketAttendee) {
   )
 }
 
-/** Which of `tickets` is open in `TicketAttendees`, and the problems it shows on them. */
-export function useTicketAttendees(tickets: NamedTicket[]) {
+/**
+ * Which of `tickets` is open in `TicketAttendees`, and the problems it shows on them. Calls `onOpen`
+ * with each ticket it opens.
+ */
+export function useTicketAttendees(tickets: NamedTicket[], onOpen: (ticket: NamedTicket) => void) {
   const id = useId()
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
   const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const fieldId = (key: string, field: AttendeeField) => `${id}-${key}-${field}`
 
-  function openAt(key: string, field: AttendeeField) {
+  function open(ticket: NamedTicket) {
+    setOpenKey(ticket.key)
+    onOpen(ticket)
+  }
+
+  function openAt(ticket: NamedTicket, field: AttendeeField) {
     // The field exists only once its ticket is open.
-    flushSync(() => setOpenKey(key))
-    document.getElementById(fieldId(key, field))?.focus()
+    flushSync(() => open(ticket))
+    document.getElementById(fieldId(ticket.key, field))?.focus()
   }
 
   return {
@@ -45,25 +54,25 @@ export function useTicketAttendees(tickets: NamedTicket[]) {
     openTicket: tickets.find(({ key }) => key === openKey) ?? tickets[0],
     refusedTicket: tickets.find(({ key }) => key === refusedKey),
     fieldId,
-    open: setOpenKey,
-    next: (key: string) => openAt(key, 'name'),
+    open,
+    next: (ticket: NamedTicket) => openAt(ticket, 'name'),
     /** Whether every ticket is ready; if not, goes to the first problem. */
     check() {
       setRefusedKey(null)
-      for (const { key, attendee } of tickets) {
-        const [field] = unfinishedFields(attendee)
+      for (const ticket of tickets) {
+        const [field] = unfinishedFields(ticket.attendee)
         if (field) {
           setChecked(true)
-          openAt(key, field)
+          openAt(ticket, field)
           return false
         }
       }
       return true
     },
     /** Opens the ticket the server refused. */
-    refuse(key: string) {
-      setRefusedKey(key)
-      setOpenKey(key)
+    refuse(ticket: NamedTicket) {
+      setRefusedKey(ticket.key)
+      open(ticket)
     },
     /** Hides every problem until the next `check`. */
     reset() {
@@ -151,7 +160,7 @@ export function TicketAttendees({
               aria-expanded={isOpen}
               // One row is always open, so pressing the open one does nothing.
               aria-disabled={isOpen}
-              onClick={() => open(key)}
+              onClick={() => open(ticket)}
               className="flex w-full items-center gap-3 px-6 py-3.5 text-left text-sm focus-visible:-outline-offset-2"
             >
               <TicketSwatch look={look} />
@@ -177,7 +186,7 @@ export function TicketAttendees({
                 {isOpen ? fields(ticket, index) : null}
                 {isOpen && following ? (
                   <div>
-                    <Button type="button" variant="outline" onClick={() => next(following.key)}>
+                    <Button type="button" variant="outline" onClick={() => next(following)}>
                       {m.registration_ticket_next()}
                     </Button>
                   </div>

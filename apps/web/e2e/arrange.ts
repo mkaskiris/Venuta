@@ -295,10 +295,10 @@ async function moveEvent(slug: string, endsAt?: Date) {
 }
 
 /**
- * Prices every Ticket Type of the Event at URL segment `slug` at `priceCents`,
+ * Prices every Ticket Type of the Event at URL segment `slug`, or its one called `name`, at `priceCents`,
  * straight in the app's database: a paid price needs a Stripe account.
  */
-export async function priceTicketTypes(slug: string, priceCents: number) {
+export async function priceTicketTypes(slug: string, priceCents: number, name?: string) {
   const code = shortCodeOf(slug)
   if (!code) throw new Error(`No short code in ${slug}`)
   await inAppDb((db) =>
@@ -306,12 +306,15 @@ export async function priceTicketTypes(slug: string, priceCents: number) {
       .update(schema.ticketType)
       .set({ priceCents })
       .where(
-        inArray(
-          schema.ticketType.eventId,
-          db
-            .select({ id: schema.event.id })
-            .from(schema.event)
-            .where(eq(schema.event.shortCode, code)),
+        and(
+          inArray(
+            schema.ticketType.eventId,
+            db
+              .select({ id: schema.event.id })
+              .from(schema.event)
+              .where(eq(schema.event.shortCode, code)),
+          ),
+          name === undefined ? undefined : eq(schema.ticketType.name, name),
         ),
       ),
   )
@@ -503,7 +506,12 @@ export async function addTicketType(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  ticketType: { name: string; priceCents: number; vatRateBp: number; capacity?: number },
+  ticketType: {
+    name: string
+    priceCents: number
+    vatRateBp: number
+    capacity?: number
+  },
 ) {
   await manager.rpc('event/addTicketType', {
     orgSlug: org.slug,

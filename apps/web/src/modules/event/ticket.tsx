@@ -5,7 +5,13 @@ import { getLocale } from '#/paraglide/runtime'
 const stamp =
   'justify-between gap-x-[4cqw] border-current text-[max(9px,3.2cqw)] leading-normal font-bold tracking-[0.08em] uppercase'
 
-/** The ticket of a Ticket Type, in its look. It fills its container's width and scales with it. */
+const soldOutFace =
+  'data-sold-out:contrast-78 data-sold-out:brightness-108 data-sold-out:saturate-50 dark:data-sold-out:contrast-100 dark:data-sold-out:brightness-74 dark:data-sold-out:saturate-58'
+
+/**
+ * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
+ * for a `quantity`. It fills its container's width and scales with it.
+ */
 export function Ticket({
   look,
   orgName,
@@ -13,6 +19,8 @@ export function Ticket({
   startsAt,
   timeZone,
   soldOut = false,
+  attendeeName = '',
+  quantity = 0,
 }: {
   look: TicketLook
   orgName: string
@@ -20,6 +28,8 @@ export function Ticket({
   startsAt: Date
   timeZone: string
   soldOut?: boolean
+  attendeeName?: string
+  quantity?: number
 }) {
   const at = new Date(startsAt)
   const part = (options: Intl.DateTimeFormatOptions) =>
@@ -27,10 +37,16 @@ export function Ticket({
   return (
     <div data-slot="ticket" data-look={look} className="@container relative">
       {/* The mask would cut the shadow off, so it is on an element of its own. */}
-      <div className="filter-[drop-shadow(0_5cqw_7cqw_var(--look-shade))]">
+      <div
+        className={
+          soldOut
+            ? 'filter-[drop-shadow(0_5cqw_7cqw_#0004)]'
+            : 'filter-[drop-shadow(0_5cqw_7cqw_var(--look-shade))]'
+        }
+      >
         <div
           data-sold-out={soldOut || undefined}
-          className="ticket-face relative flex aspect-[4/6.6] flex-col overflow-hidden rounded-[5.2cqw] [background:var(--look)] text-look-foreground [--tear:calc(100%-25cqw)] [mask:radial-gradient(circle_3.7cqw_at_0_var(--tear),#0000_97%,#000)_intersect,radial-gradient(circle_3.7cqw_at_100%_var(--tear),#0000_97%,#000)] data-sold-out:contrast-78 data-sold-out:brightness-108 data-sold-out:saturate-50 dark:data-sold-out:contrast-100 dark:data-sold-out:brightness-74 dark:data-sold-out:saturate-58"
+          className={`${soldOutFace} ticket-face relative flex aspect-[4/6.6] flex-col overflow-hidden rounded-[5.2cqw] [background:var(--look)] text-look-foreground [--tear:calc(100%-25cqw)] [mask:radial-gradient(circle_3.7cqw_at_0_var(--tear),#0000_97%,#000)_intersect,radial-gradient(circle_3.7cqw_at_100%_var(--tear),#0000_97%,#000)]`}
         >
           <div className="flex min-h-0 flex-1 flex-col px-[6.8cqw] pt-[6.3cqw] pb-[5.6cqw]">
             {/* Each name gets what the other leaves, and half when both are long. */}
@@ -43,8 +59,8 @@ export function Ticket({
               <span>{part({ month: 'short' })}</span>
             </p>
             <p className={`${stamp} flex flex-wrap border-t pt-[3.6cqw] whitespace-nowrap`}>
-              <span>
-                {part({ weekday: 'short' })} · {part({ year: 'numeric' })}
+              <span className="max-w-full truncate">
+                {attendeeName || `${part({ weekday: 'short' })} · ${part({ year: 'numeric' })}`}
               </span>
               <span>{part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span>
             </p>
@@ -72,18 +88,27 @@ export function Ticket({
           {m.registration_sold_out()}
         </p>
       ) : null}
+      {quantity ? (
+        <span
+          data-slot="ticket-quantity"
+          className="absolute -top-2.5 -right-2.5 grid h-[clamp(26px,12cqw,34px)] min-w-[clamp(26px,12cqw,34px)] place-items-center rounded-full bg-foreground px-1.5 text-[clamp(12px,5cqw,15px)] font-bold text-background shadow-[0_4px_14px_#0006]"
+        >
+          ×{quantity}
+        </span>
+      ) : null}
     </div>
   )
 }
 
 /** A Ticket Type's look as a small ticket without text, beside its name. */
-export function TicketSwatch({ look }: { look: TicketLook }) {
+export function TicketSwatch({ look, soldOut = false }: { look: TicketLook; soldOut?: boolean }) {
   return (
     <span
       aria-hidden="true"
       data-slot="ticket-swatch"
       data-look={look}
-      className="h-8.5 w-6.5 shrink-0 rounded-[5px] [background:var(--look)]"
+      data-sold-out={soldOut || undefined}
+      className={`${soldOutFace} h-8.5 w-6.5 shrink-0 rounded-[5px] [background:var(--look)]`}
     />
   )
 }

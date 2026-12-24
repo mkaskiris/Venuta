@@ -10,6 +10,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { chooseTickets, motionOnClick, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
@@ -21,7 +22,6 @@ const desktop = { width: 1280, height: 900 }
 const phone = { width: 390, height: 844 }
 const seven = ['VIP', 'Student', 'Speaker', 'Sponsor', 'Press', 'Volunteer', 'Workshop']
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Tickets' })
 const stack = (page: Page) => page.locator('main [data-slot=ticket-stack]').first()
 const inStack = (page: Page, name: string) =>
   stack(page).getByRole('radio', { name: new RegExp(`^${name}, `) })
@@ -39,36 +39,6 @@ const animationsOf = (page: Page, name: string) =>
       .filter((animation) => animation instanceof CSSAnimation)
       .map((animation) => animation.animationName),
   )
-
-/**
- * Chooses the ticket called `name` and says how each ticket's place then moves, by Ticket Type:
- * the `animations` and `transitions` that start, and which properties `canTransition`. All read in
- * the page in one frame, so nothing can end first. WebKit restarts a transition of a property when
- * an animation of it ends, so an animated property must not be one that can transition.
- */
-const motionOnChoosing = (page: Page, name: string) =>
-  inStack(page, name).evaluate(async (radio: HTMLInputElement) => {
-    radio.click()
-    await new Promise(requestAnimationFrame)
-    const slots = radio.closest('[data-slot=ticket-stack]')?.querySelectorAll('.ticket-slot') ?? []
-    return Object.fromEntries(
-      Array.from(slots, (slot) => {
-        const moves = slot.getAnimations()
-        return [
-          slot.querySelector('input')?.ariaLabel?.split(',')[0],
-          {
-            animations: moves.flatMap((move) =>
-              move instanceof CSSAnimation ? [move.animationName] : [],
-            ),
-            transitions: moves.flatMap((move) =>
-              move instanceof CSSTransition ? [move.transitionProperty] : [],
-            ),
-            canTransition: getComputedStyle(slot).transitionProperty,
-          },
-        ]
-      }),
-    )
-  })
 
 /** The ticket called `name` is in front, and the stack and the list both say it is chosen. */
 async function expectChosen(page: Page, name: string) {
@@ -135,7 +105,7 @@ test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   await panel(page).getByText('Student', { exact: true }).click()
   await expectChosen(page, 'Student')
 
-  await page.getByRole('combobox', { name: 'Quantity for VIP' }).selectOption('2')
+  await chooseTickets(page, 'VIP', 2)
   await expectChosen(page, 'VIP')
   await settled(page)
   await shot('chosen-by-quantity')
@@ -151,7 +121,7 @@ test('only the pull moves a hidden ticket to the front, while it fades in and th
   await expect(slotOf(page, 'Press')).toHaveCSS('opacity', '0')
 
   const slides = { animations: [], transitions: ['transform'] }
-  expect(await motionOnChoosing(page, 'Press')).toMatchObject({
+  expect(await motionOnClick(inStack(page, 'Press'))).toMatchObject({
     Press: { animations: ['ticket-pull'], transitions: ['opacity'], canTransition: 'opacity' },
     'General admission': slides,
     VIP: slides,
@@ -420,9 +390,10 @@ test.describe('on a 390px phone', () => {
     const box = await boxOf(sheet)
     expect(box.y + box.height).toBe(phone.height)
     await expect(inList(page, 'VIP')).toBeChecked()
+    await expect(quantityOf(page, 'VIP')).toHaveText('1')
     await shot('sheet')
     await panel(page).getByText('Student', { exact: true }).click()
-    await page.getByRole('combobox', { name: 'Quantity for Student' }).selectOption('2')
+    await chooseTickets(page, 'Student', 2)
     await expect(sheet.getByRole('radio', { name: 'Student, Free' })).toBeChecked()
     // Beside the small stack is still the sheet.
     await page.mouse.click(30, box.y + 100)
@@ -433,9 +404,9 @@ test.describe('on a 390px phone', () => {
     // Each way to close it keeps what was chosen.
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
-    await expect(bar).toContainText('Student')
+    await expect(bar).toContainText('3 tickets')
     await bar.getByRole('button').click()
-    await expect(page.getByRole('combobox', { name: 'Quantity for Student' })).toHaveValue('2')
+    await expect(quantityOf(page, 'Student')).toHaveText('2')
     await sheet.getByRole('button', { name: 'Close' }).click()
     await expect(sheet).toBeHidden()
     await bar.getByRole('button').click()
@@ -470,16 +441,17 @@ test.describe('on a 390px phone', () => {
 
     await swipe(page, 'left')
     await page.getByRole('button', { name: 'Get ticket' }).click()
-    await page.getByRole('combobox', { name: 'Quantity for VIP' }).selectOption('2')
+    await chooseTickets(page, 'VIP', 2)
+    await sheet.getByRole('button', { name: 'Continue · Free' }).click()
     await sheet.getByLabel('Email').fill(email)
     await sheet.getByRole('button', { name: 'Email me a code' }).click()
     await expect(sheet.getByLabel('6-digit code')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
-    await page.getByRole('button', { name: 'Get ticket' }).click()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await sheet.getByLabel('6-digit code').fill(await codeFor(email))
     await sheet.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('combobox', { name: 'Quantity for VIP' })).toHaveValue('2')
+    await expect(sheet.getByText('2 × VIP')).toBeVisible()
     await sheet.getByRole('button', { name: 'Register' }).click()
     await expect(sheet.getByText("You're registered")).toBeVisible()
     await settled(page)

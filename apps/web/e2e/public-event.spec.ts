@@ -8,6 +8,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { panel } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
@@ -33,7 +34,6 @@ function summit(request: APIRequestContext, capacity: number | null = null) {
 }
 
 const seeTickets = (page: Page) => page.getByRole('button', { name: /^(Get ticket|See tickets)$/ })
-const panel = (page: Page) => page.getByRole('region', { name: 'Tickets' })
 
 /** Shoots `name` at desktop and phone widths, light and dark, scrolled to `target` if given. */
 async function shootEveryLook(
@@ -97,7 +97,7 @@ const states = [
   {
     state: 'signed out',
     arrange: async () => {},
-    shows: [/^Sign in to register$/],
+    shows: [/^Continue · Free$/],
   },
   {
     state: 'registered (free)',
@@ -157,7 +157,8 @@ for (const { state, arrange, shows, capacity = null } of states) {
       page,
       shot,
       state.replace(/\W+/g, ' ').trim().replaceAll(' ', '-'),
-      panel(page),
+      // Sold out, a phone's bar says so and opens nothing.
+      state === 'sold out' ? undefined : panel(page),
     )
   })
 }

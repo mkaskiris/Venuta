@@ -16,24 +16,32 @@ export function useTicketStack(ticketTypes: TicketType[]) {
     return first ? [first.id] : []
   })
   const [pulled, setPulled] = useState<string | null>(null)
+  const [bumped, setBumped] = useState<string | null>(null)
   // A refetch can drop or add a Ticket Type.
   const order = [...new Set([...picked, ...ticketTypes.map(({ id }) => id)])]
     .map((id) => ticketTypes.find((type) => type.id === id))
     .filter((type) => type !== undefined)
   const chosen = order[0]
+  function choose(id: string) {
+    if (id === chosen?.id) return
+    setPicked([id, ...picked.filter((other) => other !== id)])
+    setPulled(id)
+    setBumped(null)
+  }
   return {
     ticketTypes,
     order,
     chosen,
     /** The ticket on its way to the front. */
     pulled,
-    choose(id: string) {
-      if (id === chosen?.id) return
-      setPicked([id, ...picked.filter((other) => other !== id)])
-      setPulled(id)
-    },
+    /** The front ticket while it bounces. */
+    bumped,
+    choose,
+    /** Shows that one more of the Ticket Type is in the Order. */
+    add: (id: string) => (id === chosen?.id ? setBumped(id) : choose(id)),
     /** Ends the pull, or it would play again whenever a hidden stack shows. */
     land: () => setPulled(null),
+    settle: () => setBumped(null),
   }
 }
 
@@ -42,13 +50,18 @@ const swipeDistance = 36
 
 /**
  * The Event's tickets with the chosen one in front and two showing behind it. Pressing one,
- * swiping and the arrow keys choose another. It fills its container's width.
+ * swiping and the arrow keys choose another. It fills its container's width. The front ticket says how
+ * many of it are in the Order, and `attendee` puts a name on the ticket of its Ticket Type.
  */
 export function TicketStack({
-  stack: { ticketTypes, order, chosen, pulled, choose, land },
+  stack: { ticketTypes, order, chosen, pulled, bumped, choose, land, settle },
   event: { org, startsAt, timeZone, currency },
+  quantities,
+  attendee,
 }: {
   stack: Stack
+  quantities: Record<string, number>
+  attendee: { ticketTypeId: string; name: string } | null
   event: Pick<EventPage, 'org' | 'startsAt' | 'timeZone' | 'currency'>
 }) {
   const group = useId()
@@ -93,6 +106,7 @@ export function TicketStack({
       onAnimationEnd={({ animationName }) => {
         // It outlasts the pull itself.
         if (animationName === 'ticket-shine') land()
+        if (animationName === 'ticket-bump') settle()
       }}
     >
       {ticketTypes.map((type) => {
@@ -104,8 +118,9 @@ export function TicketStack({
             className="ticket-slot"
             data-position={Math.min(position, 3)}
             data-pulled={type.id === pulled || undefined}
+            data-bumped={type.id === bumped || undefined}
             onPointerMove={front ? tilt : undefined}
-            onPointerLeave={settle}
+            onPointerLeave={untilt}
           >
             <input
               type="radio"
@@ -132,6 +147,8 @@ export function TicketStack({
                 startsAt={startsAt}
                 timeZone={timeZone}
                 soldOut={type.soldOut}
+                attendeeName={attendee?.ticketTypeId === type.id ? attendee.name : ''}
+                quantity={front ? (quantities[type.id] ?? 0) : 0}
               />
             </div>
           </div>
@@ -152,7 +169,7 @@ function tilt({ pointerType, currentTarget: slot, clientX, clientY }: PointerEve
   slot.style.setProperty('--shine', `${100 - x * 100}%`)
 }
 
-function settle({ currentTarget: slot }: PointerEvent<HTMLElement>) {
+function untilt({ currentTarget: slot }: PointerEvent<HTMLElement>) {
   for (const property of ['--tilt-x', '--tilt-y', '--shine']) slot.style.removeProperty(property)
 }
 

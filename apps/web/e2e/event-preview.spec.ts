@@ -10,6 +10,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { oneMore } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport, settled } from './layout'
 import { gotoHydrated } from './session'
@@ -64,9 +65,8 @@ test('an owner renames a Draft, previews its public page, returns and publishes 
   await expect(page.getByText('Talks and workshops.')).toBeVisible()
   await expect(page.getByText(joinLink)).toHaveCount(0)
   await expect(tickets(page).getByRole('listitem')).toContainText('Free')
-  await expect(tickets(page).getByRole('combobox')).toBeDisabled()
-  await expect(tickets(page).getByRole('button')).toHaveCount(1)
-  await expect(tickets(page).getByRole('button', { name: 'Register' })).toBeDisabled()
+  await expect(oneMore(page, 'General admission')).toBeDisabled()
+  await expect(tickets(page).getByRole('button', { name: 'Continue · Free' })).toBeDisabled()
   await shot('preview')
 
   const previewUrl = page.url()
@@ -120,7 +120,7 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
   await expect(page.locator('[data-slot=cover-glow]')).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(tickets(page).getByRole('listitem')).toContainText('€121.00')
-  await expect(tickets(page).getByRole('button', { name: /^Buy/ })).toBeDisabled()
+  await expect(tickets(page).getByRole('button', { name: 'Continue · €121.00' })).toBeDisabled()
   await shot('desktop')
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -128,7 +128,9 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
   await settled(page)
   await shot('phone')
   await page.getByRole('button', { name: 'Get ticket' }).click()
-  await tickets(page).getByRole('button').scrollIntoViewIfNeeded()
+  await tickets(page)
+    .getByRole('button', { name: /^Continue/ })
+    .scrollIntoViewIfNeeded()
   await settled(page)
   await shot('phone-tickets')
 })
