@@ -43,6 +43,11 @@ function ProfilePage() {
     // The loader just fetched it.
     refetchOnMount: false,
   })
+  // Keyed by its Person, so a refetch after someone else signed in drops the first one's typing.
+  return <ProfileEditor key={profile.personId} profile={profile} />
+}
+
+function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.profile.get>> }) {
   // The Profile as this form loaded or last saved it. A background refetch mustn't replace what is being typed.
   const [saved, setSaved] = useState(profile)
   const queryClient = useQueryClient()

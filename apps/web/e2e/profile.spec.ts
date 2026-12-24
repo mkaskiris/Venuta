@@ -62,3 +62,19 @@ test('the Profile form keeps what is typed when the Profile changes elsewhere', 
   await page.reload()
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
 })
+
+test('the Profile form drops what was typed when another Person signs in elsewhere', async ({
+  page,
+}) => {
+  await signInPage(page, 'Alice Admin')
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, '/profile')
+  await page.getByLabel('Headline').fill("Alice's headline")
+  await signInPage(page, 'Bob Buyer')
+  await refocus(page, 'profile/get')
+  await expect(page.getByLabel('Name')).toHaveValue('Bob Buyer')
+  await expect(page.getByLabel('Headline')).toHaveValue('')
+  await shot('other-person')
+})
