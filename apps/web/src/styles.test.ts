@@ -5,7 +5,7 @@ const statuses = ['success', 'warning', 'destructive']
 /** Surfaces, stacked bottom to top where a translucent one sits on another, and the text on each. */
 const textOn = {
   /** Straight on the page. */
-  '': ['foreground', 'muted-foreground', ...statuses],
+  '': ['foreground', 'muted-foreground', 'accent-foreground', ...statuses],
   card: ['card-foreground', 'muted-foreground', ...statuses],
   popover: ['popover-foreground', 'foreground', 'muted-foreground', 'destructive'],
   muted: ['foreground', 'muted-foreground', ...statuses],
