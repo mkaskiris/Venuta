@@ -100,7 +100,8 @@ type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 function withImageUrls(context: ORPCContext, event: PublicPage) {
   const { logo, ...org } = event.org
   return {
-    ...withCoverUrl(context, event, 'page'),
+    // Only blurred behind the page, so the small one does.
+    ...withCoverUrl(context, event, 'card'),
     org: { ...org, logoUrl: logoUrl(context, { logo }) },
     speakers: event.speakers.map((speaker) => withPhotoUrl(context, speaker)),
   }

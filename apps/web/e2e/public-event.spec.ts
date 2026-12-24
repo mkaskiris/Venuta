@@ -9,6 +9,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -180,9 +181,9 @@ test.describe('on a 390px phone', () => {
       phone.width,
     )
     const heading = await page.getByRole('heading', { level: 1 }).boundingBox()
-    const stack = await page.getByRole('radiogroup', { name: 'Ticket types' }).boundingBox()
+    const stack = await boxOf(page.getByRole('radiogroup', { name: 'Ticket types' }))
     // One column: the ticket comes first, above the headline.
-    expect((stack?.y ?? 0) + (stack?.height ?? 0)).toBeLessThan(heading?.y ?? 0)
+    expect(stack.y + stack.height).toBeLessThan(heading?.y ?? 0)
 
     await expect(panel(page)).toBeHidden()
     await seeTickets(page).click()

@@ -84,7 +84,7 @@ describe('event.setImage', () => {
 
   it("shows the cover beside the Org's logo on the public page, without either key", async () => {
     const { org, setCover } = await covered()
-    const cover = await setCover(png(), org.current.version)
+    await setCover(png(), org.current.version)
     const { logoUrl } = await call(
       orgRouter.setLogo,
       { orgSlug: org.slug, file: png() },
@@ -97,7 +97,10 @@ describe('event.setImage', () => {
       { context: testContext(createTestAuth()) },
     )
 
-    expect(page.event).toMatchObject({ coverUrl: cover.url, org: { logoUrl } })
+    expect(page.event).toMatchObject({
+      coverUrl: expect.stringContaining('/cover/'),
+      org: { logoUrl },
+    })
     expect(logoUrl).toContain('/logo/')
     expect(page.event).not.toHaveProperty('coverKey')
     expect(page.event.org).not.toHaveProperty('logo')
@@ -113,9 +116,9 @@ describe('event.setImage', () => {
     const [key] = imageStore.objects.keys()
     const visitor = testContext(createTestAuth())
     const page = await call(event.getPublished, { code: org.code }, { context: visitor })
-    expect(page.event.coverUrl).toBe(urlOf(key, 1280))
-    expect(page.event).not.toHaveProperty('coverKey')
     const card = { coverUrl: urlOf(key, 384) }
+    expect(page.event).toMatchObject(card)
+    expect(page.event).not.toHaveProperty('coverKey')
     const listed = await call(event.listOfOrg, { orgSlug: org.slug }, { context: org.owner })
     expect(listed.items).toMatchObject([card])
     expect(await call(event.listMine, undefined, { context: attendee })).toMatchObject([card])

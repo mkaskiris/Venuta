@@ -1,0 +1,51 @@
+/* The ticket choice, which slides up from the bottom below the width where it is part of the page. */
+@layer components {
+  @media (width < 64rem) {
+    .ticket-sheet {
+      translate: 0 100%;
+    }
+
+    .ticket-sheet::backdrop {
+      background: #05070cb0;
+      opacity: 0;
+    }
+
+    .ticket-sheet[open] {
+      translate: 0;
+    }
+
+    .ticket-sheet[open]::backdrop {
+      opacity: 1;
+    }
+
+    @starting-style {
+      .ticket-sheet[open] {
+        translate: 0 100%;
+      }
+
+      .ticket-sheet[open]::backdrop {
+        opacity: 0;
+      }
+    }
+
+    /* The page behind an open sheet stays put, and a focused control stops above the ticket bar. */
+    html:has(.ticket-sheet[open]) {
+      overflow: hidden;
+    }
+
+    html:has([data-slot='ticket-bar']) {
+      scroll-padding-bottom: 6rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ticket-sheet,
+    .ticket-sheet::backdrop {
+      transition:
+        translate 0.42s cubic-bezier(0.2, 0.9, 0.3, 1),
+        opacity 0.3s,
+        display 0.42s allow-discrete,
+        overlay 0.42s allow-discrete;
+    }
+  }
+}

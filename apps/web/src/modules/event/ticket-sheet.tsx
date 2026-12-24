@@ -51,7 +51,7 @@ export function TicketSheet({
         // Not where the click ends: dragging out of a field to select its text ends outside too.
         if (open && pressedOutside.current) ref.current?.close()
       }}
-      className="ticket-sheet w-full text-foreground max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-0 max-lg:mx-auto max-lg:max-h-[88dvh] max-lg:max-w-xl max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-t-xl max-lg:bg-popover lg:static lg:block lg:max-h-none lg:max-w-none lg:rounded-lg lg:border lg:bg-card lg:shadow-card lg:backdrop-blur-lg lg:backdrop-saturate-130"
+      className="ticket-sheet w-full text-foreground max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-0 max-lg:mx-auto max-lg:max-h-[88dvh] max-lg:max-w-xl max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-t-xl max-lg:bg-popover lg:static lg:block lg:max-h-none lg:max-w-none lg:card-surface"
     >
       <button
         type="button"

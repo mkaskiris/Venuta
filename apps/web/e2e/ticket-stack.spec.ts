@@ -11,6 +11,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
 import { codeFor } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
@@ -49,8 +50,7 @@ async function expectChosen(page: Page, name: string) {
 
 /** Drags sideways across the stack with a finger. */
 async function swipe(page: Page, to: 'left' | 'right') {
-  const box = await stack(page).boundingBox()
-  if (!box) throw new Error('No stack')
+  const box = await boxOf(stack(page))
   const y = box.y + box.height / 2
   const middle = box.x + box.width / 2
   const way = to === 'left' ? -1 : 1
@@ -88,14 +88,14 @@ test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   await shot('chosen-in-the-list')
 
   // The edge of the ticket behind on the right, the last one chosen.
-  const behind = await stack(page).boundingBox()
-  await page.mouse.click((behind?.x ?? 0) + (behind?.width ?? 0) + 6, (behind?.y ?? 0) + 60)
+  const behind = await boxOf(stack(page))
+  await page.mouse.click(behind.x + behind.width + 6, behind.y + 60)
   await expectChosen(page, 'General admission')
   await settled(page)
   await shot('pressed-behind')
 
-  const box = await stack(page).boundingBox()
-  const middle = { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + 200 }
+  const box = await boxOf(stack(page))
+  const middle = { x: box.x + box.width / 2, y: box.y + 200 }
   await page.mouse.move(middle.x, middle.y)
   await page.mouse.down()
   await page.mouse.move(middle.x - 60, middle.y, { steps: 4 })
@@ -145,9 +145,9 @@ test('a mouse tilts the front ticket, unless reduced motion is set', async ({ pa
     tilted
       .locator('.ticket-face')
       .evaluate((face) => getComputedStyle(face, '::after').backgroundPositionX)
-  const box = await stack(page).boundingBox()
+  const box = await boxOf(stack(page))
   const hover = (x: number, y: number) =>
-    page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * x, (box?.y ?? 0) + (box?.height ?? 0) * y, {
+    page.mouse.move(box.x + box.width * x, box.y + box.height * y, {
       steps: 3,
     })
 
@@ -367,15 +367,15 @@ test.describe('on a 390px phone', () => {
     await bar.getByRole('button', { name: 'Get ticket' }).click()
     await expect(sheet).toBeVisible()
     await settled(page)
-    const box = await sheet.boundingBox()
-    expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(phone.height)
+    const box = await boxOf(sheet)
+    expect(box.y + box.height).toBe(phone.height)
     await expect(inList(page, 'VIP')).toBeChecked()
     await shot('sheet')
     await panel(page).getByText('Student', { exact: true }).click()
     await page.getByRole('combobox', { name: 'Quantity for Student' }).selectOption('2')
     await expect(sheet.getByRole('radio', { name: 'Student, Free' })).toBeChecked()
     // Beside the small stack is still the sheet.
-    await page.mouse.click(30, (box?.y ?? 0) + 100)
+    await page.mouse.click(30, box.y + 100)
     await expect(sheet).toBeVisible()
     await settled(page)
     await shot('sheet-chosen')
@@ -396,9 +396,9 @@ test.describe('on a 390px phone', () => {
 
     // At the end of the page the bar is below the last content, not over it.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    const last = await page.getByText('Hosted by Acme').boundingBox()
-    const barBox = await bar.boundingBox()
-    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(barBox?.y ?? 0)
+    const last = await boxOf(page.getByText('Hosted by Acme'))
+    const barBox = await boxOf(bar)
+    expect(last.y + last.height).toBeLessThanOrEqual(barBox.y)
     await fitsViewport(page)
     await shot('end-of-the-page')
 
