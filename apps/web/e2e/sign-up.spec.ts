@@ -78,6 +78,7 @@ test('a visitor signs up from an Event without a password and returns to it', as
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
   await page.getByRole('link', { name: 'Use a password' }).click()
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
