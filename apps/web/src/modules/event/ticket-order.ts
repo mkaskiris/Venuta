@@ -47,8 +47,6 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
         setSelected({})
         setDetails({})
         setContinued(false)
-        attendees.reset()
-        setCheckedTerms(false)
         toCheckout(result)
       },
     }),

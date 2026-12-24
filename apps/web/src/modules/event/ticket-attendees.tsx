@@ -10,6 +10,7 @@ import { m } from '#/paraglide/messages'
 /** One ticket of the Order being made, and its Attendee as typed so far. */
 export type NamedTicket = {
   key: string
+  ticketTypeId: string
   type: string
   look: TicketLook
   attendee: TicketAttendee
@@ -29,22 +30,19 @@ function unfinishedFields(attendee: TicketAttendee) {
  * Which of `tickets` is open in `TicketAttendees`, and the problems it shows on them. Calls `onOpen`
  * with each ticket it opens.
  */
-export function useTicketAttendees<T extends NamedTicket>(
-  tickets: T[],
-  onOpen: (ticket: T) => void,
-) {
+export function useTicketAttendees(tickets: NamedTicket[], onOpen: (ticket: NamedTicket) => void) {
   const id = useId()
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
   const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const fieldId = (key: string, field: AttendeeField) => `${id}-${key}-${field}`
 
-  function open(ticket: T) {
+  function open(ticket: NamedTicket) {
     setOpenKey(ticket.key)
     onOpen(ticket)
   }
 
-  function openAt(ticket: T, field: AttendeeField) {
+  function openAt(ticket: NamedTicket, field: AttendeeField) {
     // The field exists only once its ticket is open.
     flushSync(() => open(ticket))
     document.getElementById(fieldId(ticket.key, field))?.focus()
@@ -56,14 +54,8 @@ export function useTicketAttendees<T extends NamedTicket>(
     openTicket: tickets.find(({ key }) => key === openKey) ?? tickets[0],
     refusedTicket: tickets.find(({ key }) => key === refusedKey),
     fieldId,
-    open(index: number) {
-      const ticket = tickets[index]
-      if (ticket) open(ticket)
-    },
-    openNext(index: number) {
-      const ticket = tickets[index + 1]
-      if (ticket) openAt(ticket, 'name')
-    },
+    open,
+    next: (ticket: NamedTicket) => openAt(ticket, 'name'),
     /** Whether every ticket is ready; if not, goes to the first problem. */
     check() {
       setRefusedKey(null)
@@ -78,7 +70,7 @@ export function useTicketAttendees<T extends NamedTicket>(
       return true
     },
     /** Opens the ticket the server refused. */
-    refuse(ticket: T) {
+    refuse(ticket: NamedTicket) {
       setRefusedKey(ticket.key)
       open(ticket)
     },
@@ -95,7 +87,7 @@ export function useTicketAttendees<T extends NamedTicket>(
  * when there is one ticket. `refusal` is what the server said about the refused one.
  */
 export function TicketAttendees({
-  form: { tickets, checked, openTicket, refusedTicket, fieldId, open, openNext },
+  form: { tickets, checked, openTicket, refusedTicket, fieldId, open, next },
   refusal,
   disabled,
   onChange,
@@ -158,6 +150,7 @@ export function TicketAttendees({
       {tickets.map((ticket, index) => {
         const { key, type, look, attendee } = ticket
         const isOpen = ticket === openTicket
+        const following = tickets[index + 1]
         const refused = refusalOf(ticket)
         const left = unfinishedFields(attendee).length
         return (
@@ -167,7 +160,7 @@ export function TicketAttendees({
               aria-expanded={isOpen}
               // One row is always open, so pressing the open one does nothing.
               aria-disabled={isOpen}
-              onClick={() => open(index)}
+              onClick={() => open(ticket)}
               className="flex w-full items-center gap-3 px-6 py-3.5 text-left text-sm focus-visible:-outline-offset-2"
             >
               <TicketSwatch look={look} />
@@ -191,9 +184,9 @@ export function TicketAttendees({
               <div className="grid gap-4 px-6 pt-1 pb-5">
                 {refused}
                 {isOpen ? fields(ticket, index) : null}
-                {isOpen && index < tickets.length - 1 ? (
+                {isOpen && following ? (
                   <div>
-                    <Button type="button" variant="outline" onClick={() => openNext(index)}>
+                    <Button type="button" variant="outline" onClick={() => next(following)}>
                       {m.registration_ticket_next()}
                     </Button>
                   </div>

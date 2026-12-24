@@ -90,7 +90,11 @@ export function BuyTickets({
         ) : null}
       </div>
       <output className="sr-only">
-        {count ? `${m.registration_count({ count })}, ${total}` : null}
+        {count
+          ? `${m.registration_count({ count })}, ${total}`
+          : order.available.length
+            ? m.registration_choose()
+            : null}
       </output>
       {step === 'tickets' ? <Standing page={page} order={order} /> : null}
       {step === 'details' ? (
@@ -365,6 +369,8 @@ function TicketTypeRow({
           <input
             type="radio"
             name={group}
+            // In no form, or Enter on it would send the Order.
+            form=""
             checked={chosen}
             onChange={onChoose}
             className="sr-only"

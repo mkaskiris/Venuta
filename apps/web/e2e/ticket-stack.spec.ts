@@ -10,7 +10,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
-import { chooseTickets, panel, quantityOf } from './buying'
+import { chooseTickets, motionOnClick, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
@@ -39,36 +39,6 @@ const animationsOf = (page: Page, name: string) =>
       .filter((animation) => animation instanceof CSSAnimation)
       .map((animation) => animation.animationName),
   )
-
-/**
- * Chooses the ticket called `name` and says how each ticket's place then moves, by Ticket Type:
- * the `animations` and `transitions` that start, and which properties `canTransition`. All read in
- * the page in one frame, so nothing can end first. WebKit restarts a transition of a property when
- * an animation of it ends, so an animated property must not be one that can transition.
- */
-const motionOnChoosing = (page: Page, name: string) =>
-  inStack(page, name).evaluate(async (radio: HTMLInputElement) => {
-    radio.click()
-    await new Promise(requestAnimationFrame)
-    const slots = radio.closest('[data-slot=ticket-stack]')?.querySelectorAll('.ticket-slot') ?? []
-    return Object.fromEntries(
-      Array.from(slots, (slot) => {
-        const moves = slot.getAnimations()
-        return [
-          slot.querySelector('input')?.ariaLabel?.split(',')[0],
-          {
-            animations: moves.flatMap((move) =>
-              move instanceof CSSAnimation ? [move.animationName] : [],
-            ),
-            transitions: moves.flatMap((move) =>
-              move instanceof CSSTransition ? [move.transitionProperty] : [],
-            ),
-            canTransition: getComputedStyle(slot).transitionProperty,
-          },
-        ]
-      }),
-    )
-  })
 
 /** The ticket called `name` is in front, and the stack and the list both say it is chosen. */
 async function expectChosen(page: Page, name: string) {
@@ -151,7 +121,7 @@ test('only the pull moves a hidden ticket to the front, while it fades in and th
   await expect(slotOf(page, 'Press')).toHaveCSS('opacity', '0')
 
   const slides = { animations: [], transitions: ['transform'] }
-  expect(await motionOnChoosing(page, 'Press')).toMatchObject({
+  expect(await motionOnClick(inStack(page, 'Press'))).toMatchObject({
     Press: { animations: ['ticket-pull'], transitions: ['opacity'], canTransition: 'opacity' },
     'General admission': slides,
     VIP: slides,

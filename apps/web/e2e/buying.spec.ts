@@ -14,7 +14,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
-import { chooseTickets, oneLess, oneMore, panel, quantityOf } from './buying'
+import { chooseTickets, motionOnClick, oneLess, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
@@ -104,27 +104,21 @@ test('a Buyer mixes Ticket Types up to ten tickets, and never more than are left
   await oneLess(page, 'Standard').click()
   await expect(oneMore(page, 'Gold')).toBeDisabled()
   await expect(oneMore(page, 'General admission')).toBeEnabled()
-})
 
-/**
- * Presses plus on `name` and says what moves its ticket in the next frame. All read in the page, so
- * nothing can end first. `canTransition` is what WebKit could restart when the animation ends.
- */
-const motionOnAdding = (page: Page, name: string) =>
-  oneMore(page, name).evaluate(async (plus: HTMLButtonElement, name) => {
-    plus.click()
-    await new Promise(requestAnimationFrame)
-    const slot = [...document.querySelectorAll('main .ticket-slot')].find((slot) =>
-      slot.querySelector('input')?.ariaLabel?.startsWith(`${name}, `),
-    )
-    if (!slot) throw new Error(`No ticket ${name}`)
-    return {
-      animations: slot
-        .getAnimations()
-        .flatMap((move) => (move instanceof CSSAnimation ? [move.animationName] : [])),
-      canTransition: getComputedStyle(slot).transitionProperty,
-    }
-  }, name)
+  // Enter on a Ticket Type only looks at it, though this step's button already pays.
+  await chooseTickets(page, 'Standard', 0)
+  await chooseTickets(page, 'Gold', 0)
+  await expect(panel(page).getByRole('status')).toHaveText('Choose your tickets')
+  await chooseTickets(page, 'General admission', 1)
+  const orders: string[] = []
+  page.on('request', (sent) => {
+    if (sent.url().includes('event/register')) orders.push(sent.url())
+  })
+  await panel(page).getByRole('radio', { name: 'General admission' }).press('Enter')
+  await panel(page).getByRole('radio', { name: 'General admission' }).press('ArrowDown')
+  await expect(front(page).getByRole('radio', { name: /^Standard/ })).toBeChecked()
+  expect(orders).toEqual([])
+})
 
 test('adding a ticket brings it to the front with its count, and another one bounces it', {
   tag: '@motion',
@@ -135,23 +129,29 @@ test('adding a ticket brings it to the front with its count, and another one bou
   await gotoHydrated(page, `/events/${slug}`)
   await expect(badge(page)).toHaveCount(0)
 
-  expect(await motionOnAdding(page, 'Gold')).toEqual({
-    animations: ['ticket-pull'],
-    canTransition: 'opacity',
+  expect(await motionOnClick(oneMore(page, 'Gold'))).toMatchObject({
+    Gold: {
+      animations: ['ticket-pull'],
+      canTransition: 'opacity',
+    },
   })
   await expect(front(page).getByRole('radio', { name: /^Gold/ })).toBeChecked()
   await expect(badge(page)).toHaveText('×1')
   // Quick presses: the bounce joins a pull that is still under way.
-  expect(await motionOnAdding(page, 'Gold')).toEqual({
-    animations: ['ticket-pull', 'ticket-bump'],
-    canTransition: 'opacity',
+  expect(await motionOnClick(oneMore(page, 'Gold'))).toMatchObject({
+    Gold: {
+      animations: ['ticket-pull', 'ticket-bump'],
+      canTransition: 'opacity',
+    },
   })
   await settled(page)
   await expect(badge(page)).toHaveText('×2')
   await shot('two-gold')
-  expect(await motionOnAdding(page, 'Gold')).toEqual({
-    animations: ['ticket-bump'],
-    canTransition: 'opacity',
+  expect(await motionOnClick(oneMore(page, 'Gold'))).toMatchObject({
+    Gold: {
+      animations: ['ticket-bump'],
+      canTransition: 'opacity',
+    },
   })
   await settled(page)
   await expect(page.locator('main [data-bumped]')).toHaveCount(0)
@@ -163,7 +163,9 @@ test('adding a ticket brings it to the front with its count, and another one bou
   await shot('standard-in-front')
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect(await motionOnAdding(page, 'Standard')).toMatchObject({ animations: [] })
+  expect(await motionOnClick(oneMore(page, 'Standard'))).toMatchObject({
+    Standard: { animations: [] },
+  })
   await expect(badge(page)).toHaveText('×2')
 })
 
@@ -455,6 +457,8 @@ test.describe('on a 390px phone', () => {
     await bar(page).getByRole('button', { name: 'See tickets' }).click()
     await expect(button(page, 'Pay again')).toBeInViewport({ ratio: 1 })
     await expect(panel(page).getByRole('group')).toHaveCount(0)
+    // Opening the sheet chose nothing.
+    await expect(page.locator('[data-bumped]')).toHaveCount(0)
   })
 
   test('the bar says when the visitor is registered, and that registration closed', async ({
