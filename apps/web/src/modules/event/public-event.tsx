@@ -379,7 +379,7 @@ function Registration({
       : []
   const attendees = useTicketAttendees(namedTickets)
   const registerError = errorMessage(register.error)
-  const error = attendees.refusedTicket ? null : (registerError ?? errorMessage(startAgain.error))
+  const error = (attendees.refusedTicket ? null : registerError) ?? errorMessage(startAgain.error)
   function clearProblems() {
     if (attendees.refusedTicket) register.reset()
     attendees.reset()
