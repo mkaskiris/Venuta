@@ -176,6 +176,13 @@
       "when": 1798060225728,
       "tag": "0024_event_speakers_and_agenda",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798136992219,
+      "tag": "0025_ticket_type_look",
+      "breakpoints": true
     }
   ]
 }

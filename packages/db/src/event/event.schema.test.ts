@@ -312,12 +312,18 @@ describe('a Ticket Type', () => {
     await expect(insertTicketType(vatRateBp)).rejects.toMatchObject({ code: '23514' })
   })
 
-  it('is free, at 0% VAT and version 0, unless set', async () => {
+  it('is refused a look that is not one of the five', async () => {
+    await expect(
+      pool.query(`update ticket_type set look = 'silver' where id = 'tt'`),
+    ).rejects.toMatchObject({ code: '23514' })
+  })
+
+  it('is free, at 0% VAT, version 0 and the Aurora look, unless set', async () => {
     const { rows } = await pool.query(
-      `select price_cents, vat_rate_bp, version from ticket_type where id = 'tt'`,
+      `select price_cents, vat_rate_bp, version, look from ticket_type where id = 'tt'`,
     )
     // pg returns a bigint as text; Drizzle's `mode: 'number'` reads it as a number.
-    expect(rows).toEqual([{ price_cents: '0', vat_rate_bp: 0, version: 0 }])
+    expect(rows).toEqual([{ price_cents: '0', vat_rate_bp: 0, version: 0, look: 'aurora' }])
   })
 })
 

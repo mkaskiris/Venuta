@@ -666,6 +666,7 @@ const ticketFields = {
   attendeeName: registration.attendeeName,
   id: registration.id,
   ticketType: ticketType.name,
+  look: ticketType.look,
   priceCents: registration.priceCents,
   claimed: sql<boolean>`${registration.personId} is not null`,
   checkedIn,

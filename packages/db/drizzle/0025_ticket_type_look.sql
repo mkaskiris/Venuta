@@ -1,0 +1,2 @@
+ALTER TABLE "ticket_type" ADD COLUMN "look" text DEFAULT 'aurora' NOT NULL;--> statement-breakpoint
+ALTER TABLE "ticket_type" ADD CONSTRAINT "ticket_type_look" CHECK ("ticket_type"."look" in ('aurora', 'gold', 'frost', 'ember', 'violet'));

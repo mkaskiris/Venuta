@@ -770,6 +770,7 @@ describe('event.getPublished', () => {
             name: 'General admission',
             description: '',
             priceCents: 0,
+            look: 'aurora',
             soldOut: false,
             maxQuantity: 10,
           },

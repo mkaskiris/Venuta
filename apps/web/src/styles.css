@@ -34,12 +34,8 @@
   --glow-green: #69d98d59;
   --glow-blue: #80adff4d;
   --glow-cyan: #8ceaef66;
-  /* A ticket's colours, the same in both modes. */
-  --aurora: #3bcabb;
-  --aurora-green: #50da79;
-  --aurora-blue: #77a4f6;
-  --aurora-cyan: #6ce7ed;
-  --aurora-foreground: #090f1c;
+  /* The text on a ticket, the same in both modes and on all five looks. */
+  --look-foreground: #090f1c;
   --status-tint: 14%;
 }
 
@@ -97,7 +93,7 @@
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
-  --color-aurora-foreground: var(--aurora-foreground);
+  --color-look-foreground: var(--look-foreground);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 17px;
@@ -106,13 +102,52 @@
   --shadow-primary: 0 8px 24px -8px var(--glow-green);
 }
 
-/* The Aurora ticket. */
-@utility bg-aurora {
-  background:
-    radial-gradient(ellipse at 12% 18%, var(--aurora-green), transparent 60%),
-    radial-gradient(ellipse at 95% 22%, var(--aurora-blue), transparent 58%),
-    radial-gradient(ellipse at 55% 100%, var(--aurora-cyan), transparent 62%),
-    var(--aurora);
+/* The five looks of a ticket, the same in both modes. */
+@layer base {
+  [data-look='aurora'] {
+    --look-shade: var(--glow-blue);
+    --look:
+      radial-gradient(ellipse at 12% 18%, #50da79, transparent 60%),
+      radial-gradient(ellipse at 95% 22%, #77a4f6, transparent 58%),
+      radial-gradient(ellipse at 55% 100%, #6ce7ed, transparent 62%),
+      #3bcabb;
+  }
+
+  [data-look='gold'] {
+    --look-shade: #dca33152;
+    --look:
+      radial-gradient(ellipse at 15% 12%, #fff0a1, transparent 55%),
+      radial-gradient(ellipse at 95% 35%, #e09036, transparent 60%),
+      radial-gradient(ellipse at 40% 100%, #ffdf75, transparent 60%),
+      #f1b638;
+  }
+
+  [data-look='frost'] {
+    --look-shade: #a1c3db47;
+    --look:
+      radial-gradient(ellipse at 15% 15%, #ebf8fc, transparent 58%),
+      radial-gradient(ellipse at 95% 30%, #9fadd5, transparent 60%),
+      radial-gradient(ellipse at 50% 100%, #c7edf1, transparent 60%),
+      #b9d2e2;
+  }
+
+  [data-look='ember'] {
+    --look-shade: #e45b634c;
+    --look:
+      radial-gradient(ellipse at 12% 15%, #ffb063, transparent 58%),
+      radial-gradient(ellipse at 95% 30%, #e96cad, transparent 60%),
+      radial-gradient(ellipse at 45% 100%, #ffa988, transparent 60%),
+      #ff7676;
+  }
+
+  [data-look='violet'] {
+    --look-shade: #9163d54c;
+    --look:
+      radial-gradient(ellipse at 12% 15%, #e0a4ee, transparent 58%),
+      radial-gradient(ellipse at 95% 30%, #7d98f5, transparent 60%),
+      radial-gradient(ellipse at 50% 100%, #81d5f0, transparent 60%),
+      #ae94f6;
+  }
 }
 
 @layer base {

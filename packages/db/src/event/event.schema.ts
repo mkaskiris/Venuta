@@ -98,6 +98,10 @@ export const ticketType = pgTable(
      * so a write under the Event's lock checks capacity without counting them.
      */
     registeredCount: integer('registered_count').notNull().default(0),
+    /** The colours of its ticket. */
+    look: text('look', { enum: ['aurora', 'gold', 'frost', 'ember', 'violet'] })
+      .notNull()
+      .default('aurora'),
     /**
      * Bumped by the edit only, not `$onUpdate` like the Event's: a Registration
      * changes `registered_count`, and that mustn't refuse an edit (docs/adr/0005).
@@ -120,6 +124,7 @@ export const ticketType = pgTable(
     check('ticket_type_capacity_positive', sql`${table.capacity} > 0`),
     check('ticket_type_registered_count', sql`${table.registeredCount} >= 0`),
     check('ticket_type_price_cents', sql`${table.priceCents} >= 0`),
+    check('ticket_type_look', sql`${table.look} in ('aurora', 'gold', 'frost', 'ember', 'violet')`),
     check('ticket_type_vat_rate_bp', sql`${table.vatRateBp} between 0 and 10000`),
   ],
 )

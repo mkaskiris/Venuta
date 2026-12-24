@@ -20,6 +20,7 @@ const ticketTypeFields = {
   vatRateBp: ticketType.vatRateBp,
   capacity: ticketType.capacity,
   registeredCount: ticketType.registeredCount,
+  look: ticketType.look,
   version: ticketType.version,
 } as const
 
@@ -45,6 +46,7 @@ const publishedFields = {
   priceCents: ticketType.priceCents,
   capacity: ticketType.capacity,
   registeredCount: ticketType.registeredCount,
+  look: ticketType.look,
 } as const
 
 /** A Ticket Type as the public Event page lists it. */
@@ -81,6 +83,18 @@ export function listOfDraft(
       ),
     )
     .orderBy(...firstCreatedFirst)
+}
+
+/** The look of each of the Event's Ticket Types. */
+export async function listLooks(
+  tx: EventTx,
+  of: LockedEvent,
+): Promise<(typeof ticketType.$inferSelect)['look'][]> {
+  const rows = await tx
+    .select({ look: ticketType.look })
+    .from(ticketType)
+    .where(underEvent(of, ticketType))
+  return rows.map(({ look }) => look)
 }
 
 export async function insert(
