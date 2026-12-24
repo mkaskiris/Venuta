@@ -15,6 +15,7 @@ export function useTicketStack(ticketTypes: TicketType[]) {
     const first = ticketTypes.find((type) => !type.soldOut) ?? ticketTypes[0]
     return first ? [first.id] : []
   })
+  const [pulled, setPulled] = useState<string | null>(null)
   // A refetch can drop or add a Ticket Type.
   const order = [...new Set([...picked, ...ticketTypes.map(({ id }) => id)])]
     .map((id) => ticketTypes.find((type) => type.id === id))
@@ -24,11 +25,15 @@ export function useTicketStack(ticketTypes: TicketType[]) {
     ticketTypes,
     order,
     chosen,
-    /** Whether anyone has chosen yet: the first ticket is simply there, without an animation. */
-    moved: picked.length > 1,
+    /** The ticket on its way to the front. */
+    pulled,
     choose(id: string) {
-      if (id !== chosen?.id) setPicked([id, ...picked.filter((other) => other !== id)])
+      if (id === chosen?.id) return
+      setPicked([id, ...picked.filter((other) => other !== id)])
+      setPulled(id)
     },
+    /** Ends the pull, or it would play again whenever a hidden stack shows. */
+    land: () => setPulled(null),
   }
 }
 
@@ -40,7 +45,7 @@ const swipeDistance = 36
  * swiping and the arrow keys choose another. It fills its container's width.
  */
 export function TicketStack({
-  stack: { ticketTypes, order, chosen, moved, choose },
+  stack: { ticketTypes, order, chosen, pulled, choose, land },
   event: { org, startsAt, timeZone, currency },
 }: {
   stack: Stack
@@ -81,6 +86,10 @@ export function TicketStack({
         if (swiped.current) click.preventDefault()
         swiped.current = false
       }}
+      onAnimationEnd={({ animationName }) => {
+        // It outlasts the pull itself.
+        if (animationName === 'ticket-shine') land()
+      }}
     >
       {ticketTypes.map((type) => {
         const position = order.indexOf(type)
@@ -90,7 +99,7 @@ export function TicketStack({
             key={type.id}
             className="ticket-slot"
             data-position={Math.min(position, 3)}
-            data-pulled={(front && moved) || undefined}
+            data-pulled={type.id === pulled || undefined}
             onPointerMove={front ? tilt : undefined}
             onPointerLeave={settle}
           >

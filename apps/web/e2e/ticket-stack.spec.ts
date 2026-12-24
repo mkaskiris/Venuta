@@ -84,6 +84,7 @@ test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   await expect.poll(() => animationsOf(page, 'Student')).toContain('ticket-pull')
   await expectChosen(page, 'Student')
   await settled(page)
+  await expect(slotOf(page, 'Student')).not.toHaveAttribute('data-pulled')
   await shot('chosen-in-the-list')
 
   // The edge of the ticket behind on the right, the last one chosen.
