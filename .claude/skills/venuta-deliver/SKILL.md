@@ -11,6 +11,14 @@ This thread becomes the **orchestrator** of a **batch**: every open ticket of th
 
 State lives in Linear, GitHub and T3, never only in this thread. Running the skill again on a half-done batch resumes it: send every ticket thread still running this thread's id as its new orchestrator, then carry on at the loop.
 
+## Thread group
+
+Every thread of the batch sits in one T3 **group**: this one, each ticket thread and the leftovers thread. Reviewers and other subagents stay under their ticket thread, ungrouped.
+
+- **First thing**, before the check, put this thread in the group with `t3_thread_group`. If this thread, or on a resume a ticket thread of the batch, already has a group, use that one. Otherwise make one: a new UUID, the Project's name or a two- or three-word topic for a list of tickets, and a fitting icon in a color no other group uses.
+- **Right after each launch**, add the new thread, passing the group's `id`, `name` and `icon` exactly as `t3_thread_list` shows them.
+- If the tool is missing or refuses, say so once and carry on without a group.
+
 ## 1. Check it is refined
 
 Read every ticket in the batch with its relations, and the spec of its Project if it has one ([tracker.md](../venuta-mode/tracker.md)). The batch is refined when:
@@ -31,6 +39,8 @@ Then post the plan: which tickets run in which order, which run side by side, an
    - `workspaceStrategy`: `{ type: worktree, baseRef: origin/main, startFromOrigin: true, branch: <type>/ven-<n>-<slug> }`
    - `modelSelection`: the output of `node .claude/skills/venuta-setup-models/scripts/set-model.mjs --target coordinator`, with `providerInstanceId` passed as `instanceId`
    - `message`: the [ticket brief](#ticket-brief)
+
+   Then add it to the [group](#thread-group).
 2. **Report** in a few lines: what merged, what is running (thread links), what waits for the user. Then end your turn. Ticket threads wake you; never poll.
 3. **On "merged"**, confirm it on GitHub and that the ticket is Done in Linear, and run `git pull --ff-only` on `main`. Send a thread still running the changes that touch its files. Route the [leftovers](#leftovers). Go back to 1.
 4. **On any wake-up**, also check the other running threads. Nudge one that stopped without merging, reporting or asking the user something.
@@ -61,7 +71,7 @@ Fill in the ids and append the notes from finished tickets that bear on this one
 
 ## Leftovers
 
-Bugs and advisories that ticket threads leave behind go to one side thread, so they don't widen or hold up the batch. On the first one, launch `Leftovers: <Project, or the ticket ids>` in the project checkout with the same model; send later ones there. Its brief:
+Bugs and advisories that ticket threads leave behind go to one side thread, so they don't widen or hold up the batch. On the first one, launch `Leftovers: <Project, or the ticket ids>` in the project checkout with the same model and add it to the [group](#thread-group); send later ones there. Its brief:
 
 > Evaluate these leftovers; investigate and file only, no fixes. For each: reproduce the claim in a throwaway copy, judge severity, frequency and fix size, and look for duplicates in Linear. File what passes "Worth building" in `.claude/skills/venuta-mode/tracker.md`, and route it by that file's rule for bugs, linking two that change the same flow so one waits for the other. Report to the user in this thread, with each open question and ➡️ your answer; once they answer, mark the ticket ready. Send the orchestrator thread `<this thread's id>` the ids you filed. Delete the copies and their databases.
 
