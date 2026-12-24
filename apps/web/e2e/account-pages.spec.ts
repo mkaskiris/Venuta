@@ -88,6 +88,7 @@ test('a Person signs in with a code by keyboard', async ({ page, request }) => {
   await gotoHydrated(page, '/sign-in')
   await page.getByRole('button', { name: 'Use an email code' }).press('Enter')
   await mainButtonIs(page, 'Email me a code')
+  await shot('ask-for-code')
   await page.getByLabel('Email').fill(email)
   await page.keyboard.press('Enter')
   const field = page.getByLabel('6-digit code')
