@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { newEmail, password, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
-import { layoutShots } from './layout'
 import { codeFor } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
@@ -25,7 +24,7 @@ test('a visitor signs up with a code and a password, creates an Org, signs out a
   await setOwnClientIp(page)
 
   await gotoHydrated(page, '/sign-up')
-  await layoutShots(page, shot, 'sign-up')
+  await shot('sign-up')
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', { name: 'Email me a code' }).click()
   const field = page.getByLabel('6-digit code')
@@ -40,7 +39,7 @@ test('a visitor signs up with a code and a password, creates an Org, signs out a
 
   await expect(lastStep(page)).toBeVisible()
   await expect(page.getByLabel('Name')).toHaveValue('')
-  await layoutShots(page, shot, 'name-and-password')
+  await shot('name-and-password')
   await page.getByLabel('Name').fill('Ada Lovelace')
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Save and continue' }).click()
@@ -51,7 +50,7 @@ test('a visitor signs up with a code and a password, creates an Org, signs out a
   const slug = `acme-${randomUUID().slice(0, 8)}`
   await page.getByRole('link', { name: 'Create an organization' }).click()
   await expect(page.getByLabel('Support email')).toHaveValue(email)
-  await layoutShots(page, shot, 'new-org')
+  await shot('new-org')
   await page.getByLabel('Name').fill('Acme Events')
   await page.getByLabel('URL').fill(slug)
   await page.getByRole('button', { name: 'Create organization' }).click()
