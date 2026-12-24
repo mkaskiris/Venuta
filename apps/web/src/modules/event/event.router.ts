@@ -59,7 +59,7 @@ import {
 import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
-import { coverUrl, withCoverUrl } from '#/modules/event/cover-url'
+import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
 import {
   claimWaitingTickets,
@@ -102,11 +102,11 @@ const registeringErrors = {
 type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
 /** A public page's Event with its images' URLs instead of their keys. */
-function withImageUrls(context: ORPCContext, event: PublicPage) {
+function withPublicImageUrls(context: ORPCContext, event: PublicPage) {
   const { logo, ...org } = event.org
   return {
-    // Only blurred behind the page, so the small one does.
-    ...withCoverUrl(context, event, 'card'),
+    // The cover is only blurred behind the page, so the small one does.
+    ...withImageUrls(context, event, 'card'),
     org: { ...org, logoUrl: logoUrl(context, { logo }) },
     speakers: event.speakers.map((speaker) => withPhotoUrl(context, speaker)),
   }
@@ -127,7 +127,7 @@ export const event = {
   get: orgScopedWith({ code }).handler(async ({ context, input }) => {
     const found = await findEvent(context.getDb(), context.org.id, input.code)
     if (!found) throw new ORPCError('NOT_FOUND')
-    return withCoverUrl(context, found, 'page')
+    return withImageUrls(context, found)
   }),
 
   /**
@@ -139,7 +139,7 @@ export const event = {
     async ({ context, input }) => {
       const draft = await findDraftPreview(context.getDb(), context.org.id, input.code)
       if (!draft) throw new ORPCError('NOT_FOUND')
-      return { event: withImageUrls(context, draft) }
+      return { event: withPublicImageUrls(context, draft) }
     },
   ),
 
@@ -152,7 +152,7 @@ export const event = {
     const db = context.getDb()
     const published = await findPublishedEvent(db, input.code)
     if (!published) throw new ORPCError('NOT_FOUND')
-    const shown = withImageUrls(context, published)
+    const shown = withPublicImageUrls(context, published)
     if (!context.person) return { event: shown, viewer: null }
     const [membership, registration] = await Promise.all([
       findOrgMembership(db, published.org.slug, context.person.id),
@@ -447,7 +447,7 @@ export const event = {
   create: orgScopedWith({ event: eventFormInput }).handler(async ({ context, input }) => {
     if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
     const created = await createEvent(context.getDb(), context.org.id, input.event)
-    return withCoverUrl(context, created, 'page')
+    return withImageUrls(context, created)
   }),
 
   /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
@@ -483,7 +483,7 @@ export const event = {
             ),
         )
       }
-      return withCoverUrl(context, updated, 'page')
+      return withImageUrls(context, updated)
     }),
 
   /**
@@ -519,7 +519,7 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       const { key, version } = orThrow(result, errors)
-      return { url: coverUrl(context, key, 'page'), version }
+      return { url: managedImageUrl(context, input.slot, key), version }
     }),
 
   /** Publishes the Org's Draft Event with short code `code`, or moves a Published one back to Draft. */
@@ -538,7 +538,7 @@ export const event = {
         input.status,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      return withCoverUrl(context, orThrow(result, errors), 'page')
+      return withImageUrls(context, orThrow(result, errors))
     }),
 
   /**
@@ -586,7 +586,7 @@ export const event = {
           },
         )
       }
-      return withCoverUrl(context, cancelled, 'page')
+      return withImageUrls(context, cancelled)
     }),
 
   /** The Ticket Types of the Org's Event with short code `code`, first created first; an Event has a handful. */
@@ -806,7 +806,7 @@ export const event = {
         input.shown,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      return withCoverUrl(context, orThrow(result, errors), 'page')
+      return withImageUrls(context, orThrow(result, errors))
     }),
 
   /** Adds a Session with its Speakers to the agenda of the Org's Event with short code `code`. */

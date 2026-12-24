@@ -6,7 +6,7 @@ import { discardImage, storeImage } from '../images/stored-image.ts'
 import { closedToEdits } from './event.ts'
 import type { EventImageSlot } from './event-image-slot.ts'
 
-const keyColumns = { cover: 'coverKey' } as const satisfies Record<
+const keyColumns = { cover: 'coverKey', banner: 'bannerKey' } as const satisfies Record<
   EventImageSlot,
   keyof events.EventRow
 >
