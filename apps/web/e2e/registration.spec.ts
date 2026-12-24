@@ -14,6 +14,7 @@ import {
   startEvent,
   supportEmail,
 } from './arrange'
+import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport, settled } from './layout'
 import { codeFor, emailTo, linkInEmailTo } from './mailpit'
@@ -44,7 +45,7 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await shot('not-registered')
 
   await page.getByRole('button', { name: 'Register' }).click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
   await expect(page.getByText(joinLink)).toHaveCount(0)
   await expect(page.getByText(supportEmail)).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'View invoice' })).toHaveCount(0)
@@ -91,7 +92,7 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await shot('cancelled')
 
   await page.getByRole('button', { name: 'Register' }).click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
   await shot('registered-again')
 })
 
@@ -107,6 +108,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
 
   await gotoHydrated(page, `/events/${slug}`)
   await shot('signed-out')
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
   await page.getByRole('link', { name: 'Use a password' }).click()
   await expect(page).toHaveURL(/\/sign-in\?redirect=/)
   await expect(page.getByLabel('Password')).toBeVisible()
@@ -114,7 +116,7 @@ test('a signed-out visitor signs in from an Event and comes back to register', a
 
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
   await page.getByRole('button', { name: 'Register' }).click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
   await shot('registered')
 })
 
@@ -126,7 +128,7 @@ test('a visitor sees a full Event as sold out', async ({ page, request }) => {
 
   await gotoHydrated(page, `/events/${slug}`)
 
-  await expect(page.getByRole('region').getByText('Sold out')).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'Sold out' })).toBeDisabled()
   await expect(page.getByRole('link', { name: 'Use a password' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')
@@ -143,7 +145,7 @@ test('a signed-in Person sees a full Event as sold out, with nothing to register
 
   await gotoHydrated(page, `/events/${slug}`)
 
-  await expect(page.getByRole('region').getByText('Sold out')).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'Sold out' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
   await shot('sold-out')
@@ -158,15 +160,14 @@ test('a Buyer sees the new quantity limit after another Person takes a place', a
   await signInPage(page, 'Ada')
   const shot = screenshots(page)
   await gotoHydrated(page, `/events/${slug}`)
-  const quantity = page.getByRole('combobox', { name: 'Quantity for General admission' })
-  await quantity.selectOption('4')
+  await chooseTickets(page, 'General admission', 4)
   await shot('four-selected')
   await register(first, slug)
   await page.getByRole('button', { name: 'Register' }).click()
   await expect(page.getByRole('alert')).toContainText(/General admission.*3 left/)
   await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 })
-  await expect(quantity.getByRole('option')).toHaveText(['0', '1', '2', '3'])
-  await expect(quantity).toHaveValue('3')
+  await expect(quantityOf(page, 'General admission')).toHaveText('3')
+  await expect(oneMore(page, 'General admission')).toBeDisabled()
   await shot('updated-limit')
   await page.getByRole('button', { name: 'Register' }).click()
   await page.getByRole('link', { name: 'View your tickets' }).click()
@@ -185,7 +186,8 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   const shot = screenshots(page)
   const guest = newEmail()
   await gotoHydrated(page, `/events/${slug}`)
-  await page.getByRole('combobox', { name: 'Quantity for General admission' }).selectOption('2')
+  await chooseTickets(page, 'General admission', 2)
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
   const first = page.getByRole('group', { name: /Ticket 1/ })
   const second = page.getByRole('group', { name: /Ticket 2/ })
   await expect(first.getByLabel('Name')).toHaveValue('Ada King')
@@ -206,7 +208,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await second.getByLabel('Email').fill(guest)
   await expect(page.getByRole('alert')).toHaveCount(0)
   await submit.click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
   await page.getByRole('link', { name: 'View your tickets' }).click()
   const graceTicket = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(graceTicket.getByText('Unclaimed', { exact: true })).toBeVisible()
@@ -242,13 +244,15 @@ test('a Buyer fills in named tickets one at a time', async ({ page, request }) =
   const shot = screenshots(page)
   await gotoHydrated(page, `/events/${slug}`)
   await page.getByRole('button', { name: 'Get ticket' }).click()
-  const quantity = page.getByRole('combobox', { name: 'Quantity for General admission' })
+  const next = page.getByRole('button', { name: 'Continue · Free' })
+  const back = page.getByRole('button', { name: 'Back' })
   const row = (name: RegExp) => page.getByRole('button', { name })
   const fields = (ticket: number) =>
     page.getByRole('group', { name: `Ticket ${ticket} · General admission` })
   const submit = page.getByRole('button', { name: 'Register', exact: true })
   const lastRow = row(/^Ticket 3/)
 
+  await next.click()
   await expect(fields(1).getByLabel('Name')).toHaveValue('Ada King')
   await expect(row(/Ready|to fill in/)).toHaveCount(0)
   await expect(row(/^Next ticket$/)).toHaveCount(0)
@@ -256,7 +260,9 @@ test('a Buyer fills in named tickets one at a time', async ({ page, request }) =
   await settled(page)
   await shot('one-ticket')
 
-  await quantity.selectOption('3')
+  await back.click()
+  await chooseTickets(page, 'General admission', 3)
+  await next.click()
   await expect(row(/^Ada King.*Ready$/)).toHaveAttribute('aria-expanded', 'true')
   await expect(row(/^Ticket 2.*2 to fill in$/)).toHaveAttribute('aria-expanded', 'false')
   await expect(lastRow).toHaveAttribute('aria-expanded', 'false')
@@ -290,14 +296,16 @@ test('a Buyer fills in named tickets one at a time', async ({ page, request }) =
   await email.fill(newEmail())
   await expect(row(/^Grace Hopper.*Ready$/)).toBeVisible()
 
-  await quantity.selectOption('2')
+  await back.click()
+  await chooseTickets(page, 'General admission', 2)
+  await next.click()
   await expect(lastRow).toHaveCount(0)
   await expect(row(/^Ada King.*Ready$/)).toBeVisible()
   await expect(row(/^Grace Hopper.*Ready$/)).toBeVisible()
   await submit.scrollIntoViewIfNeeded()
   await shot('ready')
   await submit.click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
 })
 
 test('a named Attendee opens their email and claims their ticket by signing in with a code', async ({
@@ -345,6 +353,7 @@ test('a Person whose ticket arrived after sign-in claims it on their tickets pag
   await register(buyer, slug, [{ name: 'Grace', email }])
   const shot = screenshots(page)
   await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
   await expect(page.getByRole('group', { name: /Ticket 1/ }).getByLabel('Email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Register', exact: true }).click()
   const alert = page.getByRole('alert')
@@ -355,7 +364,7 @@ test('a Person whose ticket arrived after sign-in claims it on their tickets pag
   await expect(page.getByText('Your ticket', { exact: true })).toBeVisible()
   await shot('claimed-on-tickets-page')
   await page.getByRole('link', { name: 'View the Event' }).click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
 })
 
 test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads after a newer change', async ({
@@ -488,13 +497,14 @@ test('a signed-out visitor is offered tickets while the Event is running, until 
   await gotoHydrated(page, `/events/${slug}`)
   await page.getByRole('button', { name: 'Get ticket' }).click()
   await settled(page)
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
   await expect(page.getByText('Sign in to register')).toBeVisible()
-  await expect(page.getByText('Registration closed')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Registration closed')).toHaveCount(0)
   await shot('running')
 
   await endEvent(slug)
   await gotoHydrated(page, `/events/${slug}`)
-  await expect(page.getByText('Registration closed')).toBeVisible()
+  await expect(page.getByRole('main').getByText('Registration closed')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Get ticket' })).toHaveCount(0)
   await shot('ended')
 })
@@ -509,7 +519,7 @@ test('a Buyer registers, names one ticket and cancels another while the Event is
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/events/${slug}`)
-  await page.getByLabel('Quantity for General admission').selectOption('3')
+  await chooseTickets(page, 'General admission', 3)
   await shot('tickets-offered')
   await page.getByRole('button', { name: 'Register' }).click()
   await page.getByRole('link', { name: 'View your tickets' }).click()
@@ -546,7 +556,7 @@ test('a Buyer can still read tickets after the Event ends, without codes or acti
   await endEvent(slug)
   const shot = screenshots(page)
   await gotoHydrated(page, `/events/${slug}`)
-  await expect(page.getByText('Registration closed')).toBeVisible()
+  await expect(page.getByRole('main').getByText('Registration closed')).toBeVisible()
   await page.getByRole('link', { name: 'View your tickets' }).click()
   const tickets = page.getByRole('region', { name: 'Tickets' })
   await expect(tickets.getByRole('listitem')).toHaveCount(2)

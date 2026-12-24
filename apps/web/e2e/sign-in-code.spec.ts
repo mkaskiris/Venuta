@@ -1,4 +1,5 @@
 import { eventWithFreeTicketTypes, newEmail, publishedEvent, signedInPerson } from './arrange'
+import { chooseTickets, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
@@ -15,14 +16,11 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await gotoHydrated(page, `/events/${slug}`)
   const tickets = page.getByRole('region', { name: 'Tickets' })
   const address = tickets.getByLabel('Email')
-  await expect(address).toBeVisible()
-  const general = tickets.getByRole('combobox', { name: 'Quantity for General admission' })
-  const vip = tickets.getByRole('combobox', { name: 'Quantity for VIP' })
-  await general.selectOption('3')
-  await vip.selectOption('2')
-  await expect(general.getByRole('option')).toHaveCount(9)
+  await chooseTickets(tickets, 'General admission', 3)
+  await chooseTickets(tickets, 'VIP', 2)
   await shot('signed-out')
 
+  await tickets.getByRole('button', { name: 'Continue · Free' }).click()
   await address.fill(email)
   await tickets.getByRole('button', { name: 'Email me a code' }).click()
   const field = tickets.getByLabel('6-digit code')
@@ -43,8 +41,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await expect(
     page.getByRole('banner').getByRole('button', { name: email.slice(0, email.indexOf('@')) }),
   ).toBeVisible()
-  await expect(general).toHaveValue('3')
-  await expect(vip).toHaveValue('2')
+  await expect(tickets.getByText('3 × General admission, 2 × VIP')).toBeVisible()
   await tickets.scrollIntoViewIfNeeded()
   await shot('signed-in')
   await register.click()
@@ -59,9 +56,9 @@ test('a new visitor signs in by code without leaving the Event and can register'
   expect(confirmation.Text.match(/General admission/g)).toHaveLength(3)
   expect(confirmation.Text.match(/VIP/g)).toHaveLength(2)
   await page.getByRole('link', { name: 'View the Event' }).click()
-  await vip.selectOption('1')
+  await chooseTickets(tickets, 'VIP', 1)
   await tickets.getByRole('button', { name: 'Get more tickets' }).click()
-  await expect(vip).toHaveValue('0')
+  await expect(quantityOf(tickets, 'VIP')).toHaveText('0')
   await page.getByRole('link', { name: 'View your tickets' }).click()
   await expect(tickets.getByText('Unnamed', { exact: true })).toHaveCount(5)
   await expect(tickets.getByText('Order 2')).toBeVisible()
@@ -112,6 +109,7 @@ for (const screen of ['sign-in', 'Event']) {
     if (screen === 'Event') {
       const slug = await publishedEvent(request, { title: 'Tech Summit' })
       await gotoHydrated(page, `/events/${slug}`)
+      await page.getByRole('button', { name: 'Continue · Free' }).click()
     } else {
       await gotoHydrated(page, '/sign-in')
       await page.getByRole('button', { name: 'Use an email code' }).click()

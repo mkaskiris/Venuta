@@ -14,6 +14,7 @@ import {
   signInPage,
   testStripeAccount,
 } from './arrange'
+import { chooseTickets, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { gotoHydrated, refocus } from './session'
@@ -303,11 +304,9 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   const general = page.getByRole('listitem').filter({ hasText: 'General admission' })
   const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
   await expect(general).toContainText('Free')
-  await expect(
-    general.getByRole('combobox', { name: 'Quantity for General admission' }),
-  ).toBeVisible()
+  await expect(quantityOf(general, 'General admission')).toBeVisible()
   await expect(vip).toContainText(price)
-  await vip.getByRole('combobox', { name: 'Quantity for VIP' }).selectOption('1')
-  await expect(page.getByRole('button', { name: `Buy tickets · ${price}` })).toBeEnabled()
+  await chooseTickets(vip, 'VIP', 1)
+  await expect(page.getByRole('button', { name: `Pay ${price}` })).toBeEnabled()
   await shot('public-prices')
 })

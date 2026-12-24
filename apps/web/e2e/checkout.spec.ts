@@ -16,6 +16,7 @@ import {
   supportEmail,
   testStripeAccount,
 } from './arrange'
+import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
@@ -108,14 +109,14 @@ function ticketSection(page: Page) {
   const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
   return {
     vip,
-    buy: page.getByRole('button', { name: 'Buy tickets' }),
+    buy: page.getByRole('button', { name: /^Pay €/ }),
     acceptTerms: page.getByRole('checkbox', { name: "I accept the organizer's terms" }),
     refundPolicy: page.getByText("Refunds are at the organizer's discretion."),
   }
 }
 
 async function chooseVip(page: Page) {
-  await page.getByRole('combobox', { name: 'Quantity for VIP' }).selectOption('1')
+  await chooseTickets(page, 'VIP', 1)
 }
 
 /** Expects Stripe's terms line by its pay button, linking `url`, and scrolls to it. */
@@ -141,22 +142,20 @@ test('a guest buys three paid tickets with an emailed code and one Stripe Checko
   await setOwnClientIp(page)
   await gotoHydrated(page, `/events/${slug}`)
   const tickets = page.getByRole('region', { name: 'Tickets' })
-  const quantity = tickets.getByRole('combobox', { name: 'Quantity for VIP' })
-  await expect(quantity).toBeVisible()
-  await quantity.selectOption('3')
-  await expect(
-    tickets.getByRole('combobox', { name: 'Quantity for General admission' }),
-  ).toHaveValue('0')
+  await expect(tickets.getByRole('button', { name: 'Choose your tickets' })).toBeDisabled()
+  await chooseTickets(tickets, 'VIP', 3)
+  await expect(quantityOf(tickets, 'General admission')).toHaveText('0')
   await tickets.scrollIntoViewIfNeeded()
   await shot('three-paid-tickets')
 
+  await tickets.getByRole('button', { name: 'Continue · €363.00' }).click()
   await tickets.getByLabel('Email').fill(email)
   await tickets.getByRole('button', { name: 'Email me a code' }).click()
   await tickets.getByLabel('6-digit code').fill(await codeFor(email))
   await tickets.getByRole('button', { name: 'Sign in' }).click()
-  const buy = tickets.getByRole('button', { name: 'Buy tickets · €363.00' })
+  const buy = tickets.getByRole('button', { name: 'Pay €363.00' })
   await expect(buy).toBeEnabled()
-  await expect(quantity).toHaveValue('3')
+  await expect(tickets.getByText('3 × VIP')).toBeVisible()
   await buy.scrollIntoViewIfNeeded()
   await shot('signed-in')
   await buy.click()
@@ -193,10 +192,14 @@ test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout 
   await shot('paid-ticket-type')
   await expect(refundPolicy).toBeVisible()
   await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', terms)
-  await expect(buy).toBeDisabled()
+  await buy.click()
+  await expect(acceptTerms).toBeFocused()
+  await expect(acceptTerms).toHaveAccessibleDescription('Accept the terms to continue.')
+  await acceptTerms.scrollIntoViewIfNeeded()
+  await shot('terms-missing')
 
   await acceptTerms.check()
-  await expect(buy).toBeEnabled()
+  await expect(page.getByText('Accept the terms to continue.')).toHaveCount(0)
   await buy.scrollIntoViewIfNeeded()
   await shot('terms-accepted')
 
@@ -232,10 +235,10 @@ test('a Person buys from an Org without terms with no terms to accept', async ({
   await gotoHydrated(page, `/events/${slug}`)
   await chooseVip(page)
   await expect(vip).toContainText('€121.00')
-  const general = page.getByRole('combobox', { name: 'Quantity for General admission' })
-  await expect(general.getByRole('option')).toHaveCount(10)
-  await general.selectOption('1')
-  await expect(buy).toHaveText('Buy tickets · €121.00')
+  await chooseTickets(page, 'General admission', 9)
+  await expect(oneMore(page, 'VIP')).toBeDisabled()
+  await expect(oneMore(page, 'General admission')).toBeDisabled()
+  await expect(buy).toHaveText('Pay €121.00')
   await buy.scrollIntoViewIfNeeded()
   await shot('no-terms')
   await expect(refundPolicy).toBeVisible()
@@ -254,9 +257,9 @@ test('a Person with a free Registration sees no refund policy, though the Event 
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/events/${slug}`)
-  await page.getByRole('combobox', { name: 'Quantity for General admission' }).selectOption('1')
+  await chooseTickets(page, 'General admission', 1)
   await page.getByRole('button', { name: 'Register' }).click()
-  await expect(page.getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
   await expect(ticketSection(page).refundPolicy).toHaveCount(0)
   await shot('free-registered')
 })
@@ -282,7 +285,7 @@ test('a Person who left Checkout starts again, can no longer pay the old Checkou
   await page.locator(`a[href$="/events/${slug}"]`).click()
   await expect(page).toHaveURL(`/events/${slug}`)
   await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
-  await expect(page.getByText('Payment in progress')).toBeVisible()
+  await expect(panel(page).getByText('Payment in progress')).toBeVisible()
   const startAgain = page.getByRole('button', { name: 'Pay again' })
   await expect(startAgain).toBeEnabled()
   // The terms accepted on the first Checkout still count.
@@ -333,7 +336,6 @@ test('a Person who starts again after the Org changed its terms accepts the new 
   await chooseVip(page)
   await expect(page.getByRole('link', { name: 'terms' })).toHaveAttribute('href', newTerms)
   await expect(acceptTerms).not.toBeChecked()
-  await expect(buy).toBeDisabled()
   await shot('new-terms-required')
 
   await acceptTerms.check()
@@ -708,7 +710,7 @@ for (const [state, breakStripe] of [
     await expect(page.getByText(cannotTakePayments)).toBeVisible()
     // Nothing is held: the page offers the ticket again, not "Payment in progress".
     await expect(buy).toBeEnabled()
-    await expect(page.getByText('Payment in progress')).toHaveCount(0)
+    await expect(panel(page).getByText('Payment in progress')).toHaveCount(0)
     await shot('cannot-take-payments')
   })
 }
@@ -730,12 +732,12 @@ test('a Person who starts again is told the organizer can no longer take payment
   await connectStripe(org, goneAccount)
 
   await gotoHydrated(page, `/events/${slug}`)
-  await expect(page.getByText('Payment in progress')).toBeVisible()
+  await expect(panel(page).getByText('Payment in progress')).toBeVisible()
   await shot('payment-in-progress')
 
   await page.getByRole('button', { name: 'Pay again' }).click()
   await expect(page.getByText(cannotTakePayments)).toBeVisible()
-  await expect(page.getByText('Payment in progress')).toHaveCount(0)
+  await expect(panel(page).getByText('Payment in progress')).toHaveCount(0)
   await chooseVip(page)
   await expect(buy).toBeEnabled()
   await shot('start-again-refused')
