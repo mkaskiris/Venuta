@@ -9,7 +9,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, settled } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -31,6 +31,7 @@ function summit(request: APIRequestContext, capacity: number | null = null) {
   )
 }
 
+const seeTickets = (page: Page) => page.getByRole('button', { name: /^(Get ticket|See tickets)$/ })
 const panel = (page: Page) => page.getByRole('region', { name: 'Tickets' })
 
 /** Shoots `name` at desktop and phone widths, light and dark, scrolled to `target` if given. */
@@ -46,19 +47,22 @@ async function shootEveryLook(
   ] as const) {
     await page.setViewportSize(viewport)
     await fitsViewport(page)
+    await settled(page)
+    if (target && size === 'phone') await seeTickets(page).click()
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       // Buttons fade between schemes; shoot the settled colours.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+      await settled(page)
       if (target) await target.scrollIntoViewIfNeeded()
       await shot(`${name}-${size}-${colorScheme}`)
     }
   }
+  if (target) await page.keyboard.press('Escape')
   await page.setViewportSize(desktop)
   await page.emulateMedia({ colorScheme: null })
 }
 
-test('a visitor sees the Event’s poster, ticket stub, time, venue, host and description', async ({
+test('a visitor sees the Event’s ticket, time, venue, host and description', async ({
   page,
   request,
 }) => {
@@ -70,10 +74,9 @@ test('a visitor sees the Event’s poster, ticket stub, time, venue, host and de
 
   await expect(page.getByRole('heading', { level: 1, name: 'Tech Summit' })).toBeVisible()
   await expect(page.getByText('Conference · In person')).toBeVisible()
-  const stub = page.locator('[data-slot="stub-panel"]')
-  await expect(stub).toContainText('Acme Events')
-  await expect(stub).toContainText('20 May')
-  await expect(stub).toContainText('2099')
+  const front = page.locator('[data-slot="ticket"]:visible')
+  await expect(front).toHaveCount(1)
+  await expect(front).toHaveText(/Acme Events.*General admission.*20.*May.*Wed · 2099/)
   await expect(page.getByText(/May 20, 2099, 9:00\sAM GMT\+3/)).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(page.getByText('Vasilissis Sofias, Athens')).toBeVisible()
@@ -177,9 +180,13 @@ test.describe('on a 390px phone', () => {
       phone.width,
     )
     const heading = await page.getByRole('heading', { level: 1 }).boundingBox()
+    const stack = await page.getByRole('radiogroup', { name: 'Ticket types' }).boundingBox()
+    // One column: the ticket comes first, above the headline.
+    expect((stack?.y ?? 0) + (stack?.height ?? 0)).toBeLessThan(heading?.y ?? 0)
+
+    await expect(panel(page)).toBeHidden()
+    await seeTickets(page).click()
     const tickets = await panel(page).boundingBox()
-    // One column: the ticket panel sits below the headline, not beside it.
-    expect(tickets?.y).toBeGreaterThan((heading?.y ?? 0) + (heading?.height ?? 0))
     expect((tickets?.x ?? 0) + (tickets?.width ?? 0)).toBeLessThanOrEqual(phone.width)
 
     const button = panel(page).getByRole('button', { name: 'Register' })

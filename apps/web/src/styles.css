@@ -188,3 +188,170 @@
     @apply underline underline-offset-2;
   }
 }
+
+/* The stack of tickets on an Event's page: the chosen one in front, two showing behind, the rest hidden. */
+@layer components {
+  .ticket-stack {
+    --pull: 30%;
+    position: relative;
+    z-index: 1;
+    aspect-ratio: 4 / 6.6;
+    touch-action: pan-y;
+    user-select: none;
+  }
+
+  .ticket-slot {
+    position: absolute;
+    inset: 0;
+    perspective: 1100px;
+  }
+
+  .ticket-slot[data-position='0'] {
+    z-index: 3;
+  }
+
+  .ticket-slot[data-position='1'] {
+    z-index: 2;
+    transform: translate(11px, -7px) rotate(4.5deg) scale(0.97);
+  }
+
+  .ticket-slot:is([data-position='2'], [data-position='3']) {
+    z-index: 1;
+    transform: translate(-11px, -5px) rotate(-4deg) scale(0.96);
+  }
+
+  .ticket-slot[data-position='3'] {
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* A band of light across the ticket, out of sight until the mouse or the pull moves it. */
+  .ticket-face::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, #fff0 38%, #fff9 48%, #fffc 50%, #fff9 52%, #fff0 62%)
+      120% 0 / 300% 100% no-repeat;
+    mix-blend-mode: soft-light;
+  }
+
+  @media (width >= 64rem) {
+    .ticket-stack {
+      --pull: 58%;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ticket-slot {
+      transition:
+        transform 0.5s cubic-bezier(0.3, 1.2, 0.5, 1),
+        opacity 0.5s;
+    }
+
+    .ticket-slot[data-pulled] {
+      animation: ticket-pull 0.68s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .ticket-slot[data-pulled] .ticket-face::after {
+      animation: ticket-shine 1.1s 0.3s ease-out;
+    }
+
+    .ticket-tilt {
+      transition: transform 0.6s cubic-bezier(0.3, 1.3, 0.5, 1);
+    }
+
+    .ticket-slot[data-position='0'] .ticket-tilt {
+      transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    }
+
+    .ticket-slot[data-position='0']:hover .ticket-tilt {
+      transition-duration: 0.12s;
+    }
+
+    .ticket-slot[data-position='0'] .ticket-face::after {
+      background-position-x: var(--shine, 120%);
+    }
+
+    .ticket-sheet,
+    .ticket-sheet::backdrop {
+      transition:
+        translate 0.42s cubic-bezier(0.2, 0.9, 0.3, 1),
+        opacity 0.3s,
+        display 0.42s allow-discrete,
+        overlay 0.42s allow-discrete;
+    }
+  }
+
+  /* The ticket choice, below the width where it is part of the page. */
+  @media (width < 64rem) {
+    .ticket-sheet {
+      translate: 0 100%;
+    }
+
+    .ticket-sheet::backdrop {
+      background: #05070cb0;
+      opacity: 0;
+    }
+
+    .ticket-sheet[open] {
+      translate: 0;
+    }
+
+    .ticket-sheet[open]::backdrop {
+      opacity: 1;
+    }
+
+    @starting-style {
+      .ticket-sheet[open] {
+        translate: 0 100%;
+      }
+
+      .ticket-sheet[open]::backdrop {
+        opacity: 0;
+      }
+    }
+
+    /* The page behind an open sheet stays put, and a focused control stops above the ticket bar. */
+    html:has(.ticket-sheet[open]) {
+      overflow: hidden;
+    }
+
+    html:has([data-slot='ticket-bar']) {
+      scroll-padding-bottom: 6rem;
+    }
+  }
+}
+
+/* The ticket leaves the stack sideways from behind, then comes down in front of it. */
+@keyframes ticket-pull {
+  0% {
+    z-index: 1;
+    transform: translate(11px, -7px) rotate(4.5deg) scale(0.97);
+  }
+
+  45% {
+    z-index: 1;
+    transform: translate(var(--pull), -5%) rotate(11deg);
+  }
+
+  46% {
+    z-index: 5;
+  }
+
+  100% {
+    z-index: 5;
+    transform: none;
+  }
+}
+
+@keyframes ticket-shine {
+  from {
+    background-position-x: 120%;
+  }
+
+  to {
+    background-position-x: -20%;
+  }
+}

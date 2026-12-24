@@ -54,7 +54,7 @@ async function imagesDrawn(page: Page) {
     .toBe(true)
 }
 
-test('an owner creates an Event in two steps, and visitors see its cover', async ({
+test('an owner creates an Event in two steps, and its cover colours the public page', async ({
   page,
   browser,
 }) => {
@@ -130,12 +130,9 @@ test('an owner creates an Event in two steps, and visitors see its cover', async
 
   const visitor = await (await browser.newContext()).newPage()
   await gotoHydrated(visitor, new URL(publicPath ?? '', page.url()).href)
-  const cover = visitor.getByRole('main').locator('[data-slot=event-cover]')
-  await expect(cover).toBeVisible()
+  await expect(visitor.locator('[data-slot=cover-glow]')).toBeVisible()
+  await expect(visitor.locator('[data-slot=event-cover]')).toHaveCount(0)
   await expect(visitor.getByRole('main').locator('[data-slot=org-logo]')).toBeVisible()
-  await expect(visitor.locator('[data-slot="stub-panel"]')).toHaveCount(0)
-  const shown = await savedImage(cover)
-  expectColors(shown.corners, [red, green, blue, yellow])
   await visitor.context().close()
 
   await page.emulateMedia({ colorScheme: null })

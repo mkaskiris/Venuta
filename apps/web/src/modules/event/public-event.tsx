@@ -1,28 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClientOnly, Link } from '@tanstack/react-router'
 import { maxTicketsPerOrder } from '@venuta/core/rules'
+import { CalendarDays, MapPin, Video } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent, CardHeader, CardPerforation, StubPanel } from '#/components/ui/card'
+import { CardContent, CardHeader, CardPerforation } from '#/components/ui/card'
 import { Headline } from '#/components/ui/headline'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { CoverImage } from '#/modules/event/cover-image'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { PublicAgenda } from '#/modules/event/public-agenda'
 import { PublicSpeakers } from '#/modules/event/public-speakers'
+import { TicketSwatch } from '#/modules/event/ticket'
+import { TicketSheet, useTicketSheet } from '#/modules/event/ticket-sheet'
+import { type Stack, StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
 import { useResetSession } from '#/modules/identity/auth-card'
 import { CodeSignIn } from '#/modules/identity/code-sign-in'
 import { OrgLogo } from '#/modules/organization/org-logo'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
-import { getLocale } from '#/paraglide/runtime'
 
 type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
@@ -38,153 +40,190 @@ export function PublicEvent({
   preview?: boolean
 }) {
   const { event, viewer } = page
-  const { location, timeZone } = event
+  const { location } = event
+  const stack = useTicketStack(event.ticketTypes)
+  const sheet = useTicketSheet()
   const cancelled = event.status === 'cancelled'
   const ended = !cancelled && hasPassed(event.endsAt)
   const format =
     location.kind === 'in_person' ? m.events_location_in_person() : m.events_location_online()
+  const sellsTickets = !cancelled && !ended
 
   return (
-    <main className="mx-auto max-w-6xl px-4 wrap-anywhere sm:px-8">
-      <section
-        className={`grid gap-8 border-b py-8 lg:gap-12 ${event.coverUrl ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_26rem]'}`}
-      >
-        <div className="flex min-w-0 flex-col justify-end gap-4">
-          <p className="text-sm font-semibold text-accent-foreground">
-            {[event.category, format].filter(Boolean).join(' · ')}
-          </p>
-          <Headline>{event.title}</Headline>
-          {cancelled ? <StatusText variant="cancelled" /> : null}
-          {ended ? <p className="font-semibold">{m.events_public_ended()}</p> : null}
-          {(ended || cancelled) && viewer?.hasTickets ? (
-            <TicketsLink slug={event.slug} registered={viewer.registered} />
-          ) : null}
-        </div>
-        {event.coverUrl ? (
-          <CoverImage src={event.coverUrl} />
-        ) : (
-          <TicketStub startsAt={event.startsAt} timeZone={timeZone} orgName={event.org.name} />
-        )}
-      </section>
-      <div className="grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-x-12">
-        <dl className="grid gap-x-8 gap-y-4 border-b pb-8 sm:grid-cols-2 [&_dd]:whitespace-pre-line [&_dt]:text-[13px] [&_dt]:font-medium [&_dt]:text-muted-foreground">
-          <div>
-            <dt>{m.events_field_starts_at()}</dt>
-            <dd>
-              {formatInZone(event.startsAt, timeZone)}
-              <ClientOnly>
-                <ViewerTimeText instant={event.startsAt} timeZone={timeZone} />
-              </ClientOnly>
-            </dd>
+    <>
+      {event.coverUrl ? <CoverGlow src={event.coverUrl} /> : null}
+      {/* Clipped, because a ticket leaving the stack can reach past a phone's edge. */}
+      <div className="flex min-h-[calc(100dvh-4.25rem)] flex-col overflow-x-clip">
+        <main className="mx-auto grid w-full max-w-6xl gap-x-15 px-5 pt-4 pb-10 wrap-anywhere sm:px-8 lg:grid-cols-[22rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:pt-10">
+          <div className="mx-auto mb-7 w-62.5 lg:w-full">
+            <TicketStack stack={stack} event={event} />
+            <div className="mt-5 lg:hidden">
+              <StackDots stack={stack} />
+            </div>
           </div>
-          <div>
-            <dt>{m.events_field_ends_at()}</dt>
-            <dd>
-              {formatInZone(event.endsAt, timeZone)}
-              <ClientOnly>
-                <ViewerTimeText instant={event.endsAt} timeZone={timeZone} />
-              </ClientOnly>
-            </dd>
-          </div>
-          {location.kind === 'in_person' ? (
-            <>
-              <div>
-                <dt>{m.events_field_venue_name()}</dt>
-                <dd>{location.venueName}</dd>
+          <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-9 lg:row-span-2">
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-accent-foreground">
+                  {[event.category, format].filter(Boolean).join(' · ')}
+                </p>
+                <Headline>{event.title}</Headline>
+                {cancelled ? <StatusText variant="cancelled" /> : null}
+                {ended ? <p className="font-semibold">{m.events_public_ended()}</p> : null}
+                {!sellsTickets && viewer?.hasTickets ? (
+                  <TicketsLink slug={event.slug} registered={viewer.registered} />
+                ) : null}
               </div>
-              <div>
-                <dt>{m.events_field_address()}</dt>
-                <dd>{location.address}</dd>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <dt>{m.events_field_location()}</dt>
-                <dd>{m.events_location_online()}</dd>
-              </div>
-              {viewer?.joinLink ? (
-                <div>
-                  <dt>{m.events_field_url()}</dt>
-                  <dd className="wrap-anywhere">
-                    <a href={viewer.joinLink} target="_blank" rel="noreferrer">
-                      {viewer.joinLink}
-                    </a>
-                  </dd>
+              <WhenAndWhere event={event} joinLink={viewer?.joinLink} />
+            </div>
+            {sellsTickets ? (
+              <TicketSheet dialog={sheet.dialog}>
+                <div className="mx-auto mt-4 w-35 lg:hidden">
+                  <TicketStack stack={stack} event={event} />
                 </div>
-              ) : null}
-            </>
-          )}
-        </dl>
-        {cancelled || ended ? null : (
-          <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1 lg:self-start">
-            <Registration key={event.shortCode} page={page} preview={preview} />
+                <Registration key={event.shortCode} page={page} preview={preview} stack={stack} />
+              </TicketSheet>
+            ) : null}
+            {event.description ? (
+              <section className="space-y-3">
+                <h2 className="text-2xl">{m.events_public_about()}</h2>
+                <p className="max-w-[60ch] whitespace-pre-line">{event.description}</p>
+              </section>
+            ) : null}
+            <PublicSpeakers speakers={event.speakers} eventSlug={preview ? null : event.slug} />
+            <PublicAgenda event={event} linked={!preview} />
           </div>
-        )}
-        {event.description ? (
-          <section className="space-y-3">
-            <h2 className="text-2xl">{m.events_public_about()}</h2>
-            <p className="max-w-[60ch] whitespace-pre-line">{event.description}</p>
-          </section>
-        ) : null}
-        <PublicSpeakers speakers={event.speakers} eventSlug={preview ? null : event.slug} />
-        <PublicAgenda event={event} linked={!preview} />
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-          <div className="flex items-center gap-3">
-            <OrgLogo org={event.org} size="md" />
-            <p className="text-sm">
-              <span className="block text-[13px] text-muted-foreground">
-                {m.events_public_hosted_by()}
-              </span>{' '}
-              <span className="font-semibold">{event.org.name}</span>
+          <div className="mt-9 flex flex-wrap items-center justify-between gap-4 self-start border-t pt-5 lg:mt-0 lg:border-0 lg:pt-0">
+            <div className="flex min-w-0 items-center gap-3">
+              <OrgLogo org={event.org} size="md" />
+              <p className="min-w-0 text-sm">
+                <span className="block text-[13px] text-muted-foreground">
+                  {m.events_public_hosted_by()}
+                </span>{' '}
+                <span className="font-semibold">{event.org.name}</span>
+              </p>
+            </div>
+            {viewer?.member ? (
+              <Link
+                to="/orgs/$orgSlug/events/$slug"
+                params={{ orgSlug: event.org.slug, slug: event.slug }}
+                className="text-sm"
+              >
+                {m.events_public_manage()}
+              </Link>
+            ) : null}
+          </div>
+        </main>
+        {sellsTickets && stack.chosen ? (
+          // Sticky and not fixed, so at the end of the page it sits below the last content.
+          <div
+            data-slot="ticket-bar"
+            className="sticky bottom-0 z-20 mt-auto flex items-center gap-3 border-t bg-background/82 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-sm backdrop-blur-lg lg:hidden"
+          >
+            <TicketSwatch look={stack.chosen.look} />
+            <p className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{stack.chosen.name}</span>
+              <span className="text-muted-foreground">
+                {stack.chosen.soldOut
+                  ? m.registration_sold_out()
+                  : priceLabel(stack.chosen.priceCents, event.currency)}
+              </span>
             </p>
+            <Button size="lg" onClick={sheet.show}>
+              {event.soldOut ||
+              hasPassed(event.startsAt) ||
+              viewer?.hasTickets ||
+              viewer?.paymentPending
+                ? m.events_public_see_tickets()
+                : m.events_public_get_ticket()}
+            </Button>
           </div>
-          {viewer?.member ? (
-            <Link
-              to="/orgs/$orgSlug/events/$slug"
-              params={{ orgSlug: event.org.slug, slug: event.slug }}
-              className="text-sm"
-            >
-              {m.events_public_manage()}
-            </Link>
-          ) : null}
-        </div>
+        ) : null}
       </div>
-    </main>
+    </>
   )
 }
 
-/** The header of an Event without a cover: a ticket stub with the Org, the start date and its time. */
-function TicketStub({
-  startsAt,
-  timeZone,
-  orgName,
-}: {
-  startsAt: Date
-  timeZone: string
-  orgName: string
-}) {
-  const at = new Date(startsAt)
-  const part = (options: Intl.DateTimeFormatOptions) =>
-    at.toLocaleString(getLocale(), { ...options, timeZone })
-  const stamp = 'flex justify-between gap-3 text-[13px] font-semibold tracking-[0.09em] uppercase'
+/**
+ * The colours of an Event's cover, blurred behind the top of the page and its header. The middle
+ * layer lifts a cover's dark parts in light mode and holds back its bright ones in dark mode, so
+ * every text colour of the page stays readable over any cover.
+ */
+function CoverGlow({ src }: { src: string }) {
   return (
-    <StubPanel barcode className="min-h-64">
-      <p className={`${stamp} border-b border-current pb-3`}>
-        <span className="truncate">{orgName}</span>
-      </p>
-      <p className="text-center font-ticket text-[clamp(4.5rem,20vw,6.5rem)] leading-none whitespace-nowrap uppercase">
-        {part({ day: 'numeric' })} {part({ month: 'short' })}
-      </p>
-      <p className={`${stamp} border-t border-current pt-3`}>
-        <span>
-          {part({ weekday: 'short' })} · {part({ year: 'numeric' })}
-        </span>
-        <span>{part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span>
-      </p>
-    </StubPanel>
+    <div
+      aria-hidden="true"
+      data-slot="cover-glow"
+      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-190 overflow-hidden mask-[linear-gradient(#000_40%,#0000)]"
+    >
+      <div
+        className="absolute -inset-40 bg-cover bg-center blur-[70px] saturate-150"
+        style={{ backgroundImage: `url(${JSON.stringify(src)})` }}
+      />
+      <div className="absolute inset-0 bg-[#a0a0a0] mix-blend-lighten dark:bg-[#808080] dark:mix-blend-darken" />
+      <div className="absolute inset-0 bg-background/74 dark:bg-background/56" />
+    </div>
   )
 }
+
+function WhenAndWhere({
+  event: { startsAt, endsAt, timeZone, location },
+  joinLink,
+}: {
+  event: PublishedEventPage['event']
+  joinLink: string | null | undefined
+}) {
+  const online = location.kind === 'online'
+  return (
+    <dl className="grid gap-3 text-sm [&_dd]:min-w-0 [&>div]:grid [&>div]:grid-cols-[auto_minmax(0,1fr)] [&>div]:gap-x-3.5 [&>div]:items-center">
+      <div>
+        <dt className={iconTile}>
+          <CalendarDays aria-hidden className="size-5" />
+          <span className="sr-only">{m.events_public_when()}</span>
+        </dt>
+        <dd>
+          <span className="block text-[15px] font-semibold">
+            {formatInZone(startsAt, timeZone)}
+          </span>
+          <span className="block text-muted-foreground">
+            {m.events_public_until({ time: formatInZone(endsAt, timeZone) })}
+          </span>
+          <ClientOnly>
+            <ViewerTimeText startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
+          </ClientOnly>
+        </dd>
+      </div>
+      <div>
+        <dt className={iconTile}>
+          {online ? (
+            <Video aria-hidden className="size-5" />
+          ) : (
+            <MapPin aria-hidden className="size-5" />
+          )}
+          <span className="sr-only">{m.events_public_where()}</span>
+        </dt>
+        <dd>
+          <span className="block text-[15px] font-semibold">
+            {online ? m.events_location_online() : location.venueName}
+          </span>
+          {online ? (
+            joinLink && (
+              <a href={joinLink} target="_blank" rel="noreferrer">
+                {joinLink}
+              </a>
+            )
+          ) : (
+            <span className="block whitespace-pre-line text-muted-foreground">
+              {location.address}
+            </span>
+          )}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
+const iconTile = 'grid size-10.5 place-items-center rounded-md border bg-muted'
 
 function TicketsLink({ slug, registered }: { slug: string; registered: boolean }) {
   return (
@@ -213,13 +252,16 @@ function hasPassed(instant: Date) {
 function Registration({
   page: { event, viewer },
   preview,
+  stack,
 }: {
   page: PublishedEventPage
   preview: boolean
+  stack: Stack
 }) {
   const queryClient = useQueryClient()
   const resetSession = useResetSession()
   const headingId = useId()
+  const rowGroup = useId()
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
@@ -357,167 +399,204 @@ function Registration({
   }
 
   return (
-    <section aria-labelledby={headingId}>
-      <Card>
-        <CardHeader>
-          <h2 id={headingId} className="text-2xl">
-            {m.events_public_tickets()}
-          </h2>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {viewer?.hasTickets ? (
-            <TicketsLink slug={event.slug} registered={viewer.registered} />
-          ) : null}
-          {viewer && (!viewer.registered || viewer.paymentPending) ? status() : null}
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 py-5">
+      <CardHeader>
+        <h2 id={headingId} className="text-2xl">
+          {m.events_public_tickets()}
+        </h2>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {viewer?.hasTickets ? (
+          <TicketsLink slug={event.slug} registered={viewer.registered} />
+        ) : null}
+        {viewer && (!viewer.registered || viewer.paymentPending) ? status() : null}
+        <div role="radiogroup" aria-label={m.ticket_types_title()} className="-mx-6">
           <ul className="divide-y border-y">
             {event.ticketTypes.map((ticketType) => (
-              <li
+              <TicketTypeRow
                 key={ticketType.id}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 py-4"
+                ticketType={ticketType}
+                price={priceLabel(ticketType.priceCents, event.currency)}
+                group={rowGroup}
+                chosen={ticketType === stack.chosen}
+                onChoose={() => stack.choose(ticketType.id)}
               >
-                <div className="min-w-0">
-                  <p className="font-semibold wrap-anywhere">{ticketType.name}</p>
-                  {ticketType.description ? (
-                    <p className="text-sm whitespace-pre-line text-muted-foreground wrap-anywhere">
-                      {ticketType.description}
-                    </p>
-                  ) : null}
-                </div>
-                <p className="text-lg font-bold tracking-[-0.02em]">
-                  {priceLabel(ticketType.priceCents, event.currency)}
-                </p>
                 {ticketType.soldOut ? (
                   // A sold-out Event says so once, above.
                   event.soldOut ? null : (
-                    <p className="col-span-2 text-sm font-semibold">{m.registration_sold_out()}</p>
+                    <p className="font-semibold text-muted-foreground">
+                      {m.registration_sold_out()}
+                    </p>
                   )
                 ) : picking && quantities[ticketType.id] !== undefined ? (
-                  <div className="col-span-2">
-                    <QuantityPicker
-                      ticketType={ticketType}
-                      value={quantities[ticketType.id] ?? 0}
-                      total={total}
-                      disabled={pending || preview}
-                      onChange={(value) => setSelected({ ...quantities, [ticketType.id]: value })}
-                    />
-                  </div>
+                  <QuantityPicker
+                    ticketType={ticketType}
+                    value={quantities[ticketType.id] ?? 0}
+                    total={total}
+                    disabled={pending || preview}
+                    onChange={(value) => {
+                      setSelected({ ...quantities, [ticketType.id]: value })
+                      if (value > 0) stack.choose(ticketType.id)
+                    }}
+                  />
                 ) : null}
-              </li>
+              </TicketTypeRow>
             ))}
           </ul>
-          {error ? (
-            <Alert variant="destructive">
-              <AlertDescription>
-                <span className="wrap-anywhere">{error}</span>
-                {isCode(register.error, 'TICKET_UNCLAIMED') ? (
-                  <TicketsLink slug={event.slug} registered={false} />
-                ) : null}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {picking && available.length ? (
-            <form
-              className="grid gap-3"
-              onSubmit={(submit) => {
-                submit.preventDefault()
-                if (!viewer || pending) return
-                startAgain.reset()
-                register.mutate({
-                  code: event.shortCode,
-                  tickets: selection.map(({ places, ...ticket }) => ({
-                    ...ticket,
-                    attendees: event.namedTickets
-                      ? places.map((place) => place.attendee)
-                      : undefined,
-                  })),
-                  additional: viewer.registered,
-                  acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
-                  needsInvoice: paid && needsInvoice,
-                })
-              }}
-            >
-              <p className="text-sm text-muted-foreground">
-                {event.namedTickets
-                  ? m.registration_named_hint({ limit: maxTicketsPerOrder })
-                  : viewer?.registered
-                    ? m.registration_additional_hint()
-                    : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
-              </p>
-              {places.map(({ key, type, attendee }, index) => (
-                <fieldset key={key} disabled={pending} className="grid min-w-0 gap-2 border-t py-2">
-                  <legend className="pr-2 text-sm font-semibold wrap-anywhere">
-                    {m.registration_ticket_heading({ ticket: index + 1, type })}
-                  </legend>
-                  <Label htmlFor={`${key}-name`}>{m.attendees_name()}</Label>
-                  <Input
-                    id={`${key}-name`}
-                    required
-                    pattern=".*\S.*"
-                    maxLength={100}
-                    autoComplete="off"
-                    value={attendee.name}
-                    onChange={(change) =>
-                      setDetails({ ...details, [key]: { ...attendee, name: change.target.value } })
-                    }
-                  />
-                  <Label htmlFor={`${key}-email`}>{m.attendees_email()}</Label>
-                  <Input
-                    id={`${key}-email`}
-                    required
-                    type="email"
-                    maxLength={254}
-                    autoComplete="off"
-                    value={attendee.email}
-                    onChange={(change) =>
-                      setDetails({ ...details, [key]: { ...attendee, email: change.target.value } })
-                    }
-                  />
-                </fieldset>
-              ))}
-              {viewer && asksTerms ? (
-                <Label>
-                  <input
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(change) =>
-                      setAcceptedTermsUrl(change.target.checked ? termsUrl : null)
-                    }
-                  />
-                  <span>
-                    {m.registration_terms_accept()}{' '}
-                    <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer">
-                      {m.registration_terms_link()}
-                    </a>
-                  </span>
-                </Label>
+        </div>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <span className="wrap-anywhere">{error}</span>
+              {isCode(register.error, 'TICKET_UNCLAIMED') ? (
+                <TicketsLink slug={event.slug} registered={false} />
               ) : null}
-              {viewer && paid ? (
-                <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />
-              ) : null}
-              {viewer || preview ? (
-                <Button
-                  size="lg"
-                  disabled={preview || pending || total === 0 || (asksTerms && !acceptedTerms)}
-                  type="submit"
-                >
-                  {submitLabel()}
-                </Button>
-              ) : null}
-            </form>
-          ) : null}
-          {!viewer ? status() : null}
-        </CardContent>
-        {sellsPaid || showsRefundPolicy ? (
-          <>
-            <CardPerforation />
-            <CardContent className="space-y-2 text-sm text-muted-foreground">
-              {sellsPaid ? <p>{m.registration_prices_include_vat()}</p> : null}
-              {showsRefundPolicy ? <p>{m.registration_refund_policy()}</p> : null}
-            </CardContent>
-          </>
+            </AlertDescription>
+          </Alert>
         ) : null}
-      </Card>
+        {picking && available.length ? (
+          <form
+            className="grid gap-3"
+            onSubmit={(submit) => {
+              submit.preventDefault()
+              if (!viewer || pending) return
+              startAgain.reset()
+              register.mutate({
+                code: event.shortCode,
+                tickets: selection.map(({ places, ...ticket }) => ({
+                  ...ticket,
+                  attendees: event.namedTickets ? places.map((place) => place.attendee) : undefined,
+                })),
+                additional: viewer.registered,
+                acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
+                needsInvoice: paid && needsInvoice,
+              })
+            }}
+          >
+            <p className="text-sm text-muted-foreground">
+              {event.namedTickets
+                ? m.registration_named_hint({ limit: maxTicketsPerOrder })
+                : viewer?.registered
+                  ? m.registration_additional_hint()
+                  : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
+            </p>
+            {places.map(({ key, type, attendee }, index) => (
+              <fieldset key={key} disabled={pending} className="grid min-w-0 gap-2 border-t py-2">
+                <legend className="pr-2 text-sm font-semibold wrap-anywhere">
+                  {m.registration_ticket_heading({ ticket: index + 1, type })}
+                </legend>
+                <Label htmlFor={`${key}-name`}>{m.attendees_name()}</Label>
+                <Input
+                  id={`${key}-name`}
+                  required
+                  pattern=".*\S.*"
+                  maxLength={100}
+                  autoComplete="off"
+                  value={attendee.name}
+                  onChange={(change) =>
+                    setDetails({ ...details, [key]: { ...attendee, name: change.target.value } })
+                  }
+                />
+                <Label htmlFor={`${key}-email`}>{m.attendees_email()}</Label>
+                <Input
+                  id={`${key}-email`}
+                  required
+                  type="email"
+                  maxLength={254}
+                  autoComplete="off"
+                  value={attendee.email}
+                  onChange={(change) =>
+                    setDetails({ ...details, [key]: { ...attendee, email: change.target.value } })
+                  }
+                />
+              </fieldset>
+            ))}
+            {viewer && asksTerms ? (
+              <Label>
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(change) =>
+                    setAcceptedTermsUrl(change.target.checked ? termsUrl : null)
+                  }
+                />
+                <span>
+                  {m.registration_terms_accept()}{' '}
+                  <a href={termsUrl ?? undefined} target="_blank" rel="noreferrer">
+                    {m.registration_terms_link()}
+                  </a>
+                </span>
+              </Label>
+            ) : null}
+            {viewer && paid ? (
+              <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} />
+            ) : null}
+            {viewer || preview ? (
+              <Button
+                size="lg"
+                disabled={preview || pending || total === 0 || (asksTerms && !acceptedTerms)}
+                type="submit"
+              >
+                {submitLabel()}
+              </Button>
+            ) : null}
+          </form>
+        ) : null}
+        {!viewer ? status() : null}
+      </CardContent>
+      {sellsPaid || showsRefundPolicy ? (
+        <>
+          <CardPerforation />
+          <CardContent className="space-y-2 text-sm text-muted-foreground">
+            {sellsPaid ? <p>{m.registration_prices_include_vat()}</p> : null}
+            {showsRefundPolicy ? <p>{m.registration_refund_policy()}</p> : null}
+          </CardContent>
+        </>
+      ) : null}
     </section>
+  )
+}
+
+/** A Ticket Type in the list, its look beside its name. Pressing it anywhere brings its ticket to the front. */
+function TicketTypeRow({
+  ticketType: { name, description, look },
+  price,
+  group,
+  chosen,
+  onChoose,
+  children,
+}: {
+  ticketType: PublishedEventPage['event']['ticketTypes'][number]
+  price: string
+  group: string
+  chosen: boolean
+  onChoose: () => void
+  children: ReactNode
+}) {
+  return (
+    <li
+      className={`relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-6 py-3.5 text-sm has-[[type=radio]:focus-visible]:outline-2 has-[[type=radio]:focus-visible]:-outline-offset-2 has-[[type=radio]:focus-visible]:outline-ring ${chosen ? 'bg-primary/12' : ''}`}
+    >
+      <TicketSwatch look={look} />
+      <div className="min-w-0 wrap-anywhere">
+        <label className="cursor-pointer text-[15px] font-semibold after:absolute after:inset-0">
+          <input
+            type="radio"
+            name={group}
+            checked={chosen}
+            onChange={onChoose}
+            className="sr-only"
+          />
+          {name}
+        </label>
+        {description ? (
+          <p className="whitespace-pre-line text-muted-foreground">{description}</p>
+        ) : null}
+      </div>
+      <p className="text-lg font-bold tracking-[-0.02em]">{price}</p>
+      {/* Above the label, which covers the row. */}
+      {children ? <div className="relative min-w-17">{children}</div> : null}
+    </li>
   )
 }
 
@@ -538,21 +617,18 @@ function QuantityPicker({
 }) {
   const limit = Math.min(ticketType.maxQuantity, maxTicketsPerOrder - total + value)
   return (
-    <Label>
-      {m.registration_quantity()}
-      <NativeSelect
-        aria-label={m.registration_quantity_for({ name: ticketType.name })}
-        disabled={disabled}
-        value={value}
-        onChange={(change) => onChange(Number(change.target.value))}
-      >
-        {quantityOptions.slice(0, limit + 1).map((quantity) => (
-          <NativeSelectOption key={quantity} value={quantity}>
-            {quantity}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-    </Label>
+    <NativeSelect
+      aria-label={m.registration_quantity_for({ name: ticketType.name })}
+      disabled={disabled}
+      value={value}
+      onChange={(change) => onChange(Number(change.target.value))}
+    >
+      {quantityOptions.slice(0, limit + 1).map((quantity) => (
+        <NativeSelectOption key={quantity} value={quantity}>
+          {quantity}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
   )
 }
 
@@ -605,17 +681,26 @@ function InvoiceOption({
 }
 
 /**
- * `instant` in the viewer's own time zone, when its wall-clock time there
- * differs from the Event's. Only the browser knows that zone, so callers
- * render it in `ClientOnly`.
+ * The Event's times in the viewer's own time zone, when its clock differs there. Only the
+ * browser knows that zone, so callers render it in `ClientOnly`.
  */
-function ViewerTimeText({ instant, timeZone }: { instant: Date; timeZone: string }) {
-  const at = new Date(instant)
+function ViewerTimeText({
+  startsAt,
+  endsAt,
+  timeZone,
+}: {
+  startsAt: Date
+  endsAt: Date
+  timeZone: string
+}) {
   const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (toWallClock(at, viewerZone) === toWallClock(at, timeZone)) return null
+  const times = [startsAt, endsAt].map((instant) => new Date(instant))
+  if (times.every((at) => toWallClock(at, viewerZone) === toWallClock(at, timeZone))) return null
   return (
     <span className="block text-muted-foreground">
-      {m.events_public_your_time({ time: formatInZone(at, viewerZone) })}
+      {m.events_public_your_time({
+        time: times.map((at) => formatInZone(at, viewerZone)).join(' – '),
+      })}
     </span>
   )
 }
