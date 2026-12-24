@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { ticketLooks } from '@venuta/core/rules'
 import { describe, expect, it } from 'vitest'
 
 const statuses = ['success', 'warning', 'destructive']
@@ -19,10 +20,6 @@ const textOn = {
   primary: ['primary-foreground'],
   'primary-end': ['primary-foreground'],
   destructive: ['destructive-foreground'],
-  aurora: ['aurora-foreground'],
-  'aurora-green': ['aurora-foreground'],
-  'aurora-blue': ['aurora-foreground'],
-  'aurora-cyan': ['aurora-foreground'],
 }
 /** What can be behind a surface: the page, plain or where one of its glows is strongest. */
 const pages = [
@@ -42,9 +39,11 @@ function tokens(css: string | undefined) {
   return values
 }
 
-const [base, overrides] = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
-  .replace(/\/\*.*?\*\//gs, '')
-  .split(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{/)
+const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8').replace(
+  /\/\*.*?\*\//gs,
+  '',
+)
+const [base, overrides] = css.split(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{/)
 const light = tokens(base)
 const dark = { ...light, ...tokens(overrides) }
 
@@ -121,3 +120,17 @@ for (const [mode, theme] of Object.entries({ light, dark })) {
     })
   })
 }
+
+it.each(
+  ticketLooks,
+)('the text on a ticket meets WCAG AA on every colour of the %s look', (look) => {
+  const colors = css
+    .match(new RegExp(`\\[data-look='${look}'\\][^}]*--look:([^;]+);`))?.[1]
+    ?.match(/#[\da-f]{6}\b/gi)
+  expect(colors).toHaveLength(4)
+  for (const value of colors ?? []) {
+    expect(
+      contrast(color(light, 'look-foreground'), color({ value }, 'value')),
+    ).toBeGreaterThanOrEqual(4.5)
+  }
+})
