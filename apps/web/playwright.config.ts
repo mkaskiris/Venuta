@@ -56,8 +56,9 @@ export default defineConfig({
   // under parallel workers outlasts expect timeouts on client-fetched data.
   webServer: [
     {
+      // Its own folder: `pnpm verify` rebuilds `dist`, which would break a run being served from it.
       // strictPort: on a busy port, fail rather than serve on another one Playwright never polls.
-      command: `pnpm build && vite preview --port ${port} --strictPort`,
+      command: `vite build --outDir dist-e2e && vite preview --outDir dist-e2e --port ${port} --strictPort`,
       url: appUrl,
       reuseExistingServer: !process.env.CI,
       timeout: 300_000,

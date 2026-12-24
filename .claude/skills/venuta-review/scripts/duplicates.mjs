@@ -11,6 +11,10 @@ import { relative } from 'node:path'
 const { detectClones } = createRequire(import.meta.url)('jscpd')
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+
+// The paths below, and the ones `git diff` prints, start at the repo root.
+process.chdir(git('rev-parse', '--show-toplevel'))
+
 const base = process.argv[2]
 const changed = base
   ? new Set(git('diff', '--name-only', git('merge-base', base, 'HEAD')).split('\n'))
