@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Headline } from '#/components/ui/headline'
 import { dayLabel, sessionTimes } from '#/modules/event/agenda-days'
 import { PublicSession } from '#/modules/event/public-agenda'
 import { SpeakerRole } from '#/modules/event/public-speakers'
@@ -27,7 +27,7 @@ export function PublicSpeaker({
       <div className="flex flex-col gap-6 border-b pb-8 sm:flex-row sm:items-center">
         <PersonAvatar person={speaker} size="xl" />
         <div className="min-w-0 space-y-2">
-          <PosterHeadline size="compact">{speaker.name}</PosterHeadline>
+          <Headline size="compact">{speaker.name}</Headline>
           <SpeakerRole speaker={speaker} />
         </div>
       </div>

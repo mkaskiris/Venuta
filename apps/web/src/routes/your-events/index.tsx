@@ -2,7 +2,7 @@ import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Headline } from '#/components/ui/headline'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import {
@@ -35,7 +35,7 @@ export const Route = createFileRoute('/your-events/')({
 function YourEvents() {
   return (
     <main className="mx-auto max-w-2xl space-y-8 px-4 py-8">
-      <PosterHeadline size="compact">{m.home_your_events_title()}</PosterHeadline>
+      <Headline size="compact">{m.home_your_events_title()}</Headline>
       <Section section="upcoming" />
       <Section section="past" />
     </main>

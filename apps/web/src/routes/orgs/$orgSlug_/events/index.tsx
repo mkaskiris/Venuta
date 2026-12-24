@@ -4,7 +4,7 @@ import { canManageEvents } from '#/auth/roles'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { CoverImage } from '#/modules/event/cover-image'
 import { orgEventsQuery } from '#/modules/event/event.queries'
@@ -37,7 +37,7 @@ function OrgEvents() {
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8">
       <header className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <PosterHeadline size="compact">{m.events_title()}</PosterHeadline>
+          <Headline size="compact">{m.events_title()}</Headline>
           <p className="text-sm text-muted-foreground">{m.events_description()}</p>
         </div>
         {canManageEvents(org.role) ? (

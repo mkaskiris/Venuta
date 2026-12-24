@@ -1,49 +1,44 @@
 import { orgContactLimits } from '@venuta/core/rules'
 import { PageSection } from '#/components/page-section'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { TextField } from '#/components/text-field'
+import type { InputSize } from '#/components/ui/input'
 import { m } from '#/paraglide/messages'
 
 /** The Org's support email input, for creating an Org and for its settings. */
-export function SupportEmailField({ defaultValue }: { defaultValue: string }) {
+export function SupportEmailField({
+  defaultValue,
+  size = 'default',
+}: {
+  defaultValue: string
+  size?: InputSize
+}) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor="supportEmail">{m.org_support_email()}</Label>
-      <Input
-        id="supportEmail"
-        name="supportEmail"
-        type="email"
-        autoComplete="email"
-        required
-        defaultValue={defaultValue}
-        maxLength={orgContactLimits.supportEmailMax}
-        aria-describedby="supportEmail-hint"
-      />
-      <p id="supportEmail-hint" className="text-sm text-muted-foreground">
-        {m.org_support_email_hint()}
-      </p>
-    </div>
+    <TextField
+      name="supportEmail"
+      label={m.org_support_email()}
+      hint={m.org_support_email_hint()}
+      size={size}
+      type="email"
+      autoComplete="email"
+      required
+      defaultValue={defaultValue}
+      maxLength={orgContactLimits.supportEmailMax}
+    />
   )
 }
 
 /** The Org's terms URL input; blank clears it. */
 export function TermsUrlField({ defaultValue }: { defaultValue: string | null }) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor="termsUrl">{m.org_terms_url()}</Label>
-      <Input
-        id="termsUrl"
-        name="termsUrl"
-        type="url"
-        pattern="https://.*"
-        defaultValue={defaultValue ?? ''}
-        maxLength={orgContactLimits.termsUrlMax}
-        aria-describedby="termsUrl-hint"
-      />
-      <p id="termsUrl-hint" className="text-sm text-muted-foreground">
-        {m.org_terms_url_hint()}
-      </p>
-    </div>
+    <TextField
+      name="termsUrl"
+      label={m.org_terms_url()}
+      hint={m.org_terms_url_hint()}
+      type="url"
+      pattern="https://.*"
+      defaultValue={defaultValue ?? ''}
+      maxLength={orgContactLimits.termsUrlMax}
+    />
   )
 }
 

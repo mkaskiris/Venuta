@@ -3,14 +3,14 @@ import { useNavigate, useRouter } from '@tanstack/react-router'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { minPasswordLength } from '#/auth/password'
+import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent, CardFooter, CardPerforation, StubPanel } from '#/components/ui/card'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '#/components/ui/card'
+import { Headline } from '#/components/ui/headline'
 import { m } from '#/paraglide/messages'
 
-/** A single task or message with an optional return link. */
+/** A page with one card for a single task or message, and an optional way elsewhere below it. */
 export function AuthCard({
   title,
   description,
@@ -23,28 +23,28 @@ export function AuthCard({
   footer?: ReactNode
 }) {
   return (
-    <main className="mx-auto max-w-lg wrap-anywhere px-4 py-8 sm:py-14">
-      <StubPanel barcode>
-        <h1 className="text-4xl leading-tight text-balance sm:text-5xl">{title}</h1>
-      </StubPanel>
+    <main className="mx-auto max-w-md px-4 py-8 wrap-anywhere sm:py-14">
       <Card>
-        <CardContent>
-          <div className="grid gap-5">
-            {description ? <p className="text-muted-foreground">{description}</p> : null}
-            {children}
-          </div>
-        </CardContent>
+        <CardHeader>
+          <Headline size="card">{title}</Headline>
+          {description ? <CardDescription>{description}</CardDescription> : null}
+        </CardHeader>
+        {children ? <CardContent className="grid gap-4">{children}</CardContent> : null}
         {footer ? (
-          <>
-            <CardPerforation />
-            <CardFooter>
-              <div className="text-sm">{footer}</div>
-            </CardFooter>
-          </>
+          <CardFooter className="justify-center border-t">
+            <p className="text-center text-sm text-muted-foreground [&_a]:text-foreground">
+              {footer}
+            </p>
+          </CardFooter>
         ) : null}
       </Card>
     </main>
   )
+}
+
+/** The buttons that end a card, side by side at equal widths. */
+export function AuthActions({ children }: { children: ReactNode }) {
+  return <div className="grid auto-cols-fr grid-flow-col gap-2.5">{children}</div>
 }
 
 /**
@@ -66,15 +66,18 @@ export function useAuthForm(submit: (form: FormData) => Promise<string | null>) 
   return { onSubmit, error, pending }
 }
 
+/** `size` is the submit button's: `lg` in an AuthCard, `default` among an Org's settings. */
 export function AuthForm({
   form,
   submitLabel,
   pendingLabel,
+  size = 'lg',
   children,
 }: {
   form: ReturnType<typeof useAuthForm>
   submitLabel: string
   pendingLabel: string
+  size?: 'default' | 'lg'
   children: ReactNode
 }) {
   return (
@@ -85,7 +88,7 @@ export function AuthForm({
           <AlertDescription>{form.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" className="w-full" disabled={form.pending}>
+      <Button type="submit" size={size} className="w-full" disabled={form.pending}>
         {form.pending ? pendingLabel : submitLabel}
       </Button>
     </form>
@@ -171,6 +174,7 @@ export function ResendVerification({
       <Button
         type="button"
         variant="outline"
+        size="lg"
         className="w-full"
         disabled={status === 'pending'}
         onClick={resend}
@@ -184,17 +188,15 @@ export function ResendVerification({
 
 export function EmailField({ defaultValue }: { defaultValue?: string }) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor="email">{m.auth_email()}</Label>
-      <Input
-        id="email"
-        name="email"
-        type="email"
-        autoComplete="email"
-        defaultValue={defaultValue}
-        required
-      />
-    </div>
+    <TextField
+      name="email"
+      label={m.auth_email()}
+      size="lg"
+      type="email"
+      autoComplete="email"
+      defaultValue={defaultValue}
+      required
+    />
   )
 }
 
@@ -206,16 +208,14 @@ export function PasswordField({
   label?: string
 }) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor="password">{label}</Label>
-      <Input
-        id="password"
-        name="password"
-        type="password"
-        autoComplete={isNew ? 'new-password' : 'current-password'}
-        minLength={isNew ? minPasswordLength : undefined}
-        required
-      />
-    </div>
+    <TextField
+      name="password"
+      label={label}
+      size="lg"
+      type="password"
+      autoComplete={isNew ? 'new-password' : 'current-password'}
+      minLength={isNew ? minPasswordLength : undefined}
+      required
+    />
   )
 }

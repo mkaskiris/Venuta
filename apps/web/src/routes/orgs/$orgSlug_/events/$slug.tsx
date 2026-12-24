@@ -6,7 +6,7 @@ import { canManageEvents } from '#/auth/roles'
 import { AppNotFound } from '#/components/route-fallbacks'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, notFoundIfMissing } from '#/lib/orpc-errors'
 import { eventQuery } from '#/modules/event/event.queries'
@@ -93,7 +93,7 @@ function ManageEvent() {
           {section === 'overview' ? null : (
             <div className="min-w-0 space-y-2">
               <StatusText variant={event.status} />
-              <PosterHeadline size="compact">{event.title}</PosterHeadline>
+              <Headline size="compact">{event.title}</Headline>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:max-w-md lg:justify-end">

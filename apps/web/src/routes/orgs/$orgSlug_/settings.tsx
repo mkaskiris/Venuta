@@ -144,7 +144,12 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
           outputWidth={1024}
           save={saveLogo}
         />
-        <AuthForm form={form} submitLabel={m.org_save()} pendingLabel={m.org_saving()}>
+        <AuthForm
+          form={form}
+          size="default"
+          submitLabel={m.org_save()}
+          pendingLabel={m.org_saving()}
+        >
           <div className="space-y-2">
             <Label htmlFor="name">{m.org_name()}</Label>
             <Input

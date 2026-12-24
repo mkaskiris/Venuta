@@ -5,10 +5,10 @@ import { type ReactNode, useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardPerforation, StubPanel } from '#/components/ui/card'
+import { Headline } from '#/components/ui/headline'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { CoverImage } from '#/modules/event/cover-image'
@@ -53,7 +53,7 @@ export function PublicEvent({
           <p className="text-sm font-semibold text-accent-foreground">
             {[event.category, format].filter(Boolean).join(' · ')}
           </p>
-          <PosterHeadline>{event.title}</PosterHeadline>
+          <Headline>{event.title}</Headline>
           {cancelled ? <StatusText variant="cancelled" /> : null}
           {ended ? <p className="font-semibold">{m.events_public_ended()}</p> : null}
           {(ended || cancelled) && viewer?.hasTickets ? (

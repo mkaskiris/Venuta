@@ -201,6 +201,7 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
         <AuthForm
           key={formKey}
           form={form}
+          size="default"
           submitLabel={m.members_invite()}
           pendingLabel={m.members_inviting()}
         >
