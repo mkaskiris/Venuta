@@ -9,7 +9,7 @@ argument-hint: "[session to review, default the current one]"
 
 Improve the **environment** future runs work in, not the code. A retro both adds rules and cuts stale ones. Every change waits for the user's approval; nothing here edits a skill or agent on its own.
 
-Run it once per Linear Project, when its last ticket merges, or sooner when the same failure shows up in two factory jobs or sessions; not after every ticket.
+Run it once per Linear Project, when its last ticket merges (`venuta-deliver` runs it itself, once per batch), or sooner when the same failure shows up in two factory jobs or sessions; not after every ticket.
 
 A mistake seen once gets no rule, unless a check catches it for free. A rule needs the mistake recurring: the same review rule on two PRs, or the same correction in two sessions.
 

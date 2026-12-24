@@ -53,7 +53,8 @@ When every ticket in the batch is Done:
 1. Mark a Project Completed in Linear once it has no open ticket left.
 2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user: the leftovers thread's open questions, and the bugs now ready in Todo for them to start.
 3. Ask, with ➡️ yes, whether to remove the merged tickets' worktrees. On yes, run `git worktree remove <path>` for each worktree this run created, without `--force`; report any it refuses.
-4. Suggest `/venuta-retro`. Settle this thread once the user has answered.
+4. Once the user has answered, run the retro in this thread without asking: read `.claude/skills/venuta-retro/SKILL.md` and follow it. It covers the whole batch: this thread, every ticket thread, the leftovers thread and the PRs. A ticket thread's transcripts stay in `~/.claude/projects/` after its worktree is gone; pass that folder to `thread-stats.mjs` with `--dir`.
+5. Settle this thread once the retro's chosen changes are applied, or the user chose none.
 
 ## Ticket brief
 
