@@ -15,6 +15,7 @@ import {
   testStripeAccount,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport } from './layout'
 import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
@@ -73,6 +74,59 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   await expect(lounge).toHaveCount(0)
   await expect(tickets.filter({ hasText: 'General admission' })).toBeVisible()
   await shot('deleted')
+})
+
+test('an owner picks the look of a ticket, by keyboard too', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  const looks = dialog.getByRole('group', { name: 'Ticket look' })
+  const look = (name: string) => looks.getByRole('radio', { name, exact: true })
+  const preview = dialog.locator('[data-slot=ticket]')
+  const swatchOf = (name: string) =>
+    page.getByRole('listitem').filter({ hasText: name }).locator('[data-slot=ticket-swatch]')
+  const save = dialog.getByRole('button', { name: 'Save ticket type' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
+  await expect(swatchOf('General admission')).toHaveAttribute('data-look', 'aurora')
+  await page.getByRole('button', { name: 'Add ticket type' }).click()
+  await expect(look('Gold')).toBeChecked()
+  await dialog.getByLabel('Name').fill('VIP')
+  await dialog.getByLabel('Price including VAT (EUR)').fill('0')
+  await expect(preview).toHaveAttribute('data-look', 'gold')
+  await expect(preview).toContainText('Acme')
+  await expect(preview).toContainText('VIP')
+  await save.scrollIntoViewIfNeeded()
+  await shot('gold-picked-for-you')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(swatchOf('VIP')).toHaveAttribute('data-look', 'gold')
+  await shot('added-gold')
+
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'VIP' })
+    .getByRole('button', { name: 'Edit' })
+    .click()
+  await look('Gold').focus()
+  for (const name of ['Frost', 'Ember', 'Violet', 'Aurora']) {
+    await page.keyboard.press('ArrowDown')
+    await expect(look(name)).toBeFocused()
+    await expect(look(name)).toBeChecked()
+    await expect(preview).toHaveAttribute('data-look', name.toLowerCase())
+  }
+  await save.scrollIntoViewIfNeeded()
+  await shot('aurora-by-keyboard')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fitsViewport(page)
+  await save.scrollIntoViewIfNeeded()
+  await shot('aurora-phone')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(swatchOf('VIP')).toHaveAttribute('data-look', 'aurora')
+  await shot('both-aurora')
 })
 
 test('editing a Ticket Type keeps what is typed when it is changed, then deleted, elsewhere', async ({
@@ -154,6 +208,7 @@ test('staff see the Ticket Types but cannot change them', async ({ page, request
   await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toContainText(
     '0 of 50 taken',
   )
+  await expect(page.locator('[data-slot=ticket-swatch]')).toHaveAttribute('data-look', 'aurora')
   await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add ticket type' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)

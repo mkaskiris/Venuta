@@ -106,8 +106,9 @@ function StubPanel({
   return (
     <div
       data-slot="stub-panel"
+      data-look="aurora"
       className={cn(
-        "flex overflow-hidden rounded-lg bg-aurora text-aurora-foreground [--stub:min(100%/6,4.25rem)] [--tear:calc(100%-var(--stub))] [mask:radial-gradient(circle_10px_at_var(--tear)_0,#0000_97%,#000)_intersect,radial-gradient(circle_10px_at_var(--tear)_100%,#0000_97%,#000)]",
+        "flex overflow-hidden rounded-lg [background:var(--look)] text-look-foreground [--stub:min(100%/6,4.25rem)] [--tear:calc(100%-var(--stub))] [mask:radial-gradient(circle_10px_at_var(--tear)_0,#0000_97%,#000)_intersect,radial-gradient(circle_10px_at_var(--tear)_100%,#0000_97%,#000)]",
         className
       )}
       {...props}

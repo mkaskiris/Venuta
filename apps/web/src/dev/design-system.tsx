@@ -1,3 +1,4 @@
+import { ticketLooks } from '@venuta/core/rules'
 import type { VariantProps } from 'class-variance-authority'
 import { Plus } from 'lucide-react'
 import type { ComponentProps } from 'react'
@@ -52,6 +53,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { Textarea } from '#/components/ui/textarea'
+import { Ticket, TicketSwatch } from '#/modules/event/ticket'
 import css from '#/styles.css?raw'
 
 /** Lists every member of `K`. A variant added to a component fails to compile until it's listed here. */
@@ -139,6 +141,18 @@ const colors = Object.keys(light).filter((name) =>
   resolve(light, light[name] ?? '').startsWith('#'),
 )
 const others = Object.keys(light).filter((name) => !colors.includes(name))
+
+const sampleTicket = {
+  orgName: 'Northwind',
+  ticketType: 'Standard',
+  startsAt: new Date('2027-01-21T07:00:00Z'),
+  timeZone: 'Europe/Amsterdam',
+}
+const longTicket = {
+  ...sampleTicket,
+  orgName: 'The Northwind Collective for Product Leaders',
+  ticketType: 'Early bird with breakfast and workshops',
+}
 
 export default function DesignSystem() {
   return (
@@ -307,7 +321,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Card and StubPanel"
-        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. StubPanel is a ticket."
+        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. StubPanel is an Aurora ticket on its side."
       >
         <div className="grid items-start gap-8 md:grid-cols-2">
           <Card>
@@ -343,6 +357,26 @@ export default function DesignSystem() {
               <p className="text-sm">CardFooter, torn off by a CardPerforation.</p>
             </CardFooter>
           </Card>
+        </div>
+      </PageSection>
+
+      <PageSection
+        title="Ticket"
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. TicketSwatch is a look without the ticket."
+      >
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
+          {ticketLooks.map((look) => (
+            <Ticket key={look} {...sampleTicket} look={look} />
+          ))}
+        </div>
+        <div className="grid items-start gap-8 sm:grid-cols-[22rem_10rem]">
+          <Ticket {...longTicket} look="aurora" />
+          <Ticket {...longTicket} look="violet" />
+        </div>
+        <div className="flex gap-3">
+          {ticketLooks.map((look) => (
+            <TicketSwatch key={look} look={look} />
+          ))}
         </div>
       </PageSection>
 

@@ -15,6 +15,7 @@ test('the design system page shows every shared component', async ({ page }) => 
     'StatusText',
     'Alert',
     'Card and StubPanel',
+    'Ticket',
     'Table',
     'Dialog and AlertDialog',
   ]) {
@@ -24,6 +25,38 @@ test('the design system page shows every shared component', async ({ page }) => 
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the ticket has five looks and fits a long name in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    const shot = screenshots(page)
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width: 1280, height: 1200 })
+    await gotoHydrated(page, '/design-system')
+    await page.evaluate(() => document.fonts.ready)
+    const tickets = page.locator('[data-slot=ticket]')
+    for (const look of ['aurora', 'gold', 'frost', 'ember', 'violet']) {
+      const ticket = tickets.and(page.locator(`[data-look=${look}]`)).first()
+      for (const text of ['Northwind', 'Standard', '21', 'Jan', 'Thu · 2027', '8:00 AM GMT+1']) {
+        await expect(ticket.getByText(text, { exact: true })).toBeVisible()
+      }
+    }
+    // A long name is cut short instead of pushing the other off the ticket.
+    for (const ticket of await tickets.filter({ hasText: 'Early bird' }).all()) {
+      const edge = await ticket.boundingBox()
+      for (const name of [/^The Northwind/, /^Early bird/]) {
+        const text = await ticket.getByText(name).boundingBox()
+        expect(text?.width).toBeGreaterThan((edge?.width ?? 0) / 3)
+        expect((text?.x ?? 0) + (text?.width ?? 0)).toBeLessThan(
+          (edge?.x ?? 0) + (edge?.width ?? 0),
+        )
+      }
+    }
+    await page
+      .getByRole('heading', { name: 'Ticket', exact: true })
+      .evaluate((heading) => heading.scrollIntoView())
+    await shot(`tickets-${colorScheme}`)
+  })
+
   test(`every shared control shows keyboard focus in ${colorScheme} mode`, async ({ page }) => {
     const shot = screenshots(page)
     await page.emulateMedia({ colorScheme })

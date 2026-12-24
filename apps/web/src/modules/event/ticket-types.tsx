@@ -3,10 +3,12 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import type { TicketType } from '@venuta/core'
 import {
   amountText,
-  type Currency,
+  nextTicketLook,
   parseMoney,
   parseVatRate,
+  type TicketLook,
   type TicketTypeInput,
+  ticketLooks,
   ticketTypeInput,
   ticketTypeLimits,
   vatRateText,
@@ -29,6 +31,7 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { TextField } from '#/modules/event/event-form'
 import { priceLabel } from '#/modules/event/price'
+import { Ticket, TicketSwatch } from '#/modules/event/ticket'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -51,6 +54,7 @@ export function TicketTypes({
   const [editing, setEditing] = useState<TicketType | null>(null)
   const deleted = editing && !latest.some(({ id }) => id === editing.id)
   const ticketTypes = deleted ? [...latest, editing] : latest
+  const nextLook = nextTicketLook(latest.map(({ look }) => look))
 
   return (
     <section className="space-y-3">
@@ -63,13 +67,15 @@ export function TicketTypes({
           <TicketTypeDialog
             orgSlug={orgSlug}
             event={event}
+            nextLook={nextLook}
             trigger={<Button variant="outline">{m.ticket_types_add()}</Button>}
           />
         )}
       </header>
       <ul className="divide-y border-y">
         {ticketTypes.map((ticketType) => (
-          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <TicketSwatch look={ticketType.look} />
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <p className="wrap-anywhere">
@@ -107,6 +113,7 @@ export function TicketTypes({
                 <TicketTypeDialog
                   orgSlug={orgSlug}
                   event={event}
+                  nextLook={nextLook}
                   ticketType={ticketType}
                   onOpenChange={(open) => setEditing(open ? ticketType : null)}
                   trigger={
@@ -129,12 +136,15 @@ export function TicketTypes({
 function TicketTypeDialog({
   orgSlug,
   event,
+  nextLook,
   ticketType,
   trigger,
   onOpenChange,
 }: {
   orgSlug: string
   event: Event
+  /** The look Venuta gives a Ticket Type added now. */
+  nextLook: TicketLook
   ticketType?: TicketType
   trigger: ReactNode
   onOpenChange?: (open: boolean) => void
@@ -193,8 +203,10 @@ function TicketTypeDialog({
         </DialogHeader>
         <TicketTypeForm
           key={loaded?.version}
+          orgSlug={orgSlug}
+          event={event}
+          nextLook={nextLook}
           ticketType={loaded}
-          currency={event.currency}
           pending={save.isPending}
           error={outdated ? null : errorMessage(save.error)}
           onSave={(input) => {
@@ -232,9 +244,11 @@ type TicketTypeValues = {
   price: string
   vatRate: string
   capacity: string
+  /** Undefined while Venuta picks it. */
+  look: TicketLook | undefined
 }
 
-type FieldName = keyof TicketTypeValues
+type FieldName = Exclude<keyof TicketTypeValues, 'look'>
 
 /** The form's strings as the server's input; a field that doesn't parse becomes NaN, which the schema refuses. */
 function toInput(values: TicketTypeValues) {
@@ -244,6 +258,7 @@ function toInput(values: TicketTypeValues) {
     priceCents: parseMoney(values.price) ?? Number.NaN,
     vatRateBp: parseVatRate(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
+    look: values.look,
   } satisfies TicketTypeInput
 }
 
@@ -264,27 +279,42 @@ const invalidMessage: Record<FieldName, () => string> = {
   capacity: m.events_capacity_invalid,
 }
 
+const lookNames: Record<TicketLook, () => string> = {
+  aurora: m.ticket_types_look_aurora,
+  gold: m.ticket_types_look_gold,
+  frost: m.ticket_types_look_frost,
+  ember: m.ticket_types_look_ember,
+  violet: m.ticket_types_look_violet,
+}
+
 function TicketTypeForm({
+  orgSlug,
+  event,
+  nextLook,
   ticketType,
-  currency,
   pending,
   error,
   onSave,
 }: {
+  orgSlug: string
+  event: Event
+  nextLook: TicketLook
   ticketType: TicketType | undefined
-  currency: Currency
   pending: boolean
   error: string | null
   onSave: (input: TicketTypeInput) => void
 }) {
+  const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
+  const defaultValues: TicketTypeValues = {
+    name: ticketType?.name ?? '',
+    ticketDescription: ticketType?.description ?? '',
+    price: ticketType ? amountText(ticketType.priceCents) : '',
+    vatRate: ticketType ? vatRateText(ticketType.vatRateBp) : '0',
+    capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
+    look: ticketType?.look,
+  }
   const form = useForm({
-    defaultValues: {
-      name: ticketType?.name ?? '',
-      ticketDescription: ticketType?.description ?? '',
-      price: ticketType ? amountText(ticketType.priceCents) : '',
-      vatRate: ticketType ? vatRateText(ticketType.vatRateBp) : '0',
-      capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
-    },
+    defaultValues,
     validators: {
       onSubmit: ({ value }) => {
         const result = ticketTypeInput.safeParse(toInput(value))
@@ -328,7 +358,7 @@ function TicketTypeForm({
         {(field) => (
           <TextField
             field={field}
-            label={m.ticket_types_field_price({ currency })}
+            label={m.ticket_types_field_price({ currency: event.currency })}
             hint={m.ticket_types_field_price_hint()}
             inputMode="decimal"
             required
@@ -360,6 +390,41 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
+      <div className="flex items-start gap-4">
+        <form.Field name="look">
+          {(field) => (
+            <fieldset className="min-w-0 flex-1">
+              <legend className="mb-1 text-sm font-semibold">{m.ticket_types_field_look()}</legend>
+              {ticketLooks.map((look) => (
+                <label key={look} className="flex min-h-11 items-center gap-3 text-sm">
+                  <input
+                    type="radio"
+                    name={field.name}
+                    value={look}
+                    checked={(field.state.value ?? nextLook) === look}
+                    onChange={() => field.handleChange(look)}
+                  />
+                  <TicketSwatch look={look} />
+                  {lookNames[look]()}
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </form.Field>
+        <form.Subscribe selector={({ values: { name, look } }) => ({ name, look })}>
+          {({ name, look }) => (
+            <div aria-hidden="true" className="w-42 shrink-0 sm:w-46">
+              <Ticket
+                look={look ?? nextLook}
+                orgName={org.name}
+                ticketType={name}
+                startsAt={event.startsAt}
+                timeZone={event.timeZone}
+              />
+            </div>
+          )}
+        </form.Subscribe>
+      </div>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
