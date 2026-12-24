@@ -71,7 +71,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
   await shot('back-to-draft')
 })
 
-test('an admin with a cover and a paid Ticket Type is asked to review Tickets, on a phone too', async ({
+test('an admin with a cover, a banner and a paid Ticket Type is asked to review Tickets, on a phone too', async ({
   page,
   request,
 }) => {
@@ -82,12 +82,13 @@ test('an admin with a cover and a paid Ticket Type is asked to review Tickets, o
   const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
   const { version } = await owner.rpc<{ version: number }>('event/get', event)
   await owner.upload('event/setImage', { ...event, slot: 'cover', version }, redPng)
+  await owner.upload('event/setImage', { ...event, slot: 'banner', version: version + 1 }, redPng)
   await priceTicketTypes(slug, 12100)
   await addMember(owner, org, await signInPage(page, 'Adam Admin'), 'admin')
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(row(page, /^Media Cover added Done$/)).toBeVisible()
+  await expect(row(page, /^Media Cover added · Banner added Done$/)).toBeVisible()
   await expect(row(page, /^Tickets General admission · €121\.00$/)).toBeVisible()
   await expect(review(page)).toBeVisible()
   await expect(ready(page)).toHaveCount(0)

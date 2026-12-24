@@ -420,6 +420,7 @@ function TicketTypeForm({
                 ticketType={name}
                 startsAt={event.startsAt}
                 timeZone={event.timeZone}
+                bannerUrl={event.bannerUrl}
               />
             </div>
           )}

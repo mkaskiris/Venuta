@@ -1,18 +1,21 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { eventImageSlots } from '@venuta/core/rules'
 import { Button } from '#/components/ui/button'
-import { CoverImage } from '#/modules/event/cover-image'
-import { EventCover } from '#/modules/event/event-cover'
+import { EventImage, EventImagePicker } from '#/modules/event/event-image'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { m } from '#/paraglide/messages'
 
 /**
- * An Event's cover, which owners and admins change while it takes edits. Creating an Event leads
+ * An Event's cover and banner, which owners and admins change while it takes edits. Creating an Event leads
  * here, so Skip and Done go on to its Overview.
  */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/media')({
   ssr: 'data-only',
   component: EventMedia,
 })
+
+/** Side by side, the 16:9 cover and the square banner are equally tall. */
+const slots = 'grid max-w-xl items-start gap-8 lg:max-w-4xl lg:grid-cols-[16fr_9fr]'
 
 function EventMedia() {
   const { writer, reloads, readOnly } = useEventWorkspace()
@@ -28,18 +31,24 @@ function EventMedia() {
         <p className="text-sm text-muted-foreground">{readOnly ?? m.events_media_description()}</p>
       </header>
       {readOnly ? (
-        <div className="max-w-xl">
-          <CoverImage src={event.coverUrl} />
+        <div className={slots}>
+          {eventImageSlots.map((slot) => (
+            <EventImage key={slot} slot={slot} event={event} />
+          ))}
         </div>
       ) : (
         <>
-          <EventCover key={reloads} {...writer} />
+          <div key={reloads} className={slots}>
+            {eventImageSlots.map((slot) => (
+              <EventImagePicker key={slot} slot={slot} {...writer} />
+            ))}
+          </div>
           {/* Held while a write is in flight, so its refusal is seen here. */}
           <div className="flex gap-2 border-t pt-4">
             <Button disabled={writing} onClick={toOverview}>
               {m.events_media_done()}
             </Button>
-            {event.coverUrl ? null : (
+            {event.coverUrl || event.bannerUrl ? null : (
               <Button variant="outline" disabled={writing} onClick={toOverview}>
                 {m.events_media_skip()}
               </Button>

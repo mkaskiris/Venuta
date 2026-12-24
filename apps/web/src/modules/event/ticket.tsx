@@ -10,7 +10,7 @@ const soldOutFace =
 
 /**
  * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
- * for a `quantity`. It fills its container's width and scales with it.
+ * for a `quantity`. The Event's banner takes the place of the large date. It fills its container's width and scales with it.
  */
 export function Ticket({
   look,
@@ -18,6 +18,7 @@ export function Ticket({
   ticketType,
   startsAt,
   timeZone,
+  bannerUrl = null,
   soldOut = false,
   attendeeName = '',
   quantity = 0,
@@ -27,6 +28,8 @@ export function Ticket({
   ticketType: string
   startsAt: Date
   timeZone: string
+  /** Decorative here: whoever shows the ticket names the banner. */
+  bannerUrl?: string | null
   soldOut?: boolean
   attendeeName?: string
   quantity?: number
@@ -50,11 +53,24 @@ export function Ticket({
         >
           <div className="flex min-h-0 flex-1 flex-col px-[6.8cqw] pt-[6.3cqw] pb-[5.6cqw]">
             {/* Each name gets what the other leaves, and half when both are long. */}
-            <p className={`${stamp} grid grid-cols-[auto_auto] border-b pb-[3.6cqw]`}>
+            <p
+              className={`${stamp} grid grid-cols-[auto_auto] ${bannerUrl ? 'pb-[3.2cqw]' : 'border-b pb-[3.6cqw]'}`}
+            >
               <span className="truncate">{orgName}</span>
               <span className="truncate">{ticketType}</span>
             </p>
-            <p className="flex min-h-0 flex-1 flex-col items-center justify-center font-ticket text-[46cqw] leading-[1.06] whitespace-nowrap uppercase">
+            {bannerUrl ? (
+              // Shrinks on a small ticket, whose text can't.
+              <img
+                src={bannerUrl}
+                alt=""
+                draggable={false}
+                className="aspect-square h-[86.4cqw] min-h-0 shrink self-center rounded-[2.4cqw] bg-current/10 object-cover"
+              />
+            ) : null}
+            <p
+              className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto] gap-[5cqw] text-[20cqw]' : 'min-h-0 flex-1 flex-col text-[46cqw]'}`}
+            >
               <span>{part({ day: 'numeric' })}</span>
               <span>{part({ month: 'short' })}</span>
             </p>

@@ -18,6 +18,10 @@ export function EventSetup() {
   const { data: ticketTypes, isError } = useQuery(ticketTypesQuery(orgSlug, event.shortCode))
   const speakers = useQuery(speakersQuery(orgSlug, event.shortCode))
   const sessions = useQuery(sessionsQuery(orgSlug, event.shortCode))
+  const images = [
+    event.coverUrl && m.events_setup_cover_added(),
+    event.bannerUrl && m.events_setup_banner_added(),
+  ].filter(Boolean)
   const simpleFree = ticketTypes?.length === 1 && ticketTypes[0]?.priceCents === 0
 
   return (
@@ -27,8 +31,8 @@ export function EventSetup() {
         <SetupRow section="details" done>
           {event.title}
         </SetupRow>
-        <SetupRow section="media" done={event.coverUrl !== null}>
-          {event.coverUrl === null ? m.events_setup_optional() : m.events_setup_cover_added()}
+        <SetupRow section="media" done={images.length > 0}>
+          {images.join(' · ') || m.events_setup_optional()}
         </SetupRow>
         <OptionalRow section="speakers" added={speakers} label={m.speakers_added} />
         <OptionalRow section="agenda" added={sessions} label={m.agenda_added} />

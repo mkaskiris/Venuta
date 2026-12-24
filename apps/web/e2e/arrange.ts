@@ -182,10 +182,14 @@ export async function createEvent(
   return created.slug
 }
 
-/** A Published Event with General admission and a free Ticket Type for each of `names`, and `cover` if given. */
+/** A Published Event with General admission and a free Ticket Type for each of `names`, and the images given. */
 export async function eventWithFreeTicketTypes(
   request: APIRequestContext,
-  { names = ['VIP'], cover }: { names?: string[]; cover?: Uint8Array } = {},
+  {
+    names = ['VIP'],
+    cover,
+    banner,
+  }: { names?: string[]; cover?: Uint8Array | undefined; banner?: Uint8Array | undefined } = {},
 ) {
   const owner = await signedInPerson(request, 'Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -197,10 +201,11 @@ export async function eventWithFreeTicketTypes(
   for (const name of names) {
     await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })
   }
-  if (cover) {
+  for (const [slot, image] of Object.entries({ cover, banner })) {
+    if (!image) continue
     const { version } = await getEvent(owner, org, slug)
     const event = { orgSlug: org.slug, code: shortCodeOf(slug), version }
-    await owner.upload('event/setImage', { ...event, slot: 'cover' }, cover)
+    await owner.upload('event/setImage', { ...event, slot }, image)
   }
   await publishEvent(owner, org, slug)
   return slug
