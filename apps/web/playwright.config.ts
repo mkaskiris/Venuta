@@ -25,6 +25,10 @@ if (needsImageStore) {
   })
 }
 
+// The design system page exists only in dev, so its spec gets a dev server of its own.
+const devPort = port + 2
+export const designSystemUrl = `http://localhost:${devPort}/design-system`
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -45,6 +49,13 @@ export default defineConfig({
       url: appUrl,
       reuseExistingServer: !process.env.CI,
       timeout: 300_000,
+    },
+    {
+      command: `vite dev --port ${devPort} --strictPort`,
+      // Polling the page itself also compiles it before the spec opens it.
+      url: designSystemUrl,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
     },
     ...(needsImageStore
       ? [{ command: `node e2e/image-store.mjs ${imageStorePort}`, port: imageStorePort }]
