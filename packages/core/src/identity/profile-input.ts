@@ -1,14 +1,13 @@
 import { z } from 'zod'
 
-/** An optional text field: trimmed, and blank or missing becomes null. */
+/** An optional text field: trimmed, and blank becomes null. */
 function optional(schema: z.ZodType<string, string>) {
   return z
     .string()
     .trim()
     .transform((value) => value || null)
     .pipe(schema.nullable())
-    .nullish()
-    .transform((value) => value ?? null)
+    .nullable()
 }
 
 /** Maximum lengths, shared by the schema and the Profile form. */
@@ -20,11 +19,11 @@ export const profileLimits = {
 
 const name = z.string().trim().min(1).max(profileLimits.name)
 
-/** What a Person may change on their own Profile. */
+/** What a Person may change on their own Profile. A field left out stays as it is. */
 export const profileInput = z.object({
-  name,
-  headline: optional(z.string().max(profileLimits.headline)),
-  company: optional(z.string().max(profileLimits.company)),
+  name: name.exactOptional(),
+  headline: optional(z.string().max(profileLimits.headline)).exactOptional(),
+  company: optional(z.string().max(profileLimits.company)).exactOptional(),
 })
 
 /** Trims `text` and cuts it to `max` characters, without splitting a character in two. */

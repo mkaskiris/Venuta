@@ -63,15 +63,26 @@ function showTab(page: Page) {
 }
 
 /**
- * Like `refocus`, but holds the answer once the server has read it. The returned function
- * delivers it, unless the page has dropped that refetch by then.
+ * Like `refocus`, but holds the answers to `queries` once the server has read them. The returned
+ * function delivers them, unless the page has dropped those refetches by then.
  */
-export async function refocusSlowly(page: Page, query: string) {
+export async function refocusSlowly(page: Page, ...queries: string[]) {
   await page.clock.fastForward(31_000)
   let release = () => {}
   const released = new Promise<void>((resolve) => {
     release = resolve
   })
+  const held = queries.map((query) => holdAnswer(page, query, released))
+  await showTab(page)
+  await Promise.all(held.map(({ read }) => read))
+  return async () => {
+    release()
+    await Promise.all(held.map(({ settled }) => settled()))
+  }
+}
+
+/** Holds the answer to the next `query` until `released`. `read` resolves once the server has read it. */
+function holdAnswer(page: Page, query: string, released: Promise<void>) {
   let settled = Promise.resolve()
   const read = new Promise<void>((resolve, reject) => {
     const answer = async (route: Route) => {
@@ -92,10 +103,5 @@ export async function refocusSlowly(page: Page, query: string) {
       { times: 1 },
     )
   })
-  await showTab(page)
-  await read
-  return () => {
-    release()
-    return settled
-  }
+  return { read, settled: () => settled }
 }

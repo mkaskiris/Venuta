@@ -36,9 +36,13 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
   await shot('saved-after-reload')
+
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Profile saved.')).toBeVisible()
+  await shot('saved-with-nothing-edited')
 })
 
-test('the Profile form keeps what is typed when the Profile changes elsewhere', async ({
+test('saving the Profile form changes only what was typed, and shows what changed elsewhere', async ({
   page,
 }) => {
   const grace = await signInPage(page, 'Grace Hopper')
@@ -59,8 +63,13 @@ test('the Profile form keeps what is typed when the Profile changes elsewhere', 
 
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Profile saved.')).toBeVisible()
+  await expect(page.getByLabel('Name')).toHaveValue('Grace Brewster Hopper')
+  await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
+  await expect(page.getByLabel('Company')).toHaveValue('US Navy')
+  await shot('both-changes-saved')
   await page.reload()
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
+  await expect(page.getByLabel('Company')).toHaveValue('US Navy')
 })
 
 test('the Profile form drops what was typed when another Person signs in elsewhere', async ({

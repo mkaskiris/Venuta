@@ -30,9 +30,14 @@ export async function getOrCreateProfile(db: Db, person: Person) {
   return mustExist(await profiles.findByPersonId(db, person.id), person.id)
 }
 
-/** Validates `input` (throws a ZodError if invalid) and saves it as the Person's Profile. */
+/** Validates `input` (throws a ZodError if invalid) and saves the fields it has to the Person's Profile. */
 export async function updateProfile(db: Db, personId: string, input: ProfileInput) {
-  return mustExist(await profiles.update(db, personId, profileInput.parse(input)), personId)
+  const changes = profileInput.parse(input)
+  // Drizzle refuses an update that sets nothing.
+  const saved = Object.keys(changes).length
+    ? await profiles.update(db, personId, changes)
+    : await profiles.findByPersonId(db, personId)
+  return mustExist(saved, personId)
 }
 
 /** Stores `file` as the Person's Profile photo, or removes the photo when null (docs/adr/0009). */

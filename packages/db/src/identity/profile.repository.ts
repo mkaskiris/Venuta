@@ -37,7 +37,7 @@ export async function insertIfMissing(
 export async function update(
   db: Db,
   personId: string,
-  changes: Omit<ProfileFields, 'photoKey'>,
+  changes: Partial<Omit<ProfileFields, 'photoKey'>>,
 ): Promise<ProfileFields | undefined> {
   const [row] = await db
     .update(profile)
