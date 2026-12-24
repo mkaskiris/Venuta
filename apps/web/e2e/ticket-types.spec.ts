@@ -1,10 +1,14 @@
 import { shortCodeOf } from '@venuta/core/rules'
 import {
+  type ApiOrg,
+  type ApiPerson,
   addMember,
   addTicketType,
+  cancelEvent,
   connectStripe,
   createEvent,
   createOrg,
+  endEvent,
   publishEvent,
   signedInPerson,
   signInPage,
@@ -24,6 +28,7 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
   await expect(page.getByRole('heading', { name: 'Ticket types' })).toBeVisible()
   await expect(tickets.filter({ hasText: 'General admission' })).toContainText('Free')
+  await expect(page.getByText(/^(This Event|Only owners and admins) /)).toHaveCount(0)
   await shot('ticket-types')
 
   await page.getByRole('button', { name: 'Add ticket type' }).click()
@@ -149,11 +154,44 @@ test('staff see the Ticket Types but cannot change them', async ({ page, request
   await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toContainText(
     '0 of 50 taken',
   )
+  await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add ticket type' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
   await shot('read-only')
 })
+
+for (const { state, close, reason } of [
+  {
+    state: 'a Cancelled',
+    close: cancelEvent,
+    reason: "This Event was cancelled, so it can't be edited.",
+  },
+  {
+    state: 'an ended',
+    close: (_owner: ApiPerson, _org: ApiOrg, slug: string) => endEvent(slug),
+    reason: "This Event has ended, so it can't be changed.",
+  },
+]) {
+  test(`an owner of ${state} Event sees why its Ticket Types cannot be changed`, async ({
+    page,
+  }) => {
+    const owner = await signInPage(page, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+    await publishEvent(owner, org, slug)
+    await close(owner, org, slug)
+    const shot = screenshots(page)
+
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
+    await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toBeVisible()
+    await expect(page.getByText(reason)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add ticket type' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+    await shot('closed')
+  })
+}
 
 test('with Stripe connected, an owner prices a Ticket Type, is warned about another currency, and the public page shows the price', async ({
   page,

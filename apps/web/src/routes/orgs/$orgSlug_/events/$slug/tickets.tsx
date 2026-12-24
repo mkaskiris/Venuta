@@ -17,5 +17,5 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/tickets')({
 
 function Tickets() {
   const { writer, readOnly } = useEventWorkspace()
-  return <TicketTypes orgSlug={writer.orgSlug} event={writer.event} canManage={!readOnly} />
+  return <TicketTypes orgSlug={writer.orgSlug} event={writer.event} readOnly={readOnly} />
 }
