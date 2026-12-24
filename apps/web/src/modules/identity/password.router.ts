@@ -8,9 +8,8 @@ const settableForMs = 10 * 60 * 1000
 
 export const password = {
   /**
-   * Gives the signed-in Person their first password. Only soon after signing in, so whoever finds
-   * a guest Buyer's open laptop can't add one. A session of a Person without a password came from
-   * an emailed code, so its age is all there is to check.
+   * Only soon after signing in, so whoever finds an open laptop can't add a password. Without a
+   * password, a Person can only have signed in with a code, so the session's age is enough.
    */
   set: authed
     .input(z.object({ password: z.string().min(minPasswordLength).max(maxPasswordLength) }))

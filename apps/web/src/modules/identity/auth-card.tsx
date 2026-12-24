@@ -48,7 +48,7 @@ export function AuthActions({ children }: { children: ReactNode }) {
 
 /**
  * Submit state shared by the auth forms. `submit` returns an error message or
- * null. Its form data has the name and value of the button that was pressed.
+ * null.
  */
 export function useAuthForm(submit: (form: FormData) => Promise<string | null>) {
   const [pending, setPending] = useState(false)
@@ -65,10 +65,7 @@ export function useAuthForm(submit: (form: FormData) => Promise<string | null>) 
   return { onSubmit, error, pending }
 }
 
-/**
- * `size` is the submit button's: `lg` in an AuthCard, `default` among an Org's settings.
- * `otherAction` is a second button, below the submit button.
- */
+/** `size` is the submit button's: `lg` in an AuthCard, `default` among an Org's settings. */
 export function AuthForm({
   form,
   submitLabel,

@@ -4,8 +4,7 @@ import { Body, Container, Head, Html, Link, Preview, render, Text } from 'react-
 import { sender } from '#/lib/email-sender'
 import { m } from '#/paraglide/messages'
 
-// Emails never include what a visitor typed: anyone can ask for a code to
-// someone else's address.
+// Emails never include what a visitor typed: they can go to someone else's address.
 // Emails are English-only until a Person has a stored locale.
 
 export function signInCodeEmail({ to, otp }: { to: string; otp: string }) {

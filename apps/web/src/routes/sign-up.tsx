@@ -6,7 +6,7 @@ import { CodeSignIn } from '#/modules/identity/code-sign-in'
 import { NameAndPassword, nameToFinishWith } from '#/modules/identity/name-and-password'
 import { m } from '#/paraglide/messages'
 
-/** `redirect`: the same-site path to go back to once signed up. */
+/** `redirect`: the same-site path to go back to once verified and signed in. */
 export const Route = createFileRoute('/sign-up')({
   ssr: 'data-only',
   validateSearch: redirectSearch,
@@ -17,7 +17,6 @@ function SignUp() {
   const search = Route.useSearch()
   const finishSignIn = useFinishSignIn(search.redirect)
   const resetSession = useResetSession()
-  // Set once the code is right and there is no password yet.
   const [name, setName] = useState<string | null>(null)
 
   if (name !== null) {
@@ -46,7 +45,6 @@ function SignUp() {
         onSignedIn={async () => {
           const startWith = await nameToFinishWith()
           if (startWith === null) return finishSignIn()
-          // They are signed in from here on, even if they leave the last step.
           await resetSession()
           setName(startWith)
         }}

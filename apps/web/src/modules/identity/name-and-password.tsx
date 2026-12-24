@@ -7,12 +7,8 @@ import { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { AuthForm, PasswordField, useAuthForm } from './auth-card'
 
-/**
- * The name to start the `NameAndPassword` form with, for the Person who just signed in with a
- * code, or null when they have a password and skip it.
- */
+/** The name `NameAndPassword` starts with, or null for a Person who has a password and skips it. */
 export async function nameToFinishWith() {
-  // If this fails, offer the form: the server still refuses to replace a password.
   const { data: accounts } = await authClient.listAccounts()
   if (accounts?.some(({ providerId }) => providerId === 'credential')) return null
   const me = await client.me().catch(() => null)
@@ -20,7 +16,6 @@ export async function nameToFinishWith() {
   return !me || me.name === me.email.split('@')[0] ? '' : me.name
 }
 
-/** The last step of signing up: a name for the Profile, and a password or "Not now". */
 export function NameAndPassword({ name, onDone }: { name: string; onDone: () => Promise<void> }) {
   const form = useAuthForm(async (data) => {
     try {

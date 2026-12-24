@@ -24,12 +24,7 @@ import { claimWaitingTickets } from '#/modules/event/send-after-commit'
 import { invitationEmail, passwordResetEmail, signInCodeEmail } from './emails.server'
 import { maxPasswordLength, minPasswordLength } from './password'
 
-/**
- * Limits on emails to one recipient, so repeated requests can't flood a
- * mailbox: one password reset email per Person per 15 minutes; three invitation
- * emails per address per hour, across all Orgs. Sign-in codes allow one per
- * minute and five per hour per address.
- */
+/** Limits on emails to one recipient, so repeated requests can't flood a mailbox. */
 const onePer15Minutes = { max: 1, windowMs: 15 * 60 * 1000 }
 const invitationEmailLimit = { max: 3, windowMs: 60 * 60 * 1000 }
 
@@ -41,19 +36,13 @@ const codeHistoryKey = (email: string) => `sign-in-code-history:${email.toLowerC
 export interface CreateAuthOptions {
   db: Db
   mailer: Mailer
-  /** Public origin of the app, e.g. http://localhost:3000. Links in emails point here. */
   baseUrl: string
   secret: string
 }
 
 /**
- * Better Auth with password and emailed code sign-in. Signing up is a code
- * sign-in, which creates the Person with a confirmed email, then an optional
- * password (`password.set`). Better Auth's user is our Person (table `person`).
- * Its Profile is created in `databaseHooks.user.create.after`,
- * which Better Auth runs after the Person is committed. If creating the Profile
- * fails, the error is logged and the Person is still signed in. They have no
- * Profile until `getOrCreateProfile` creates it on first read.
+ * Better Auth's user is our Person (table `person`). If creating its Profile fails, the error is
+ * logged and the Person is still signed in; `getOrCreateProfile` creates it on first read.
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
   async function recentSends(identifier: string): Promise<number> {
@@ -138,8 +127,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
     account: { fields: { userId: 'personId' } },
     emailAndPassword: {
       enabled: true,
-      // An account exists only once its email is confirmed: a password saved before that would keep
-      // working for whoever typed it after the address's owner confirms.
+      // A password saved before its email is confirmed would keep working after the owner confirms.
       disableSignUp: true,
       requireEmailVerification: true,
       minPasswordLength,
@@ -204,8 +192,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       '/update-user',
     ],
     rateLimit: {
-      // Better Auth only enables it in production by default. Its built-in
-      // sign-in rule allows 3 per 10s per IP.
+      // Better Auth only enables it in production by default.
       enabled: true,
       storage: 'database',
     },

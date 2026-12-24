@@ -46,10 +46,7 @@ export const base = os.$context<ORPCContext>().use(async ({ next, path }) => {
   }
 })
 
-/**
- * Procedures that may be called anonymously; `context.person` is the session's Person or null, and
- * `context.signedInAt` when that session began.
- */
+/** Procedures that may be called anonymously; `context.person` is the session's Person or null. */
 export const pub = base.use(async ({ context, next }) => {
   const session = await context.getAuth().api.getSession({ headers: context.headers })
   const person: Person | null = session?.user ?? null

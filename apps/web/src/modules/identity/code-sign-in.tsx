@@ -5,7 +5,6 @@ import { Button } from '#/components/ui/button'
 import { m } from '#/paraglide/messages'
 import { AuthForm, EmailField, useAuthForm } from './auth-card'
 
-/** Signs someone in with an emailed code, creating the Person if the address is new. */
 export function CodeSignIn({
   confirmLabel = m.auth_sign_in(),
   onSignedIn,
