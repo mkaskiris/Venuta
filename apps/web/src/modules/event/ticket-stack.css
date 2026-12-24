@@ -65,6 +65,18 @@
       animation: ticket-pull 0.68s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
+    /* Its own properties, so it adds to a pull that hasn't ended. */
+    .ticket-slot[data-bumped] {
+      transition: opacity 0.5s;
+      animation: ticket-bump 0.38s;
+    }
+
+    .ticket-slot[data-pulled][data-bumped] {
+      animation:
+        ticket-pull 0.68s cubic-bezier(0.4, 0, 0.2, 1),
+        ticket-bump 0.38s;
+    }
+
     .ticket-slot[data-pulled] .ticket-face::after {
       animation: ticket-shine 1.1s 0.3s ease-out;
     }
@@ -106,6 +118,13 @@
   100% {
     z-index: 5;
     transform: none;
+  }
+}
+
+@keyframes ticket-bump {
+  40% {
+    translate: 0 -14px;
+    rotate: -1.5deg;
   }
 }
 

@@ -14,6 +14,25 @@ export function useTicketSheet() {
     return () => wide.removeEventListener('change', close)
   }, [])
 
+  useEffect(() => {
+    // A phone's keyboard covers the page without resizing it, so the sheet moves above it.
+    const visible = window.visualViewport
+    if (!open || !visible) return
+    const stayVisible = () => {
+      const zoomed = visible.scale > 1
+      const covered = window.innerHeight - visible.offsetTop - visible.height
+      ref.current?.style.setProperty('--covered', `${zoomed ? 0 : Math.max(0, covered)}px`)
+      ref.current?.style.setProperty('--visible', zoomed ? '100dvh' : `${visible.height}px`)
+    }
+    stayVisible()
+    visible.addEventListener('resize', stayVisible)
+    visible.addEventListener('scroll', stayVisible)
+    return () => {
+      visible.removeEventListener('resize', stayVisible)
+      visible.removeEventListener('scroll', stayVisible)
+    }
+  }, [open])
+
   return {
     show() {
       ref.current?.showModal()
@@ -51,7 +70,7 @@ export function TicketSheet({
         // Not where the click ends: dragging out of a field to select its text ends outside too.
         if (open && pressedOutside.current) ref.current?.close()
       }}
-      className="ticket-sheet w-full text-foreground max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-0 max-lg:mx-auto max-lg:max-h-[88dvh] max-lg:max-w-xl max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-t-xl max-lg:bg-popover lg:static lg:block lg:max-h-none lg:max-w-none lg:card-surface"
+      className="ticket-sheet w-full text-foreground max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-(--covered,0px) max-lg:mx-auto max-lg:max-h-[min(88dvh,var(--visible,100dvh))] max-lg:scroll-pb-24 max-lg:max-w-xl max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-t-xl max-lg:bg-popover lg:static lg:block lg:max-h-none lg:max-w-none lg:card-surface"
     >
       <button
         type="button"

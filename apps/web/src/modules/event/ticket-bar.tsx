@@ -1,0 +1,75 @@
+import { Button } from '#/components/ui/button'
+import { priceLabel } from '#/modules/event/price'
+import { TicketSwatch } from '#/modules/event/ticket'
+import type { PublishedEventPage, TicketOrder } from '#/modules/event/ticket-order'
+import type { Stack } from '#/modules/event/ticket-stack'
+import { m } from '#/paraglide/messages'
+
+/**
+ * The bar at the bottom of an Event's page on a phone: where the visitor stands, and the button that
+ * opens the ticket choice. Without the button once registration is `closed`.
+ */
+export function TicketBar({
+  page: { event, viewer },
+  order: { count, chosenByBuyer, totalCents },
+  stack: { chosen },
+  closed,
+  onOpen,
+}: {
+  page: PublishedEventPage
+  order: TicketOrder
+  stack: Stack
+  closed: boolean
+  onOpen: () => void
+}) {
+  if (!chosen) return null
+  const chosenTickets = m.registration_count({ count })
+  const total = priceLabel(totalCents, event.currency)
+  const nothingLeft = event.soldOut && !viewer?.hasTickets && !viewer?.paymentPending
+
+  function status() {
+    if (closed) {
+      return [m.registration_closed(), viewer?.registered ? m.registration_registered() : null]
+    }
+    if (viewer?.paymentPending) return [m.registration_payment_pending(), null]
+    if (viewer?.registered) {
+      return [m.registration_registered(), chosenByBuyer ? `${chosenTickets} · ${total}` : null]
+    }
+    if (chosenByBuyer) return [chosenTickets, total]
+    return [
+      chosen?.name,
+      chosen?.soldOut
+        ? m.registration_sold_out()
+        : priceLabel(chosen?.priceCents ?? 0, event.currency),
+    ]
+  }
+
+  function action() {
+    if (nothingLeft) return m.registration_sold_out()
+    if (chosenByBuyer) return m.events_public_continue()
+    if (event.soldOut || viewer?.hasTickets || viewer?.paymentPending) {
+      return m.events_public_see_tickets()
+    }
+    return chosen?.soldOut ? m.events_public_other_tickets() : m.events_public_get_ticket()
+  }
+
+  const [title, detail] = status()
+  return (
+    // Sticky and not fixed, so at the end of the page it sits below the last content.
+    <div
+      data-slot="ticket-bar"
+      className="sticky bottom-0 z-20 mt-auto flex items-center gap-3 border-t bg-background/82 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-sm backdrop-blur-lg lg:hidden"
+    >
+      {closed ? null : <TicketSwatch look={chosen.look} soldOut={chosen.soldOut} />}
+      <p className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{title}</span>
+        {detail ? <span className="text-muted-foreground">{detail}</span> : null}
+      </p>
+      {closed ? null : (
+        <Button size="lg" disabled={nothingLeft} onClick={onOpen}>
+          {action()}
+        </Button>
+      )}
+    </div>
+  )
+}

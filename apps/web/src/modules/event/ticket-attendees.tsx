@@ -25,18 +25,29 @@ function unfinishedFields(attendee: TicketAttendee) {
   )
 }
 
-/** Which of `tickets` is open in `TicketAttendees`, and the problems it shows on them. */
-export function useTicketAttendees(tickets: NamedTicket[]) {
+/**
+ * Which of `tickets` is open in `TicketAttendees`, and the problems it shows on them. Calls `onOpen`
+ * with each ticket it opens.
+ */
+export function useTicketAttendees<T extends NamedTicket>(
+  tickets: T[],
+  onOpen: (ticket: T) => void,
+) {
   const id = useId()
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
   const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const fieldId = (key: string, field: AttendeeField) => `${id}-${key}-${field}`
 
-  function openAt(key: string, field: AttendeeField) {
+  function open(ticket: T) {
+    setOpenKey(ticket.key)
+    onOpen(ticket)
+  }
+
+  function openAt(ticket: T, field: AttendeeField) {
     // The field exists only once its ticket is open.
-    flushSync(() => setOpenKey(key))
-    document.getElementById(fieldId(key, field))?.focus()
+    flushSync(() => open(ticket))
+    document.getElementById(fieldId(ticket.key, field))?.focus()
   }
 
   return {
@@ -45,25 +56,31 @@ export function useTicketAttendees(tickets: NamedTicket[]) {
     openTicket: tickets.find(({ key }) => key === openKey) ?? tickets[0],
     refusedTicket: tickets.find(({ key }) => key === refusedKey),
     fieldId,
-    open: setOpenKey,
-    next: (key: string) => openAt(key, 'name'),
+    open(index: number) {
+      const ticket = tickets[index]
+      if (ticket) open(ticket)
+    },
+    openNext(index: number) {
+      const ticket = tickets[index + 1]
+      if (ticket) openAt(ticket, 'name')
+    },
     /** Whether every ticket is ready; if not, goes to the first problem. */
     check() {
       setRefusedKey(null)
-      for (const { key, attendee } of tickets) {
-        const [field] = unfinishedFields(attendee)
+      for (const ticket of tickets) {
+        const [field] = unfinishedFields(ticket.attendee)
         if (field) {
           setChecked(true)
-          openAt(key, field)
+          openAt(ticket, field)
           return false
         }
       }
       return true
     },
     /** Opens the ticket the server refused. */
-    refuse(key: string) {
-      setRefusedKey(key)
-      setOpenKey(key)
+    refuse(ticket: T) {
+      setRefusedKey(ticket.key)
+      open(ticket)
     },
     /** Hides every problem until the next `check`. */
     reset() {
@@ -78,7 +95,7 @@ export function useTicketAttendees(tickets: NamedTicket[]) {
  * when there is one ticket. `refusal` is what the server said about the refused one.
  */
 export function TicketAttendees({
-  form: { tickets, checked, openTicket, refusedTicket, fieldId, open, next },
+  form: { tickets, checked, openTicket, refusedTicket, fieldId, open, openNext },
   refusal,
   disabled,
   onChange,
@@ -141,7 +158,6 @@ export function TicketAttendees({
       {tickets.map((ticket, index) => {
         const { key, type, look, attendee } = ticket
         const isOpen = ticket === openTicket
-        const following = tickets[index + 1]
         const refused = refusalOf(ticket)
         const left = unfinishedFields(attendee).length
         return (
@@ -151,7 +167,7 @@ export function TicketAttendees({
               aria-expanded={isOpen}
               // One row is always open, so pressing the open one does nothing.
               aria-disabled={isOpen}
-              onClick={() => open(key)}
+              onClick={() => open(index)}
               className="flex w-full items-center gap-3 px-6 py-3.5 text-left text-sm focus-visible:-outline-offset-2"
             >
               <TicketSwatch look={look} />
@@ -175,9 +191,9 @@ export function TicketAttendees({
               <div className="grid gap-4 px-6 pt-1 pb-5">
                 {refused}
                 {isOpen ? fields(ticket, index) : null}
-                {isOpen && following ? (
+                {isOpen && index < tickets.length - 1 ? (
                   <div>
-                    <Button type="button" variant="outline" onClick={() => next(following.key)}>
+                    <Button type="button" variant="outline" onClick={() => openNext(index)}>
                       {m.registration_ticket_next()}
                     </Button>
                   </div>
