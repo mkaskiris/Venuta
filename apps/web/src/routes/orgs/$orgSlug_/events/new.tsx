@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { defaultCurrencyOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Headline } from '#/components/ui/headline'
 import { cacheEvent } from '#/modules/event/event.queries'
 import { EventForm, newEventValues, useEventForm } from '#/modules/event/event-form'
 import { loadMembership } from '#/modules/organization/org-guard'
@@ -49,7 +49,7 @@ function NewEvent() {
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
       <header className="space-y-1 border-b pb-4">
-        <PosterHeadline size="compact">{m.events_new_title()}</PosterHeadline>
+        <Headline size="compact">{m.events_new_title()}</Headline>
         <p className="text-sm text-muted-foreground">{m.events_new_description()}</p>
       </header>
       <EventForm

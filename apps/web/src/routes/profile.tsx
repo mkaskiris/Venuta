@@ -2,12 +2,11 @@ import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { type ProfileInput, profileLimits } from '@venuta/core/rules'
-import { type FormEvent, useState } from 'react'
+import { type ComponentProps, type FormEvent, useState } from 'react'
 import { ImagePicker } from '#/components/image-picker'
+import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
 import { changedFields } from '#/lib/changed-fields'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
@@ -152,7 +151,7 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
         {outcome === 'saved' ? (
           <output className="text-sm font-semibold text-success">{m.profile_saved()}</output>
         ) : null}
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? m.profile_saving() : m.profile_save()}
         </Button>
       </form>
@@ -162,34 +161,22 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
 
 function ProfileField({
   name,
-  label,
   defaultValue,
   invalid,
-  ...input
+  ...field
 }: {
   name: Field
-  label: string
   defaultValue: string | null
   invalid: Field[]
-} & Omit<React.ComponentProps<typeof Input>, 'name' | 'defaultValue'>) {
-  const error = invalid.includes(name) ? fieldError[name]() : null
+} & Omit<ComponentProps<typeof TextField>, 'name' | 'defaultValue'>) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor={name}>{label}</Label>
-      <Input
-        id={name}
-        name={name}
-        defaultValue={defaultValue ?? ''}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${name}-error` : undefined}
-        {...input}
-      />
-      {error ? (
-        <p id={`${name}-error`} className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <TextField
+      name={name}
+      size="lg"
+      defaultValue={defaultValue ?? ''}
+      error={invalid.includes(name) ? fieldError[name]() : null}
+      {...field}
+    />
   )
 }
 

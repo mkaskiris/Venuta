@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { StubPanel } from '#/components/ui/card'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
+import { Headline } from '#/components/ui/headline'
 import { myEventsQuery } from '#/modules/event/event.queries'
 import { PersonalEvents } from '#/modules/event/personal-events'
 import {
@@ -13,7 +14,7 @@ import {
   roleLabel,
   useAnswerInvitation,
 } from '#/modules/organization/invitation.queries'
-import { OrgSwitcher } from '#/modules/organization/org-switcher'
+import { OrgLinks } from '#/modules/organization/org-switcher'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -38,13 +39,7 @@ function Home() {
   const me = useQuery(meQuery)
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:py-14">
-      <StubPanel barcode>
-        <div className="flex items-center gap-3 py-5 sm:gap-5 sm:py-10">
-          <img src="/venuta.svg" alt="" className="size-14 sm:size-24" />
-          <PosterHeadline>Venuta</PosterHeadline>
-        </div>
-      </StubPanel>
+    <main className="mx-auto max-w-2xl px-4 py-8 wrap-anywhere sm:py-14">
       <Session me={me} />
     </main>
   )
@@ -55,45 +50,81 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
   // A failed refetch keeps the old data, so check isSuccess.
   if (me.isSuccess) return <SignedIn person={me.data} />
   return (
-    <div className="flex flex-col gap-5 border-b pb-6 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-xl font-medium">{m.auth_sign_up_description()}</p>
-      <Button asChild size="lg">
-        <Link to="/sign-up">
-          {m.auth_sign_up()}
-          <ArrowRight aria-hidden />
-        </Link>
-      </Button>
-    </div>
+    <Card>
+      <CardContent className="grid justify-items-center gap-6 py-6 text-center sm:py-12">
+        <img src="/venuta.svg" alt="" className="size-16 sm:size-20" />
+        <div className="space-y-3">
+          <Headline>Venuta</Headline>
+          <p className="text-lg text-muted-foreground">{m.auth_sign_up_description()}</p>
+        </div>
+        <Button asChild size="lg">
+          <Link to="/sign-up">
+            {m.auth_sign_up()}
+            <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
   )
 }
 
 function SignedIn({ person }: { person: Me }) {
   return (
-    <div className="space-y-6">
-      <p className="wrap-anywhere border-b pb-5 text-muted-foreground">
-        {m.auth_signed_in_as({ name: person.name, email: person.email })}
-      </p>
+    <div className="grid gap-6">
+      <header className="flex flex-col items-start justify-between gap-x-6 gap-y-4 sm:flex-row sm:items-end">
+        <div className="space-y-1">
+          <Headline size="compact">Venuta</Headline>
+          <p className="text-muted-foreground">
+            {m.auth_signed_in_as({ name: person.name, email: person.email })}
+          </p>
+        </div>
+        <div className="shrink-0">
+          <Button asChild size="lg">
+            <Link to="/new">{m.org_new_link()}</Link>
+          </Button>
+        </div>
+      </header>
       <MyInvitations />
       <MyEvents />
-      <OrgSwitcher />
-      <Button asChild>
-        <Link to="/new">{m.org_new_link()}</Link>
-      </Button>
+      <MyOrgs />
     </div>
+  )
+}
+
+/** One titled card on the home page. */
+function HomeCard({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle as="h2">{title}</CardTitle>
+      </CardHeader>
+      {children ? <CardContent className="grid gap-4">{children}</CardContent> : null}
+    </Card>
   )
 }
 
 function MyEvents() {
   const events = useQuery(myEventsQuery())
   return (
-    <section className="space-y-3 border-b pb-5">
-      <h2 className="text-sm font-medium">
+    <HomeCard
+      title={
         <Link className="inline-flex items-center gap-2" to="/your-events" preload={false}>
           {m.home_your_events_title()} <ArrowRight className="size-4" aria-hidden />
         </Link>
-      </h2>
+      }
+    >
       {events.data?.length ? <PersonalEvents items={events.data} /> : null}
-    </section>
+    </HomeCard>
+  )
+}
+
+function MyOrgs() {
+  const orgs = useQuery(orpc.org.list.queryOptions())
+  if (!orgs.isSuccess || !orgs.data.length) return null
+  return (
+    <HomeCard title={m.org_switcher_label()}>
+      <OrgLinks orgs={orgs.data} />
+    </HomeCard>
   )
 }
 
@@ -108,23 +139,24 @@ function MyInvitations() {
   if (!items?.length) return null
 
   return (
-    <section className="space-y-3 border-b pb-5">
-      <h2 className="text-sm font-medium text-muted-foreground">{m.home_invitations_title()}</h2>
+    <HomeCard title={m.home_invitations_title()}>
       {accept.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
         </Alert>
       ) : null}
-      <ul className="space-y-2">
+      <ul className="divide-y">
         {items.map((invitation) => (
-          <li key={invitation.id} className="grid grid-cols-[1fr_auto] items-center gap-4">
-            <span className="wrap-anywhere">
-              {m.home_invitation_item({
-                org: invitation.orgName,
-                role: roleLabel(invitation.role),
-              })}
-            </span>
+          <li
+            key={invitation.id}
+            className="grid grid-cols-[1fr_auto] items-center gap-4 py-3 first:pt-0 last:pb-0"
+          >
+            {m.home_invitation_item({
+              org: invitation.orgName,
+              role: roleLabel(invitation.role),
+            })}
             <Button
+              variant="outline"
               disabled={accept.isPending}
               onClick={() => accept.mutate({ invitationId: invitation.id, answer: 'accept' })}
             >
@@ -134,6 +166,6 @@ function MyInvitations() {
         ))}
       </ul>
       <LoadMore query={invitations} />
-    </section>
+    </HomeCard>
   )
 }

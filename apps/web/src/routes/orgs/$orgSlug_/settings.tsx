@@ -6,8 +6,7 @@ import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-cli
 import { canEditOrg, canEditOrgContact } from '#/auth/roles'
 import { ImagePicker } from '#/components/image-picker'
 import { PageHeader, PageSection } from '#/components/page-section'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { TextField } from '#/components/text-field'
 import { changedFields } from '#/lib/changed-fields'
 import { restartFetch } from '#/lib/restart-fetch'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
@@ -144,18 +143,20 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
           outputWidth={1024}
           save={saveLogo}
         />
-        <AuthForm form={form} submitLabel={m.org_save()} pendingLabel={m.org_saving()}>
-          <div className="space-y-2">
-            <Label htmlFor="name">{m.org_name()}</Label>
-            <Input
-              id="name"
-              name="name"
-              defaultValue={loaded.name}
-              autoComplete="organization"
-              required
-              maxLength={orgNameLimits.max}
-            />
-          </div>
+        <AuthForm
+          form={form}
+          size="default"
+          submitLabel={m.org_save()}
+          pendingLabel={m.org_saving()}
+        >
+          <TextField
+            name="name"
+            label={m.org_name()}
+            defaultValue={loaded.name}
+            autoComplete="organization"
+            required
+            maxLength={orgNameLimits.max}
+          />
           {editsContact ? (
             <>
               <SupportEmailField defaultValue={loaded.supportEmail} />

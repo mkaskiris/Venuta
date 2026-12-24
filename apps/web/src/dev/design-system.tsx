@@ -2,6 +2,7 @@ import type { VariantProps } from 'class-variance-authority'
 import { Plus } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { PageHeader, PageSection } from '#/components/page-section'
+import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import {
   AlertDialog,
@@ -36,10 +37,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
-import { Input } from '#/components/ui/input'
+import { Headline } from '#/components/ui/headline'
+import { Input, type InputSize } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { PosterHeadline } from '#/components/ui/poster-headline'
 import { StatusText } from '#/components/ui/status-text'
 import {
   Table,
@@ -93,9 +94,15 @@ const statuses = every<ComponentProps<typeof StatusText>['variant']>({
   draft: true,
   published: true,
 })
-const headlineSizes = every<Variant<ComponentProps<typeof PosterHeadline>['size']>>({
+const headlineSizes = every<Variant<ComponentProps<typeof Headline>['size']>>({
   default: true,
   compact: true,
+  card: true,
+})
+const inputSizes = every<InputSize>({
+  default: true,
+  lg: true,
+  code: true,
 })
 const selectSizes = every<Variant<ComponentProps<typeof NativeSelect>['size']>>({
   default: true,
@@ -177,9 +184,9 @@ export default function DesignSystem() {
         description="All of it is Plus Jakarta Sans; h1 to h3 get their weight from the base layer, so set only the size. Anton (font-ticket) is for the date on a ticket."
       >
         {headlineSizes.map((size) => (
-          <PosterHeadline key={size} as="h3" size={size}>
-            PosterHeadline {size}
-          </PosterHeadline>
+          <Headline key={size} as="h3" size={size}>
+            Headline {size}
+          </Headline>
         ))}
         <h3 className="text-[2.125rem] leading-[1.06] sm:text-[2.5rem]">PageHeader title</h3>
         <h3 className="text-xl">PageSection title · CardTitle</h3>
@@ -220,17 +227,25 @@ export default function DesignSystem() {
 
       <PageSection
         title="Fields"
-        description="Input, Textarea and NativeSelect share fieldStyles. Errors come from aria-invalid."
+        description="TextField is a Label and an Input with its hint and error. Textarea and NativeSelect share the Input's fieldStyles. Use lg in an AuthCard."
       >
         <div className="grid gap-5 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor="ds-email">Email</Label>
-            <Input id="ds-email" type="email" placeholder="you@company.com" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="ds-invalid">Invalid</Label>
-            <Input id="ds-invalid" defaultValue="not-an-email" aria-invalid />
-          </div>
+          {inputSizes.map((size) => (
+            <TextField
+              key={size}
+              name={`ds-input-${size}`}
+              label={`TextField ${size}`}
+              size={size}
+              placeholder={size === 'code' ? '123456' : 'you@company.com'}
+              hint="A hint sits under the input."
+            />
+          ))}
+          <TextField
+            name="ds-invalid"
+            label="Invalid"
+            defaultValue="not-an-email"
+            error="Enter an email address."
+          />
           <div className="grid gap-2">
             <Label htmlFor="ds-disabled">Disabled</Label>
             <Input id="ds-disabled" defaultValue="Locked after publish" disabled />
@@ -292,31 +307,29 @@ export default function DesignSystem() {
 
       <PageSection
         title="Card and StubPanel"
-        description="StubPanel over a Card makes a ticket, as AuthCard does; CardPerforation tears off the footer."
+        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. StubPanel is a ticket."
       >
         <div className="grid items-start gap-8 md:grid-cols-2">
-          <div>
-            <StubPanel barcode>
-              <h3 className="text-4xl leading-tight text-balance sm:text-5xl">Sign in</h3>
-            </StubPanel>
-            <Card>
-              <CardContent>
-                <div className="grid gap-5">
-                  <div className="grid gap-2">
-                    <Label htmlFor="ds-ticket-email">Email</Label>
-                    <Input id="ds-ticket-email" type="email" />
-                  </div>
-                  <Button className="w-full">Sign in</Button>
-                </div>
-              </CardContent>
-              <CardPerforation />
-              <CardFooter>
-                <p className="text-sm">
-                  No account? <a href="#top">Sign up</a>
-                </p>
-              </CardFooter>
-            </Card>
-          </div>
+          <Card>
+            <CardHeader>
+              <Headline as="h3" size="card">
+                Sign in
+              </Headline>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <TextField name="ds-card-email" label="Email" size="lg" type="email" />
+              <Button size="lg">Sign in</Button>
+              <Button variant="link">Use an email code</Button>
+            </CardContent>
+            <CardFooter className="justify-center border-t">
+              <p className="text-sm text-muted-foreground">
+                No account? <a href="#top">Sign up</a>
+              </p>
+            </CardFooter>
+          </Card>
+          <StubPanel barcode>
+            <p className="text-center font-ticket text-5xl uppercase">13 Feb</p>
+          </StubPanel>
           <Card>
             <CardHeader>
               <CardTitle>CardTitle</CardTitle>
@@ -325,6 +338,10 @@ export default function DesignSystem() {
             <CardContent>
               <p className="text-sm">CardContent.</p>
             </CardContent>
+            <CardPerforation />
+            <CardFooter>
+              <p className="text-sm">CardFooter, torn off by a CardPerforation.</p>
+            </CardFooter>
           </Card>
         </div>
       </PageSection>

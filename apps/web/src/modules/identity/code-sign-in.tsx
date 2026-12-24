@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { authClient, authErrorCode } from '#/auth/auth-client'
+import { TextField } from '#/components/text-field'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
 import { m } from '#/paraglide/messages'
 import { AuthForm, EmailField, useAuthForm } from './auth-card'
 
@@ -68,18 +67,16 @@ function ConfirmCode({
     <div className="grid gap-2">
       <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
         <p className="text-sm text-muted-foreground wrap-anywhere">{m.auth_code_sent({ email })}</p>
-        <div className="space-y-2">
-          <Label htmlFor="otp">{m.auth_code()}</Label>
-          <Input
-            id="otp"
-            name="otp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            required
-          />
-        </div>
+        <TextField
+          name="otp"
+          label={m.auth_code()}
+          size="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          required
+        />
       </AuthForm>
       <Button type="button" variant="link" disabled={form.pending} onClick={onBack}>
         {m.auth_code_start_over()}

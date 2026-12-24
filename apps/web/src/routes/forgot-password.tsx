@@ -22,11 +22,7 @@ function ForgotPassword() {
     return null
   })
 
-  const backToSignIn = (
-    <Link to="/sign-in" className="underline">
-      {m.auth_back_to_sign_in()}
-    </Link>
-  )
+  const backToSignIn = <Link to="/sign-in">{m.auth_back_to_sign_in()}</Link>
 
   if (sent) {
     return (

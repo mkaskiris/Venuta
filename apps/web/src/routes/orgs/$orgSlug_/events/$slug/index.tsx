@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { CalendarDays, MapPin, Video } from 'lucide-react'
 import { StubPanel } from '#/components/ui/card'
-import { PosterHeadline } from '#/components/ui/poster-headline'
+import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import {
   eventAttendanceQuery,
@@ -63,7 +63,7 @@ function EventOverview() {
         </div>
         <div className="min-w-0 space-y-2">
           <StatusText variant={event.status} />
-          <PosterHeadline size="compact">{event.title}</PosterHeadline>
+          <Headline size="compact">{event.title}</Headline>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <time className="flex items-center gap-1.5" dateTime={start.toISOString()}>
               <CalendarDays aria-hidden className="size-4 shrink-0" />

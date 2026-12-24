@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport, layoutShots } from './layout'
+import { fitsViewport, layoutShots, mainButtonIs } from './layout'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
@@ -50,6 +50,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   await signInPage(invitee, 'Ivy Invitee', email)
   await gotoHydrated(invitee, link)
   await expect(invitee.getByRole('heading', { name: 'Join Acme' })).toBeVisible()
+  await mainButtonIs(invitee, 'Accept')
   await layoutShots(invitee, inviteeShot, 'invitation')
 
   await invitee.getByRole('button', { name: 'Accept' }).click()
@@ -73,6 +74,7 @@ test('an invited Person accepts from the home page', async ({ page, request }) =
   expect(await serverHtml(page, '/')).toContain('Acme invited you as staff.')
   await gotoHydrated(page, '/')
   await expect(page.getByText('Acme invited you as staff.')).toBeVisible()
+  await mainButtonIs(page, 'Create an organization')
   await layoutShots(page, shot, 'home-invitation')
 
   await page.getByRole('button', { name: 'Accept' }).click()
@@ -116,6 +118,7 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
   await invitee.goto(`/invitations/${invitation.id}`)
   await expect(invitee.getByRole('heading', { name: 'Invitation no longer valid' })).toBeVisible()
   await expect(invitee.getByRole('link', { name: 'See your invitations' })).toBeVisible()
+  await mainButtonIs(invitee, 'Back to home')
   await screenshots(invitee)('link-refused')
 })
 

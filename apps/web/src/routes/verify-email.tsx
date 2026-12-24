@@ -22,21 +22,17 @@ function VerifyEmail() {
 
   if (error) {
     return (
-      <AuthCard
-        title={m.auth_link_invalid_title()}
-        description={m.auth_link_invalid_description()}
-        footer={
-          <Link to="/sign-up" className="underline">
-            {m.auth_back_to_sign_up()}
-          </Link>
-        }
-      />
+      <AuthCard title={m.auth_link_invalid_title()} description={m.auth_link_invalid_description()}>
+        <Button asChild size="lg">
+          <Link to="/sign-up">{m.auth_back_to_sign_up()}</Link>
+        </Button>
+      </AuthCard>
     )
   }
 
   return (
     <AuthCard title={m.auth_verified_title()} description={m.auth_verified_description()}>
-      <Button asChild>
+      <Button asChild size="lg">
         <Link to="/sign-in" search={redirect ? { redirect } : {}}>
           {m.auth_sign_in()}
         </Link>
