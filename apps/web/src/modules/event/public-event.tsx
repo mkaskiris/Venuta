@@ -45,7 +45,7 @@ export function PublicEvent({
     location.kind === 'in_person' ? m.events_location_in_person() : m.events_location_online()
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-8">
+    <main className="mx-auto max-w-6xl px-4 wrap-anywhere sm:px-8">
       <section
         className={`grid gap-8 border-b py-8 lg:gap-12 ${event.coverUrl ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_26rem]'}`}
       >
