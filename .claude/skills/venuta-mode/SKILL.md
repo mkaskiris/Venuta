@@ -43,7 +43,8 @@ Say one line, `<playbook> · <size> · <why>`, then proceed unless the user amen
 | "How/why does X work", unfamiliar territory | [playbooks/investigation.md](playbooks/investigation.md) |
 | Finish a branch, open a PR | [playbooks/shipping.md](playbooks/shipping.md) |
 | Hand a ticket to the factory | The readiness check in [tracker.md](tracker.md), settling what fails it with the user; once every blocker is Done, delegate the ticket to `Venuta Factory` in Linear |
-| An idea with no spec | `venuta-grill` → `venuta-spec` → `venuta-tickets`, then offer to hand the ready tickets to the factory |
+| An idea with no spec | `venuta-grill` → `venuta-spec` → `venuta-tickets`, then offer `/venuta-deliver` in a new thread, or the factory |
+| Take a whole refined Project, or several ready tickets, to done | Suggest `/venuta-deliver <Project or ticket ids>` |
 | Too big and foggy for one session | Suggest `venuta-wayfinder` |
 
 Size is defined in [gates.md](gates.md). Copy the playbook's steps into your todo list and work them in order; a step you skip stays in the list as `skip: <reason>`.
