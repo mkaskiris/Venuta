@@ -1,7 +1,7 @@
 import { addMember, createOrg, signedInPerson, signInPage, supportEmail } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport, layoutShots } from './layout'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { gotoHydrated, refocus, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 test('an owner edits the Org name and support contact in its settings', async ({ page }) => {
@@ -35,6 +35,40 @@ test('an owner edits the Org name and support contact in its settings', async ({
   await expect(page.getByLabel('Support email')).toHaveValue('tickets@acme.example')
   await expect(page.getByLabel('Terms URL')).toHaveValue('https://acme.example/terms')
   await shot('settings-saved-contact')
+
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
+  await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
+})
+
+test("an owner's new support email keeps the Org name an admin changed meanwhile", async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const admin = await signedInPerson(request, 'Adam Admin')
+  await addMember(owner, org, admin, 'admin')
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
+  await page.getByLabel('Support email').fill('tickets@acme.example')
+  await admin.post('/organization/update', {
+    organizationId: org.id,
+    data: { name: 'Renamed by admin' },
+  })
+  await refocus(page, 'org/get')
+  await expect(page.getByLabel('Support email')).toHaveValue('tickets@acme.example')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
+  await expect(page.getByRole('heading', { name: 'Renamed by admin' })).toBeVisible()
+  await shot('org-page-keeps-new-name')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
+  await expect(page.getByLabel('Name')).toHaveValue('Renamed by admin')
+  await expect(page.getByLabel('Support email')).toHaveValue('tickets@acme.example')
+  await shot('both-changes-saved')
 })
 
 test('an owner sees how to connect Stripe in its settings', async ({ page }) => {

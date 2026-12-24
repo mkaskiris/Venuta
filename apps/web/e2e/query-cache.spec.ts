@@ -9,6 +9,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { cropper, pick, pickerOf, quadrants } from './image-picker'
 import { navigateInApp, preloadInApp } from './router'
 import { gotoHydrated, refocusSlowly, signIn } from './session'
 import { screenshots } from './shots'
@@ -161,4 +162,82 @@ test('a slow refetch does not turn a just-published Event back into a Draft', as
   await answer()
   await expect(published).toBeVisible()
   await shot('still-published')
+})
+
+test('a slow refetch does not bring back the old headline on the next visit to the Profile', async ({
+  page,
+}) => {
+  await signInPage(page, 'Grace Hopper')
+  const headline = page.getByLabel('Headline')
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, '/profile')
+  const answer = await refocusSlowly(page, 'profile/get')
+  await headline.fill('Rear admiral')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Profile saved.')).toBeVisible()
+  await answer()
+  await page.getByRole('link', { name: 'Back to home' }).click()
+  await expect(page.getByText('Signed in as Grace Hopper')).toBeVisible()
+  await navigateInApp(page, '/profile')
+  await expect(headline).toHaveValue('Rear admiral')
+  await shot('headline-kept')
+})
+
+test('a slow refetch does not hide a new Profile photo', async ({ page }) => {
+  await signInPage(page, 'Grace Hopper')
+  const picker = pickerOf(page, 'Photo')
+  const photo = picker.locator('[data-slot=avatar] img')
+  const headerPhoto = page.getByRole('banner').locator('[data-slot=avatar] img')
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, '/profile')
+  const answerProfile = await refocusSlowly(page, 'profile/get')
+  const answerMe = await refocusSlowly(page, 'me')
+  await pick(picker, 'Upload', 'me.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await expect(cropper(page)).toHaveCount(0)
+  await answerProfile()
+  await answerMe()
+  await expect(photo).toBeVisible()
+  await expect(headerPhoto).toBeVisible()
+  await shot('photo-kept')
+})
+
+test('a slow refetch does not bring back the old Org name', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
+  const answer = await refocusSlowly(page, 'org/get')
+  await page.getByLabel('Name').fill('Acme Events')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}$`))
+  await answer()
+  await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Acme Events owner/i })).toBeVisible()
+  await shot('name-kept')
+})
+
+test('a slow refetch does not hide a new Org logo', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const picker = pickerOf(page, 'Logo')
+  const logo = '[data-slot=org-logo]'
+  const shot = screenshots(page)
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/settings`)
+  const answer = await refocusSlowly(page, 'org/get')
+  await pick(picker, 'Upload', 'logo.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await expect(cropper(page)).toHaveCount(0)
+  await answer()
+  await expect(picker.locator(logo)).toBeVisible()
+  await expect(page.getByRole('banner').locator(logo)).toBeVisible()
+  await shot('logo-kept')
 })

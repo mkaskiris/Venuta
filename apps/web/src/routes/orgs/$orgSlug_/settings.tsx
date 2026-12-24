@@ -1,12 +1,15 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { orgNameLimits } from '@venuta/core/rules'
+import { useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { canEditOrg, canEditOrgContact } from '#/auth/roles'
 import { ImagePicker } from '#/components/image-picker'
 import { PageHeader, PageSection } from '#/components/page-section'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { changedFields } from '#/lib/changed-fields'
+import { restartFetch } from '#/lib/restart-fetch'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import {
@@ -63,7 +66,7 @@ function OrgSettings() {
     <main className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
       <PageHeader title={m.org_settings_title()} description={org.name} />
       {canEditOrg(org.role) ? (
-        <OrgDetailsSection org={org} orgSlug={orgSlug} />
+        <OrgDetailsSection key={org.id} org={org} orgSlug={orgSlug} />
       ) : org.logoUrl ? (
         <PageSection title={m.org_logo()}>
           <OrgLogo org={org} size="xl" />
@@ -79,6 +82,8 @@ function OrgSettings() {
 }
 
 function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
+  // The Org as this form loaded it. A background refetch changes `org` but not the inputs.
+  const [loaded] = useState(org)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const editsContact = canEditOrgContact(org.role)
@@ -87,19 +92,24 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
   async function saveLogo(file: File | null) {
     const { logoUrl } = await client.org.setLogo({ orgSlug, file })
     queryClient.setQueryData(orgKey, (current) => current && { ...current, logoUrl })
+    restartFetch(queryClient, orgKey)
     void invalidatePublishedEvents(queryClient)
   }
 
   const form = useAuthForm(async (data) => {
+    const changes = changedFields(data, {
+      name: loaded.name,
+      supportEmail: loaded.supportEmail,
+      termsUrl: loaded.termsUrl,
+    })
+    // Better Auth fails an update that sets nothing.
+    if (Object.keys(changes).length === 0) {
+      await navigate({ to: '/orgs/$orgSlug', params: { orgSlug } })
+      return null
+    }
     const { data: saved, error } = await authClient.organization.update({
       organizationId: org.id,
-      data: {
-        name: String(data.get('name')),
-        ...(editsContact && {
-          supportEmail: String(data.get('supportEmail')),
-          termsUrl: String(data.get('termsUrl')),
-        }),
-      },
+      data: changes,
     })
     if (error) return saveError(error)
     // Cache the saved Org before leaving: unmounting this page can cancel the Org
@@ -114,6 +124,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
           termsUrl: saved.termsUrl ?? null,
         },
     )
+    restartFetch(queryClient, orgKey)
     queryClient.setQueryData(orpc.org.list.queryKey(), (orgs) =>
       orgs?.map((cached) => (cached.slug === orgSlug ? { ...cached, name: saved.name } : cached)),
     )
@@ -139,7 +150,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
             <Input
               id="name"
               name="name"
-              defaultValue={org.name}
+              defaultValue={loaded.name}
               autoComplete="organization"
               required
               maxLength={orgNameLimits.max}
@@ -147,8 +158,8 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
           </div>
           {editsContact ? (
             <>
-              <SupportEmailField defaultValue={org.supportEmail} />
-              <TermsUrlField defaultValue={org.termsUrl} />
+              <SupportEmailField defaultValue={loaded.supportEmail} />
+              <TermsUrlField defaultValue={loaded.termsUrl} />
             </>
           ) : null}
         </AuthForm>

@@ -8,8 +8,10 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { changedFields } from '#/lib/changed-fields'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
+import { restartFetch } from '#/lib/restart-fetch'
 import { AuthCard } from '#/modules/identity/auth-card'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { client, orpc } from '#/orpc/client'
@@ -51,17 +53,17 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
   // The Profile as this form loaded or last saved it. A background refetch mustn't replace what is being typed.
   const [saved, setSaved] = useState(profile)
   const queryClient = useQueryClient()
+  const profileKey = orpc.profile.get.queryKey()
   const [pending, setPending] = useState(false)
   const [invalid, setInvalid] = useState<Field[]>([])
   const [outcome, setOutcome] = useState<'saved' | 'failed' | null>(null)
 
   async function savePhoto(file: File | null) {
     const { photoUrl } = await client.profile.setPhoto({ file })
-    queryClient.setQueryData(
-      orpc.profile.get.queryKey(),
-      (current) => current && { ...current, photoUrl },
-    )
+    queryClient.setQueryData(profileKey, (current) => current && { ...current, photoUrl })
+    restartFetch(queryClient, profileKey)
     queryClient.setQueryData(orpc.me.queryKey(), (current) => current && { ...current, photoUrl })
+    restartFetch(queryClient, orpc.me.queryKey())
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -71,12 +73,15 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
     setInvalid([])
     setOutcome(null)
     try {
-      const updated = await client.profile.update({
-        name: String(data.get('name')),
-        headline: String(data.get('headline')),
-        company: String(data.get('company')),
-      })
-      queryClient.setQueryData(orpc.profile.get.queryKey(), updated)
+      const updated = await client.profile.update(
+        changedFields(data, {
+          name: saved.name,
+          headline: saved.headline,
+          company: saved.company,
+        }),
+      )
+      queryClient.setQueryData(profileKey, updated)
+      restartFetch(queryClient, profileKey)
       setSaved(updated)
       // `me` and Member lists show the Profile's name, so they changed too.
       await Promise.all([
