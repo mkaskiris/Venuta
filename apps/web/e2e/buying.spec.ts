@@ -456,6 +456,7 @@ test.describe('on a 390px phone', () => {
     await shot('unfinished-payment')
     await bar(page).getByRole('button', { name: 'See tickets' }).click()
     await expect(button(page, 'Pay again')).toBeInViewport({ ratio: 1 })
+    await expect(panel(page).getByRole('status')).toBeEmpty()
     await expect(panel(page).getByRole('group')).toHaveCount(0)
     // Opening the sheet chose nothing.
     await expect(page.locator('[data-bumped]')).toHaveCount(0)

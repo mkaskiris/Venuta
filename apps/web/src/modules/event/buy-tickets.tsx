@@ -92,7 +92,7 @@ export function BuyTickets({
       <output className="sr-only">
         {count
           ? `${m.registration_count({ count })}, ${total}`
-          : order.available.length
+          : order.canChoose && order.available.length
             ? m.registration_choose()
             : null}
       </output>
