@@ -1,13 +1,13 @@
+import { isDefinedError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClientOnly, Link } from '@tanstack/react-router'
-import { maxTicketsPerOrder } from '@venuta/core/rules'
+import { maxTicketsPerOrder, type TicketAttendee } from '@venuta/core/rules'
 import { CalendarDays, MapPin, Video } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { CardContent, CardHeader, CardPerforation } from '#/components/ui/card'
 import { Headline } from '#/components/ui/headline'
-import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { StatusText } from '#/components/ui/status-text'
@@ -17,6 +17,7 @@ import { priceLabel } from '#/modules/event/price'
 import { PublicAgenda } from '#/modules/event/public-agenda'
 import { PublicSpeakers } from '#/modules/event/public-speakers'
 import { TicketSwatch } from '#/modules/event/ticket'
+import { TicketAttendees, useTicketAttendees } from '#/modules/event/ticket-attendees'
 import { TicketSheet, useTicketSheet } from '#/modules/event/ticket-sheet'
 import { type Stack, StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
@@ -266,7 +267,7 @@ function Registration({
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
   const [selected, setSelected] = useState<Record<string, number>>({})
-  const [details, setDetails] = useState<Record<string, { name: string; email: string }>>({})
+  const [details, setDetails] = useState<Record<string, TicketAttendee>>({})
   const { data: buyer } = useQuery({
     ...orpc.me.queryOptions(),
     enabled: !!viewer && event.namedTickets,
@@ -285,6 +286,7 @@ function Registration({
       onSuccess: (result) => {
         setSelected({})
         setDetails({})
+        attendees.reset()
         toCheckout(result)
       },
     }),
@@ -294,7 +296,6 @@ function Registration({
   )
   const started = hasPassed(event.startsAt)
   const pending = register.isPending || startAgain.isPending
-  const error = errorMessage(register.error) ?? errorMessage(startAgain.error)
 
   function status() {
     if (viewer?.paymentPending) {
@@ -360,26 +361,29 @@ function Registration({
       Math.min(selected[type.id] ?? defaultQuantity, type.maxQuantity),
     ]),
   )
-  const selection = available
-    .filter(({ id }) => (quantities[id] ?? 0) > 0)
-    .map(({ id, name }, line) => {
-      const quantity = quantities[id] ?? 0
-      const places =
-        event.namedTickets && viewer
-          ? Array.from({ length: quantity }, (_, index) => {
-              const key = `${id}-${index}`
-              const prefill = line === 0 && index === 0 && !viewer.registered ? buyer : null
-              const attendee = details[key] ?? {
-                name: prefill?.name ?? '',
-                email: prefill?.email ?? '',
-              }
-              return { key, type: name, attendee }
-            })
-          : []
-      return { ticketTypeId: id, quantity, places }
-    })
-  const total = selection.reduce((sum, ticket) => sum + ticket.quantity, 0)
-  const places = selection.flatMap((line) => line.places)
+  const selection = available.filter(({ id }) => (quantities[id] ?? 0) > 0)
+  const total = selection.reduce((sum, { id }) => sum + (quantities[id] ?? 0), 0)
+  const namedTickets =
+    event.namedTickets && viewer
+      ? selection.flatMap(({ id, name, look }, line) =>
+          Array.from({ length: quantities[id] ?? 0 }, (_, index) => {
+            const key = `${id}-${index}`
+            const prefill = line === 0 && index === 0 && !viewer.registered ? buyer : null
+            const attendee = details[key] ?? {
+              name: prefill?.name ?? '',
+              email: prefill?.email ?? '',
+            }
+            return { key, ticketTypeId: id, type: name, look, attendee }
+          }),
+        )
+      : []
+  const attendees = useTicketAttendees(namedTickets)
+  const registerError = errorMessage(register.error)
+  const error = (attendees.refusedTicket ? null : registerError) ?? errorMessage(startAgain.error)
+  function clearProblems() {
+    if (attendees.refusedTicket) register.reset()
+    attendees.reset()
+  }
   const totalCents = available.reduce(
     (sum, type) => sum + type.priceCents * (quantities[type.id] ?? 0),
     0,
@@ -436,6 +440,7 @@ function Registration({
                     disabled={pending || preview}
                     onChange={(value) => {
                       setSelected({ ...quantities, [ticketType.id]: value })
+                      clearProblems()
                       if (value > 0) stack.choose(ticketType.id)
                     }}
                   />
@@ -457,20 +462,41 @@ function Registration({
         {picking && available.length ? (
           <form
             className="grid gap-3"
+            // Its rules are core's; the browser's would let `ada@example` through.
+            noValidate
             onSubmit={(submit) => {
               submit.preventDefault()
-              if (!viewer || pending) return
+              if (!viewer || pending || !attendees.check()) return
               startAgain.reset()
-              register.mutate({
-                code: event.shortCode,
-                tickets: selection.map(({ places, ...ticket }) => ({
-                  ...ticket,
-                  attendees: event.namedTickets ? places.map((place) => place.attendee) : undefined,
-                })),
-                additional: viewer.registered,
-                acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
-                needsInvoice: paid && needsInvoice,
-              })
+              register.mutate(
+                {
+                  code: event.shortCode,
+                  tickets: selection.map(({ id }) => ({
+                    ticketTypeId: id,
+                    quantity: quantities[id] ?? 0,
+                    attendees: event.namedTickets
+                      ? namedTickets
+                          .filter(({ ticketTypeId }) => ticketTypeId === id)
+                          .map(({ attendee }) => attendee)
+                      : undefined,
+                  })),
+                  additional: viewer.registered,
+                  acceptedTermsUrl: asksTerms && acceptedTerms ? termsUrl : null,
+                  needsInvoice: paid && needsInvoice,
+                },
+                {
+                  onError: (refused) => {
+                    if (
+                      !isDefinedError(refused) ||
+                      (refused.code !== 'ATTENDEE_DUPLICATE' &&
+                        refused.code !== 'ATTENDEE_REQUIRED')
+                    )
+                      return
+                    const ticket = namedTickets[refused.data.ticket - 1]
+                    if (ticket) attendees.refuse(ticket.key)
+                  },
+                },
+              )
             }}
           >
             <p className="text-sm text-muted-foreground">
@@ -480,37 +506,18 @@ function Registration({
                   ? m.registration_additional_hint()
                   : m.registration_quantity_hint({ limit: maxTicketsPerOrder })}
             </p>
-            {places.map(({ key, type, attendee }, index) => (
-              <fieldset key={key} disabled={pending} className="grid min-w-0 gap-2 border-t py-2">
-                <legend className="pr-2 text-sm font-semibold wrap-anywhere">
-                  {m.registration_ticket_heading({ ticket: index + 1, type })}
-                </legend>
-                <Label htmlFor={`${key}-name`}>{m.attendees_name()}</Label>
-                <Input
-                  id={`${key}-name`}
-                  required
-                  pattern=".*\S.*"
-                  maxLength={100}
-                  autoComplete="off"
-                  value={attendee.name}
-                  onChange={(change) =>
-                    setDetails({ ...details, [key]: { ...attendee, name: change.target.value } })
-                  }
-                />
-                <Label htmlFor={`${key}-email`}>{m.attendees_email()}</Label>
-                <Input
-                  id={`${key}-email`}
-                  required
-                  type="email"
-                  maxLength={254}
-                  autoComplete="off"
-                  value={attendee.email}
-                  onChange={(change) =>
-                    setDetails({ ...details, [key]: { ...attendee, email: change.target.value } })
-                  }
-                />
-              </fieldset>
-            ))}
+            {namedTickets.length ? (
+              <TicketAttendees
+                form={attendees}
+                refusal={registerError}
+                disabled={pending}
+                onChange={(key, attendee) => {
+                  setDetails({ ...details, [key]: attendee })
+                  // Changing any ticket can settle it: a duplicate email is on two of them.
+                  if (attendees.refusedTicket) clearProblems()
+                }}
+              />
+            ) : null}
             {viewer && asksTerms ? (
               <Label>
                 <input
