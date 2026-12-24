@@ -1,4 +1,5 @@
 import { shortCodeOf } from '@venuta/core/rules'
+import { redPng } from '@venuta/core/testing'
 import {
   type ApiOrg,
   type ApiPerson,
@@ -81,6 +82,8 @@ test('an owner picks the look of a ticket, by keyboard too', async ({ page }) =>
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const banner = { orgSlug: org.slug, code: shortCodeOf(slug), slot: 'banner', version: 0 }
+  await owner.upload('event/setImage', banner, redPng)
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
   const looks = dialog.getByRole('group', { name: 'Ticket look' })
@@ -99,6 +102,7 @@ test('an owner picks the look of a ticket, by keyboard too', async ({ page }) =>
   await expect(preview).toHaveAttribute('data-look', 'gold')
   await expect(preview).toContainText('Acme')
   await expect(preview).toContainText('VIP')
+  await expect(preview.locator('img')).toBeVisible()
   await save.scrollIntoViewIfNeeded()
   await shot('gold-picked-for-you')
   await save.click()
