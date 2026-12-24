@@ -10,9 +10,9 @@ import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-cli
 import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
 import { LoadMore } from '#/components/load-more'
 import { PageHeader, PageSection } from '#/components/page-section'
+import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
@@ -205,10 +205,13 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
           submitLabel={m.members_invite()}
           pendingLabel={m.members_inviting()}
         >
-          <div className="space-y-2">
-            <Label htmlFor="email">{m.members_email()}</Label>
-            <Input id="email" name="email" type="email" autoComplete="off" required />
-          </div>
+          <TextField
+            name="email"
+            label={m.members_email()}
+            type="email"
+            autoComplete="off"
+            required
+          />
           <div className="space-y-2">
             <Label htmlFor="role">{m.members_role()}</Label>
             <NativeSelect id="role" name="role" defaultValue="staff">
