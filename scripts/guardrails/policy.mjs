@@ -117,6 +117,25 @@ function checkPush(args, dir, ctx) {
 
 const shortFlag = (flags, letter) => flags.some((f) => /^-[^-]/.test(f) && f.includes(letter))
 
+// The release-age, trust and build-script rules in pnpm-workspace.yaml bind only pnpm.
+const OTHER_PACKAGE_MANAGERS = new Set(
+  'npm npx yarn yarnpkg bun bunx corepack pip pip3 pipx uv uvx poetry pdm'.split(' '),
+)
+
+function checkPackageManager(words) {
+  const cmd = base(words[0] ?? '')
+  const viaPython = /^(python[\d.]*|py)$/.test(cmd) && words[1] === '-m'
+  const tool = viaPython ? base(words[2] ?? '') : cmd
+  if (!OTHER_PACKAGE_MANAGERS.has(tool)) return null
+  return {
+    decision: 'deny',
+    reason:
+      `BLOCKED by scripts/guardrails/policy.mjs: \`${tool}\` skips the supply-chain rules in ` +
+      'pnpm-workspace.yaml. Use `pnpm add`, `pnpm exec` for an installed tool or `pnpm dlx` for a ' +
+      'one-off. If pnpm cannot do it, stop and ask the human to run it.',
+  }
+}
+
 function checkSegment(words, cwd, ctx) {
   let i = 0
   while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || WRAPPERS.has(base(words[i])))) i++
@@ -128,7 +147,7 @@ function checkSegment(words, cwd, ctx) {
     if (c !== -1 && w[c + 1]) return checkCommand(w[c + 1], cwd, ctx)
   }
   if (cmd === 'gh') return checkGhPrCreate(w, cwd, ctx)
-  return cmd === 'git' ? checkGit(w, cwd, ctx) : null
+  return cmd === 'git' ? checkGit(w, cwd, ctx) : checkPackageManager(w)
 }
 
 // Linear links a PR to each ticket id in its title or branch name and marks that ticket Done on

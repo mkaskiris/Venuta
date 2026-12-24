@@ -2,6 +2,16 @@ packages:
   - apps/*
   - packages/*
 
+# Two days. Setting it, instead of relying on pnpm's one-day default, also makes it strict: an
+# install fails when only a newer release would fit.
+minimumReleaseAge: 2880
+trustPolicy: no-downgrade
+# Published by hand by their usual maintainers, after other releases with provenance. Exact versions
+# only, so the next release is checked again.
+trustPolicyExclude:
+  - jscpd@4.3.0
+  - undici-types@6.21.0
+
 allowBuilds:
   esbuild: true
   lightningcss: true
