@@ -20,6 +20,6 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/agenda')({
 })
 
 function AgendaSection() {
-  const { writer, readOnly } = useEventWorkspace()
-  return <Agenda orgSlug={writer.orgSlug} event={writer.event} readOnly={readOnly} />
+  const { writer, reloads, readOnly } = useEventWorkspace()
+  return <Agenda writer={writer} reloads={reloads} readOnly={readOnly} />
 }

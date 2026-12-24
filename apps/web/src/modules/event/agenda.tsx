@@ -1,7 +1,7 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { Session } from '@venuta/core'
-import { endsNextDay, type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
+import { type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -19,16 +19,18 @@ import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { byDay, dayLabel, daysToChoose } from '#/modules/event/agenda-days'
+import { byDay, dayLabel, daysToChoose, sessionTimes } from '#/modules/event/agenda-days'
 import {
+  cacheEvent,
   cacheSessions,
   type Event,
+  eventQuery,
   type Speaker,
   sessionsQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'
 import { Field, TextAreaField, TextField } from '#/modules/event/event-form'
-import { formatClockTime } from '#/modules/event/wall-clock'
+import { ConflictAlert, type EventWriter, isConflict } from '#/modules/event/event-writer'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -38,23 +40,33 @@ interface AgendaProps {
 }
 
 /**
- * An Event's Sessions by day. Owners and admins add, edit and delete them unless `readOnly`
- * says why not, which shows each description in the list instead.
+ * An Event's Sessions by day, and whether visitors see them. Owners and admins change both unless
+ * `readOnly` says why not, which shows each description in the list instead.
  */
-export function Agenda({ orgSlug, event, readOnly }: AgendaProps & { readOnly: string | null }) {
+export function Agenda({
+  writer,
+  reloads,
+  readOnly,
+}: {
+  writer: EventWriter
+  reloads: number
+  readOnly: string | null
+}) {
+  const { orgSlug, event } = writer
   const { data: latest } = useSuspenseQuery(sessionsQuery(orgSlug, event.shortCode))
   const { data: speakers } = useSuspenseQuery(speakersQuery(orgSlug, event.shortCode))
   // The list as it was when a Session's edit opened. A refetch that moves or drops its row
   // would close the dialog and lose what was typed.
   const [whileEditing, setWhileEditing] = useState<Session[] | null>(null)
   const sessions = whileEditing ?? latest
+  const shownText = visibility(event, latest.length > 0)
 
   return (
     <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
           <h2 className="text-2xl">{m.agenda_title()}</h2>
-          <p className="text-sm text-muted-foreground">{readOnly ?? m.agenda_description()}</p>
+          {readOnly ? <p className="text-sm text-muted-foreground">{readOnly}</p> : null}
         </div>
         {readOnly ? null : (
           <SessionDialog
@@ -65,6 +77,11 @@ export function Agenda({ orgSlug, event, readOnly }: AgendaProps & { readOnly: s
           />
         )}
       </header>
+      {readOnly ? (
+        <p>{shownText}</p>
+      ) : (
+        <AgendaVisibility key={reloads} {...writer} text={shownText} />
+      )}
       {sessions.length ? (
         byDay(sessions).map(({ day, sessions }) => (
           <section key={day} className="space-y-2">
@@ -109,6 +126,62 @@ export function Agenda({ orgSlug, event, readOnly }: AgendaProps & { readOnly: s
   )
 }
 
+function visibility({ agendaPublishedAt, status }: Event, hasSessions: boolean) {
+  if (!agendaPublishedAt) return m.agenda_hidden()
+  if (!hasSessions) return m.agenda_shown_empty()
+  return status === 'draft' ? m.agenda_shown_draft() : m.agenda_shown()
+}
+
+function AgendaVisibility({
+  orgSlug,
+  event,
+  version,
+  writing,
+  onWritten,
+  onReloaded,
+  text,
+}: EventWriter & { text: string }) {
+  const queryClient = useQueryClient()
+  const code = event.shortCode
+  const change = useMutation(
+    orpc.event.setAgendaShown.mutationOptions({
+      onSuccess: (changed) => {
+        onWritten(changed.version)
+        cacheEvent(queryClient, orgSlug, changed)
+      },
+      onError: (error) => {
+        // Refused for good, so the refetched Event swaps the section for the read-only view.
+        if (isCode(error, 'EVENT_CANCELLED') || isCode(error, 'EVENT_ENDED')) {
+          void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
+        }
+      },
+    }),
+  )
+  const shown = event.agendaPublishedAt !== null
+  const error = errorMessage(change.error)
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
+        <p>{text}</p>
+        <Button
+          variant={shown ? 'outline' : 'default'}
+          disabled={writing}
+          onClick={() => change.mutate({ orgSlug, code, version, shown: !shown })}
+        >
+          {shown ? m.agenda_hide() : m.agenda_show()}
+        </Button>
+      </div>
+      {isConflict(change.error) ? (
+        <ConflictAlert orgSlug={orgSlug} code={code} onReloaded={onReloaded} />
+      ) : error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
+  )
+}
+
 function SessionSummary({
   session,
   withDescription,
@@ -116,13 +189,10 @@ function SessionSummary({
   session: Session
   withDescription: boolean
 }) {
-  const times = { start: formatClockTime(session.startsAt), end: formatClockTime(session.endsAt) }
   const where = [session.room, session.speakers.map(({ name }) => name).join(', ')]
   return (
     <div className="min-w-0 flex-1 basis-60">
-      <p className="text-sm text-muted-foreground">
-        {endsNextDay(session) ? m.agenda_times_next_day(times) : m.agenda_times(times)}
-      </p>
+      <p className="text-sm text-muted-foreground">{sessionTimes(session)}</p>
       <p className="font-semibold">{session.title}</p>
       {where.some(Boolean) ? (
         <p className="text-sm text-muted-foreground">{where.filter(Boolean).join(' · ')}</p>

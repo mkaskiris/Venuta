@@ -84,6 +84,7 @@ const eventDetailFields = {
   shortCode: event.shortCode,
   currency: event.currency,
   namedTickets: event.namedTickets,
+  agendaPublishedAt: event.agendaPublishedAt,
   version: event.version,
   /** Its Ticket Types' pending and active Registrations. */
   registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
@@ -324,7 +325,7 @@ export async function update(
   tx: EventTx,
   of: LockedEvent,
   version: number,
-  values: EventValues,
+  values: EventValues | Pick<EventRow, 'agendaPublishedAt'>,
 ): Promise<EventDetails | undefined> {
   const [updated] = await tx
     .update(event)

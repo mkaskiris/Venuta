@@ -2,12 +2,20 @@ import { call } from '@orpc/server'
 import { sessionDate } from '@venuta/core'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { contextOf, createTestAuth, ownedOrg, refusals, testContext } from '#/testing/auth'
+import {
+  contextOf,
+  createTestAuth,
+  ownedOrg,
+  refusals,
+  signedInPerson,
+  testContext,
+} from '#/testing/auth'
 import {
   cancelEvent,
   moveEvent,
   orgWithPublishedEvent,
   past,
+  register,
   summit,
   versionOf,
 } from '#/testing/event'
@@ -370,19 +378,178 @@ describe("changing the Event's times", () => {
   })
 })
 
-it('no public read returns Sessions', async () => {
-  const { org } = await withKeynote()
-  const { org: draft } = await withKeynote({ draft: true })
-  const visitor = testContext(createTestAuth())
+function setShown(context: ORPCContext, org: Org, shown: boolean, version: number) {
+  return call(
+    event.setAgendaShown,
+    { orgSlug: org.slug, code: org.code, version, shown },
+    { context },
+  )
+}
 
-  const reads = await Promise.all([
-    call(event.getPublished, { code: org.code }, { context: visitor }),
-    call(event.getPublished, { code: org.code }, { context: org.owner }),
-    call(event.preview, { orgSlug: draft.slug, code: draft.code }, { context: draft.owner }),
-  ])
+async function show(org: Org, shown = true) {
+  return setShown(org.owner, org, shown, await versionOf(org))
+}
 
-  for (const read of reads) {
-    expect(read.event.title).toBe(summit.title)
-    expect(JSON.stringify(read)).not.toMatch(/Keynote|Hall A|"sessions?"/)
-  }
+const visitor = () => testContext(createTestAuth())
+
+describe('event.setAgendaShown', () => {
+  it.each(
+    [true, false].flatMap((draft) =>
+      refusals('FORBIDDEN').map(([caller, refusal]) => ({ draft, caller, refusal })),
+    ),
+  )('as $caller, draft $draft: refused with $refusal', async ({ draft, caller, refusal }) => {
+    const org = await orgWithPublishedEvent({}, { draft })
+    const context = await contextOf(caller, org)
+    const opened = await versionOf(org)
+
+    if (refusal) {
+      const refused = { code: refusal }
+      await expect(setShown(context, org, true, opened)).rejects.toMatchObject(refused)
+      const { version } = await show(org)
+      await expect(setShown(context, org, false, version)).rejects.toMatchObject(refused)
+      return
+    }
+    const shown = await setShown(context, org, true, opened)
+    expect(shown.agendaPublishedAt).toBeInstanceOf(Date)
+    const hidden = await setShown(context, org, false, shown.version)
+    expect(hidden.agendaPublishedAt).toBeNull()
+  })
+
+  it("answers another Org's owner as if the Event weren't there", async () => {
+    const org = await orgWithPublishedEvent()
+    const other = await ownedOrg()
+
+    await expect(
+      setShown(other.owner, { ...org, slug: other.slug }, true, await versionOf(org)),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('returns the version that saves the Details next, and outdates the one before', async () => {
+    const org = await orgWithPublishedEvent()
+    const opened = await versionOf(org)
+
+    const { version } = await setShown(org.owner, org, true, opened)
+
+    const save = (from: number) =>
+      call(
+        event.update,
+        { orgSlug: org.slug, code: org.code, version: from, event: summit },
+        { context: org.owner },
+      )
+    await expect(save(opened)).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    await expect(save(version)).resolves.toMatchObject({ agendaPublishedAt: expect.any(Date) })
+  })
+
+  it('is refused as Cancelled before ended, and either before an outdated Event', async () => {
+    const org = await orgWithPublishedEvent()
+    const opened = await versionOf(org)
+    await show(org)
+    const refusedWith = (code: string) =>
+      expect(setShown(org.owner, org, false, opened)).rejects.toMatchObject({ code, defined: true })
+
+    await refusedWith('EVENT_CONFLICT')
+
+    await moveEvent(org.owner, org.id, past)
+    await refusedWith('EVENT_ENDED')
+
+    // Only an Event that hasn't started can be cancelled.
+    await moveEvent(org.owner, org.id, {
+      startsAt: new Date('2099-05-20T06:00:00Z'),
+      endsAt: new Date('2099-05-20T14:00:00Z'),
+    })
+    await cancelEvent(org.owner, org, await versionOf(org))
+    await moveEvent(org.owner, org.id, past)
+    await refusedWith('EVENT_CANCELLED')
+  })
+})
+
+describe('the agenda visitors read', () => {
+  const page = (context: ORPCContext, org: Org) =>
+    call(event.getPublished, { code: org.code }, { context })
+  const speakerPage = (context: ORPCContext, org: Org, speaker: { id: string }) =>
+    call(event.getPublishedSpeaker, { code: org.code, speakerId: speaker.id }, { context })
+  const preview = (org: Org) =>
+    call(event.preview, { orgSlug: org.slug, code: org.code }, { context: org.owner })
+
+  it('is in no public read while hidden, before it is shown and after', async () => {
+    const { org, ada } = await withKeynote()
+    const registered = await signedInPerson('Rae')
+    await register(registered, org.code)
+
+    const expectNone = async () => {
+      for (const context of [visitor(), registered, org.owner]) {
+        const reads = [await page(context, org), await speakerPage(context, org, ada)]
+        for (const read of reads) expect(JSON.stringify(read)).not.toMatch(/Keynote|Hall A/)
+      }
+    }
+    await expectNone()
+    await show(org)
+    expect((await page(visitor(), org)).event.sessions).toHaveLength(1)
+    await show(org, false)
+    await expectNone()
+  })
+
+  it('lists the Sessions in agenda order while shown, each with its Speakers', async () => {
+    const { org, ada, grace, added } = await withKeynote()
+    await add(org.owner, org, { ...lunch, title: 'Breakfast', day: 2, startsAt: '08:00' })
+    await add(org.owner, org, { ...keynote, title: 'Awards', speakerIds: [grace.id, ada.id] })
+    await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0 })
+    await show(org)
+
+    const { sessions } = (await page(visitor(), org)).event
+
+    expect(sessions.map(({ title }) => title)).toEqual(['Dinner', 'Awards', 'Keynote', 'Breakfast'])
+    expect(sessions[1]?.speakers.map(({ name }) => name)).toEqual(['Grace', 'Ada'])
+    expect(sessions[2]).toEqual({
+      id: added.id,
+      ...keynote,
+      speakers: [{ id: ada.id, name: 'Ada' }],
+    })
+  })
+
+  it("has only a Speaker's own Sessions on their page, in agenda order", async () => {
+    const { org, ada, grace } = await withKeynote()
+    await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0, speakerIds: [grace.id, ada.id] })
+    await add(org.owner, org, { ...lunch, speakerIds: [grace.id] })
+    await show(org)
+
+    const titlesOf = async (speaker: { id: string }) =>
+      (await speakerPage(visitor(), org, speaker)).sessions.map(({ title }) => title)
+
+    expect(await titlesOf(ada)).toEqual(['Dinner', 'Keynote'])
+    expect(await titlesOf(grace)).toEqual(['Dinner', 'Lunch'])
+  })
+
+  it('never has the Sessions of another Event that is shown, or shows its own because of one', async () => {
+    const shown = await withKeynote()
+    await show(shown.org)
+    const hidden = await withKeynote()
+
+    expect((await page(visitor(), hidden.org)).event.sessions).toEqual([])
+    const { sessions } = (await page(visitor(), shown.org)).event
+    expect(sessions.map(({ id }) => id)).toEqual([shown.added.id])
+  })
+
+  it('stays shown once the Event has ended or is Cancelled', async () => {
+    const ended = (await withKeynote()).org
+    await show(ended)
+    await moveEvent(ended.owner, ended.id, past)
+    const cancelled = (await withKeynote()).org
+    await show(cancelled)
+    await cancelEvent(cancelled.owner, cancelled, await versionOf(cancelled))
+
+    for (const org of [ended, cancelled]) {
+      expect((await page(visitor(), org)).event.sessions).toHaveLength(1)
+    }
+  })
+
+  it('is in the Draft preview only while shown, and never public there', async () => {
+    const { org } = await withKeynote({ draft: true })
+    expect((await preview(org)).event.sessions).toEqual([])
+
+    await show(org)
+
+    expect((await preview(org)).event.sessions).toMatchObject([{ title: 'Keynote' }])
+    await expect(page(visitor(), org)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
 })
