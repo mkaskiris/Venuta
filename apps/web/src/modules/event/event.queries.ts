@@ -1,7 +1,8 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { Session, TicketType } from '@venuta/core'
 import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
+import { restartFetch } from '#/lib/restart-fetch'
 import { type client, orpc } from '#/orpc/client'
 
 /** An Event as its manage page gets it. */
@@ -9,14 +10,6 @@ export type Event = Awaited<ReturnType<typeof client.event.get>>
 
 /** A Speaker as their Event's workspace gets them. */
 export type Speaker = Awaited<ReturnType<typeof client.event.speakers>>[number]
-
-/**
- * Restarts a fetch in flight for data a write was just cached in: it may have been read before
- * the write. Restarted, not cancelled, so what else it would have brought still arrives.
- */
-function restartFetch(queryClient: QueryClient, queryKey: QueryKey) {
-  void queryClient.invalidateQueries({ queryKey, fetchStatus: 'fetching' })
-}
 
 /** The Org's Events, latest start first. */
 export function orgEventsQuery(orgSlug: string) {
