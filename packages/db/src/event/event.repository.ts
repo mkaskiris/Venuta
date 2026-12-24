@@ -35,7 +35,7 @@ export type EventValues = Pick<
 /** What an owner or admin sets on a Ticket Type, as stored. */
 export type TicketTypeValues = Pick<
   typeof ticketType.$inferInsert,
-  'name' | 'description' | 'priceCents' | 'vatRateBp' | 'capacity'
+  'name' | 'description' | 'priceCents' | 'vatRateBp' | 'capacity' | 'look'
 >
 
 /** The row a selection of columns and SQL expressions reads as. */

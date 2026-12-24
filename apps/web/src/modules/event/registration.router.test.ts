@@ -2184,6 +2184,7 @@ describe('event.getPublished for an attendee', () => {
         id: expect.any(String),
         attendeeName: 'Grace',
         ticketType: 'General admission',
+        look: 'aurora',
         priceCents: 0,
         orderId: null,
         own: true,

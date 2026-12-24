@@ -4,6 +4,7 @@ import * as ticketTypes from '@venuta/db/event/ticket-type.repository'
 import type { Payments } from '../payments/payments.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
+import { nextTicketLook } from './ticket-look.ts'
 import type { TicketTypeInput } from './ticket-type-input.ts'
 
 export type TicketType = ticketTypes.TicketTypeRow
@@ -37,7 +38,8 @@ export async function addTicketType(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    return ok(await ticketTypes.insert(tx, event, { ...input, id: crypto.randomUUID() }))
+    const look = input.look ?? nextTicketLook(await ticketTypes.listLooks(tx, event))
+    return ok(await ticketTypes.insert(tx, event, { ...input, look, id: crypto.randomUUID() }))
   })
 }
 

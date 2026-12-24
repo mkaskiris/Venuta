@@ -2,7 +2,7 @@ import { call } from '@orpc/server'
 import type { TicketTypeInput } from '@venuta/core'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { contextOf, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
+import { contextOf, onOwnConnection, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
 import {
   cancelEvent,
   cancelOwnTicket,
@@ -81,6 +81,7 @@ describe('event.ticketTypes', () => {
         vatRateBp: 0,
         capacity: null,
         registeredCount: 0,
+        look: 'aurora',
         version: 0,
       },
       added,
@@ -94,7 +95,7 @@ describe('event.ticketTypes', () => {
     const listed = list(context, org)
 
     if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
-    else await expect(listed).resolves.toHaveLength(1)
+    else await expect(listed).resolves.toMatchObject([{ look: 'aurora' }])
   })
 })
 
@@ -102,8 +103,44 @@ describe('event.addTicketType', () => {
   it('adds a Ticket Type with its VAT rate and capacity', async () => {
     const { org, added } = await withVip()
 
-    expect(added).toEqual({ id: expect.any(String), ...vip, registeredCount: 0, version: 0 })
+    expect(added).toEqual({
+      id: expect.any(String),
+      ...vip,
+      registeredCount: 0,
+      look: 'gold',
+      version: 0,
+    })
     expect(await ticketTypesOf(org.owner, org.id)).toHaveLength(2)
+  })
+
+  it('gives each the first look none of the Event’s others has, then the least used one', async () => {
+    const org = await orgWithPublishedEvent()
+    const gold = await add(org.owner, org)
+    await add(org.owner, org)
+    await add(org.owner, org, { ...vip, look: 'violet' })
+    await remove(org.owner, org, gold.id)
+
+    for (let i = 0; i < 3; i++) await add(org.owner, org)
+
+    expect((await list(org.owner, org)).map(({ look }) => look)).toEqual([
+      'aurora',
+      'frost',
+      'violet',
+      'gold',
+      'ember',
+      'aurora',
+    ])
+  })
+
+  it('gives two added at once different looks', async () => {
+    const org = await orgWithPublishedEvent()
+
+    const added = await Promise.all([
+      add(onOwnConnection(org.owner), org),
+      add(onOwnConnection(org.owner), org),
+    ])
+
+    expect(added.map(({ look }) => look).sort()).toEqual(['frost', 'gold'])
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
@@ -121,6 +158,7 @@ describe('event.addTicketType', () => {
     ['a VAT rate over 100%', { vatRateBp: 10_001 }],
     ['a negative price', { priceCents: -1 }],
     ['a blank name', { name: ' ' }],
+    ['a look that is not one of the five', { look: 'silver' as 'gold' }],
   ])('refuses %s with BAD_REQUEST', async (_, change) => {
     const org = await orgWithPublishedEvent()
 
@@ -200,6 +238,7 @@ describe('event.updateTicketType', () => {
       vatRateBp: 1950,
       capacity: null,
       registeredCount: 0,
+      look: 'gold',
       version: 1,
     })
     expect((await list(org.owner, org))[1]).toEqual(updated)
@@ -209,24 +248,43 @@ describe('event.updateTicketType', () => {
     const { org, added } = await withVip()
     const context = await contextOf(caller, org)
 
-    const updated = update(context, org, added, { ...vip, name: 'Renamed' })
+    const updated = update(context, org, added, { ...vip, name: 'Renamed', look: 'ember' })
 
     if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
-    else await expect(updated).resolves.toMatchObject({ name: 'Renamed' })
-    expect((await ticketTypesOf(org.owner, org.id))[1]?.name).toBe(refusal ? 'VIP' : 'Renamed')
+    else await expect(updated).resolves.toMatchObject({ name: 'Renamed', look: 'ember' })
+    expect((await ticketTypesOf(org.owner, org.id))[1]).toMatchObject(
+      refusal ? { name: 'VIP', look: 'gold' } : { name: 'Renamed', look: 'ember' },
+    )
   })
 
   it('refuses a second save from the same version with TICKET_TYPE_CONFLICT, writing nothing', async () => {
     const { org, added } = await withVip()
 
-    await update(org.owner, org, added, { ...vip, name: 'First save' })
-    const second = update(org.owner, org, added, { ...vip, name: 'Second save' })
+    await update(org.owner, org, added, { ...vip, name: 'First save', look: 'frost' })
+    const second = update(org.owner, org, added, { ...vip, name: 'Second save', look: 'violet' })
 
     await expect(second).rejects.toMatchObject({ code: 'TICKET_TYPE_CONFLICT', defined: true })
     expect((await ticketTypesOf(org.owner, org.id))[1]).toMatchObject({
       name: 'First save',
+      look: 'frost',
       version: 1,
     })
+  })
+
+  it('changes the look of tickets already sold, to one another Ticket Type has', async () => {
+    const org = await orgWithPublishedEvent()
+    const vipTicket = await add(org.owner, org)
+    const attendee = await signedInPerson('Ada')
+    await register(attendee, org.code)
+    const [general] = await list(org.owner, org)
+    if (!general) throw new Error('No Ticket Type')
+
+    await update(org.owner, org, general, { ...general, look: vipTicket.look })
+
+    const page = await call(event.getPublished, { code: org.code }, { context: attendee })
+    expect(page.event.ticketTypes.map(({ look }) => look)).toEqual(['gold', 'gold'])
+    const mine = await call(event.getTickets, { code: org.code }, { context: attendee })
+    expect(mine.tickets).toMatchObject([{ look: 'gold' }])
   })
 
   it('takes an edit made before a Registration, which changes no field the form sends', async () => {

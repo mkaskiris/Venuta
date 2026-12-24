@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { text } from './event-input.ts'
+import { ticketLooks } from './ticket-look.ts'
 
 /** Limits shared by the schema and the Ticket Type form. */
 export const ticketTypeLimits = {
@@ -19,6 +20,8 @@ export const ticketTypeInput = z.object({
   vatRateBp: z.number().int().min(0).max(10_000),
   /** The most Registrations it takes; null for no limit. */
   capacity: z.number().int().min(1).max(ticketTypeLimits.capacity).nullable(),
+  /** Left out, a new Ticket Type gets the next look and a stored one keeps its own. */
+  look: z.enum(ticketLooks).optional(),
 })
 
 export type TicketTypeInput = z.output<typeof ticketTypeInput>
