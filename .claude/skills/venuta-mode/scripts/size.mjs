@@ -9,6 +9,9 @@ const base = process.argv[2] ?? 'main'
 const git = (...args) =>
   execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 
+// `git diff` names files from the repo root, but looks paths up from the current folder.
+process.chdir(git('rev-parse', '--show-toplevel').trim())
+
 const IGNORED = [/(^|\/)pnpm-lock\.yaml$/, /\/drizzle\/meta\//, /routeTree\.gen\.ts$/]
 const RISK_PATHS = [
   ['migration/schema', /^packages\/db\/(drizzle\/|src\/(schema\/|.+\/(tables|auth\.schema)\.ts$))/],
