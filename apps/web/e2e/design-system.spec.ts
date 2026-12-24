@@ -39,6 +39,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: trigger, exact: true }).press('Enter')
       await expect(page.getByRole(role)).toBeVisible()
       await focusIsVisible(page, `[role="${role}"]`)
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
       await shot(`${role}-${colorScheme}`)
       await page.keyboard.press('Escape')
       await expect(page.getByRole(role)).toHaveCount(0)
