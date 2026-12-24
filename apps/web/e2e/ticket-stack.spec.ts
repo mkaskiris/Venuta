@@ -94,6 +94,17 @@ test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   await settled(page)
   await shot('pressed-behind')
 
+  const box = await stack(page).boundingBox()
+  const middle = { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + 200 }
+  await page.mouse.move(middle.x, middle.y)
+  await page.mouse.down()
+  await page.mouse.move(middle.x - 60, middle.y, { steps: 4 })
+  await page.mouse.up()
+  await settled(page)
+  await expectChosen(page, 'VIP')
+  await panel(page).getByText('Student', { exact: true }).click()
+  await expectChosen(page, 'Student')
+
   await page.getByRole('combobox', { name: 'Quantity for VIP' }).selectOption('2')
   await expectChosen(page, 'VIP')
   await settled(page)
@@ -363,6 +374,9 @@ test.describe('on a 390px phone', () => {
     await panel(page).getByText('Student', { exact: true }).click()
     await page.getByRole('combobox', { name: 'Quantity for Student' }).selectOption('2')
     await expect(sheet.getByRole('radio', { name: 'Student, Free' })).toBeChecked()
+    // Beside the small stack is still the sheet.
+    await page.mouse.click(30, (box?.y ?? 0) + 100)
+    await expect(sheet).toBeVisible()
     await settled(page)
     await shot('sheet-chosen')
 

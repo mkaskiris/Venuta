@@ -82,8 +82,12 @@ export function TicketStack({
         pressed.current = null
       }}
       onClickCapture={(click) => {
-        // A mouse that swiped also clicks the ticket it ends on.
-        if (swiped.current) click.preventDefault()
+        // A mouse that swiped also clicks the ticket it ends on. Stopped too, because React reads a
+        // radio's change from the click itself, prevented or not.
+        if (swiped.current) {
+          click.preventDefault()
+          click.stopPropagation()
+        }
         swiped.current = false
       }}
       onAnimationEnd={({ animationName }) => {

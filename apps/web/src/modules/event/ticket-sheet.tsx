@@ -34,6 +34,7 @@ export function TicketSheet({
   dialog: ReturnType<typeof useTicketSheet>['dialog']
   children: ReactNode
 }) {
+  const pressedOutside = useRef(false)
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the browser closes a modal dialog on Escape.
     <dialog
@@ -41,9 +42,14 @@ export function TicketSheet({
       // A wide screen shows it without opening it, where it is no dialog.
       {...(open ? { 'aria-label': m.events_public_tickets() } : { role: 'presentation' })}
       onClose={onClose}
-      onClick={(click) => {
-        // Its children cover it, so only the backdrop is the dialog itself.
-        if (click.target === click.currentTarget && open) ref.current?.close()
+      onPointerDown={({ currentTarget, clientX, clientY }) => {
+        const { left, right, top, bottom } = currentTarget.getBoundingClientRect()
+        pressedOutside.current =
+          clientX < left || clientX > right || clientY < top || clientY > bottom
+      }}
+      onClick={() => {
+        // Not where the click ends: dragging out of a field to select its text ends outside too.
+        if (open && pressedOutside.current) ref.current?.close()
       }}
       className="ticket-sheet w-full text-foreground max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-0 max-lg:mx-auto max-lg:max-h-[88dvh] max-lg:max-w-xl max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-t-xl max-lg:bg-popover lg:static lg:block lg:max-h-none lg:max-w-none lg:rounded-lg lg:border lg:bg-card lg:shadow-card lg:backdrop-blur-lg lg:backdrop-saturate-130"
     >
