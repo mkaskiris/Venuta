@@ -33,17 +33,17 @@ import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 /**
- * An Event's Ticket Types. Every Member sees them; owners and admins
- * (`canManage`) add, edit and delete them while the Event takes edits.
+ * An Event's Ticket Types. Every Member sees them; owners and admins add, edit and delete them
+ * unless `readOnly` says why not.
  */
 export function TicketTypes({
   orgSlug,
   event,
-  canManage,
+  readOnly,
 }: {
   orgSlug: string
   event: Event
-  canManage: boolean
+  readOnly: string | null
 }) {
   const { data: latest } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
   // Keeps the row of the Ticket Type being edited when a refetch finds it deleted: its dialog
@@ -55,14 +55,17 @@ export function TicketTypes({
   return (
     <section className="space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-2xl">{m.ticket_types_title()}</h2>
-        {canManage ? (
+        <div className="space-y-1">
+          <h2 className="text-2xl">{m.ticket_types_title()}</h2>
+          {readOnly ? <p className="text-sm text-muted-foreground">{readOnly}</p> : null}
+        </div>
+        {readOnly ? null : (
           <TicketTypeDialog
             orgSlug={orgSlug}
             event={event}
             trigger={<Button variant="outline">{m.ticket_types_add()}</Button>}
           />
-        ) : null}
+        )}
       </header>
       <ul className="divide-y border-y">
         {ticketTypes.map((ticketType) => (
@@ -99,7 +102,7 @@ export function TicketTypes({
                 </div>
               )}
             </div>
-            {canManage ? (
+            {readOnly ? null : (
               <div className="flex gap-2">
                 <TicketTypeDialog
                   orgSlug={orgSlug}
@@ -114,7 +117,7 @@ export function TicketTypes({
                 />
                 <DeleteTicketType orgSlug={orgSlug} event={event} ticketType={ticketType} />
               </div>
-            ) : null}
+            )}
           </li>
         ))}
       </ul>
