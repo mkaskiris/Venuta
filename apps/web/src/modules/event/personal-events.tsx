@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
-import { CoverImage } from './event-cover'
+import { CoverImage } from './cover-image'
 import { formatInZone } from './wall-clock'
 
 type Items = Awaited<ReturnType<typeof client.event.listPersonal>>['items']
