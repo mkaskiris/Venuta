@@ -2,8 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { profileLimits } from '@venuta/core/rules'
 import { useState } from 'react'
 import { authClient } from '#/auth/auth-client'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { TextField } from '#/components/text-field'
 import { redirectSearch, verifyEmailPath } from '#/lib/redirect'
 import {
   AuthCard,
@@ -49,7 +48,7 @@ function SignUp() {
         footer={
           <span>
             {m.auth_already_verified()}{' '}
-            <Link to="/sign-in" search={search} className="underline">
+            <Link to="/sign-in" search={search}>
               {m.auth_sign_in()}
             </Link>
           </span>
@@ -67,23 +66,21 @@ function SignUp() {
       footer={
         <span>
           {m.auth_have_account()}{' '}
-          <Link to="/sign-in" search={search} className="underline">
+          <Link to="/sign-in" search={search}>
             {m.auth_sign_in()}
           </Link>
         </span>
       }
     >
       <AuthForm form={form} submitLabel={m.auth_sign_up()} pendingLabel={m.auth_signing_up()}>
-        <div className="space-y-2">
-          <Label htmlFor="name">{m.auth_name()}</Label>
-          <Input
-            id="name"
-            name="name"
-            autoComplete="name"
-            maxLength={profileLimits.name}
-            required
-          />
-        </div>
+        <TextField
+          name="name"
+          label={m.auth_name()}
+          size="lg"
+          autoComplete="name"
+          maxLength={profileLimits.name}
+          required
+        />
         <EmailField />
         <PasswordField isNew />
       </AuthForm>

@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { AuthCard } from '#/modules/identity/auth-card'
+import { AuthActions, AuthCard } from '#/modules/identity/auth-card'
 import {
   invitationQuery,
   roleLabel,
@@ -54,10 +54,7 @@ function InvitationPage() {
   return (
     <Refusal title={m.invitation_invalid_title()} description={m.invitation_invalid_description()}>
       <p className="text-sm text-muted-foreground">
-        {m.invitation_invalid_home_hint()}{' '}
-        <Link to="/" className="underline">
-          {m.invitation_invalid_home_link()}
-        </Link>
+        {m.invitation_invalid_home_hint()} <Link to="/">{m.invitation_invalid_home_link()}</Link>
       </p>
     </Refusal>
   )
@@ -101,21 +98,19 @@ function AcceptInvitation({
       title={m.invitation_title({ org })}
       description={m.invitation_description({ inviter, org, role: roleLabel(role) })}
     >
-      <div className="space-y-4">
-        {answer.isError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
-          </Alert>
-        ) : null}
-        <div className="grid grid-cols-2 gap-3">
-          <Button disabled={busy} onClick={accept}>
-            {accepting ? m.invitation_accepting() : m.invitation_accept()}
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={decline}>
-            {m.invitation_decline()}
-          </Button>
-        </div>
-      </div>
+      {answer.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
+        </Alert>
+      ) : null}
+      <AuthActions>
+        <Button size="lg" disabled={busy} onClick={accept}>
+          {accepting ? m.invitation_accepting() : m.invitation_accept()}
+        </Button>
+        <Button variant="outline" size="lg" disabled={busy} onClick={decline}>
+          {m.invitation_decline()}
+        </Button>
+      </AuthActions>
     </AuthCard>
   )
 }
@@ -126,14 +121,14 @@ function SignedOut() {
       title={m.invitation_signed_out_title()}
       description={m.invitation_signed_out_description()}
     >
-      <div className="grid grid-cols-2 gap-3">
-        <Button asChild>
+      <AuthActions>
+        <Button asChild size="lg">
           <Link to="/sign-in">{m.auth_sign_in()}</Link>
         </Button>
-        <Button asChild variant="outline">
+        <Button asChild variant="outline" size="lg">
           <Link to="/sign-up">{m.auth_sign_up()}</Link>
         </Button>
-      </div>
+      </AuthActions>
     </AuthCard>
   )
 }
@@ -148,16 +143,11 @@ function Refusal({
   children?: ReactNode
 }) {
   return (
-    <AuthCard
-      title={title}
-      description={description}
-      footer={
-        <Link to="/" className="underline">
-          {m.profile_back_home()}
-        </Link>
-      }
-    >
+    <AuthCard title={title} description={description}>
       {children}
+      <Button asChild size="lg">
+        <Link to="/">{m.profile_back_home()}</Link>
+      </Button>
     </AuthCard>
   )
 }

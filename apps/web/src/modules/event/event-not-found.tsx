@@ -7,7 +7,7 @@ import { m } from '#/paraglide/messages'
 export function EventNotFound({ orgSlug }: { orgSlug: string }) {
   return (
     <AuthCard title={m.events_not_found_title()} description={m.events_not_found_description()}>
-      <Button asChild variant="outline">
+      <Button asChild size="lg">
         <Link to="/orgs/$orgSlug/events" params={{ orgSlug }}>
           {m.events_back()}
         </Link>

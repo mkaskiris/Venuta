@@ -2,8 +2,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { TextField } from '#/components/text-field'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
@@ -60,34 +59,27 @@ function NewOrg() {
   return (
     <AuthCard title={m.org_new_title()} description={m.org_new_description()}>
       <AuthForm form={form} submitLabel={m.org_create()} pendingLabel={m.org_creating()}>
-        <div className="space-y-2">
-          <Label htmlFor="name">{m.org_name()}</Label>
-          <Input
-            id="name"
-            name="name"
-            autoComplete="organization"
-            required
-            maxLength={orgNameLimits.max}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="slug">{m.org_slug()}</Label>
-          <Input
-            id="slug"
-            name="slug"
-            required
-            minLength={orgSlugLimits.min}
-            maxLength={orgSlugLimits.max}
-            pattern={orgSlugPattern}
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-describedby="slug-hint"
-          />
-          <p id="slug-hint" className="text-sm text-muted-foreground">
-            {m.org_slug_hint()}
-          </p>
-        </div>
-        <SupportEmailField defaultValue={me.email} />
+        <TextField
+          name="name"
+          label={m.org_name()}
+          size="lg"
+          autoComplete="organization"
+          required
+          maxLength={orgNameLimits.max}
+        />
+        <TextField
+          name="slug"
+          label={m.org_slug()}
+          hint={m.org_slug_hint()}
+          size="lg"
+          required
+          minLength={orgSlugLimits.min}
+          maxLength={orgSlugLimits.max}
+          pattern={orgSlugPattern}
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <SupportEmailField defaultValue={me.email} size="lg" />
       </AuthForm>
     </AuthCard>
   )

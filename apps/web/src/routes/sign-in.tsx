@@ -47,7 +47,7 @@ function SignIn() {
       footer={
         <span>
           {m.auth_new_here()}{' '}
-          <Link to="/sign-up" search={search} className="underline">
+          <Link to="/sign-up" search={search}>
             {m.auth_create_account()}
           </Link>
         </span>
@@ -56,7 +56,7 @@ function SignIn() {
       {byCode ? (
         <>
           <CodeSignIn onSignedIn={finishSignIn} />
-          <Button type="button" variant="outline" onClick={() => setByCode(false)}>
+          <Button type="button" variant="link" onClick={() => setByCode(false)}>
             {m.auth_use_password()}
           </Button>
         </>
@@ -87,21 +87,21 @@ function PasswordSignIn({ onUseCode }: { onUseCode: () => void }) {
 
   return (
     <>
-      <div className="space-y-4">
-        <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
-          <EmailField />
-          <PasswordField />
-        </AuthForm>
-        <Link to="/forgot-password" className="block text-sm underline">
-          {m.auth_forgot_password_link()}
-        </Link>
-        {unverified ? (
-          <ResendVerification credentials={unverified} redirect={search.redirect} />
-        ) : null}
+      <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
+        <EmailField />
+        <PasswordField />
+      </AuthForm>
+      {unverified ? (
+        <ResendVerification credentials={unverified} redirect={search.redirect} />
+      ) : null}
+      <div className="flex flex-wrap justify-center">
+        <Button type="button" variant="link" disabled={form.pending} onClick={onUseCode}>
+          {m.auth_use_code()}
+        </Button>
+        <Button asChild variant="link">
+          <Link to="/forgot-password">{m.auth_forgot_password_link()}</Link>
+        </Button>
       </div>
-      <Button type="button" variant="outline" disabled={form.pending} onClick={onUseCode}>
-        {m.auth_use_code()}
-      </Button>
     </>
   )
 }

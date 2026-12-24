@@ -27,12 +27,11 @@ function ResetPassword() {
       <AuthCard
         title={m.auth_link_invalid_title()}
         description={m.auth_reset_link_invalid_description()}
-        footer={
-          <Link to="/forgot-password" className="underline">
-            {m.auth_request_new_link()}
-          </Link>
-        }
-      />
+      >
+        <Button asChild size="lg">
+          <Link to="/forgot-password">{m.auth_request_new_link()}</Link>
+        </Button>
+      </AuthCard>
     )
   }
 
@@ -64,7 +63,7 @@ function NewPasswordForm({ token }: { token: string }) {
         title={m.auth_password_changed_title()}
         description={m.auth_password_changed_description()}
       >
-        <Button asChild>
+        <Button asChild size="lg">
           <Link to="/sign-in">{m.auth_sign_in()}</Link>
         </Button>
       </AuthCard>

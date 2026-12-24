@@ -74,7 +74,7 @@ function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug
 function OrgNotFound() {
   return (
     <AuthCard title={m.org_not_found_title()} description={m.org_not_found_description()}>
-      <Button asChild variant="outline">
+      <Button asChild size="lg">
         <Link to="/">{m.profile_back_home()}</Link>
       </Button>
     </AuthCard>
