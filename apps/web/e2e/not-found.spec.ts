@@ -1,6 +1,6 @@
 import { createOrg, signInPage } from './arrange'
 import { expect, test } from './fixtures'
-import { layoutShots } from './layout'
+import { layoutShots, mainButtonIs } from './layout'
 import { navigateInApp } from './router'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -63,6 +63,7 @@ test.describe('route error', () => {
     })
     await navigateInApp(page, '/profile')
     await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible()
+    await mainButtonIs(page, 'Try again')
     await layoutShots(page, shot, 'error')
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByLabel('Name')).toHaveValue('Ada Lovelace')
