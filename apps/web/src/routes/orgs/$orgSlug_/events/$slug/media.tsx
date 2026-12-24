@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '#/components/ui/button'
-import { CoverImage, EventCover } from '#/modules/event/event-cover'
+import { CoverImage } from '#/modules/event/cover-image'
+import { EventCover } from '#/modules/event/event-cover'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { m } from '#/paraglide/messages'
 
