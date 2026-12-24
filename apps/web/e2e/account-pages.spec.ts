@@ -56,6 +56,7 @@ for (const [path, title, mainButton] of [
 test('the home page has one main button, signed out and signed in', async ({ page }) => {
   const shot = screenshots(page)
   await gotoHydrated(page, '/')
+  await isCard(page, 'Venuta')
   await mainButtonIs(page, 'Sign up')
   await layoutShots(page, shot, 'signed-out')
   await signInPage(page, 'Ada Lovelace')

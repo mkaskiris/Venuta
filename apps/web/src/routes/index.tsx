@@ -50,19 +50,21 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
   // A failed refetch keeps the old data, so check isSuccess.
   if (me.isSuccess) return <SignedIn person={me.data} />
   return (
-    <div className="grid justify-items-center gap-6 py-8 text-center sm:py-16">
-      <img src="/venuta.svg" alt="" className="size-16 sm:size-20" />
-      <div className="space-y-3">
-        <Headline>Venuta</Headline>
-        <p className="text-lg text-muted-foreground">{m.auth_sign_up_description()}</p>
-      </div>
-      <Button asChild size="lg">
-        <Link to="/sign-up">
-          {m.auth_sign_up()}
-          <ArrowRight aria-hidden />
-        </Link>
-      </Button>
-    </div>
+    <Card>
+      <CardContent className="grid justify-items-center gap-6 py-6 text-center sm:py-12">
+        <img src="/venuta.svg" alt="" className="size-16 sm:size-20" />
+        <div className="space-y-3">
+          <Headline>Venuta</Headline>
+          <p className="text-lg text-muted-foreground">{m.auth_sign_up_description()}</p>
+        </div>
+        <Button asChild size="lg">
+          <Link to="/sign-up">
+            {m.auth_sign_up()}
+            <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
   )
 }
 
