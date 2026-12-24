@@ -72,9 +72,7 @@ export function cacheSpeakers(
     cached ? update(cached) : cached,
   )
   void queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey })
-  void invalidatePublishedSpeakers(queryClient)
-  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
-  void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
+  invalidatePublicPages(queryClient, orgSlug, code)
 }
 
 /** The Sessions of the Org's Event with short code `code`, in agenda order. */
@@ -92,9 +90,7 @@ export function cacheSessions(
   queryClient.setQueryData(sessionsQuery(orgSlug, code).queryKey, (cached) =>
     cached ? [...update(cached)].sort(byAgendaOrder) : cached,
   )
-  void invalidatePublishedSpeakers(queryClient)
-  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
-  void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
+  invalidatePublicPages(queryClient, orgSlug, code)
 }
 
 /**
@@ -153,6 +149,13 @@ function invalidatePublishedSpeakers(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: orpc.event.getPublishedSpeaker.key() })
 }
 
+/** Marks what visitors see of the Event stale: its public page, its Draft preview and Speaker pages. */
+function invalidatePublicPages(queryClient: QueryClient, orgSlug: string, code: string) {
+  void invalidatePublishedSpeakers(queryClient)
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+  void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
+}
+
 /** The Org's Draft with short code `code`, as its public page will show it. */
 export function draftPreviewQuery(orgSlug: string, code: string) {
   return orpc.event.preview.queryOptions({ input: { orgSlug, code } })
@@ -200,11 +203,7 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
-  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(event.shortCode).queryKey })
-  void queryClient.invalidateQueries({
-    queryKey: draftPreviewQuery(orgSlug, event.shortCode).queryKey,
-  })
-  void invalidatePublishedSpeakers(queryClient)
+  invalidatePublicPages(queryClient, orgSlug, event.shortCode)
   void queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }

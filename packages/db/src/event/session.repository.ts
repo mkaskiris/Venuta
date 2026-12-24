@@ -1,4 +1,4 @@
-import { and, type Column, eq, exists, isNotNull, type SQL, sql } from 'drizzle-orm'
+import { and, type Column, eq, isNotNull, type SQL, sql } from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import {
@@ -84,31 +84,9 @@ function listShown(db: Db, scope: SQL | undefined): Promise<PublicSessionRow[]> 
     .where(and(isNotNull(event.agendaPublishedAt), scope))
 }
 
-/**
- * The Sessions of the Published or Cancelled Event with `shortCode`, in any Org, only those of
- * its Speaker `speakerId` when given. None while its agenda is hidden.
- */
-export function listOfPublished(
-  db: Db,
-  shortCode: string,
-  speakerId?: string,
-): Promise<PublicSessionRow[]> {
-  const theirs =
-    speakerId === undefined
-      ? undefined
-      : exists(
-          db
-            .select({ id: sessionSpeaker.sessionId })
-            .from(sessionSpeaker)
-            .where(
-              and(
-                eq(sessionSpeaker.sessionId, agendaSession.id),
-                eq(sessionSpeaker.organizationId, agendaSession.organizationId),
-                eq(sessionSpeaker.eventSpeakerId, speakerId),
-              ),
-            ),
-        )
-  return listShown(db, and(eq(event.shortCode, shortCode), isPublic, theirs))
+/** The Sessions of the Published or Cancelled Event with `shortCode`, in any Org. */
+export function listOfPublished(db: Db, shortCode: string): Promise<PublicSessionRow[]> {
+  return listShown(db, and(eq(event.shortCode, shortCode), isPublic))
 }
 
 /** The Sessions of the Org's Draft with `shortCode` as its public page will list them. */

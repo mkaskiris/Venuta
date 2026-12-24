@@ -27,15 +27,17 @@ export async function findPublishedSpeaker(db: Db, shortCode: string, id: string
   if (!found) return undefined
   const { speaker, speakerId, event } = found
   const { organizationId, title, startsAt, endsAt, timeZone } = event
-  const [org, others, listed] = await Promise.all([
+  const [org, others, agenda] = await Promise.all([
     orgOfEvent(db, organizationId),
     speakers.listOtherPublishedEvents(db, organizationId, speakerId, event.id),
-    sessions.listOfPublished(db, shortCode, id),
+    sessions.listOfPublished(db, shortCode),
   ])
   return {
     speaker,
     event: { title, slug: eventSlug(title, event.shortCode), startsAt, endsAt, timeZone },
-    sessions: listed.sort(byAgendaOrder),
+    sessions: agenda
+      .filter((session) => session.speakers.some((each) => each.id === id))
+      .sort(byAgendaOrder),
     org: { name: org.name },
     otherEvents: others.map(({ shortCode, ...other }) => ({
       ...other,

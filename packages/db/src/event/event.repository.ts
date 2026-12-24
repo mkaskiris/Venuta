@@ -325,25 +325,11 @@ export async function update(
   tx: EventTx,
   of: LockedEvent,
   version: number,
-  values: EventValues,
+  values: EventValues | Pick<EventRow, 'agendaPublishedAt'>,
 ): Promise<EventDetails | undefined> {
   const [updated] = await tx
     .update(event)
     .set(values)
-    .where(and(theEvent(of), eq(event.version, version)))
-    .returning(eventDetailFields)
-  return updated
-}
-
-export async function updateAgendaPublishedAt(
-  tx: EventTx,
-  of: LockedEvent,
-  version: number,
-  at: Date | null,
-): Promise<EventDetails | undefined> {
-  const [updated] = await tx
-    .update(event)
-    .set({ agendaPublishedAt: at })
     .where(and(theEvent(of), eq(event.version, version)))
     .returning(eventDetailFields)
   return updated

@@ -278,7 +278,8 @@ export function setAgendaShown(
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
     if (event.version !== version) return fail('EVENT_CONFLICT')
-    const updated = await events.updateAgendaPublishedAt(tx, event, version, shown ? now : null)
+    const agendaPublishedAt = shown ? now : null
+    const updated = await events.update(tx, event, version, { agendaPublishedAt })
     return updated && ok(toManagedEvent(updated))
   })
 }
