@@ -51,6 +51,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
         )
       }
     }
+    // The day, time and zone are never cut short, however small the ticket.
+    for (const text of ['Wed · 2027', '10:30 PM GMT+5:30']) {
+      const parts = tickets.getByText(text, { exact: true })
+      await expect(parts).toHaveCount(2)
+      for (const part of await parts.all()) {
+        expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      }
+    }
     await page
       .getByRole('heading', { name: 'Ticket', exact: true })
       .evaluate((heading) => heading.scrollIntoView())

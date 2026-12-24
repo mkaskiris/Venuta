@@ -1,9 +1,8 @@
 import type { TicketLook } from '@venuta/core/rules'
 import { getLocale } from '#/paraglide/runtime'
 
-/** Gives each of the two texts what the other leaves, and at least half when both are long. */
 const stamp =
-  'grid grid-cols-[auto_auto] justify-between gap-x-[4cqw] text-[max(9px,3.2cqw)] leading-normal font-bold tracking-[0.08em] uppercase'
+  'justify-between gap-x-[4cqw] border-current text-[max(9px,3.2cqw)] leading-normal font-bold tracking-[0.08em] uppercase'
 
 /** The ticket of a Ticket Type, in its look. It fills its container's width and scales with it. */
 export function Ticket({
@@ -28,7 +27,8 @@ export function Ticket({
       <div className="filter-[drop-shadow(0_5cqw_7cqw_var(--look-shade))]">
         <div className="flex aspect-[4/6.6] flex-col overflow-hidden rounded-[5.2cqw] [background:var(--look)] text-look-foreground [--tear:calc(100%-25cqw)] [mask:radial-gradient(circle_3.7cqw_at_0_var(--tear),#0000_97%,#000)_intersect,radial-gradient(circle_3.7cqw_at_100%_var(--tear),#0000_97%,#000)]">
           <div className="flex min-h-0 flex-1 flex-col px-[6.8cqw] pt-[6.3cqw] pb-[5.6cqw]">
-            <p className={`${stamp} border-b border-current pb-[3.6cqw]`}>
+            {/* Each name gets what the other leaves, and half when both are long. */}
+            <p className={`${stamp} grid grid-cols-[auto_auto] border-b pb-[3.6cqw]`}>
               <span className="truncate">{orgName}</span>
               <span className="truncate">{ticketType}</span>
             </p>
@@ -36,13 +36,11 @@ export function Ticket({
               <span>{part({ day: 'numeric' })}</span>
               <span>{part({ month: 'short' })}</span>
             </p>
-            <p className={`${stamp} border-t border-current pt-[3.6cqw]`}>
-              <span className="truncate">
+            <p className={`${stamp} flex flex-wrap border-t pt-[3.6cqw] whitespace-nowrap`}>
+              <span>
                 {part({ weekday: 'short' })} · {part({ year: 'numeric' })}
               </span>
-              <span className="truncate">
-                {part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}
-              </span>
+              <span>{part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span>
             </p>
           </div>
           <div className="relative h-[25cqw] shrink-0 px-[6.8cqw] py-[5.8cqw]">

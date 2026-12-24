@@ -152,6 +152,8 @@ const longTicket = {
   ...sampleTicket,
   orgName: 'The Northwind Collective for Product Leaders',
   ticketType: 'Early bird with breakfast and workshops',
+  startsAt: new Date('2027-01-20T17:00:00Z'),
+  timeZone: 'Asia/Kolkata',
 }
 
 export default function DesignSystem() {
