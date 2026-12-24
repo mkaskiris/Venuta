@@ -283,10 +283,7 @@ function CropDialog({
 
 const percent = (zoom: number) => `${Math.round(zoom * 100)}%`
 
-/**
- * What `frame` shows of `image`, in the image's own pixels. Zoomed out it reaches past the image's
- * edges, where the area the cropper reports stops.
- */
+/** What `frame` shows of `image`, in its own pixels, past its edges too: the cropper's area stops there. */
 function framedArea(image: HTMLImageElement, frame: Size, crop: Point, zoom: number): Area {
   const { naturalWidth, naturalHeight } = image
   const scale = zoom * Math.max(frame.width / naturalWidth, frame.height / naturalHeight)
@@ -309,17 +306,13 @@ function canvasOf(width: number, height: number) {
   return { canvas, context }
 }
 
-/**
- * Covers the canvas with a blurred, darker copy of `image`. It shrinks the image and doubles it back
- * up, because Safari's canvas has no blur filter.
- */
+/** Covers the canvas with a blurred, darker copy of `image`. Shrunk and enlarged, as Safari has no canvas blur. */
 function drawBlurred(context: CanvasRenderingContext2D, image: HTMLImageElement) {
   const { width, height } = context.canvas
   let copy = canvasOf(20, Math.round((20 * height) / width))
   const { width: copyWidth, height: copyHeight } = copy.canvas
   const from = framedArea(image, copy.canvas, { x: 0, y: 0 }, 1)
   copy.context.imageSmoothingQuality = 'high'
-  // Under a transparent image, which is mostly seen on white.
   copy.context.fillStyle = '#fff'
   copy.context.fillRect(0, 0, copyWidth, copyHeight)
   copy.context.drawImage(
@@ -344,8 +337,9 @@ function drawBlurred(context: CanvasRenderingContext2D, image: HTMLImageElement)
 }
 
 /**
- * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy with `blurredEdges`. A browser that can't encode WebP (Safari)
- * gives a PNG instead, or a JPEG when that PNG is over the size limit.
+ * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy with `blurredEdges`.
+ * A browser that can't encode WebP (Safari) gives a PNG instead, or a JPEG when that PNG is over the
+ * size limit.
  */
 async function encode(
   image: HTMLImageElement,

@@ -20,7 +20,6 @@ const crops: Record<EventImageSlot, Crop> = {
   banner: { ratio: '1:1', outputWidth: 1280, quality: 0.85, blurredEdges: true },
 }
 
-/** The Event's image in `slot`, or a plain block in its place. */
 export function EventImage({ slot, event }: { slot: EventImageSlot; event: Event }) {
   return slot === 'cover' ? (
     <CoverImage src={event.coverUrl} />

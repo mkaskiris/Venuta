@@ -15,7 +15,6 @@ const managedPlaces = { cover: 'page', banner: 'ticket' } as const satisfies Rec
   Place
 >
 
-/** The URL of the image stored under `key` in `slot`, for the Event's manage page. */
 export function managedImageUrl(context: ORPCContext, slot: EventImageSlot, key: string | null) {
   return imageUrl(context, key, managedPlaces[slot])
 }
