@@ -7,6 +7,7 @@ import {
   checkIn,
   createEvent,
   createOrg,
+  endEvent,
   newEmail,
   publishEvent,
   recordPayment,
@@ -14,6 +15,7 @@ import {
   registerAsSold,
   signedInPerson,
   signInPage,
+  startEvent,
   testStripeAccount,
 } from './arrange'
 import { expect, test } from './fixtures'
@@ -96,6 +98,37 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
   await shot('registered-again')
+})
+
+test('an owner cancels a Registration while the Event is running, but not once it has ended', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await register(await signedInPerson(request, 'Ada Attendee'), slug)
+  await register(await signedInPerson(request, 'Bo Baker'), slug)
+  await startEvent(slug)
+  const shot = screenshots(page)
+  const ada = page.getByRole('row', { name: /Ada Attendee/ })
+  const bo = page.getByRole('row', { name: /Bo Baker/ })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  await ada.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel registration' }).click()
+  await expect(ada).toContainText('Cancelled')
+  await expect(bo.getByRole('button', { name: /^Cancel/ })).toBeVisible()
+  await showAttendees(page)
+  await shot('cancelled-while-running')
+
+  await endEvent(slug)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  await expect(bo).toBeVisible()
+  await expect(bo.getByRole('button')).toHaveCount(0)
+  await showAttendees(page)
+  await shot('ended')
 })
 
 test('an admin cancels a paid Registration, told to refund it in Stripe, and the attendee is told the organizer handles refunds', async ({
