@@ -14,17 +14,12 @@ describe('profileInput', () => {
 
   it.each([
     ['empty', ''],
-    ['missing', undefined],
-  ])('turns a %s optional field into null', (_, blank) => {
-    expect(profileInput.parse({ name: 'Grace', headline: blank, company: blank })).toEqual({
-      name: 'Grace',
+    ['whitespace-only', '   '],
+  ])('turns an optional field that is %s into null', (_, blank) => {
+    expect(profileInput.parse({ headline: blank, company: blank })).toEqual({
       headline: null,
       company: null,
     })
-  })
-
-  it('turns a whitespace-only optional field into null', () => {
-    expect(profileInput.parse({ name: 'Grace', headline: '   ' }).headline).toBeNull()
   })
 
   it.each([

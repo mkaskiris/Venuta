@@ -45,6 +45,18 @@ describe('profile', () => {
     expect(await call(profile.get, undefined, { context })).toEqual(saved)
   })
 
+  it.each([
+    ['only the headline', { headline: 'Countess' }, { ...changes, headline: 'Countess' }],
+    ['a blank company', { company: '' }, { ...changes, company: null }],
+    ['no fields', {}, changes],
+  ])('changes only the fields sent: %s', async (_, sent, expected) => {
+    const context = await signedInPerson('Grace')
+    await call(profile.update, changes, { context })
+
+    expect(await call(profile.update, sent, { context })).toMatchObject(expected)
+    expect(await call(profile.get, undefined, { context })).toMatchObject(expected)
+  })
+
   it("never writes Better Auth's person", async () => {
     const context = await signedInPerson('Grace')
     const { id } = await call(me, undefined, { context })
