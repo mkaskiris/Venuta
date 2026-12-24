@@ -119,14 +119,14 @@ const shortFlag = (flags, letter) => flags.some((f) => /^-[^-]/.test(f) && f.inc
 
 // The release-age, trust and build-script rules in pnpm-workspace.yaml bind only pnpm.
 const OTHER_PACKAGE_MANAGERS = new Set(
-  'npm npx yarn yarnpkg bun bunx corepack pip pip3 pipx uv uvx poetry pdm'.split(' '),
+  'npm npx yarn yarnpkg bun bunx corepack pip pipx pipenv uv uvx poetry pdm'.split(' '),
 )
 
 function checkPackageManager(words) {
   const cmd = base(words[0] ?? '')
   const viaPython = /^(python[\d.]*|py)$/.test(cmd) && words[1] === '-m'
   const tool = viaPython ? base(words[2] ?? '') : cmd
-  if (!OTHER_PACKAGE_MANAGERS.has(tool)) return null
+  if (!OTHER_PACKAGE_MANAGERS.has(tool.replace(/[\d.]+$/, ''))) return null
   return {
     decision: 'deny',
     reason:

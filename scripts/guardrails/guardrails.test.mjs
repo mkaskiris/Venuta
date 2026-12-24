@@ -49,6 +49,8 @@ const DENIED = [
   'CI=1 npm ci',
   'bash -c "npm install zod"',
   'pip3 install requests',
+  'pip3.13 install requests',
+  'pipenv install requests',
   'python3 -m pip install requests',
   'uvx ruff',
 ]
