@@ -1,7 +1,16 @@
-import { createOrg, signedInPerson, signInPage } from './arrange'
+import type { Page } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core/rules'
+import {
+  addSession,
+  addSpeaker,
+  createEvent,
+  createOrg,
+  signedInPerson,
+  signInPage,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { navigateInApp, preloadInApp } from './router'
-import { gotoHydrated, signIn } from './session'
+import { gotoHydrated, refocusSlowly, signIn } from './session'
 import { screenshots } from './shots'
 
 test('fresh data is not refetched on a preload or a refocus', async ({ page }) => {
@@ -62,4 +71,94 @@ test("a Person who signs in after another in the same tab sees none of the other
   await navigateInApp(page, `/orgs/${oliveOrg.slug}`)
   await expect(page.getByRole('heading', { name: 'Organization not found' })).toBeVisible()
   await shot('first-person-org-not-found')
+})
+
+/** A Draft Event whose workspace the page's owner opens under a faked clock. */
+async function draftWorkspace(page: Page) {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await page.clock.install()
+  return { owner, org, slug, url: `/orgs/${org.slug}/events/${slug}` }
+}
+
+test('a slow refetch does not undo a Speaker move, and the next move builds on it', async ({
+  page,
+}) => {
+  const { owner, org, slug, url } = await draftWorkspace(page)
+  for (const name of ['Ada', 'Grace', 'Hedy']) await addSpeaker(owner, org, slug, { name })
+  const speakers = page.getByRole('main').getByRole('listitem')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `${url}/speakers`)
+  await expect(speakers).toContainText(['Ada', 'Grace', 'Hedy'])
+  const answer = await refocusSlowly(page, 'event/speakers')
+  await page.getByRole('button', { name: 'Move Hedy up' }).click()
+  await expect(speakers).toContainText(['Ada', 'Hedy', 'Grace'])
+  await answer()
+  await page.getByRole('button', { name: 'Move Ada down' }).click()
+  await expect(speakers).toContainText(['Hedy', 'Ada', 'Grace'])
+  await shot('both-moves-kept')
+  const saved = await owner.rpc<{ name: string }[]>('event/speakers', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+  })
+  expect(saved.map(({ name }) => name)).toEqual(['Hedy', 'Ada', 'Grace'])
+})
+
+test('a slow refetch does not hide a Ticket Type just added', async ({ page }) => {
+  const { url } = await draftWorkspace(page)
+  const ticketTypes = page.getByRole('main').getByRole('listitem')
+  const dialog = page.getByRole('dialog')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `${url}/tickets`)
+  await expect(ticketTypes).toContainText(['General admission'])
+  const answer = await refocusSlowly(page, 'event/ticketTypes')
+  await page.getByRole('button', { name: 'Add ticket type' }).click()
+  await dialog.getByLabel('Name').fill('VIP')
+  await dialog.getByLabel('Price including VAT (EUR)').fill('0')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+  await expect(dialog).toHaveCount(0)
+  await answer()
+  await expect(ticketTypes).toContainText(['General admission', 'VIP'])
+  await shot('ticket-type-kept')
+})
+
+test('a slow refetch does not bring back a deleted Session, and one added elsewhere still shows', async ({
+  page,
+}) => {
+  const { owner, org, slug, url } = await draftWorkspace(page)
+  const session = { day: 1, startsAt: '09:00', endsAt: '10:00' }
+  await addSession(owner, org, slug, { ...session, title: 'Keynote' })
+  await addSession(owner, org, slug, { ...session, title: 'Lunch' })
+  const sessions = page.getByRole('main').getByRole('listitem')
+  const confirm = page.getByRole('alertdialog')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `${url}/agenda`)
+  await expect(sessions).toContainText(['Keynote', 'Lunch'])
+  const answer = await refocusSlowly(page, 'event/sessions')
+  await addSession(owner, org, slug, { ...session, title: 'Panel' })
+  await page.getByRole('button', { name: 'Delete Lunch' }).click()
+  await confirm.getByRole('button', { name: 'Delete' }).click()
+  await expect(confirm).toHaveCount(0)
+  await answer()
+  await expect(sessions).toContainText(['Keynote', 'Panel'])
+  await expect(sessions).toHaveCount(2)
+  await shot('session-stays-deleted')
+})
+
+test('a slow refetch does not turn a just-published Event back into a Draft', async ({ page }) => {
+  const { url } = await draftWorkspace(page)
+  const published = page.getByText('Published', { exact: true })
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, url)
+  const answer = await refocusSlowly(page, 'event/get')
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(published).toBeVisible()
+  await answer()
+  await expect(published).toBeVisible()
+  await shot('still-published')
 })
