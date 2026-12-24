@@ -7,6 +7,7 @@ import { authClient } from '#/auth/auth-client'
 import { canInvite } from '#/auth/roles'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { signInSearch } from '#/lib/redirect'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { roleLabel } from '#/modules/organization/invitation.queries'
 import { OrgLogo } from '#/modules/organization/org-logo'
@@ -66,11 +67,14 @@ function HeaderMenu({
 
 function PublicAccount() {
   const me = useQuery(orpc.me.queryOptions({ retry: false }))
+  const location = useLocation()
   if (!me.isSuccess) {
     return (
       <div className="justify-self-end md:col-start-3">
         <Button asChild variant="outline">
-          <Link to="/sign-in">{m.auth_sign_in()}</Link>
+          <Link to="/sign-in" search={signInSearch(location)}>
+            {m.auth_sign_in()}
+          </Link>
         </Button>
       </div>
     )

@@ -87,7 +87,9 @@ function PasswordSignIn({ onUseCode }: { onUseCode: () => void }) {
           {m.auth_use_code()}
         </Button>
         <Button asChild variant="link">
-          <Link to="/forgot-password">{m.auth_forgot_password_link()}</Link>
+          <Link to="/forgot-password" search={search}>
+            {m.auth_forgot_password_link()}
+          </Link>
         </Button>
       </div>
     </>
