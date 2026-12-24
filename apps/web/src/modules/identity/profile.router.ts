@@ -6,15 +6,15 @@ import { photoUrl, withPhotoUrl } from './photo-url'
 
 /** The signed-in Person's own Profile. There is no way to name another Person's. */
 export const profile = {
-  get: authed.handler(async ({ context }) =>
-    withPhotoUrl(context, await getOrCreateProfile(context.getDb(), context.person)),
-  ),
+  get: authed.handler(async ({ context }) => ({
+    personId: context.person.id,
+    ...withPhotoUrl(context, await getOrCreateProfile(context.getDb(), context.person)),
+  })),
 
-  update: authed
-    .input(profileInput)
-    .handler(async ({ context, input }) =>
-      withPhotoUrl(context, await updateProfile(context.getDb(), context.person.id, input)),
-    ),
+  update: authed.input(profileInput).handler(async ({ context, input }) => ({
+    personId: context.person.id,
+    ...withPhotoUrl(context, await updateProfile(context.getDb(), context.person.id, input)),
+  })),
 
   /** Sets the Profile photo to `file`, or removes it when null. */
   setPhoto: authed

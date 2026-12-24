@@ -529,6 +529,7 @@
   "ticket_types_taken_of": "{taken} of {capacity} taken",
   "ticket_types_vat": "incl. {rate}% VAT",
   "ticket_types_conflict": "This ticket type changed since you opened it. Reload to see the latest version.",
+  "ticket_types_gone": "This ticket type was deleted since you opened it. Reload to see the current list.",
   "ticket_types_has_registrations": "This ticket type has registrations, so it can't be deleted.",
   "ticket_types_capacity_below_registered": "Capacity can't be lower than the number already registered.",
   "ticket_types_last": "An Event needs at least one ticket type.",

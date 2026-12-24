@@ -1,5 +1,7 @@
+import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
+  addTicketType,
   connectStripe,
   createEvent,
   createOrg,
@@ -9,7 +11,7 @@ import {
   testStripeAccount,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
 test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
@@ -66,6 +68,74 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   await expect(lounge).toHaveCount(0)
   await expect(tickets.filter({ hasText: 'General admission' })).toBeVisible()
   await shot('deleted')
+})
+
+test('editing a Ticket Type keeps what is typed when it is changed, then deleted, elsewhere', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
+  const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  const ticketTypes = await owner.rpc<{ id: string; name: string }[]>('event/ticketTypes', event)
+  const ticketTypeId = ticketTypes.find(({ name }) => name === 'VIP')?.id
+  const shot = screenshots(page)
+  const vip = page.getByRole('listitem').filter({ hasText: 'VIP' })
+  const dialog = page.getByRole('dialog')
+  const description = dialog.getByLabel('Description')
+  const save = dialog.getByRole('button', { name: 'Save ticket type' })
+  const reload = dialog.getByRole('button', { name: 'Reload' })
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
+  await vip.getByRole('button', { name: 'Edit' }).click()
+  await description.fill('A long draft.')
+  await owner.rpc('event/updateTicketType', {
+    ...event,
+    ticketTypeId,
+    version: 0,
+    ticketType: { name: 'VIP', description: 'Lounge', priceCents: 0, vatRateBp: 0, capacity: 50 },
+  })
+  await refocus(page, 'event/ticketTypes')
+  await expect(page.getByText('0 of 50 taken')).toBeAttached()
+  await expect(description).toHaveValue('A long draft.')
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText(
+    'This ticket type changed since you opened it.',
+  )
+  await expect(description).toHaveValue('A long draft.')
+  await reload.scrollIntoViewIfNeeded()
+  await shot('change-refused')
+
+  await reload.click()
+  await expect(description).toHaveValue('Lounge')
+  await expect(dialog.getByLabel('Capacity')).toHaveValue('50')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await shot('reloaded')
+  await dialog.getByLabel('Capacity').fill('60')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(vip).toContainText('0 of 60 taken')
+
+  await vip.getByRole('button', { name: 'Edit' }).click()
+  await expect(dialog.getByLabel('Capacity')).toHaveValue('60')
+  await description.fill('Another draft.')
+  await addTicketType(owner, org, slug, { name: 'Student', priceCents: 0, vatRateBp: 0 })
+  await owner.rpc('event/deleteTicketType', { ...event, ticketTypeId })
+  await refocus(page, 'event/ticketTypes')
+  await expect(page.getByText('Student')).toBeAttached()
+  await expect(description).toHaveValue('Another draft.')
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText(
+    'This ticket type was deleted since you opened it.',
+  )
+  await expect(description).toHaveValue('Another draft.')
+  await reload.scrollIntoViewIfNeeded()
+  await shot('deleted-elsewhere')
+  await reload.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(vip).toHaveCount(0)
 })
 
 test('staff see the Ticket Types but cannot change them', async ({ page, request }) => {

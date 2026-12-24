@@ -45,3 +45,14 @@ export async function holdRequest(page: Page, url: string) {
   )
   return release
 }
+
+/**
+ * Comes back to the tab once what it shows is stale, and waits for the oRPC `query`
+ * (e.g. `event/get`) to be refetched. Needs a faked clock (`page.clock.install()`).
+ */
+export async function refocus(page: Page, query: string) {
+  await page.clock.fastForward(31_000)
+  const refetched = page.waitForResponse(`**/api/rpc/${query}*`)
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await (await refetched).finished()
+}

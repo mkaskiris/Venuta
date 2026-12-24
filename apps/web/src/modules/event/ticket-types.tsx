@@ -1,4 +1,3 @@
-import { isDefinedError } from '@orpc/client'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { TicketType } from '@venuta/core'
@@ -26,7 +25,7 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { issuesByField } from '#/lib/form-issues'
-import { errorMessage } from '#/lib/orpc-errors'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { TextField } from '#/modules/event/event-form'
 import { priceLabel } from '#/modules/event/price'
@@ -46,7 +45,12 @@ export function TicketTypes({
   event: Event
   canManage: boolean
 }) {
-  const { data: ticketTypes } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
+  const { data: latest } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
+  // Keeps the row of the Ticket Type being edited when a refetch finds it deleted: its dialog
+  // holds what was typed.
+  const [editing, setEditing] = useState<TicketType | null>(null)
+  const deleted = editing && !latest.some(({ id }) => id === editing.id)
+  const ticketTypes = deleted ? [...latest, editing] : latest
 
   return (
     <section className="space-y-3">
@@ -101,6 +105,7 @@ export function TicketTypes({
                   orgSlug={orgSlug}
                   event={event}
                   ticketType={ticketType}
+                  onOpenChange={(open) => setEditing(open ? ticketType : null)}
                   trigger={
                     <Button variant="outline" size="sm">
                       {m.ticket_types_edit()}
@@ -123,71 +128,83 @@ function TicketTypeDialog({
   event,
   ticketType,
   trigger,
+  onOpenChange,
 }: {
   orgSlug: string
   event: Event
   ticketType?: TicketType
   trigger: ReactNode
+  onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
+  const show = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
+  // The copy the form edits. A background refetch mustn't replace what is being typed.
+  const [loaded, setLoaded] = useState(ticketType)
   const queryClient = useQueryClient()
   const code = event.shortCode
   const onSaved = (saved: TicketType) => {
     cacheTicketTypes(queryClient, orgSlug, code, (cached) =>
       ticketType ? cached.map((each) => (each.id === saved.id ? saved : each)) : [...cached, saved],
     )
-    setOpen(false)
+    show(false)
   }
   const add = useMutation(orpc.event.addTicketType.mutationOptions({ onSuccess: onSaved }))
   const update = useMutation(orpc.event.updateTicketType.mutationOptions({ onSuccess: onSaved }))
-  const save = ticketType ? update : add
-  const conflict = isDefinedError(update.error) && update.error.code === 'TICKET_TYPE_CONFLICT'
+  const save = loaded ? update : add
+  const outdated = isCode(update.error, 'TICKET_TYPE_CONFLICT')
+    ? m.ticket_types_conflict()
+    : isCode(update.error, 'NOT_FOUND')
+      ? m.ticket_types_gone()
+      : null
   const reload = useMutation({
     mutationFn: () => queryClient.fetchQuery({ ...ticketTypesQuery(orgSlug, code), staleTime: 0 }),
-    // The refetch refreshes `ticketType`, whose new version remounts the form.
-    onSuccess: () => update.reset(),
+    onSuccess: (ticketTypes) => {
+      update.reset()
+      const latest = ticketTypes.find(({ id }) => id === loaded?.id)
+      if (!latest) return show(false)
+      setLoaded(latest)
+    },
   })
+  const busy = save.isPending || reload.isPending
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (save.isPending) return
+        if (busy) return
         save.reset()
-        setOpen(next)
+        reload.reset()
+        setLoaded(ticketType)
+        show(next)
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent showCloseButton={false} className="max-h-[95dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {ticketType
-              ? m.ticket_types_edit_title({ name: ticketType.name })
-              : m.ticket_types_add_title()}
+            {loaded ? m.ticket_types_edit_title({ name: loaded.name }) : m.ticket_types_add_title()}
           </DialogTitle>
         </DialogHeader>
         <TicketTypeForm
-          key={`${ticketType?.id}-${ticketType?.version}`}
-          ticketType={ticketType}
+          key={loaded?.version}
+          ticketType={loaded}
           currency={event.currency}
           pending={save.isPending}
-          error={conflict ? null : errorMessage(save.error)}
+          error={outdated ? null : errorMessage(save.error)}
           onSave={(input) => {
-            if (ticketType) {
-              update.mutate({
-                orgSlug,
-                code,
-                ticketTypeId: ticketType.id,
-                version: ticketType.version,
-                ticketType: input,
-              })
+            if (loaded) {
+              const { id: ticketTypeId, version } = loaded
+              update.mutate({ orgSlug, code, ticketTypeId, version, ticketType: input })
             } else add.mutate({ orgSlug, code, ticketType: input })
           }}
         />
-        {conflict ? (
+        {outdated ? (
           <Alert variant="destructive">
             <AlertDescription>
-              <p>{reload.isError ? m.auth_something_wrong() : m.ticket_types_conflict()}</p>
+              <p>{reload.isError ? m.auth_something_wrong() : outdated}</p>
               <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
                 {m.events_reload()}
               </Button>
@@ -196,7 +213,7 @@ function TicketTypeDialog({
         ) : null}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost" disabled={save.isPending}>
+            <Button variant="ghost" disabled={busy}>
               {m.dialog_close()}
             </Button>
           </DialogClose>
