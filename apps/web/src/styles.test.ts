@@ -2,18 +2,35 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const statuses = ['success', 'warning', 'destructive']
+/** Surfaces, stacked bottom to top where a translucent one sits on another, and the text on each. */
 const textOn = {
-  background: ['foreground', 'muted-foreground', 'primary', ...statuses],
+  /** Straight on the page. */
+  '': ['foreground', 'muted-foreground', 'accent-foreground', ...statuses],
   card: ['card-foreground', 'muted-foreground', ...statuses],
   popover: ['popover-foreground', 'foreground', 'muted-foreground', 'destructive'],
   muted: ['foreground', 'muted-foreground', ...statuses],
+  'card muted': ['foreground', 'muted-foreground', ...statuses],
+  'popover muted': ['foreground', 'muted-foreground'],
   accent: ['accent-foreground', 'muted-foreground'],
-  primary: ['primary-foreground'],
+  'card accent': ['accent-foreground', 'muted-foreground'],
+  'popover accent': ['accent-foreground', 'muted-foreground'],
   secondary: ['secondary-foreground'],
+  'card secondary': ['secondary-foreground'],
+  primary: ['primary-foreground'],
+  'primary-end': ['primary-foreground'],
   destructive: ['destructive-foreground'],
-  black: ['gold', 'secondary-foreground', 'secondary-foreground/75'],
-  gold: ['black'],
+  aurora: ['aurora-foreground'],
+  'aurora-green': ['aurora-foreground'],
+  'aurora-blue': ['aurora-foreground'],
+  'aurora-cyan': ['aurora-foreground'],
 }
+/** What can be behind a surface: the page, plain or where one of its glows is strongest. */
+const pages = [
+  'background',
+  'background glow-green',
+  'background glow-blue',
+  'background glow-cyan',
+]
 
 function tokens(css: string | undefined) {
   const block = css?.match(/:root\s*\{([^}]+)\}/)?.[1]
@@ -31,36 +48,76 @@ const [base, overrides] = readFileSync(new URL('./styles.css', import.meta.url),
 const light = tokens(base)
 const dark = { ...light, ...tokens(overrides) }
 
-function rgb(theme: Record<string, string>, name: string): number {
+type Color = { rgb: number[]; alpha: number }
+
+function color(theme: Record<string, string>, name: string): Color {
   const value = theme[name]
   const alias = value?.match(/^var\(--([\w-]+)\)$/)?.[1]
-  if (alias) return rgb(theme, alias)
-  if (!value || !/^#[\da-f]{6}$/i.test(value)) throw new Error(`Invalid --${name}: ${value}`)
-  return Number.parseInt(value.slice(1), 16)
+  if (alias) return color(theme, alias)
+  const [r, g, b, a = 255] = value?.match(/^#(?:[\da-f]{2}){3,4}$/i)
+    ? (value.match(/[\da-f]{2}/gi) ?? []).map((channel) => Number.parseInt(channel, 16))
+    : []
+  if (r === undefined || g === undefined || b === undefined) {
+    throw new Error(`Invalid --${name}: ${value}`)
+  }
+  return { rgb: [r, g, b], alpha: a / 255 }
 }
 
-function luminance(color: number, background = color, alpha = 1) {
-  function linear(shift: number) {
-    const foreground = (color >> shift) & 255
-    const base = (background >> shift) & 255
-    const c = (alpha * foreground + (1 - alpha) * base) / 255
+function over(top: Color, bottom: Color): Color {
+  const rgb = top.rgb.map((c, i) => top.alpha * c + (1 - top.alpha) * (bottom.rgb[i] ?? 0))
+  return { rgb, alpha: 1 }
+}
+
+function stack(theme: Record<string, string>, layers: string) {
+  return layers
+    .split(' ')
+    .map((name) => color(theme, name))
+    .reduce((bottom, top) => over(top, bottom))
+}
+
+function luminance({ rgb }: Color) {
+  const [r = 0, g = 0, b = 0] = rgb.map((channel) => {
+    const c = channel / 255
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrast(a: Color, b: Color) {
+  const [x, y] = [luminance(a), luminance(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
 for (const [mode, theme] of Object.entries({ light, dark })) {
-  describe(`Black & Gold in ${mode} mode`, () => {
-    for (const [background, texts] of Object.entries(textOn)) {
-      it.each(texts)(`%s on ${background} meets WCAG AA for normal text`, (text) => {
-        const [name = '', percent = '100'] = text.split('/')
-        const alpha = Number(percent) / 100
-        const surface = rgb(theme, background)
-        const ink = luminance(rgb(theme, name), surface, alpha)
-        const paper = luminance(surface)
-        const ratio = (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05)
-        expect(ratio).toBeGreaterThanOrEqual(4.5)
+  describe(`Northern Lights in ${mode} mode`, () => {
+    for (const [surface, texts] of Object.entries(textOn)) {
+      it.each(texts)(`%s on ${surface || 'the page'} meets WCAG AA for normal text`, (text) => {
+        for (const page of pages) {
+          const paper = stack(theme, `${page} ${surface}`.trim())
+          expect(contrast(color(theme, text), paper), page).toBeGreaterThanOrEqual(4.5)
+        }
       })
     }
+
+    it.each([
+      ...statuses,
+      'muted-foreground',
+    ])('%s meets WCAG AA on the status badge tinted with it', (text) => {
+      const ink = color(theme, text)
+      const badge = over(
+        { ...ink, alpha: Number.parseFloat(theme['status-tint'] ?? '') / 100 },
+        color(theme, 'background'),
+      )
+      expect(contrast(ink, badge)).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it('the focus ring stands out from every surface a control sits on', () => {
+      for (const page of pages) {
+        for (const surface of ['', 'card', 'popover']) {
+          const paper = stack(theme, `${page} ${surface}`.trim())
+          expect(contrast(color(theme, 'ring'), paper)).toBeGreaterThanOrEqual(3)
+        }
+      }
+    })
   })
 }

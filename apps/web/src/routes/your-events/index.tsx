@@ -48,7 +48,7 @@ function Section({ section }: { section: 'upcoming' | 'past' }) {
   const past = section === 'past'
   return (
     <section aria-labelledby={section} className="space-y-3">
-      <h2 id={section} className="border-b-2 pb-2 text-2xl">
+      <h2 id={section} className="border-b pb-2 text-2xl">
         {past ? m.your_events_past() : m.your_events_upcoming()}
       </h2>
       {items.length ? (

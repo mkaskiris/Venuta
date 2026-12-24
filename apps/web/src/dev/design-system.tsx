@@ -124,6 +124,10 @@ function resolve(theme: Record<string, string>, value: string): string {
   return target ? resolve(theme, target) : value
 }
 
+/** Translucent colours are shown on their own mode's page, not on the one this page is in. */
+const overPage = (theme: Record<string, string>, color: string) =>
+  `linear-gradient(${color}, ${color}), ${theme.background}`
+
 const colors = Object.keys(light).filter((name) =>
   resolve(light, light[name] ?? '').startsWith('#'),
 )
@@ -148,8 +152,8 @@ export default function DesignSystem() {
             return (
               <div key={name} className="space-y-1.5">
                 <div className="flex h-12 overflow-hidden rounded-md border">
-                  <span className="flex-1" style={{ background: lightColor }} />
-                  <span className="flex-1" style={{ background: darkColor }} />
+                  <span className="flex-1" style={{ background: overPage(light, lightColor) }} />
+                  <span className="flex-1" style={{ background: overPage(dark, darkColor) }} />
                 </div>
                 <p className="font-mono text-xs">--{name}</p>
                 <p className="font-mono text-xs text-muted-foreground">
@@ -170,15 +174,16 @@ export default function DesignSystem() {
 
       <PageSection
         title="Type"
-        description="h1 to h3 are Anton capitals from the base layer; set only the size. Everything else is IBM Plex Sans."
+        description="All of it is Plus Jakarta Sans; h1 to h3 get their weight from the base layer, so set only the size. Anton (font-ticket) is for the date on a ticket."
       >
         {headlineSizes.map((size) => (
           <PosterHeadline key={size} as="h3" size={size}>
             PosterHeadline {size}
           </PosterHeadline>
         ))}
-        <h3 className="text-4xl leading-none sm:text-5xl">PageHeader title</h3>
-        <h3 className="text-2xl">PageSection title · CardTitle</h3>
+        <h3 className="text-[2.125rem] leading-[1.06] sm:text-[2.5rem]">PageHeader title</h3>
+        <h3 className="text-xl">PageSection title · CardTitle</h3>
+        <p className="font-ticket text-5xl uppercase">13 Feb</p>
         <p>Body text. Doors open at 18:00; bring the email we send you.</p>
         <p className="text-sm text-muted-foreground">Secondary text, for descriptions and hints.</p>
         <a href="#top">A link</a>
@@ -265,7 +270,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="StatusText"
-        description="A coloured word with an icon or dot, never a filled badge."
+        description="A badge in the colour of its status, with an icon or dot so colour is never the only sign."
       >
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           {statuses.map((status) => (

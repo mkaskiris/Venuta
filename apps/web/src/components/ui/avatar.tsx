@@ -4,13 +4,13 @@ import { cn } from "cn"
 import { Avatar as AvatarPrimitive } from "radix-ui"
 
 const avatarVariants = cva(
-  "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-black text-gold select-none",
+  "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-foreground font-semibold text-background select-none",
   {
     variants: {
       size: {
-        sm: "size-8",
-        lg: "size-16 font-display text-2xl",
-        xl: "size-32 font-display text-5xl",
+        sm: "size-8 text-xs",
+        lg: "size-16 text-2xl",
+        xl: "size-32 text-5xl",
       },
     },
     defaultVariants: {

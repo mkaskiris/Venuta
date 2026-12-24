@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 
-/** A page's title over a heavy rule, as on a printed programme. */
+/** A page's title, ruled off from the page by a hairline. */
 export function PageHeader({ title, description }: { title: string; description: ReactNode }) {
   return (
-    <header className="space-y-2 border-b-2 border-foreground pb-6">
-      <h1 className="text-4xl leading-none wrap-anywhere sm:text-5xl">{title}</h1>
+    <header className="space-y-2 border-b pb-6">
+      <h1 className="text-[2.125rem] leading-[1.06] wrap-anywhere sm:text-[2.5rem]">{title}</h1>
       <p className="text-muted-foreground">{description}</p>
     </header>
   )
@@ -23,7 +23,7 @@ export function PageSection({
   return (
     <section className="space-y-5 border-b py-8">
       <header className="space-y-1">
-        <h2 className="text-2xl">{title}</h2>
+        <h2 className="text-xl">{title}</h2>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </header>
       {children}

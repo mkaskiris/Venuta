@@ -24,7 +24,7 @@ export function PublicSpeaker({
         <ArrowLeft aria-hidden className="size-4 shrink-0" />
         {event.title}
       </Link>
-      <div className="flex flex-col gap-6 border-b-2 border-foreground pb-8 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-6 border-b pb-8 sm:flex-row sm:items-center">
         <PersonAvatar person={speaker} size="xl" />
         <div className="min-w-0 space-y-2">
           <PosterHeadline size="compact">{speaker.name}</PosterHeadline>

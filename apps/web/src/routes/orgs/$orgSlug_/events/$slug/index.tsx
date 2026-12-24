@@ -54,7 +54,7 @@ function EventOverview() {
       <div className="flex min-w-0 items-center gap-5">
         <div className="hidden w-28 shrink-0 sm:block" aria-hidden="true">
           <StubPanel>
-            <span className="text-center font-display text-[27px] leading-[1.15] uppercase">
+            <span className="text-center font-ticket text-[27px] leading-[1.15] uppercase">
               {start.toLocaleDateString(getLocale(), { day: 'numeric', timeZone })}
               <br />
               {start.toLocaleDateString(getLocale(), { month: 'short', timeZone })}

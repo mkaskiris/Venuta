@@ -9,6 +9,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -22,7 +23,7 @@ function summit(request: APIRequestContext, capacity: number | null = null) {
     {
       title: 'Tech Summit',
       category: 'Conference',
-      description: 'Talks and workshops.',
+      description: 'Talks and workshops.\ntickets@europeanproductmanagementforum.org',
       ticketDescription: 'Main hall seating',
       capacity,
     },
@@ -44,6 +45,7 @@ async function shootEveryLook(
     ['phone', phone],
   ] as const) {
     await page.setViewportSize(viewport)
+    await fitsViewport(page)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       // Buttons fade between schemes; shoot the settled colours.

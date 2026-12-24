@@ -8,7 +8,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport, layoutShots } from './layout'
+import { fitsViewport, focusIsVisible, layoutShots } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -101,6 +101,7 @@ test('an owner navigates the Org and switches Orgs from Events', async ({ page, 
   await header.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByLabel('Name')).toHaveValue(org.name)
   await fitsViewport(page)
+  await focusIsVisible(page)
   await events.click()
   await expect(page.getByRole('link', { name: 'Design Assembly' })).toBeVisible()
   await switcher.click()

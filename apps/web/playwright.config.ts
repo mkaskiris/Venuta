@@ -25,6 +25,11 @@ if (needsImageStore) {
   })
 }
 
+// The design system page exists only in dev, so its spec runs against a dev server of its own.
+const devPort = port + 2
+const devUrl = `http://localhost:${devPort}`
+const designSystemSpec = /design-system\.spec\.ts/
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -35,7 +40,18 @@ export default defineConfig({
     baseURL: appUrl,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: designSystemSpec,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'design-system',
+      testMatch: designSystemSpec,
+      use: { ...devices['Desktop Chrome'], baseURL: devUrl },
+    },
+  ],
   // The built app, not `vite dev`: dev compiles modules on first request, which
   // under parallel workers outlasts expect timeouts on client-fetched data.
   webServer: [
@@ -45,6 +61,13 @@ export default defineConfig({
       url: appUrl,
       reuseExistingServer: !process.env.CI,
       timeout: 300_000,
+    },
+    {
+      command: `vite dev --port ${devPort} --strictPort`,
+      // Polling the page itself also compiles it before the spec opens it.
+      url: `${devUrl}/design-system`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
     },
     ...(needsImageStore
       ? [{ command: `node e2e/image-store.mjs ${imageStorePort}`, port: imageStorePort }]

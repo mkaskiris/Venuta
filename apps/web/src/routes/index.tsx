@@ -55,7 +55,7 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
   // A failed refetch keeps the old data, so check isSuccess.
   if (me.isSuccess) return <SignedIn person={me.data} />
   return (
-    <div className="flex flex-col gap-5 border-b-2 border-foreground pb-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-5 border-b pb-6 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-xl font-medium">{m.auth_sign_up_description()}</p>
       <Button asChild size="lg">
         <Link to="/sign-up">
@@ -70,7 +70,7 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
 function SignedIn({ person }: { person: Me }) {
   return (
     <div className="space-y-6">
-      <p className="wrap-anywhere border-b-2 border-foreground pb-5 text-muted-foreground">
+      <p className="wrap-anywhere border-b pb-5 text-muted-foreground">
         {m.auth_signed_in_as({ name: person.name, email: person.email })}
       </p>
       <MyInvitations />

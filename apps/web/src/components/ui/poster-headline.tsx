@@ -11,8 +11,8 @@ export function PosterHeadline({
     <Heading
       data-slot="poster-headline"
       className={cn(
-        "leading-[1.045] wrap-anywhere",
-        size === "compact" ? "text-4xl sm:text-[2.75rem]" : "text-[clamp(2.75rem,7vw,4.8125rem)]",
+        "leading-[1.06] wrap-anywhere",
+        size === "compact" ? "text-[1.75rem] sm:text-[2.125rem]" : "text-[2.125rem] sm:text-[3.125rem]",
         className
       )}
       {...props}
