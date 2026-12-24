@@ -11,6 +11,8 @@ Lessons this codebase learned about loaders, the query cache and mutations. For 
 
 Put the saved value into the query cache with `queryClient.setQueryData`, then navigate. Prior art: `apps/web/src/routes/profile.tsx` and `apps/web/src/routes/orgs/$orgSlug_/settings.tsx`.
 
+After each `setQueryData` for a save, call `restartFetch` (`apps/web/src/lib/restart-fetch.ts`) with the same key: a refetch already in flight may have read the data before the save, and would overwrite it.
+
 **Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. The bug is intermittent, and only an e2e test catches it.
 
 ## Let a page refetch stale data when it opens
