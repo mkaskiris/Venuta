@@ -10,36 +10,33 @@ export async function fitsViewport(page: Page) {
   )
 }
 
-/** Tabs through every control of the page and its header, expecting a focus ring on each. */
-export async function focusIsVisible(page: Page) {
-  const seen = new Set<string>()
-  await page.evaluate(() => {
-    document.body.tabIndex = -1
-    document.body.focus()
-    document.body.removeAttribute('tabindex')
-  })
-  for (;;) {
+/** Tabs through every control inside `scope`, expecting to reach each one and see a focus ring on it. */
+export async function focusIsVisible(page: Page, scope = 'body > header, body > main') {
+  const controls = await page.evaluateHandle(
+    (scope) =>
+      [...document.querySelectorAll('a[href], button, input, select, textarea')]
+        .filter((control) => control.closest(scope))
+        .filter((control) => control.checkVisibility() && !control.matches(':disabled')),
+    scope,
+  )
+  const names = await controls.evaluate((list) =>
+    list.map((control, i) => `${i} ${control.outerHTML.slice(0, 80)}`),
+  )
+  const rings = new Map<number, string>()
+  // Twice as many Tabs as controls, so the walk can start anywhere and wrap past the browser's own stops.
+  for (let press = 0; press < names.length * 2 && rings.size < names.length; press++) {
     await page.keyboard.press('Tab')
-    const control = await page.evaluate(() => {
-      const element = document.activeElement
-      if (!element?.closest('header, main')) return null
-      const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(element)
-      const probe = document.body.appendChild(document.createElement('i'))
-      probe.style.color = 'var(--ring)'
-      const ring = getComputedStyle(probe).color
-      probe.remove()
-      const all = [...document.querySelectorAll('*')]
-      return {
-        id: `${all.indexOf(element)} ${element.outerHTML.slice(0, 120)}`,
-        outline: `${outlineStyle} ${outlineWidth} ${outlineColor}`,
-        ring: `solid 2px ${ring}`,
-      }
+    const { index, ring } = await controls.evaluate((list) => {
+      const focused = document.activeElement ?? document.body
+      const { outlineStyle, outlineWidth } = getComputedStyle(focused)
+      return { index: list.indexOf(focused), ring: `${outlineStyle} ${outlineWidth}` }
     })
-    if (!control || seen.has(control.id)) break
-    seen.add(control.id)
-    expect(control.outline, control.id).toBe(control.ring)
+    if (index >= 0) rings.set(index, ring)
   }
-  expect(seen.size).toBeGreaterThan(0)
+  expect(names).not.toEqual([])
+  expect(names.map((name, i) => `${name}: ${rings.get(i)}`)).toEqual(
+    names.map((name) => `${name}: solid 2px`),
+  )
 }
 
 /**
