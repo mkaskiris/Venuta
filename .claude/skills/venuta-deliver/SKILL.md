@@ -1,0 +1,68 @@
+---
+name: venuta-deliver
+description: Take a refined Linear Project to done - one T3 thread per ticket, in blocking order, each merging its own PR, until the Project is Completed.
+disable-model-invocation: true
+argument-hint: <Project name or id>
+---
+
+# Venuta deliver
+
+This thread becomes the Project's **orchestrator**: it launches ticket threads, checks their merges and carries notes between them. Ticket threads write, review and merge the code. This skill is the whole job, so leave `venuta-mode` to them.
+
+State lives in Linear, GitHub and T3, never only in this thread. Running the skill again on a half-done Project resumes it: send every ticket thread still running this thread's id as its new orchestrator, then carry on at the loop.
+
+## 1. Check it is refined
+
+Read the Project's spec and every open ticket with its relations ([tracker.md](../venuta-mode/tracker.md)). It is refined when:
+
+- the Project description is a spec, and every open ticket has `ready-for-agent` and passes the readiness check;
+- the "blocked by" links have no cycle, and every blocker outside the Project is Done;
+- two tickets that change the same flow, or that each add a migration, are linked so one waits for the other.
+
+When something fails, list it with ➡️ the fix and stop. Settling it is `venuta-grill` or `venuta-tickets` work.
+
+Then post the plan: which tickets run in which order, which run side by side, and the **known stops**, where the user must merge (a migration, a workflow file). End with ➡️ "go", and launch nothing before it. That "go" covers every launch below.
+
+## 2. Loop
+
+1. **Launch** every ticket whose blockers are all merged, at most **two ticket threads at a time**: two e2e suites already take the machine to 80% CPU. Read the links from Linear each time. Skip a ticket that already has a thread or an open PR. Use `t3_thread_launch`:
+   - `title`: `VEN-<n>: <ticket title>`
+   - `clientRequestId`: `<project id>-ven-<n>`
+   - `workspaceStrategy`: `{ type: worktree, baseRef: origin/main, startFromOrigin: true, branch: <type>/ven-<n>-<slug> }`
+   - `modelSelection`: the output of `node .claude/skills/venuta-setup-models/scripts/set-model.mjs --target coordinator`, with `providerInstanceId` passed as `instanceId`
+   - `message`: the [ticket brief](#ticket-brief)
+2. **Report** in a few lines: what merged, what is running (thread links), what waits for the user. Then end your turn. Ticket threads wake you; never poll.
+3. **On "merged"**, confirm it on GitHub and that the ticket is Done in Linear, and run `git pull --ff-only` on `main`. Send a thread still running the changes that touch its files. Route the [leftovers](#leftovers). Go back to 1.
+4. **On any wake-up**, also check the other running threads. Nudge one that stopped without merging, reporting or asking the user something.
+5. **On "stuck"**, read the thread and unblock it when the ticket, the spec or another thread's notes hold the answer. Otherwise bring the user the question, with ➡️. Scope changes are always the user's.
+
+## 3. Finish
+
+When every ticket in the Project is Done:
+
+1. Mark the Project Completed in Linear.
+2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user, including the leftovers thread's open questions.
+3. Ask, with ➡️ yes, whether to remove the merged tickets' worktrees. On yes, run `git worktree remove <path>` for each worktree this run created, without `--force`; report any it refuses.
+4. Suggest `/venuta-retro`. Settle this thread once the user has answered.
+
+## Ticket brief
+
+Fill in the ids and append the notes from finished tickets that bear on this one.
+
+> Implement VEN-<n>: read `.claude/skills/venuta-mode/SKILL.md` and follow it. The ticket and its Project spec in Linear (<project id>) are settled; read both first. Before anything else run `node scripts/worktree.mjs setup`: it gives this worktree its own database and port. Another ticket may be running beside you, so leave Docker running and use at most 5 Playwright workers.
+>
+> You own this PR until it is merged: fix review findings, CI failures and conflicts with `main` yourself, within the retry cap. When the merge gate wants a human, watch the PR and ask the user in this thread to merge it.
+>
+> Ask the user in this thread when you need a decision. When you are stuck, also message the orchestrator thread `<this thread's id>` with `t3_thread_send`.
+>
+> Once it is merged, check that the ticket is Done and send the orchestrator "VEN-<n> merged, PR #<m>" with two lists: **for the next tickets** (new names and seams, rules the code doesn't show, traps, whether you added a migration) and **leftovers** (review advisories and bugs you didn't fix). Then run `node scripts/worktree.mjs drop` and settle this thread. Launch no other ticket: the orchestrator does that.
+>
+> Notes from finished tickets: <notes>
+
+## Leftovers
+
+Bugs and advisories that ticket threads leave behind go to one side thread, so they don't widen or hold up the Project. On the first one, launch `Leftovers: <Project>` in the project checkout with the same model; send later ones there. Its brief:
+
+> Evaluate these leftovers; investigate and file only, no fixes. For each: reproduce the claim in a throwaway copy, judge severity, frequency and fix size, and look for duplicates in Linear. File what passes "Worth building" in `.claude/skills/venuta-mode/tracker.md`, using its ticket body, outside <project id>. Tell the user why the rest isn't worth a ticket. Report to the user in this thread, with any open question and ➡️ your answer, and send the orchestrator thread `<this thread's id>` the ids you filed. Delete the copies and their databases.
+
+When a filed bug sits in code that a ticket still to come builds on or shows to users, ask the user whether to run it first, with ➡️. On yes, it takes a slot like any other ticket, and the ticket it precedes waits for it.
