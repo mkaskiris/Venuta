@@ -3,24 +3,31 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { authClient, authErrorCode } from '#/auth/auth-client'
 import { Button } from '#/components/ui/button'
+import { redirectSearch } from '#/lib/redirect'
 import { AuthCard, AuthForm, PasswordField, useAuthForm } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
+
+const linkSearch = z.object({
+  token: z.string().optional().catch(undefined),
+  error: z.string().optional().catch(undefined),
+})
 
 /**
  * Landing page for the emailed reset link. Better Auth checks the link and
  * redirects here with `?token=` when it works or `?error=INVALID_TOKEN` when not.
+ * `redirect`: the same-site path to go back to once signed in with the new password.
  */
 export const Route = createFileRoute('/reset-password')({
   ssr: 'data-only',
-  validateSearch: z.object({
-    token: z.string().optional().catch(undefined),
-    error: z.string().optional().catch(undefined),
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...linkSearch.parse(search),
+    ...redirectSearch(search),
   }),
   component: ResetPassword,
 })
 
 function ResetPassword() {
-  const { token, error } = Route.useSearch()
+  const { token, error, ...back } = Route.useSearch()
 
   if (!token || error) {
     return (
@@ -29,16 +36,24 @@ function ResetPassword() {
         description={m.auth_reset_link_invalid_description()}
       >
         <Button asChild size="lg">
-          <Link to="/forgot-password">{m.auth_request_new_link()}</Link>
+          <Link to="/forgot-password" search={back}>
+            {m.auth_request_new_link()}
+          </Link>
         </Button>
       </AuthCard>
     )
   }
 
-  return <NewPasswordForm token={token} />
+  return <NewPasswordForm token={token} back={back} />
 }
 
-function NewPasswordForm({ token }: { token: string }) {
+function NewPasswordForm({
+  token,
+  back,
+}: {
+  token: string
+  back: ReturnType<typeof redirectSearch>
+}) {
   const navigate = useNavigate()
   const [changed, setChanged] = useState(false)
   const form = useAuthForm(async (data) => {
@@ -48,7 +63,7 @@ function NewPasswordForm({ token }: { token: string }) {
     })
     if (authErrorCode(error) === 'INVALID_TOKEN') {
       // The same page Better Auth redirects to for a link that no longer works.
-      await navigate({ to: '/reset-password', search: { error: 'INVALID_TOKEN' } })
+      await navigate({ to: '/reset-password', search: { ...back, error: 'INVALID_TOKEN' } })
     } else if (error) {
       return m.auth_something_wrong()
     } else {
@@ -64,7 +79,9 @@ function NewPasswordForm({ token }: { token: string }) {
         description={m.auth_password_changed_description()}
       >
         <Button asChild size="lg">
-          <Link to="/sign-in">{m.auth_sign_in()}</Link>
+          <Link to="/sign-in" search={back}>
+            {m.auth_sign_in()}
+          </Link>
         </Button>
       </AuthCard>
     )
