@@ -25,11 +25,12 @@ function unfinishedFields(attendee: TicketAttendee) {
   )
 }
 
-/** Which of `tickets` is open in `TicketAttendees`, and whether their problems show yet. */
+/** Which of `tickets` is open in `TicketAttendees`, and the problems it shows on them. */
 export function useTicketAttendees(tickets: NamedTicket[]) {
   const id = useId()
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
+  const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const fieldId = (key: string, field: AttendeeField) => `${id}-${key}-${field}`
 
   function openAt(key: string, field: AttendeeField) {
@@ -39,9 +40,16 @@ export function useTicketAttendees(tickets: NamedTicket[]) {
   }
 
   return {
+    tickets,
+    checked,
+    openTicket: tickets.find(({ key }) => key === openKey) ?? tickets[0],
+    refusedTicket: tickets.find(({ key }) => key === refusedKey),
+    fieldId,
     open: setOpenKey,
+    next: (key: string) => openAt(key, 'name'),
     /** Whether every ticket is ready; if not, goes to the first problem. */
     check() {
+      setRefusedKey(null)
       for (const { key, attendee } of tickets) {
         const [field] = unfinishedFields(attendee)
         if (field) {
@@ -52,31 +60,31 @@ export function useTicketAttendees(tickets: NamedTicket[]) {
       }
       return true
     },
-    /** Hides problems until the next `check`. */
-    uncheck: () => setChecked(false),
-    form: {
-      tickets,
-      checked,
-      openTicket: tickets.find(({ key }) => key === openKey) ?? tickets[0],
-      fieldId,
-      onOpen: setOpenKey,
-      onNext: (key: string) => openAt(key, 'name'),
+    /** Opens the ticket the server refused. */
+    refuse(key: string) {
+      setRefusedKey(key)
+      setOpenKey(key)
+    },
+    /** Hides every problem until the next `check`. */
+    reset() {
+      setChecked(false)
+      setRefusedKey(null)
     },
   }
 }
 
 /**
  * Asks for each ticket's Attendee: a row per ticket with one open at a time, or only the fields
- * when there is one ticket. `refusal` is the server's answer about one of them.
+ * when there is one ticket. `refusal` is what the server said about the refused one.
  */
 export function TicketAttendees({
-  form: { tickets, checked, openTicket, fieldId, onOpen, onNext },
+  form: { tickets, checked, openTicket, refusedTicket, fieldId, open, next },
   refusal,
   disabled,
   onChange,
 }: {
-  form: ReturnType<typeof useTicketAttendees>['form']
-  refusal: { key: string; message: string } | null
+  form: ReturnType<typeof useTicketAttendees>
+  refusal: string | null
   disabled: boolean
   onChange: (key: string, attendee: TicketAttendee) => void
 }) {
@@ -114,9 +122,9 @@ export function TicketAttendees({
     )
   }
 
-  const refusalOf = ({ key }: NamedTicket) =>
-    refusal?.key === key ? (
-      <Refusal message={refusal.message} fieldId={fieldId(key, 'email')} />
+  const refusalOf = (ticket: NamedTicket) =>
+    refusal && ticket === refusedTicket ? (
+      <Refusal message={refusal} fieldId={fieldId(ticket.key, 'email')} />
     ) : null
 
   if (single) {
@@ -132,17 +140,18 @@ export function TicketAttendees({
     <ul className="-mx-6 divide-y border-y">
       {tickets.map((ticket, index) => {
         const { key, type, look, attendee } = ticket
-        const open = ticket === openTicket
-        const next = tickets[index + 1]
+        const isOpen = ticket === openTicket
+        const following = tickets[index + 1]
+        const refused = refusalOf(ticket)
         const left = unfinishedFields(attendee).length
         return (
           <li key={key}>
             <button
               type="button"
-              aria-expanded={open}
+              aria-expanded={isOpen}
               // One row is always open, so pressing the open one does nothing.
-              aria-disabled={open}
-              onClick={() => onOpen(key)}
+              aria-disabled={isOpen}
+              onClick={() => open(key)}
               className="flex w-full items-center gap-3 px-6 py-3.5 text-left text-sm focus-visible:-outline-offset-2"
             >
               <TicketSwatch look={look} />
@@ -152,7 +161,7 @@ export function TicketAttendees({
                 </span>{' '}
                 <span className="block text-muted-foreground">{type}</span>
               </span>{' '}
-              {refusal?.key === key ? null : (
+              {refused ? null : (
                 <span
                   className={`shrink-0 ${checked && left ? 'text-destructive' : 'text-muted-foreground'}`}
                 >
@@ -162,13 +171,13 @@ export function TicketAttendees({
                 </span>
               )}
             </button>
-            {refusal?.key === key || open ? (
+            {refused || isOpen ? (
               <div className="grid gap-4 px-6 pt-1 pb-5">
-                {refusalOf(ticket)}
-                {open ? fields(ticket, index) : null}
-                {open && next ? (
+                {refused}
+                {isOpen ? fields(ticket, index) : null}
+                {isOpen && following ? (
                   <div>
-                    <Button type="button" variant="outline" onClick={() => onNext(next.key)}>
+                    <Button type="button" variant="outline" onClick={() => next(following.key)}>
                       {m.registration_ticket_next()}
                     </Button>
                   </div>

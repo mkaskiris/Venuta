@@ -268,7 +268,6 @@ function Registration({
   const [needsInvoice, setNeedsInvoice] = useState(false)
   const [selected, setSelected] = useState<Record<string, number>>({})
   const [details, setDetails] = useState<Record<string, TicketAttendee>>({})
-  const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const { data: buyer } = useQuery({
     ...orpc.me.queryOptions(),
     enabled: !!viewer && event.namedTickets,
@@ -287,7 +286,7 @@ function Registration({
       onSuccess: (result) => {
         setSelected({})
         setDetails({})
-        attendees.uncheck()
+        attendees.reset()
         toCheckout(result)
       },
     }),
@@ -380,15 +379,10 @@ function Registration({
       : []
   const attendees = useTicketAttendees(namedTickets)
   const registerError = errorMessage(register.error)
-  const refusal =
-    registerError && refusedKey && namedTickets.some(({ key }) => key === refusedKey)
-      ? { key: refusedKey, message: registerError }
-      : null
-  const error = refusal ? null : (registerError ?? errorMessage(startAgain.error))
-  function clearRefusal() {
-    if (refusedKey === null) return
-    setRefusedKey(null)
-    register.reset()
+  const error = attendees.refusedTicket ? null : (registerError ?? errorMessage(startAgain.error))
+  function clearProblems() {
+    if (attendees.refusedTicket) register.reset()
+    attendees.reset()
   }
   const totalCents = available.reduce(
     (sum, type) => sum + type.priceCents * (quantities[type.id] ?? 0),
@@ -446,8 +440,7 @@ function Registration({
                     disabled={pending || preview}
                     onChange={(value) => {
                       setSelected({ ...quantities, [ticketType.id]: value })
-                      clearRefusal()
-                      attendees.uncheck()
+                      clearProblems()
                       if (value > 0) stack.choose(ticketType.id)
                     }}
                   />
@@ -475,7 +468,6 @@ function Registration({
               submit.preventDefault()
               if (!viewer || pending || !attendees.check()) return
               startAgain.reset()
-              setRefusedKey(null)
               register.mutate(
                 {
                   code: event.shortCode,
@@ -501,9 +493,7 @@ function Registration({
                     )
                       return
                     const ticket = namedTickets[refused.data.ticket - 1]
-                    if (!ticket) return
-                    setRefusedKey(ticket.key)
-                    attendees.open(ticket.key)
+                    if (ticket) attendees.refuse(ticket.key)
                   },
                 },
               )
@@ -518,13 +508,13 @@ function Registration({
             </p>
             {namedTickets.length ? (
               <TicketAttendees
-                form={attendees.form}
-                refusal={refusal}
+                form={attendees}
+                refusal={registerError}
                 disabled={pending}
                 onChange={(key, attendee) => {
                   setDetails({ ...details, [key]: attendee })
                   // Changing any ticket can settle it: a duplicate email is on two of them.
-                  clearRefusal()
+                  if (attendees.refusedTicket) clearProblems()
                 }}
               />
             ) : null}

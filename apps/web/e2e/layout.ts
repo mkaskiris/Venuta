@@ -2,12 +2,20 @@ import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
 import type { screenshots } from './shots'
 
-/** Nothing on the page scrolls sideways. */
+/** Nothing on the page, or in an open dialog, scrolls sideways. */
 export async function fitsViewport(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => window.innerWidth),
   )
+  // A dialog scrolls on its own, so what overflows it never widens the page.
+  for (const dialog of await page.locator('dialog[open], [role=dialog]').all()) {
+    const { scrollWidth, clientWidth } = await dialog.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }))
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+  }
 }
 
 /** Waits for running animations and transitions to end, or to be cut short by a newer one. */
