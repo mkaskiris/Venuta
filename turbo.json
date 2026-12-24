@@ -29,7 +29,13 @@
       "dependsOn": ["^typecheck"],
       "outputs": ["src/paraglide/**"]
     },
+    // No package has this script. It puts the files of the packages a package uses into its `test`
+    // hash, without making tests wait for each other as `^test` would.
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "test": {
+      "dependsOn": ["transit"],
       "outputs": ["coverage/**"],
       "passThroughEnv": ["TEST_DATABASE_URL"],
       "env": [
