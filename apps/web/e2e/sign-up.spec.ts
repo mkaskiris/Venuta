@@ -76,6 +76,7 @@ test('a visitor signs up with a code and a password, creates an Org, signs out a
   await signIn(page, email, password)
   await expect(page).toHaveURL(`/orgs/${slug}`)
   await expect(page.getByRole('heading', { name: 'Acme Events' })).toBeVisible()
+  await shot('signed-in-with-password')
 })
 
 test('a visitor signs up from an Event without a password and returns to it', async ({

@@ -1,4 +1,4 @@
-import { profileLimits } from '@venuta/core/rules'
+import { profileLimits, startingProfile } from '@venuta/core/rules'
 import { authClient } from '#/auth/auth-client'
 import { TextField } from '#/components/text-field'
 import { Button } from '#/components/ui/button'
@@ -9,11 +9,14 @@ import { AuthForm, PasswordField, useAuthForm } from './auth-card'
 
 /** The name `NameAndPassword` starts with, or null for a Person who has a password and skips it. */
 export async function nameToFinishWith() {
-  const { data: accounts } = await authClient.listAccounts()
+  const [{ data: accounts }, me] = await Promise.all([
+    authClient.listAccounts(),
+    client.me().catch(() => null),
+  ])
   if (accounts?.some(({ providerId }) => providerId === 'credential')) return null
-  const me = await client.me().catch(() => null)
-  // A new Profile is named after the email's local part, which is nobody's name.
-  return !me || me.name === me.email.split('@')[0] ? '' : me.name
+  if (!me) return ''
+  const placeholder = startingProfile({ name: '', email: me.email }).name
+  return me.name === placeholder ? '' : me.name
 }
 
 export function NameAndPassword({ name, onDone }: { name: string; onDone: () => Promise<void> }) {

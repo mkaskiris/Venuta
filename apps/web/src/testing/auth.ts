@@ -150,7 +150,7 @@ export async function signInByCode(
 /** The oRPC context of a newly signed-up, verified and signed-in Person. */
 export async function signedInPerson(name: string) {
   const services = createTestAuth()
-  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
+  const headers = await signInByCode(services.auth, services.mailer, newSignUp().email, name)
   return testContext(services, headers)
 }
 
@@ -229,7 +229,7 @@ export function createOrg(
  */
 export async function ownedOrg() {
   const services = createTestAuth()
-  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp('Owner'))
+  const headers = await signInByCode(services.auth, services.mailer, newSignUp().email, 'Owner')
   const owner = testContext(services, headers)
   const slug = newSlug()
   const created = await createOrg(owner, { name: 'Acme', slug })

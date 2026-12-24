@@ -220,6 +220,23 @@ describe('sign-in with an emailed code', () => {
     expect(await personByEmail(db, email)).toBeUndefined()
   })
 
+  it('refuses the right code after three wrong ones, without creating a Person', async () => {
+    const { auth, db, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    await requestCode(auth, email)
+    const otp = lastCodeSentTo(mailer, email)
+    const wrong = otp === '000000' ? '111111' : '000000'
+    for (let attempt = 0; attempt < 3; attempt++) {
+      expect((await authPost(auth, '/sign-in/email-otp', { email, otp: wrong })).status).toBe(400)
+    }
+
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp })
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'TOO_MANY_ATTEMPTS' })
+    expect(await personByEmail(db, email)).toBeUndefined()
+  })
+
   it('limits concurrent requests across IPs to one email per address per minute and keeps the code usable', async () => {
     const { auth, mailer } = createTestAuth()
     const { email } = newSignUp()
