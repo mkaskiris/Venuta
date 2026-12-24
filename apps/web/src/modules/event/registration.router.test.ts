@@ -111,6 +111,7 @@ describe('Name every ticket', () => {
       code,
       defined: true,
       message: expect.stringContaining(`Ticket ${ticket}`),
+      data: { ticket },
     })
     expect(await registrationsOf(buyer, org.id)).toEqual([])
     expect(await registeredCountOf(buyer, org.id)).toBe(0)

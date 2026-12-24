@@ -14,6 +14,7 @@ import {
   supportEmail,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport, settled } from './layout'
 import { codeFor, emailTo, linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
@@ -188,14 +189,21 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   const second = page.getByRole('group', { name: /Ticket 2/ })
   await expect(first.getByLabel('Name')).toHaveValue('Ada King')
   await expect(first.getByLabel('Email')).toHaveValue(buyer.email)
+  await shot('prefilled')
+  await page.getByRole('button', { name: 'Next ticket' }).click()
   await second.getByLabel('Name').fill('Grace Hopper')
   await second.getByLabel('Email').fill(buyer.email)
-  await shot('prefilled')
+  await page.getByRole('button', { name: /^Ada King General/ }).click()
+  await expect(second).toHaveCount(0)
   const submit = page.getByRole('button', { name: 'Register', exact: true })
   await submit.click()
-  await expect(page.getByRole('alert')).toContainText('Ticket 2')
+  const refused = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  await expect(refused.getByRole('alert')).toContainText('Ticket 2')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(second.getByLabel('Email')).toBeFocused()
   await shot('duplicate')
   await second.getByLabel('Email').fill(guest)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await submit.click()
   await expect(page.getByText("You're registered")).toBeVisible()
   await page.getByRole('link', { name: 'View your tickets' }).click()
@@ -224,6 +232,71 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await expect(graceTicket.getByText('Claimed', { exact: true })).toBeVisible()
   await graceTicket.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await shot('claimed-ticket')
+})
+
+test('a Buyer fills in named tickets one at a time', async ({ page, request }) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit', namedTickets: true })
+  await signInPage(page, 'Ada King')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Get ticket' }).click()
+  const quantity = page.getByRole('combobox', { name: 'Quantity for General admission' })
+  const row = (name: RegExp) => page.getByRole('button', { name })
+  const fields = (ticket: number) =>
+    page.getByRole('group', { name: `Ticket ${ticket} · General admission` })
+  const submit = page.getByRole('button', { name: 'Register', exact: true })
+  const lastRow = row(/^Ticket 3/)
+
+  await expect(fields(1).getByLabel('Name')).toHaveValue('Ada King')
+  await expect(row(/Ready|to fill in/)).toHaveCount(0)
+  await expect(row(/^Next ticket$/)).toHaveCount(0)
+  await fields(1).scrollIntoViewIfNeeded()
+  await settled(page)
+  await shot('one-ticket')
+
+  await quantity.selectOption('3')
+  await expect(row(/^Ada King.*Ready$/)).toHaveAttribute('aria-expanded', 'true')
+  await expect(row(/^Ticket 2.*2 to fill in$/)).toHaveAttribute('aria-expanded', 'false')
+  await expect(lastRow).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByLabel('Email')).toHaveCount(1)
+  await fitsViewport(page)
+  await lastRow.scrollIntoViewIfNeeded()
+  await shot('rows')
+
+  // By keyboard from here to the last row.
+  await row(/^Next ticket$/).press('Enter')
+  await expect(fields(2).getByLabel('Name')).toBeFocused()
+  await page.keyboard.type('Grace Hopper')
+  await expect(row(/^Grace Hopper.*1 to fill in$/)).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('grace@nowhere')
+  await expect(row(/^Grace Hopper.*1 to fill in$/)).toBeVisible()
+  await expect(page.locator('[aria-invalid=true]')).toHaveCount(0)
+  await lastRow.press('Space')
+  await expect(lastRow).toHaveAttribute('aria-expanded', 'true')
+  await expect(fields(2)).toHaveCount(0)
+  await expect(row(/^Next ticket$/)).toHaveCount(0)
+
+  await submit.click()
+  const email = fields(2).getByLabel('Email')
+  await expect(email).toBeFocused()
+  await expect(email).toHaveValue('grace@nowhere')
+  await expect(email).toHaveAccessibleDescription('Enter a valid email address.')
+  await expect(page.getByLabel('Email')).toHaveCount(1)
+  await fitsViewport(page)
+  await shot('invalid-ticket-opened')
+  await email.fill(newEmail())
+  await expect(row(/^Grace Hopper.*Ready$/)).toBeVisible()
+
+  await quantity.selectOption('2')
+  await expect(lastRow).toHaveCount(0)
+  await expect(row(/^Ada King.*Ready$/)).toBeVisible()
+  await expect(row(/^Grace Hopper.*Ready$/)).toBeVisible()
+  await submit.scrollIntoViewIfNeeded()
+  await shot('ready')
+  await submit.click()
+  await expect(page.getByText("You're registered")).toBeVisible()
 })
 
 test('a named Attendee opens their email and claims their ticket by signing in with a code', async ({

@@ -58,7 +58,7 @@ import {
 } from '@venuta/core'
 import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
-import { errorsFor, orThrow } from '#/lib/business-errors'
+import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
 import { coverUrl, withCoverUrl } from '#/modules/event/cover-url'
 import { eventFormInput } from '#/modules/event/event-input'
 import {
@@ -82,17 +82,22 @@ const sessionId = z.string()
 /** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
 const needsInvoice = z.boolean().default(false)
 
-const registeringErrors = errorsFor(
-  'REGISTRATION_CLOSED',
-  'EVENT_CONFLICT',
-  'SOLD_OUT',
-  'ALREADY_REGISTERED',
-  'TICKET_UNCLAIMED',
-  'ATTENDEE_REQUIRED',
-  'ATTENDEE_DUPLICATE',
-  'TERMS_NOT_ACCEPTED',
-  'ORGANIZER_CANNOT_TAKE_PAYMENTS',
-)
+/** Which of the Order's tickets a refusal is about, counted from 1 across its Ticket Types. */
+const refusedTicket = z.object({ ticket: z.number().int().positive() })
+
+const registeringErrors = {
+  ...errorsFor(
+    'REGISTRATION_CLOSED',
+    'EVENT_CONFLICT',
+    'SOLD_OUT',
+    'ALREADY_REGISTERED',
+    'TICKET_UNCLAIMED',
+    'TERMS_NOT_ACCEPTED',
+    'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+  ),
+  ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
+  ATTENDEE_DUPLICATE: { ...businessErrors.ATTENDEE_DUPLICATE, data: refusedTicket },
+}
 
 type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
@@ -877,11 +882,13 @@ async function answerRegistration(
   if (!result.ok && result.reason === 'SOLD_OUT') {
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
   }
-  if (!result.ok && result.reason === 'ATTENDEE_REQUIRED') {
-    throw errors.ATTENDEE_REQUIRED({ message: m.registration_ticket_required(result) })
-  }
-  if (!result.ok && result.reason === 'ATTENDEE_DUPLICATE') {
-    throw errors.ATTENDEE_DUPLICATE({ message: m.registration_ticket_duplicate(result) })
+  if (!result.ok && 'ticket' in result) {
+    const { reason, ticket } = result
+    const message =
+      reason === 'ATTENDEE_REQUIRED'
+        ? m.registration_ticket_required({ ticket })
+        : m.registration_ticket_duplicate({ ticket })
+    throw errors[reason]({ message, data: { ticket } })
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
