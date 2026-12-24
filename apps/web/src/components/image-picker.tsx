@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { checkImage, imageLimits, imageTypes } from '@venuta/core/rules'
 import { type ChangeEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react'
-import Cropper, { type Area } from 'react-easy-crop'
+import Cropper, { type Area, type Point, type Size } from 'react-easy-crop'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -27,6 +27,8 @@ interface Slot {
   quality?: number
   /** Masks the crop with a circle. The whole rectangle is still uploaded. */
   round?: boolean
+  /** Lets the image zoom out until all of it fits, a blurred copy filling the gaps. */
+  blurredEdges?: boolean
 }
 
 /**
@@ -153,6 +155,7 @@ function CropDialog({
   outputWidth,
   quality = 0.9,
   round = false,
+  blurredEdges = false,
   disabled,
   alert,
   save,
@@ -165,6 +168,9 @@ function CropDialog({
   close: () => void
 }) {
   const aspect = ratios[ratio]
+  const imageAspect = image.naturalWidth / image.naturalHeight
+  const minZoom = blurredEdges ? Math.min(imageAspect / aspect, aspect / imageAspect) : 1
+  const height = Math.round(outputWidth / aspect)
   const zoomId = useId()
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -175,13 +181,20 @@ function CropDialog({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+  const drawBackdrop = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      const context = canvas?.getContext('2d')
+      if (context) drawBlurred(context, image)
+    },
+    [image],
+  )
   const upload = useMutation({
     mutationFn: async (from: Area) =>
-      save(await encode(image, from, outputWidth, Math.round(outputWidth / aspect), quality)),
+      save(await encode(image, from, outputWidth, height, quality, blurredEdges)),
     onSuccess: close,
   })
   const error = errorMessage(upload.error)
-  const frameWidth = areaWidth * frameShare
+  const frame = { width: areaWidth * frameShare, height: (areaWidth * frameShare) / aspect }
 
   return (
     <Dialog open onOpenChange={() => upload.isPending || close()}>
@@ -189,25 +202,36 @@ function CropDialog({
       <DialogContent style={{ animation: 'none' }}>
         <DialogHeader>
           <DialogTitle>{m.image_crop_title()}</DialogTitle>
-          <DialogDescription>{m.image_crop_hint()}</DialogDescription>
+          <DialogDescription>
+            {m.image_crop_hint()} {blurredEdges ? m.image_crop_fit_hint() : null}
+          </DialogDescription>
         </DialogHeader>
         <div
           ref={measure}
           className="relative mx-auto overflow-hidden bg-black"
           style={{ aspectRatio: aspect, width: `min(100%, ${45 * aspect}dvh)` }}
         >
+          {blurredEdges ? (
+            <canvas
+              className="absolute top-1/2 left-1/2 -translate-1/2"
+              style={{ width: `${frameShare * 100}%` }}
+              width={outputWidth}
+              height={height}
+              ref={drawBackdrop}
+            />
+          ) : null}
           {areaWidth ? (
             // The cropper's zoom 1 fills this area; ours fills the smaller frame.
             <Cropper
               image={image.src}
               objectFit="cover"
-              cropSize={{ width: frameWidth, height: frameWidth / aspect }}
+              cropSize={frame}
               cropShape={round ? 'round' : 'rect'}
               showGrid={false}
               crop={crop}
               onCropChange={setCrop}
               zoom={zoom * frameShare}
-              minZoom={frameShare}
+              minZoom={minZoom * frameShare}
               maxZoom={maxZoom * frameShare}
               onZoomChange={(next) => setZoom(next / frameShare)}
               onCropAreaChange={(_, pixels) => setArea(pixels)}
@@ -220,7 +244,7 @@ function CropDialog({
           <input
             id={zoomId}
             type="range"
-            min={1}
+            min={minZoom}
             max={maxZoom}
             step={0.01}
             value={zoom}
@@ -245,7 +269,9 @@ function CropDialog({
           <Button
             type="button"
             disabled={!area || disabled || upload.isPending}
-            onClick={() => area && upload.mutate(area)}
+            onClick={() =>
+              area && upload.mutate(blurredEdges ? framedArea(image, frame, crop, zoom) : area)
+            }
           >
             {upload.isPending ? m.image_crop_applying() : m.image_crop_apply()}
           </Button>
@@ -258,7 +284,67 @@ function CropDialog({
 const percent = (zoom: number) => `${Math.round(zoom * 100)}%`
 
 /**
- * The `from` area of `image` as a `width` × `height` WebP. A browser that can't encode WebP (Safari)
+ * What `frame` shows of `image`, in the image's own pixels. Zoomed out it reaches past the image's
+ * edges, where the area the cropper reports stops.
+ */
+function framedArea(image: HTMLImageElement, frame: Size, crop: Point, zoom: number): Area {
+  const { naturalWidth, naturalHeight } = image
+  const scale = zoom * Math.max(frame.width / naturalWidth, frame.height / naturalHeight)
+  const width = frame.width / scale
+  const height = frame.height / scale
+  return {
+    x: (naturalWidth - width) / 2 - crop.x / scale,
+    y: (naturalHeight - height) / 2 - crop.y / scale,
+    width,
+    height,
+  }
+}
+
+function canvasOf(width: number, height: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('No 2D canvas')
+  return { canvas, context }
+}
+
+/**
+ * Covers the canvas with a blurred, darker copy of `image`. It shrinks the image and doubles it back
+ * up, because Safari's canvas has no blur filter.
+ */
+function drawBlurred(context: CanvasRenderingContext2D, image: HTMLImageElement) {
+  const { width, height } = context.canvas
+  let copy = canvasOf(20, Math.round((20 * height) / width))
+  const { width: copyWidth, height: copyHeight } = copy.canvas
+  const from = framedArea(image, copy.canvas, { x: 0, y: 0 }, 1)
+  copy.context.imageSmoothingQuality = 'high'
+  // Under a transparent image, which is mostly seen on white.
+  copy.context.fillStyle = '#fff'
+  copy.context.fillRect(0, 0, copyWidth, copyHeight)
+  copy.context.drawImage(
+    image,
+    from.x,
+    from.y,
+    from.width,
+    from.height,
+    0,
+    0,
+    copyWidth,
+    copyHeight,
+  )
+  while (copy.canvas.width < width) {
+    const next = canvasOf(copy.canvas.width * 2, copy.canvas.height * 2)
+    next.context.drawImage(copy.canvas, 0, 0, next.canvas.width, next.canvas.height)
+    copy = next
+  }
+  context.drawImage(copy.canvas, 0, 0, width, height)
+  context.fillStyle = '#0003'
+  context.fillRect(0, 0, width, height)
+}
+
+/**
+ * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy with `blurredEdges`. A browser that can't encode WebP (Safari)
  * gives a PNG instead, or a JPEG when that PNG is over the size limit.
  */
 async function encode(
@@ -267,12 +353,10 @@ async function encode(
   width: number,
   height: number,
   quality: number,
+  blurredEdges: boolean,
 ) {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('No 2D canvas')
+  const { canvas, context } = canvasOf(width, height)
+  if (blurredEdges) drawBlurred(context, image)
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, from.x, from.y, from.width, from.height, 0, 0, width, height)
   const encodeAs = async (type: (typeof imageTypes)[number]) => {
