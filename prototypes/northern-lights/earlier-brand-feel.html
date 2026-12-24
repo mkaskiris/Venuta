@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Venuta brand feel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=Source+Serif+4:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{min-height:100vh;padding-bottom:88px}
+  .variant{display:none;min-height:100vh}
+  .variant.on{display:block}
+  button{font:inherit;cursor:pointer}
+
+  /* ---------- switcher ---------- */
+  .bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;gap:6px;padding:6px;border-radius:999px;background:#111;box-shadow:0 10px 30px rgba(0,0,0,.25);font-family:Inter,system-ui,sans-serif}
+  .bar button{border:0;border-radius:999px;padding:9px 16px;background:transparent;color:#bbb;font-size:13px;font-weight:500}
+  .bar button.on{background:#fff;color:#111}
+  .bar .sep{width:1px;background:#333;margin:6px 4px}
+  .proto-tag{position:fixed;top:10px;right:12px;z-index:50;font:600 11px Inter,sans-serif;letter-spacing:.08em;background:#ffe14d;color:#111;padding:4px 8px;border-radius:4px}
+  body.narrow .variant{max-width:390px;margin:0 auto;border-left:1px solid #ddd;border-right:1px solid #ddd}
+  body.narrow .stack{grid-template-columns:1fr!important}
+
+  /* ================= A · Calm professional ================= */
+  .va{font-family:Inter,system-ui,sans-serif;background:#fafafa;color:#0a0a0a}
+  .va header{display:flex;align-items:center;justify-content:space-between;padding:16px 32px;border-bottom:1px solid #ececec;background:#fff}
+  .va .logo{font-weight:700;letter-spacing:-.02em;font-size:18px;display:flex;align-items:center;gap:8px}
+  .va .logo i{width:22px;height:22px;border-radius:6px;background:#4f46e5;display:inline-block}
+  .va header nav{display:flex;gap:20px;font-size:14px;color:#525252}
+  .va main{max-width:1040px;margin:0 auto;padding:40px 32px}
+  .va .stack{display:grid;grid-template-columns:340px 1fr;gap:48px}
+  .va .cover{aspect-ratio:1;border-radius:16px;background:linear-gradient(135deg,#c7d2fe 0%,#818cf8 45%,#4f46e5 100%);position:relative;overflow:hidden}
+  .va .cover::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 75% 25%,rgba(255,255,255,.45),transparent 40%)}
+  .va .host{margin-top:20px;display:flex;align-items:center;gap:10px;font-size:14px;color:#525252}
+  .va .host b{color:#0a0a0a;font-weight:600;display:block}
+  .va .av{width:36px;height:36px;border-radius:999px;background:#0a0a0a;color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px}
+  .va .going{margin-top:20px;padding-top:20px;border-top:1px solid #ececec;font-size:14px;color:#525252}
+  .va .faces{display:flex;margin-top:10px}
+  .va .faces span{width:28px;height:28px;border-radius:999px;border:2px solid #fafafa;margin-left:-6px;background:#d4d4d8}
+  .va .faces span:first-child{margin-left:0;background:#a5b4fc}.va .faces span:nth-child(2){background:#fcd34d}.va .faces span:nth-child(3){background:#86efac}
+  .va .kicker{font-size:13px;font-weight:500;color:#4f46e5;margin-bottom:10px}
+  .va h1{font-size:40px;line-height:1.1;letter-spacing:-.03em;font-weight:700}
+  .va .meta{margin-top:24px;display:grid;gap:14px}
+  .va .row{display:flex;gap:14px;align-items:center}
+  .va .ico{width:40px;height:40px;border:1px solid #e5e5e5;border-radius:10px;background:#fff;display:grid;place-items:center;font-size:16px}
+  .va .row b{display:block;font-weight:600;font-size:15px}.va .row small{color:#737373;font-size:13px}
+  .va .card{margin-top:28px;background:#fff;border:1px solid #e5e5e5;border-radius:14px;overflow:hidden}
+  .va .card h3{font-size:13px;font-weight:600;color:#737373;padding:14px 18px;border-bottom:1px solid #f0f0f0;background:#fcfcfc}
+  .va .tt{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #f0f0f0;font-size:15px}
+  .va .tt.sel{background:#eef2ff;box-shadow:inset 3px 0 0 #4f46e5}
+  .va .tt small{display:block;color:#737373;font-size:13px}
+  .va .tt .p{font-weight:600}
+  .va .cta{padding:16px 18px}
+  .va .btn{width:100%;border:0;border-radius:10px;padding:12px;background:#0a0a0a;color:#fff;font-weight:600;font-size:15px}
+  .va .fine{text-align:center;color:#a3a3a3;font-size:12px;margin-top:10px}
+  .va .about{margin-top:36px}
+  .va .about h2{font-size:15px;font-weight:600;padding-bottom:10px;border-bottom:1px solid #ececec;margin-bottom:14px}
+  .va .about p{color:#404040;line-height:1.65;font-size:15px;margin-bottom:12px}
+
+  /* ================= B · Editorial warm ================= */
+  .vb{font-family:"Source Serif 4",Georgia,serif;background:#f5efe4;color:#231c15}
+  .vb header{display:flex;justify-content:space-between;align-items:baseline;padding:22px 48px;border-bottom:1px solid #231c15}
+  .vb .logo{font-family:Fraunces,serif;font-weight:800;font-size:24px;letter-spacing:-.01em}
+  .vb .logo em{color:#b4441e;font-style:normal}
+  .vb header nav{font-family:Inter,sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;display:flex;gap:24px}
+  .vb main{max-width:1100px;margin:0 auto;padding:56px 48px}
+  .vb .kicker{font-family:Inter,sans-serif;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#b4441e;font-weight:600}
+  .vb h1{font-family:Fraunces,serif;font-weight:600;font-size:76px;line-height:.98;letter-spacing:-.025em;margin:18px 0 22px;max-width:900px}
+  .vb .dek{font-size:21px;line-height:1.5;color:#5a4d3f;max-width:680px;font-style:italic}
+  .vb .byline{margin-top:26px;font-family:Inter,sans-serif;font-size:13px;color:#5a4d3f;padding:14px 0;border-top:1px solid #d8ccb8;border-bottom:1px solid #d8ccb8;display:flex;gap:32px;flex-wrap:wrap}
+  .vb .byline b{color:#231c15}
+  .vb .stack{display:grid;grid-template-columns:1fr 340px;gap:56px;margin-top:44px}
+  .vb .cover{height:300px;background:repeating-linear-gradient(90deg,#e2d5bf 0 2px,transparent 2px 14px),linear-gradient(160deg,#d9a273,#b4441e 70%,#6b2410);border-radius:2px;margin-bottom:32px}
+  .vb .body p{font-size:18px;line-height:1.75;margin-bottom:18px}
+  .vb .body p:first-child::first-letter{font-family:Fraunces,serif;font-weight:800;float:left;font-size:64px;line-height:.85;padding:6px 10px 0 0;color:#b4441e}
+  .vb aside{border-top:4px solid #231c15;padding-top:18px}
+  .vb aside h3{font-family:Inter,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:14px}
+  .vb .tt{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px dotted #a8957a;font-size:17px}
+  .vb .tt small{display:block;font-size:13px;color:#7a6a57;font-style:italic}
+  .vb .tt.sel{color:#b4441e}
+  .vb .tt .p{font-family:Fraunces,serif;font-weight:600}
+  .vb .btn{margin-top:22px;width:100%;border:1.5px solid #231c15;background:#231c15;color:#f5efe4;padding:14px;font-family:Inter,sans-serif;font-size:13px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;border-radius:0}
+  .vb .fine{font-size:13px;font-style:italic;color:#7a6a57;margin-top:10px;text-align:center}
+  .vb .host{margin-top:30px;padding-top:18px;border-top:1px solid #d8ccb8;font-size:15px;line-height:1.5}
+  .vb .host b{font-family:Fraunces,serif;font-size:19px;display:block}
+
+  /* ================= C · Bold playful ================= */
+  .vc{font-family:"Bricolage Grotesque",system-ui,sans-serif;background:#fff4e6;color:#140f2d}
+  .vc header{display:flex;justify-content:space-between;align-items:center;padding:18px 32px}
+  .vc .logo{font-weight:800;font-size:26px;letter-spacing:-.04em;display:flex;align-items:center;gap:8px}
+  .vc .logo i{width:28px;height:28px;border-radius:50% 50% 50% 4px;background:#ff4f2e;border:2.5px solid #140f2d;display:inline-block}
+  .vc header .pill{border:2.5px solid #140f2d;border-radius:999px;padding:8px 18px;font-weight:600;background:#fff;box-shadow:3px 3px 0 #140f2d}
+  .vc main{max-width:1080px;margin:0 auto;padding:16px 32px 48px}
+  .vc .hero{background:#ff4f2e;border:3px solid #140f2d;border-radius:28px;padding:44px;color:#fff;position:relative;overflow:hidden;box-shadow:8px 8px 0 #140f2d}
+  .vc .hero::before{content:"";position:absolute;right:-60px;top:-60px;width:280px;height:280px;border-radius:50%;background:#ffd23f;border:3px solid #140f2d}
+  .vc .hero::after{content:"";position:absolute;right:120px;bottom:-50px;width:140px;height:140px;border-radius:24px;background:#7b61ff;border:3px solid #140f2d;transform:rotate(18deg)}
+  .vc .tag{display:inline-block;background:#140f2d;color:#ffd23f;padding:6px 14px;border-radius:999px;font-weight:600;font-size:14px;position:relative;z-index:1}
+  .vc h1{font-size:82px;line-height:.92;letter-spacing:-.045em;font-weight:800;margin:18px 0 0;max-width:640px;position:relative;z-index:1}
+  .vc .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;position:relative;z-index:1}
+  .vc .chip{background:#fff;color:#140f2d;border:2.5px solid #140f2d;border-radius:999px;padding:9px 16px;font-weight:600;font-size:15px}
+  .vc .stack{display:grid;grid-template-columns:1fr 380px;gap:32px;margin-top:36px}
+  .vc .body h2{font-size:30px;font-weight:800;letter-spacing:-.03em;margin-bottom:12px}
+  .vc .body p{font-size:18px;line-height:1.6;margin-bottom:14px;color:#3a3358}
+  .vc .host{display:flex;align-items:center;gap:12px;margin-top:22px;background:#fff;border:2.5px solid #140f2d;border-radius:18px;padding:14px}
+  .vc .av{width:48px;height:48px;border-radius:14px;background:#7b61ff;border:2.5px solid #140f2d;display:grid;place-items:center;color:#fff;font-weight:800}
+  .vc .tix{background:#fff;border:3px solid #140f2d;border-radius:24px;padding:20px;box-shadow:6px 6px 0 #140f2d}
+  .vc .tix h3{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-bottom:12px}
+  .vc .tt{display:flex;justify-content:space-between;align-items:center;border:2.5px solid #140f2d;border-radius:16px;padding:12px 14px;margin-bottom:10px;font-weight:600}
+  .vc .tt small{display:block;font-weight:400;font-size:13px;color:#5a5380}
+  .vc .tt.sel{background:#ffd23f}
+  .vc .tt .p{font-size:20px;font-weight:800}
+  .vc .btn{width:100%;border:3px solid #140f2d;border-radius:16px;padding:16px;background:#7b61ff;color:#fff;font-weight:800;font-size:19px;box-shadow:4px 4px 0 #140f2d;margin-top:6px}
+  .vc .fine{text-align:center;font-size:13px;color:#5a5380;margin-top:12px}
+  .vc .going{margin-top:16px;font-weight:600;display:flex;align-items:center;gap:10px}
+  .vc .faces{display:flex}.vc .faces span{width:32px;height:32px;border-radius:999px;border:2.5px solid #140f2d;margin-left:-8px}
+  .vc .faces span:first-child{margin-left:0;background:#ffd23f}.vc .faces span:nth-child(2){background:#7b61ff}.vc .faces span:nth-child(3){background:#2ec4b6}.vc .faces span:nth-child(4){background:#ff4f2e}
+</style>
+</head>
+<body>
+<div class="proto-tag">PROTOTYPE · throwaway</div>
+
+<!-- A -->
+<section class="variant va" data-v="a">
+  <header><div class="logo"><i></i>venuta</div><nav><span>Discover</span><span>My tickets</span><span>Sign in</span></nav></header>
+  <main>
+    <div class="stack">
+      <div>
+        <div class="cover"></div>
+        <div class="host"><div class="av">NC</div><div>Hosted by<b>Northwind Collective</b></div></div>
+        <div class="going">38 going<div class="faces"><span></span><span></span><span></span><span></span></div></div>
+      </div>
+      <div>
+        <div class="kicker">Breakfast · In person</div>
+        <h1>Product Leaders Breakfast: Pricing in a Downturn</h1>
+        <div class="meta">
+          <div class="row"><div class="ico">📅</div><div><b>Thursday, 21 January 2027</b><small>08:00 – 10:30 · Amsterdam time (CET)</small></div></div>
+          <div class="row"><div class="ico">📍</div><div><b>Pakhuis de Zwijger</b><small>Piet Heinkade 179, Amsterdam</small></div></div>
+        </div>
+        <div class="card">
+          <h3>Tickets</h3>
+          <div class="tt"><div>Community<small>For members of the Collective</small></div><span class="p">Free</span></div>
+          <div class="tt sel"><div>Standard<small>Breakfast included · 12 left</small></div><span class="p">€35</span></div>
+          <div class="tt"><div>Supporter<small>Helps fund student seats</small></div><span class="p">€60</span></div>
+          <div class="cta"><button class="btn">Register · €35</button><div class="fine">Prices include 21% VAT · Invoice on request</div></div>
+        </div>
+        <div class="about">
+          <h2>About this event</h2>
+          <p>Forty product and commercial leaders, one long table, and a frank conversation about pricing when budgets tighten. Three short case studies, then open discussion.</p>
+          <p>Coffee from 07:45. We start on time.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</section>
+
+<!-- B -->
+<section class="variant vb" data-v="b">
+  <header><div class="logo">Venuta<em>.</em></div><nav><span>Discover</span><span>My tickets</span><span>Sign in</span></nav></header>
+  <main>
+    <div class="kicker">Breakfast salon · Amsterdam</div>
+    <h1>Pricing in a Downturn</h1>
+    <p class="dek">Forty product leaders, one long table, and a frank conversation about what to charge when budgets tighten.</p>
+    <div class="byline"><span>Hosted by <b>Northwind Collective</b></span><span><b>Thu 21 January 2027</b>, 08:00–10:30 CET</span><span><b>Pakhuis de Zwijger</b>, Piet Heinkade 179</span></div>
+    <div class="stack">
+      <div class="body">
+        <div class="cover"></div>
+        <p>Three short case studies open the morning: a SaaS company that raised prices mid-recession, a marketplace that cut its take rate, and a hardware firm that moved to subscriptions. Then the table opens up.</p>
+        <p>Coffee from 07:45. We start on time, and we finish on time.</p>
+      </div>
+      <aside>
+        <h3>Admission</h3>
+        <div class="tt"><div>Community<small>members of the Collective</small></div><span class="p">Free</span></div>
+        <div class="tt sel"><div>Standard<small>breakfast included · 12 remain</small></div><span class="p">€35</span></div>
+        <div class="tt"><div>Supporter<small>funds a student seat</small></div><span class="p">€60</span></div>
+        <button class="btn">Reserve a seat</button>
+        <div class="fine">Prices include 21% VAT. Invoice on request.</div>
+        <div class="host"><b>Northwind Collective</b>A community of product people in the Benelux. 38 attending.</div>
+      </aside>
+    </div>
+  </main>
+</section>
+
+<!-- C -->
+<section class="variant vc" data-v="c">
+  <header><div class="logo"><i></i>venuta</div><span class="pill">Sign in</span></header>
+  <main>
+    <div class="hero">
+      <span class="tag">☕ Breakfast · Amsterdam</span>
+      <h1>Pricing in a Downturn</h1>
+      <div class="chips"><span class="chip">📅 Thu 21 Jan · 08:00 CET</span><span class="chip">📍 Pakhuis de Zwijger</span><span class="chip">🎟 12 left</span></div>
+    </div>
+    <div class="stack">
+      <div class="body">
+        <h2>What's happening</h2>
+        <p>Forty product leaders, one long table, and a frank chat about what to charge when budgets tighten. Three quick case studies, then it's open floor.</p>
+        <p>Coffee from 07:45. We start on time!</p>
+        <div class="host"><div class="av">NC</div><div><b>Northwind Collective</b><br><small>Product people in the Benelux</small></div></div>
+      </div>
+      <div class="tix">
+        <h3>Grab a ticket</h3>
+        <div class="tt"><div>Community<small>Collective members</small></div><span class="p">Free</span></div>
+        <div class="tt sel"><div>Standard<small>Breakfast included</small></div><span class="p">€35</span></div>
+        <div class="tt"><div>Supporter<small>Funds a student seat</small></div><span class="p">€60</span></div>
+        <button class="btn">I'm in →</button>
+        <div class="fine">Incl. 21% VAT · Invoice on request</div>
+        <div class="going"><div class="faces"><span></span><span></span><span></span><span></span></div>38 going</div>
+      </div>
+    </div>
+  </main>
+</section>
+
+<div class="bar">
+  <button data-go="a">A · Calm professional</button>
+  <button data-go="b">B · Editorial warm</button>
+  <button data-go="c">C · Bold playful</button>
+  <span class="sep"></span>
+  <button data-narrow>📱 Mobile width</button>
+</div>
+
+<script>
+  const order=['a','b','c'];
+  function show(v){
+    document.querySelectorAll('.variant').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
+    document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===v));
+    const u=new URL(location);u.searchParams.set('v',v);history.replaceState(null,'',u);
+  }
+  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+  const nb=document.querySelector('[data-narrow]');
+  nb.onclick=()=>{document.body.classList.toggle('narrow');nb.classList.toggle('on')};
+  addEventListener('keydown',e=>{
+    const i=order.indexOf(new URL(location).searchParams.get('v')||'a');
+    if(e.key==='ArrowRight')show(order[(i+1)%3]);
+    if(e.key==='ArrowLeft')show(order[(i+2)%3]);
+  });
+  show(new URL(location).searchParams.get('v')||'a');
+</script>
+</body>
+</html>
