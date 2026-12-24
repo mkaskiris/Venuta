@@ -58,7 +58,7 @@ If the gate can't run, treat it as `human-review` and say so.
 
 ## Model rules
 
-- Use the [interactive assignments](models.json) for planning, delegation and review. An explicit user choice takes precedence.
+- The user's explicit choice of model takes precedence over the [interactive assignments](models.json).
 - T3 delegates do not inherit Claude's tool allowlist. T3 relies on the scout to follow the read-only instruction. State it in the brief and check the working tree before and after scouting. Reviewers may write only their assigned findings file. If isolation is required, use an enforced read-only environment or keep the investigation local.
 - **Sonnet** only for narrow, simple, well-specified work. **Haiku** only for read-only work, never code.
 - **xhigh** only when the user names it. **max** never. **Fable** never, unless the user asks for it.

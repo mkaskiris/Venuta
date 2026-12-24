@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails when a Playwright spec takes no screenshots, so every user journey can show
-// evidence in its PR (pr-evidence.mjs records the `shot()` calls from apps/web/e2e/shots.ts).
+// evidence in its PR (pr-evidence.mjs records the `shot()` calls from apps/web/e2e/shots.ts,
+// which `layoutShots()` makes too).
 // Usage: node .claude/skills/venuta-mode/scripts/e2e-shots.mjs   (exit 1 on a spec without shots)
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { join } from 'node:path'
 const dir = 'apps/web/e2e'
 const missing = readdirSync(dir)
   .filter((f) => f.endsWith('.spec.ts'))
-  .filter((f) => !/\bshot\(/.test(readFileSync(join(dir, f), 'utf8')))
+  .filter((f) => !/\b(shot|layoutShots)\(/.test(readFileSync(join(dir, f), 'utf8')))
 
 if (missing.length) {
   console.error(

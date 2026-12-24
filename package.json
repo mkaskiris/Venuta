@@ -20,7 +20,7 @@
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "depcruise": "depcruise apps/web/src packages --config .dependency-cruiser.cjs --output-type err-long",
-    "verify": "pnpm check && pnpm depcruise && pnpm typecheck && pnpm build && pnpm knip && pnpm test && pnpm test:tooling && pnpm check:links && pnpm check:shots && pnpm check:ssr && pnpm check:adr",
+    "verify": "pnpm check && pnpm check:links && pnpm check:shots && pnpm check:ssr && pnpm check:adr && pnpm depcruise && pnpm typecheck && pnpm build && pnpm knip && pnpm test && pnpm test:tooling",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:reset": "node scripts/worktree.mjs reset",
