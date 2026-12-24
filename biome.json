@@ -14,7 +14,8 @@
       "!**/drizzle/meta",
       "!**/project.inlang",
       "!**/*.css",
-      "!docs"
+      "!docs",
+      "!prototypes"
     ]
   },
   "formatter": {
