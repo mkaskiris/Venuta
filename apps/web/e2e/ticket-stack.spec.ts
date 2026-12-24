@@ -40,6 +40,36 @@ const animationsOf = (page: Page, name: string) =>
       .map((animation) => animation.animationName),
   )
 
+/**
+ * Chooses the ticket called `name` and says how each ticket's place then moves, by Ticket Type:
+ * the `animations` and `transitions` that start, and which properties `canTransition`. All read in
+ * the page in one frame, so nothing can end first. WebKit restarts a transition of a property when
+ * an animation of it ends, so an animated property must not be one that can transition.
+ */
+const motionOnChoosing = (page: Page, name: string) =>
+  inStack(page, name).evaluate(async (radio: HTMLInputElement) => {
+    radio.click()
+    await new Promise(requestAnimationFrame)
+    const slots = radio.closest('[data-slot=ticket-stack]')?.querySelectorAll('.ticket-slot') ?? []
+    return Object.fromEntries(
+      Array.from(slots, (slot) => {
+        const moves = slot.getAnimations()
+        return [
+          slot.querySelector('input')?.ariaLabel?.split(',')[0],
+          {
+            animations: moves.flatMap((move) =>
+              move instanceof CSSAnimation ? [move.animationName] : [],
+            ),
+            transitions: moves.flatMap((move) =>
+              move instanceof CSSTransition ? [move.transitionProperty] : [],
+            ),
+            canTransition: getComputedStyle(slot).transitionProperty,
+          },
+        ]
+      }),
+    )
+  })
+
 /** The ticket called `name` is in front, and the stack and the list both say it is chosen. */
 async function expectChosen(page: Page, name: string) {
   await expect(inStack(page, name)).toBeChecked()
@@ -109,6 +139,26 @@ test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   await expectChosen(page, 'VIP')
   await settled(page)
   await shot('chosen-by-quantity')
+})
+
+test('only the pull moves a hidden ticket to the front, while it fades in and the others slide', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithFreeTicketTypes(request, { names: ['VIP', 'Student', 'Press'] })
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(slotOf(page, 'Press')).toHaveCSS('opacity', '0')
+
+  const slides = { animations: [], transitions: ['transform'] }
+  expect(await motionOnChoosing(page, 'Press')).toMatchObject({
+    Press: { animations: ['ticket-pull'], transitions: ['opacity'], canTransition: 'opacity' },
+    'General admission': slides,
+    VIP: slides,
+  })
+  await settled(page)
+  await expectChosen(page, 'Press')
+  await expect(slotOf(page, 'Press')).toHaveCSS('opacity', '1')
 })
 
 test('the stack and the list work by keyboard', async ({ page, request }) => {
