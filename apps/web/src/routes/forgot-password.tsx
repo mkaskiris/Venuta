@@ -5,7 +5,6 @@ import { redirectSearch } from '#/lib/redirect'
 import { AuthCard, AuthForm, EmailField, useAuthForm } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
-/** `redirect`: the same-site path to go back to once signed in; the emailed link carries it too. */
 export const Route = createFileRoute('/forgot-password')({
   ssr: 'data-only',
   validateSearch: redirectSearch,

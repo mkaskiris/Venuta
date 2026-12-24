@@ -25,7 +25,6 @@ export function toSignIn(location: { href: string }) {
   return redirect({ to: '/sign-in', search: { redirect: location.href } })
 }
 
-/** The pages for signing in. They carry the `redirect` they were given, and are never one themselves. */
 const signInPages: unknown[] = [
   '/sign-in',
   '/sign-up',
@@ -33,7 +32,7 @@ const signInPages: unknown[] = [
   '/reset-password',
 ] satisfies LinkProps['to'][]
 
-/** The search for a link to sign in that every page shows, leading back to `location` afterwards. */
+/** For a sign-in link on any page: leads back to `location`, or to where a sign-in page itself leads. */
 export function signInSearch(location: { pathname: string; href: string; search: object }) {
   if (location.pathname === '/') return {}
   if (signInPages.includes(location.pathname)) return redirectSearch({ ...location.search })

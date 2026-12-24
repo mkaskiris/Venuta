@@ -15,7 +15,6 @@ const linkSearch = z.object({
 /**
  * Landing page for the emailed reset link. Better Auth checks the link and
  * redirects here with `?token=` when it works or `?error=INVALID_TOKEN` when not.
- * `redirect`: the same-site path to go back to once signed in with the new password.
  */
 export const Route = createFileRoute('/reset-password')({
   ssr: 'data-only',
