@@ -61,7 +61,7 @@
 
     /* WebKit restarts a transition of the transform when the pull ends, so only the fade has one. */
     .ticket-slot[data-pulled] {
-      transition-property: opacity;
+      transition: opacity 0.5s;
       animation: ticket-pull 0.68s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
