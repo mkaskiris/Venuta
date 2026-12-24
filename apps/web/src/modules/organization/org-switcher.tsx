@@ -3,16 +3,25 @@ import { Link } from '@tanstack/react-router'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** Links to each of the signed-in Person's Orgs, marking the current one. */
+/** The header menu's list of the signed-in Person's Orgs. */
 export function OrgSwitcher() {
   const orgs = useQuery(orpc.org.list.queryOptions())
   if (!orgs.isSuccess || !orgs.data.length) return null
 
   return (
-    <nav aria-label={m.org_switcher_label()} className="space-y-2">
+    <div className="space-y-2">
       <h2 className="text-sm font-medium text-muted-foreground">{m.org_switcher_label()}</h2>
+      <OrgLinks orgs={orgs.data} />
+    </div>
+  )
+}
+
+/** Links to each Org, marking the current one. */
+export function OrgLinks({ orgs }: { orgs: { slug: string; name: string }[] }) {
+  return (
+    <nav aria-label={m.org_switcher_label()}>
       <ul className="space-y-1">
-        {orgs.data.map((org) => (
+        {orgs.map((org) => (
           <li key={org.slug}>
             <Link
               to="/orgs/$orgSlug"
