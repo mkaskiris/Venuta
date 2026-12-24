@@ -3,16 +3,8 @@ import type { Page } from '@playwright/test'
 import { newEmail, password, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { codeFor } from './mailpit'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { confirmEmail, gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
-
-/** Fills in the email on the sign-up page and the code sent to it. */
-async function confirmEmail(page: Page, email: string) {
-  await page.getByLabel('Email').fill(email)
-  await page.getByRole('button', { name: 'Email me a code' }).click()
-  await page.getByLabel('6-digit code').fill(await codeFor(email))
-  await page.getByRole('button', { name: 'Continue' }).click()
-}
 
 const lastStep = (page: Page) => page.getByRole('heading', { name: 'Finish your account' })
 
