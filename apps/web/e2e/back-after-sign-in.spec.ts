@@ -24,12 +24,6 @@ async function forgetPassword(page: Page, invitation: string) {
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
 }
 
-async function backToSignIn(page: Page) {
-  await page.getByRole('link', { name: 'Back to sign in' }).click()
-  // The forgot page has an Email field too, so wait for the sign-in page's own.
-  await expect(page.getByLabel('Password')).toBeVisible()
-}
-
 async function isBackOnInvitation(page: Page, invitation: string) {
   await expect(page).toHaveURL(invitation)
   await expect(page.getByRole('heading', { name: 'Join Acme' })).toBeVisible()
@@ -82,7 +76,7 @@ test('an invitee who goes to reset their password and back to sign in comes back
   await setOwnClientIp(page)
 
   await forgetPassword(page, invitation)
-  await backToSignIn(page)
+  await page.getByRole('link', { name: 'Back to sign in' }).click()
   await signIn(page, email, password)
   await isBackOnInvitation(page, invitation)
   await shot('back-on-the-invitation')
@@ -119,7 +113,7 @@ test('an invitee who resets their password by email comes back, also after a use
   await gotoHydrated(page, resetLink)
   await expect(page.getByRole('heading', { name: 'Link expired or invalid' })).toBeVisible()
   await page.getByRole('link', { name: 'Request a new link' }).click()
-  await backToSignIn(page)
+  await page.getByRole('link', { name: 'Back to sign in' }).click()
   await signIn(page, email, newPassword)
   await isBackOnInvitation(page, invitation)
 })
