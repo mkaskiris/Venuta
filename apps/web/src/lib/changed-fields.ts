@@ -6,7 +6,6 @@ export function changedFields<Field extends string>(
   const changed: { [F in Field]?: string } = {}
   for (const field in loaded) {
     const typed = form.get(field)
-    // A field the form doesn't show is null.
     if (typeof typed === 'string' && typed !== (loaded[field] ?? '')) changed[field] = typed
   }
   return changed

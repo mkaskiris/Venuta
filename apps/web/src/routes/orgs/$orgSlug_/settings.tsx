@@ -82,7 +82,7 @@ function OrgSettings() {
 }
 
 function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
-  // The Org as this form loaded it. A background refetch changes `org` but not the inputs.
+  // A background refetch changes `org` but not the inputs.
   const [loaded] = useState(org)
   const navigate = useNavigate()
   const queryClient = useQueryClient()

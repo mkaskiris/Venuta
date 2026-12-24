@@ -13,8 +13,6 @@ Put the saved value into the query cache with `queryClient.setQueryData`, then n
 
 **Why:** a page that observes a query cancels its in-flight fetch when it unmounts, and the query reverts to its cached value. So the next page's loader refetch can be cancelled on the way out, and the page shows the old data. The bug is intermittent, and only an e2e test catches it.
 
-Call `restartFetch` (`apps/web/src/lib/restart-fetch.ts`) on the same key right after: a refetch already in flight may have been read before the save, and its late answer would put the old data back.
-
 ## Let a page refetch stale data when it opens
 
 Leave `refetchOnMount` at its default. The 30-second `staleTime` in `apps/web/src/integrations/tanstack-query/query-client.ts` already spares a second fetch of what the loader just loaded. The pages that still set `refetchOnMount: false` aren't prior art.
