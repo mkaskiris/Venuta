@@ -117,21 +117,27 @@ export function lastLinkSentTo(mailer: InMemoryMailer, email: string): string {
   return link
 }
 
-/** Signs up, opens the emailed verification link and signs in. Returns the session's request headers. */
+/** Signs up as the app does: an emailed code, then a password. Returns the session's request headers. */
 export async function signUpVerifiedAndSignIn(
   auth: Auth,
   mailer: InMemoryMailer,
-  input: SignUpInput,
+  { name, email, password }: SignUpInput,
 ): Promise<Headers> {
-  await auth.api.signUpEmail({ body: input })
-  // Its own client IP, so the suite's many sign-ups don't share one rate-limit bucket.
-  await auth.handler(
-    new Request(lastLinkSentTo(mailer, input.email), {
-      headers: { 'cf-connecting-ip': newClientIp() },
-    }),
-  )
-  const { headers } = await auth.api.signInEmail({
-    body: { email: input.email, password: input.password },
+  const headers = await signInByCode(auth, mailer, email, name)
+  await auth.api.setPassword({ body: { newPassword: password }, headers })
+  return headers
+}
+
+/** Signs in with an emailed code, which creates a new Person. Returns the session's request headers. */
+export async function signInByCode(
+  auth: Auth,
+  mailer: InMemoryMailer,
+  email: string,
+  name?: string,
+): Promise<Headers> {
+  await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } })
+  const { headers } = await auth.api.signInEmailOTP({
+    body: { email, otp: lastCodeSentTo(mailer, email), ...(name === undefined ? {} : { name }) },
     returnHeaders: true,
   })
   const cookie = headers
@@ -144,7 +150,7 @@ export async function signUpVerifiedAndSignIn(
 /** The oRPC context of a newly signed-up, verified and signed-in Person. */
 export async function signedInPerson(name: string) {
   const services = createTestAuth()
-  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp(name))
+  const headers = await signInByCode(services.auth, services.mailer, newSignUp().email, name)
   return testContext(services, headers)
 }
 
@@ -223,7 +229,7 @@ export function createOrg(
  */
 export async function ownedOrg() {
   const services = createTestAuth()
-  const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, newSignUp('Owner'))
+  const headers = await signInByCode(services.auth, services.mailer, newSignUp().email, 'Owner')
   const owner = testContext(services, headers)
   const slug = newSlug()
   const created = await createOrg(owner, { name: 'Acme', slug })

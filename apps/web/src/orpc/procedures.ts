@@ -50,15 +50,17 @@ export const base = os.$context<ORPCContext>().use(async ({ next, path }) => {
 export const pub = base.use(async ({ context, next }) => {
   const session = await context.getAuth().api.getSession({ headers: context.headers })
   const person: Person | null = session?.user ?? null
-  return next({ context: { person } })
+  const signedInAt = session?.session.createdAt ?? null
+  return next({ context: { person, signedInAt } })
 })
 
 type SignedOutRefusal = 'UNAUTHORIZED' | 'NOT_FOUND'
 
 function signedInOr(refusal: SignedOutRefusal) {
   return pub.use(({ context, next }) => {
-    if (!context.person) throw new ORPCError(refusal)
-    return next({ context: { person: context.person } })
+    const { person, signedInAt } = context
+    if (!person || !signedInAt) throw new ORPCError(refusal)
+    return next({ context: { person, signedInAt } })
   })
 }
 

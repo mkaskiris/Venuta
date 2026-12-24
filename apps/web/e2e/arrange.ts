@@ -3,7 +3,6 @@ import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
-import { linkInEmailTo } from './mailpit'
 import { newClientIp, setOwnClientIp } from './session'
 
 // Arranges a test through Better Auth's /api/auth endpoints instead of the UI,
@@ -19,7 +18,7 @@ export interface ApiPerson {
   upload: (path: string, input: Record<string, unknown>, png: Uint8Array) => Promise<void>
 }
 
-/** The password of every Person `signedInPerson` signs up. */
+/** The password of every Person `signedInPerson` signs up with one. */
 export const password = 'correct horse battery staple'
 
 /** An email address no other test uses. */
@@ -28,15 +27,17 @@ export function newEmail() {
 }
 
 /**
- * Signs up a new Person, opens the verification link from Mailpit and signs in,
- * all through `request` (e.g. the `request` fixture), from their own client IP
- * so reruns aren't rate limited. For a Person who uses the page, see `signInPage`.
+ * Signs up a new Person through `request` (e.g. the `request` fixture), from their own client IP
+ * so reruns aren't rate limited. Their code is saved where Better Auth's email OTP plugin keeps it
+ * instead of emailed, so the test can still have the Person's one code email a minute.
+ * For a Person who uses the page, see `signInPage`.
  */
 export async function signedInPerson(
   request: APIRequestContext,
   name: string,
   ip = newClientIp(),
   email = newEmail(),
+  { withPassword = true } = {},
 ): Promise<ApiPerson> {
   const origin = test.info().project.use.baseURL ?? 'http://localhost:3000'
   const headers = { origin, 'cf-connecting-ip': ip }
@@ -63,13 +64,17 @@ export async function signedInPerson(
     if (!response.ok()) throw new Error(`${path}: ${response.status()} ${await response.text()}`)
   }
 
-  await post('/sign-up/email', { name, email, password })
-  // Better Auth verifies, then redirects to the confirmation page; no need to load it.
-  await request.get(await linkInEmailTo(email, 'Verify your email'), {
-    headers,
-    maxRedirects: 0,
-  })
-  await post('/sign-in/email', { email, password })
+  const otp = '123456'
+  await inAppDb((db) =>
+    db.insert(schema.verification).values({
+      id: randomUUID(),
+      identifier: `sign-in-otp-${email}`,
+      value: `${otp}:0`,
+      expiresAt: new Date(Date.now() + 60_000),
+    }),
+  )
+  await post('/sign-in/email-otp', { email, otp, name })
+  if (withPassword) await rpc('password/set', { password })
   return { email, post, rpc, upload }
 }
 

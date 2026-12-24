@@ -662,11 +662,14 @@ describe('claiming tickets at sign-in', () => {
   it('does not claim for an unverified session', async () => {
     const { auth, db } = createTestAuth()
     const input = newSignUp()
-    const { user } = await auth.api.signUpEmail({ body: input })
     const org = await orgWithPublishedEvent({ namedTickets: true })
     await orderNamedTickets(org, [{ name: input.name, email: input.email }])
 
     const { internalAdapter } = await auth.$context
+    const user = await internalAdapter.createUser(
+      { name: input.name, email: input.email, emailVerified: false },
+      { method: 'email-otp' },
+    )
     await internalAdapter.createSession(user.id)
     expect(await registrationsOf(org.owner, org.id)).toMatchObject([{ personId: null }])
     expect((await personByEmail(db, input.email))?.emailVerified).toBe(false)

@@ -4,6 +4,8 @@
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export type BusinessErrorCode =
+  | 'PASSWORD_ALREADY_SET'
+  | 'SIGN_IN_TOO_OLD'
   /** The Event changed since the write's copy (docs/adr/0005), or isn't in the move's start status. */
   | 'EVENT_CONFLICT'
   /** The Event can't go back to Draft while Persons are registered for it. */

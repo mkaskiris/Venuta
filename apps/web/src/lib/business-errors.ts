@@ -16,6 +16,8 @@ export type BusinessErrorCatalog<C extends string> = Record<
  * docs/adr/0002-expected-failures-are-returned-values.md.
  */
 export const businessErrors = {
+  PASSWORD_ALREADY_SET: { status: 409, message: m.auth_password_already_set() },
+  SIGN_IN_TOO_OLD: { status: 403, message: m.auth_sign_in_too_old() },
   IMAGE_TOO_LARGE: { status: 422, message: m.image_too_large() },
   IMAGE_UNSUPPORTED: { status: 422, message: m.image_unsupported() },
   IMAGE_TOO_MANY_PIXELS: { status: 422, message: m.image_too_many_pixels() },

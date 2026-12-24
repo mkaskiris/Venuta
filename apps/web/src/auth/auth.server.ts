@@ -20,23 +20,11 @@ import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { z } from 'zod'
 import { canEditOrgContact, invitableRoles, memberRoles } from '#/auth/roles'
-import { sameSitePath, verifyEmailPath } from '#/lib/redirect'
 import { claimWaitingTickets } from '#/modules/event/send-after-commit'
-import {
-  existingAccountEmail,
-  invitationEmail,
-  passwordResetEmail,
-  signInCodeEmail,
-  verificationEmail,
-} from './emails.server'
-import { minPasswordLength } from './password'
+import { invitationEmail, passwordResetEmail, signInCodeEmail } from './emails.server'
+import { maxPasswordLength, minPasswordLength } from './password'
 
-/**
- * Limits on emails to one recipient, so repeated requests can't flood a
- * mailbox: one existing-account email, and one password reset email, per
- * Person per 15 minutes; three invitation emails per address per hour, across
- * all Orgs. Sign-in codes allow one per minute and five per hour per address.
- */
+/** Limits on emails to one recipient, so repeated requests can't flood a mailbox. */
 const onePer15Minutes = { max: 1, windowMs: 15 * 60 * 1000 }
 const invitationEmailLimit = { max: 3, windowMs: 60 * 60 * 1000 }
 
@@ -48,18 +36,13 @@ const codeHistoryKey = (email: string) => `sign-in-code-history:${email.toLowerC
 export interface CreateAuthOptions {
   db: Db
   mailer: Mailer
-  /** Public origin of the app, e.g. http://localhost:3000. Verification links point here. */
   baseUrl: string
   secret: string
 }
 
 /**
- * Better Auth with password and emailed code sign-in. Better Auth's user is our Person
- * (table `person`). Its Profile is created in `databaseHooks.user.create.after`,
- * which Better Auth runs after the Person is committed. If creating the Profile
- * fails, the error is logged and sign-up answers as usual (and still sends the
- * verification email), as Better Auth does when that email fails. The Person
- * then has no Profile until `getOrCreateProfile` creates it on first read.
+ * Better Auth's user is our Person (table `person`). If creating its Profile fails, the error is
+ * logged and the Person is still signed in; `getOrCreateProfile` creates it on first read.
  */
 export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
   async function recentSends(identifier: string): Promise<number> {
@@ -129,7 +112,6 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       },
       user: {
         create: {
-          // Only the sign-up name seeds the Profile.
           after: async (person) => {
             try {
               await createProfile(db, person)
@@ -145,27 +127,11 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
     account: { fields: { userId: 'personId' } },
     emailAndPassword: {
       enabled: true,
+      // A password saved before its email is confirmed would keep working after the owner confirms.
+      disableSignUp: true,
       requireEmailVerification: true,
-      // Accepted residual (Better Auth's default): an unverified sign-in answers
-      // 403 with the right password and 401 with a wrong one, so signing up
-      // then signing in can reveal whether an address was free.
       minPasswordLength,
-      // A duplicate sign-up gets the same answer as a new one, and the owner is
-      // told by email. This applies to any existing Person, verified or not, so
-      // a second sign-up never gets a link that verifies the first one's password.
-      // Throttled through the verification table, so repeated sign-ups can't
-      // flood a mailbox; the response stays the same either way.
-      onExistingUserSignUp: async ({ user }): Promise<void> => {
-        await sendWithinLimit('existing-account-email', user.id, onePer15Minutes, async () =>
-          mailer.send(
-            await existingAccountEmail({
-              to: user.email,
-              signInUrl: `${baseUrl}/sign-in`,
-              forgotPasswordUrl: `${baseUrl}/forgot-password`,
-            }),
-          ),
-        )
-      },
+      maxPasswordLength,
       // Better Auth's default reset flow: the same answer for any address, a
       // single-use link that expires in 1 hour, 3 requests per minute per IP.
       // On top, at most one reset email per Person per 15 minutes, so requests
@@ -179,35 +145,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           mailer.send(await passwordResetEmail({ to: user.email, url })),
         )
       },
-      // Resetting is how a mailbox owner takes back an address someone else
-      // signed up with first, so it signs out everyone else.
       revokeSessionsOnPasswordReset: true,
-      // Opening the link proves the mailbox, as Better Auth's own email-OTP
-      // reset does. The token is tied to the Person id, not the address, so a
-      // future change-email flow must invalidate pending reset tokens.
-      onPasswordReset: async ({ user }) => {
-        if (user.emailVerified) return
-        const { internalAdapter } = await auth.$context
-        await internalAdapter.updateUser(user.id, { emailVerified: true })
-      },
-    },
-    emailVerification: {
-      sendOnSignUp: true,
-      // Signing in unverified with the right password sends a fresh link. This
-      // is how people resend: only whoever knows the password can ask.
-      sendOnSignIn: true,
-      sendVerificationEmail: async ({ user, url }) => {
-        // Every link lands on the confirmation page, whichever flow sent it.
-        // Sign-in can't pass it as callbackURL: Better Auth would also
-        // redirect there after a successful sign-in. A sign-up's same-site
-        // `redirect` is kept, for the page to send the Person back to.
-        const link = new URL(url)
-        link.searchParams.set(
-          'callbackURL',
-          verifyEmailLanding(link.searchParams.get('callbackURL')),
-        )
-        await mailer.send(await verificationEmail({ to: user.email, url: link.toString() }))
-      },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
@@ -241,7 +179,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       }),
     },
     disabledPaths: [
-      // Only sign-in uses codes. Password resets and verification still use links.
+      // Only sign-in uses codes. Password resets use links.
       '/email-otp/check-verification-otp',
       '/email-otp/verify-email',
       '/email-otp/request-password-reset',
@@ -249,16 +187,12 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       '/email-otp/reset-password',
       '/email-otp/request-email-change',
       '/email-otp/change-email',
-      // The anonymous resend would let anyone send a link that verifies someone
-      // else's password. Resending is a sign-in instead (sendOnSignIn).
-      '/send-verification-email',
       // The app never writes `person` (Better Auth's table). A Person edits
       // their name on their Profile, through profile.update (oRPC).
       '/update-user',
     ],
     rateLimit: {
-      // Better Auth only enables it in production by default. Its built-in
-      // sign-in rule (3 per 10s per IP) also limits resends.
+      // Better Auth only enables it in production by default.
       enabled: true,
       storage: 'database',
     },
@@ -371,15 +305,6 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
       tanstackStartCookies(),
     ],
   })
-  /** The confirmation page, with the `redirect` that `callbackURL` gave it if it is a same-site path. */
-  function verifyEmailLanding(callbackURL: string | null) {
-    const callback = new URL(callbackURL ?? '/', baseUrl)
-    const redirect =
-      callback.pathname === '/verify-email'
-        ? sameSitePath(callback.searchParams.get('redirect'))
-        : undefined
-    return verifyEmailPath(redirect)
-  }
 
   return auth
 }

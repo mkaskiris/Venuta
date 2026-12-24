@@ -81,7 +81,7 @@ test('the public home page leads to sign-up and sign-in', async ({ page }) => {
   await expect(signIn).toHaveAttribute('href', '/sign-in')
   await layoutShots(page, shot, 'home')
   await signUp.click()
-  await expect(page.getByLabel('Name')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible()
   await layoutShots(page, shot, 'sign-up')
   await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()

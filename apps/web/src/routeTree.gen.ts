@@ -17,7 +17,6 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
-import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as EventsSlugRouteImport } from './routes/events/$slug'
 import { Route as InvitationsIdRouteImport } from './routes/invitations/$id'
@@ -81,11 +80,6 @@ const SignInRoute = SignInRouteImport.update({
 const SignUpRoute = SignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const VerifyEmailRoute = VerifyEmailRouteImport.update({
-  id: '/verify-email',
-  path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
@@ -228,7 +222,6 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
-  '/verify-email': typeof VerifyEmailRoute
   '/api/$': typeof ApiSplatRoute
   '/events/$slug': typeof EventsSlugRoute
   '/invitations/$id': typeof InvitationsIdRoute
@@ -263,7 +256,6 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
-  '/verify-email': typeof VerifyEmailRoute
   '/api/$': typeof ApiSplatRoute
   '/events/$slug': typeof EventsSlugRoute
   '/invitations/$id': typeof InvitationsIdRoute
@@ -298,7 +290,6 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
-  '/verify-email': typeof VerifyEmailRoute
   '/api/$': typeof ApiSplatRoute
   '/events/$slug': typeof EventsSlugRoute
   '/invitations/$id': typeof InvitationsIdRoute
@@ -335,7 +326,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/verify-email'
     | '/api/$'
     | '/events/$slug'
     | '/invitations/$id'
@@ -370,7 +360,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/verify-email'
     | '/api/$'
     | '/events/$slug'
     | '/invitations/$id'
@@ -404,7 +393,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/verify-email'
     | '/api/$'
     | '/events/$slug'
     | '/invitations/$id'
@@ -440,7 +428,6 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
-  VerifyEmailRoute: typeof VerifyEmailRoute
   ApiSplatRoute: typeof ApiSplatRoute
   EventsSlugRoute: typeof EventsSlugRoute
   InvitationsIdRoute: typeof InvitationsIdRoute
@@ -515,13 +502,6 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof SignUpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/verify-email': {
-      id: '/verify-email'
-      path: '/verify-email'
-      fullPath: '/verify-email'
-      preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/$': {
@@ -731,7 +711,6 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
-  VerifyEmailRoute: VerifyEmailRoute,
   ApiSplatRoute: ApiSplatRoute,
   EventsSlugRoute: EventsSlugRoute,
   InvitationsIdRoute: InvitationsIdRoute,

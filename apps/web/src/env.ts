@@ -6,7 +6,7 @@ export const env = createEnv({
     SERVER_URL: z.url().optional(),
     /** Postgres connection string (local docker-compose; Hyperdrive later). */
     DATABASE_URL: z.string().min(1),
-    /** Public app URL; verification links point here. */
+    /** Public app URL; emailed links point here. */
     BETTER_AUTH_URL: z.url(),
     BETTER_AUTH_SECRET: z.string().min(32),
     /** Local Mailpit inbox. Unset where no Mailer exists yet (sending then throws). */

@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { type FormEvent, type ReactNode, useState } from 'react'
-import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
+import { type ReactNode, type SubmitEvent, useState } from 'react'
 import { minPasswordLength } from '#/auth/password'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -55,11 +54,11 @@ export function useAuthForm(submit: (form: FormData) => Promise<string | null>) 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setPending(true)
     setError(null)
-    setError(await submit(new FormData(event.currentTarget)))
+    setError(await submit(new FormData(event.currentTarget, event.nativeEvent.submitter)))
     setPending(false)
   }
 
@@ -72,12 +71,14 @@ export function AuthForm({
   submitLabel,
   pendingLabel,
   size = 'lg',
+  otherAction,
   children,
 }: {
   form: ReturnType<typeof useAuthForm>
   submitLabel: string
   pendingLabel: string
   size?: 'default' | 'lg'
+  otherAction?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -91,13 +92,9 @@ export function AuthForm({
       <Button type="submit" size={size} className="w-full" disabled={form.pending}>
         {form.pending ? pendingLabel : submitLabel}
       </Button>
+      {otherAction}
     </form>
   )
-}
-
-/** Better Auth's error code when the right password meets an unverified address. */
-export function isEmailNotVerified(error: AuthClientError | null) {
-  return authErrorCode(error) === 'EMAIL_NOT_VERIFIED'
 }
 
 /**
@@ -129,61 +126,6 @@ export function useFinishSignIn(redirect?: string | undefined) {
     if (redirect) router.history.push(redirect)
     else await navigate({ to: '/' })
   }
-}
-
-/** The email and password someone just entered. */
-export interface Credentials {
-  email: string
-  password: string
-}
-
-/**
- * Resends the verification email by signing in again with the email and
- * password just entered: Better Auth sends a fresh link when an unverified
- * Person signs in (`sendOnSignIn`) and answers EMAIL_NOT_VERIFIED. If the
- * address was verified in the meantime, the sign-in succeeds and the Person is
- * signed in. Sign-in's rate limit applies.
- */
-export function ResendVerification({
-  credentials,
-  redirect,
-}: {
-  credentials: Credentials
-  redirect?: string | undefined
-}) {
-  const finishSignIn = useFinishSignIn(redirect)
-  const [status, setStatus] = useState<'idle' | 'pending' | 'sent' | 'limited' | 'failed'>('idle')
-
-  async function resend() {
-    setStatus('pending')
-    // No callbackURL: the server sets the link's, and here it would redirect
-    // if the sign-in succeeded.
-    const { error } = await authClient.signIn.email(credentials)
-    if (!error) return finishSignIn()
-    setStatus(isEmailNotVerified(error) ? 'sent' : error.status === 429 ? 'limited' : 'failed')
-  }
-
-  const message = {
-    sent: m.auth_resend_sent(),
-    limited: m.auth_resend_too_many(),
-    failed: m.auth_something_wrong(),
-  }[status as 'sent' | 'limited' | 'failed']
-
-  return (
-    <div className="space-y-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="w-full"
-        disabled={status === 'pending'}
-        onClick={resend}
-      >
-        {m.auth_resend()}
-      </Button>
-      {message ? <output className="block text-sm text-muted-foreground">{message}</output> : null}
-    </div>
-  )
 }
 
 export function EmailField({ defaultValue }: { defaultValue?: string }) {

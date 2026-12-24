@@ -13,37 +13,43 @@ import {
   newSignUp,
   personByEmail,
   sentTo,
+  signInByCode,
   signUpVerifiedAndSignIn,
   testBaseUrl,
   testSecret,
 } from '#/testing/auth'
-import { testDb } from '#/testing/db'
+import { isolateDatabase, testDb } from '#/testing/db'
 
-describe('sign-up with email and password', () => {
-  it('creates a Person and their Profile', async () => {
-    const { auth, db } = createTestAuth()
-    const input = newSignUp('Grace Hopper')
+isolateDatabase()
 
-    await auth.api.signUpEmail({ body: input })
+/** The Profiles of the Person at `email`. */
+async function profilesOf(db: ReturnType<typeof testDb>, email: string) {
+  const person = await personByEmail(db, email)
+  return db
+    .select()
+    .from(schema.profile)
+    .where(eq(schema.profile.personId, person?.id ?? ''))
+}
 
-    const person = await personByEmail(db, input.email)
-    expect(person).toMatchObject({ name: 'Grace Hopper', emailVerified: false })
+describe('sign-up with a password', () => {
+  it.each([
+    ['a complete sign-up', newSignUp()],
+    ['no fields', {}],
+  ])('is refused with %s, and creates no Person', async (_, body) => {
+    const { auth, db, mailer } = createTestAuth()
 
-    const profiles = await db
-      .select()
-      .from(schema.profile)
-      .where(eq(schema.profile.personId, person?.id ?? ''))
-    expect(profiles).toEqual([
-      expect.objectContaining({
-        name: 'Grace Hopper',
-        headline: null,
-        company: null,
-        photoKey: null,
-      }),
-    ])
+    const response = await authPost(auth, '/sign-up/email', body)
+
+    expect(response.status).toBe(400)
+    expect(mailer.sent).toEqual([])
+    if ('email' in body) expect(await personByEmail(db, body.email)).toBeUndefined()
   })
+})
 
-  // Sign-up creates the Profile in Better Auth's user.create.after hook, which runs
+// person keeps what sign-up was given (the app never shows it); the Profile
+// starts from it, cleaned to the Profile's rules.
+describe("a new Person's name and photo", () => {
+  // The Profile is created in Better Auth's user.create.after hook, which runs
   // after the Person is committed.
   describe('when the Profile cannot be created', () => {
     beforeAll(async () => {
@@ -57,87 +63,15 @@ describe('sign-up with email and password', () => {
       `)
     })
 
-    it('still signs up the Person and sends the verification email', async () => {
+    it('still signs the Person in', async () => {
       const { auth, db, mailer } = createTestAuth()
-      const input = newSignUp('Profile Fails')
+      const { email } = newSignUp()
 
-      const response = await authPost(auth, '/sign-up/email', input)
+      const headers = await signInByCode(auth, mailer, email, 'Profile Fails')
 
-      expect(response.status).toBe(200)
-      expect(await personByEmail(db, input.email)).toBeDefined()
-      expect(lastLinkSentTo(mailer, input.email)).toContain('/api/auth/verify-email?token=')
+      expect(await auth.api.getSession({ headers })).toMatchObject({ user: { email } })
+      expect(await profilesOf(db, email)).toEqual([])
     })
-  })
-
-  it('sends a verification email through the Mailer, without the name they typed', async () => {
-    const { auth, mailer } = createTestAuth()
-    const input = newSignUp('<b>Mallory</b>')
-
-    await auth.api.signUpEmail({ body: input })
-
-    expect(mailer.sent).toHaveLength(1)
-    const [email] = mailer.sent
-    expect(email?.to).toEqual([{ email: input.email }])
-    expect(`${email?.subject}${email?.text}${email?.html}`).not.toContain('Mallory')
-    expect(lastLinkSentTo(mailer, input.email)).toContain('/api/auth/verify-email?token=')
-  })
-
-  it('answers a duplicate sign-up for a verified Person like a new one and emails the owner instead', async () => {
-    const { auth, db, mailer } = createTestAuth()
-    const input = newSignUp('Owner')
-    await auth.api.signUpEmail({ body: input })
-    await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
-    const owner = await personByEmail(db, input.email)
-    mailer.clear()
-
-    const response = await auth.api.signUpEmail({
-      body: { ...input, name: 'Intruder', password: 'another password entirely' },
-    })
-
-    expect(response).toMatchObject({ token: null, user: { email: input.email } })
-    expect(sentTo(mailer, input.email).map((m) => m.subject)).toEqual([
-      'You already have a Venuta account',
-    ])
-    expect(await personByEmail(db, input.email)).toEqual(owner)
-    const profiles = await db
-      .select()
-      .from(schema.profile)
-      .where(eq(schema.profile.personId, owner?.id ?? ''))
-    expect(profiles).toEqual([expect.objectContaining({ name: 'Owner' })])
-  })
-})
-
-// person keeps what sign-up was given (the app never shows it); the Profile
-// starts from it, cleaned to the Profile's rules. Sign-up never rejects a name,
-// so its answer can't tell whether an address is registered.
-describe("a new Person's name and photo", () => {
-  const signUps: [string, { name?: string; image?: string }][] = [
-    ['a name over 100 characters', { name: 'a'.repeat(101) }],
-    ['a blank name', { name: '   ' }],
-    ['a padded name', { name: '  Ada ' }],
-    ['a javascript: photo', { image: 'javascript:alert(1)' }],
-  ]
-
-  /** The response body as text, with the values that differ for any two sign-ups masked. */
-  async function maskedBody(response: Response) {
-    const body = await response.json()
-    for (const field of ['id', 'email', 'createdAt', 'updatedAt']) body.user[field] = field
-    return JSON.stringify(body)
-  }
-
-  it.each(
-    signUps,
-  )('with %s, answers a registered address exactly like a new one', async (_, change) => {
-    const { auth } = createTestAuth()
-    const registered = newSignUp()
-    await auth.api.signUpEmail({ body: registered })
-
-    const duplicate = await authPost(auth, '/sign-up/email', { ...registered, ...change })
-    const fresh = await authPost(auth, '/sign-up/email', { ...newSignUp(), ...change })
-
-    expect(duplicate.status).toBe(200)
-    expect(fresh.status).toBe(200)
-    expect(await maskedBody(duplicate)).toBe(await maskedBody(fresh))
   })
 
   it.each<[string, { name?: string; image?: string }, string]>([
@@ -146,34 +80,19 @@ describe("a new Person's name and photo", () => {
     ['a javascript: photo', { image: 'javascript:alert(1)' }, 'Ada Lovelace'],
     ['an https photo', { image: 'https://example.com/ada.png' }, 'Ada Lovelace'],
   ])('with %s, seeds a cleaned Profile and keeps person as given', async (_, change, name) => {
-    const { auth, db } = createTestAuth()
-    const input = { ...newSignUp('Ada Lovelace'), ...change }
+    const { auth, db, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    const given = { name: 'Ada Lovelace', ...change }
+    await requestCode(auth, email)
 
-    const response = await authPost(auth, '/sign-up/email', input)
+    const otp = lastCodeSentTo(mailer, email)
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp, ...given })
 
     expect(response.status).toBe(200)
-    const person = await personByEmail(db, input.email)
-    expect(person).toMatchObject({ name: input.name, image: input.image ?? null })
-    const profiles = await db
-      .select()
-      .from(schema.profile)
-      .where(eq(schema.profile.personId, person?.id ?? ''))
-    expect(profiles).toEqual([expect.objectContaining({ name, photoKey: null })])
-  })
-
-  it("names the Profile after the email's local part when the name is blank", async () => {
-    const { auth, db } = createTestAuth()
-    const input = { ...newSignUp('   '), email: 'blank.name@example.com' }
-
-    await authPost(auth, '/sign-up/email', input)
-
-    const person = await personByEmail(db, input.email)
-    expect(person?.name).toBe('   ')
-    const profiles = await db
-      .select()
-      .from(schema.profile)
-      .where(eq(schema.profile.personId, person?.id ?? ''))
-    expect(profiles).toEqual([expect.objectContaining({ name: 'blank.name' })])
+    expect(await personByEmail(db, email)).toMatchObject({ image: null, ...given })
+    expect(await profilesOf(db, email)).toEqual([
+      expect.objectContaining({ name, headline: null, company: null, photoKey: null }),
+    ])
   })
 
   it("can't be changed through Better Auth's update-user (the app never writes person)", async () => {
@@ -181,16 +100,12 @@ describe("a new Person's name and photo", () => {
     const input = newSignUp()
     const headers = await signUpVerifiedAndSignIn(auth, mailer, input)
 
-    const response = await auth.handler(
-      new Request(`${testBaseUrl}/api/auth/update-user`, {
-        method: 'POST',
-        headers: {
-          ...Object.fromEntries(headers),
-          'content-type': 'application/json',
-          origin: testBaseUrl,
-        },
-        body: JSON.stringify({ name: '', image: 'javascript:alert(1)' }),
-      }),
+    const response = await authPost(
+      auth,
+      '/update-user',
+      { name: '', image: 'javascript:alert(1)' },
+      newClientIp(),
+      headers,
     )
 
     expect(response.status).toBe(404)
@@ -198,179 +113,15 @@ describe("a new Person's name and photo", () => {
   })
 })
 
-describe('the existing-account email', () => {
-  it('links to the forgot-password page', async () => {
-    const { auth, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    mailer.clear()
-
-    await auth.api.signUpEmail({ body: input })
-
-    expect(sentTo(mailer, input.email)[0]?.text).toContain(`${testBaseUrl}/forgot-password`)
-  })
-
-  it('goes to a Person at most once per 15 minutes, however many duplicate sign-ups', async () => {
-    const { auth, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    mailer.clear()
-
-    const first = await auth.api.signUpEmail({ body: input })
-    const second = await auth.api.signUpEmail({ body: input })
-
-    expect(sentTo(mailer, input.email).map((m) => m.subject)).toEqual([
-      'You already have a Venuta account',
-    ])
-    expect([first, second]).toEqual([
-      expect.objectContaining({ token: null }),
-      expect.objectContaining({ token: null }),
-    ])
-  })
-})
-
-// Anyone can sign up with someone else's address. The mailbox owner who signs
-// up later gets no link that would verify the earlier sign-up's password.
-describe('a sign-up for an address someone else signed up with first', () => {
-  it('sends the owner only the existing-account email and leaves the first sign-up unverified', async () => {
-    const { auth, db, mailer } = createTestAuth()
-    const attacker = newSignUp('Intruder')
-    const owner = { ...attacker, name: 'Owner', password: 'the owner chose this one' }
-    await auth.api.signUpEmail({ body: attacker })
-    mailer.clear()
-
-    await auth.api.signUpEmail({ body: owner })
-
-    expect(sentTo(mailer, owner.email).map((m) => m.subject)).toEqual([
-      'You already have a Venuta account',
-    ])
-    expect(await personByEmail(db, owner.email)).toMatchObject({
-      name: 'Intruder',
-      emailVerified: false,
-    })
-    await expect(
-      auth.api.signInEmail({ body: { email: owner.email, password: owner.password } }),
-    ).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
-  })
-})
-
-describe('email verification', () => {
-  it('verifies the address when the emailed link is opened', async () => {
-    const { auth, db, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-
-    await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
-
-    expect((await personByEmail(db, input.email))?.emailVerified).toBe(true)
-  })
-
-  it('does not verify the address with a tampered link', async () => {
-    const { auth, db, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    const link = new URL(lastLinkSentTo(mailer, input.email))
-    const token = link.searchParams.get('token') ?? ''
-    link.searchParams.set('token', `${token.slice(0, -2)}${token.endsWith('AA') ? 'BB' : 'AA'}`)
-
-    const response = await auth.handler(new Request(link))
-
-    expect(response.headers.get('location')).toContain('error=INVALID_TOKEN')
-    expect((await personByEmail(db, input.email))?.emailVerified).toBe(false)
-  })
-
-  it.each([
-    [
-      '/verify-email?redirect=/events/summit-ab23cd45',
-      '/verify-email?redirect=%2Fevents%2Fsummit-ab23cd45',
-    ],
-    ['/verify-email?redirect=//evil.example', '/verify-email'],
-    ['/verify-email?redirect=https://evil.example', '/verify-email'],
-    ['/somewhere-else?redirect=/events/summit-ab23cd45', '/verify-email'],
-  ])('lands a sign-up from %s on %s', async (callbackURL, landing) => {
-    const { auth, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: { ...input, callbackURL } })
-
-    const verified = await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
-
-    expect(verified.headers.get('location')).toBe(landing)
-  })
-})
-
-// Resending is a sign-in: only someone who knows the password gets a new link.
-describe('resending the verification email', () => {
-  const signIn = (
-    auth: ReturnType<typeof createTestAuth>['auth'],
-    email: string,
-    password: string,
-  ) => authPost(auth, '/sign-in/email', { email, password })
-
-  it('sends one fresh link that verifies the address when an unverified Person signs in', async () => {
-    const { auth, db, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    mailer.clear()
-
-    const response = await signIn(auth, input.email, input.password)
-    const verified = await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
-
-    expect(response.status).toBe(403)
-    expect(mailer.sent).toHaveLength(1)
-    expect((await personByEmail(db, input.email))?.emailVerified).toBe(true)
-    // Sign-in takes no callbackURL (it would redirect after a successful
-    // sign-in), yet the link still lands on the confirmation page.
-    expect(verified.headers.get('location')).toBe('/verify-email')
-  })
-
-  it('sends nothing when the password is wrong', async () => {
-    const { auth, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    mailer.clear()
-
-    const response = await signIn(auth, input.email, 'not the password')
-
-    expect(response.status).toBe(401)
-    expect(mailer.sent).toEqual([])
-  })
-
-  it('cannot be asked for without a password', async () => {
-    const { auth, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    mailer.clear()
-
-    const response = await authPost(auth, '/send-verification-email', {
-      email: input.email,
-      callbackURL: '/verify-email',
-    })
-
-    expect(response.status).toBe(404)
-    expect(mailer.sent).toEqual([])
-  })
-})
-
 describe('sign-in', () => {
   it('refuses a wrong password with 401', async () => {
     const { auth, mailer } = createTestAuth()
     const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    await auth.handler(new Request(lastLinkSentTo(mailer, input.email)))
+    await signUpVerifiedAndSignIn(auth, mailer, input)
 
     await expect(
       auth.api.signInEmail({ body: { email: input.email, password: 'not the password' } }),
     ).rejects.toMatchObject({ status: 'UNAUTHORIZED' })
-  })
-
-  it('refuses sign-in with 403 until the address is verified', async () => {
-    const { auth } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-
-    await expect(
-      auth.api.signInEmail({ body: { email: input.email, password: input.password } }),
-    ).rejects.toMatchObject({ status: 'FORBIDDEN' })
   })
 
   it('answers repeated attempts from one client with 429', async () => {
@@ -412,17 +163,21 @@ describe('sign-in with an emailed code', () => {
     vi.setSystemTime(Date.now() + ms)
   }
 
-  it('verifies a claimed address without keeping an unverified password', async () => {
+  it('answers a known address exactly like a new one until the code is right', async () => {
     const { auth, mailer } = createTestAuth()
-    const input = newSignUp()
-    const { email, password } = input
-    await auth.api.signUpEmail({ body: input })
-    await requestCode(auth, email)
-    const otp = lastCodeSentTo(mailer, email)
+    const known = newSignUp()
+    await signUpVerifiedAndSignIn(auth, mailer, known)
+    advanceClock(61_000)
 
-    const response = await authPost(auth, '/sign-in/email-otp', { email, otp })
-    expect(await response.json()).toMatchObject({ user: { emailVerified: true } })
-    expect((await authPost(auth, '/sign-in/email', { email, password })).status).toBe(401)
+    const answers = []
+    for (const { email } of [known, newSignUp()]) {
+      const requested = await requestCode(auth, email)
+      const otp = lastCodeSentTo(mailer, email) === '000000' ? '111111' : '000000'
+      const refused = await authPost(auth, '/sign-in/email-otp', { email, otp })
+      answers.push([requested.status, await requested.text(), refused.status, await refused.text()])
+    }
+
+    expect(answers[0]).toEqual(answers[1])
   })
 
   it('keeps a verified Person’s identity and password when signing in by code', async () => {
@@ -431,6 +186,7 @@ describe('sign-in with an emailed code', () => {
     const { email, password, name } = input
     const headers = await signUpVerifiedAndSignIn(auth, mailer, input)
     const session = await auth.api.getSession({ headers })
+    advanceClock(61_000)
     await requestCode(auth, email)
     const otp = lastCodeSentTo(mailer, email)
     const response = await authPost(auth, '/sign-in/email-otp', { email, otp, name: 'Other' })
@@ -461,6 +217,23 @@ describe('sign-in with an emailed code', () => {
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ code })
     expect(response.headers.has('set-cookie')).toBe(false)
+    expect(await personByEmail(db, email)).toBeUndefined()
+  })
+
+  it('refuses the right code after three wrong ones, without creating a Person', async () => {
+    const { auth, db, mailer } = createTestAuth()
+    const { email } = newSignUp()
+    await requestCode(auth, email)
+    const otp = lastCodeSentTo(mailer, email)
+    const wrong = otp === '000000' ? '111111' : '000000'
+    for (let attempt = 0; attempt < 3; attempt++) {
+      expect((await authPost(auth, '/sign-in/email-otp', { email, otp: wrong })).status).toBe(400)
+    }
+
+    const response = await authPost(auth, '/sign-in/email-otp', { email, otp })
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'TOO_MANY_ATTEMPTS' })
     expect(await personByEmail(db, email)).toBeUndefined()
   })
 
@@ -558,7 +331,7 @@ describe('sign-in with an emailed code', () => {
     const { auth, mailer } = createTestAuth()
     const input = newSignUp()
     const { email } = input
-    await auth.api.signUpEmail({ body: input })
+    await signUpVerifiedAndSignIn(auth, mailer, input)
     mailer.clear()
     const response = await authPost(auth, '/email-otp/send-verification-otp', {
       email,
@@ -584,13 +357,8 @@ describe('sign-in with an emailed code', () => {
     const response = await authPost(auth, '/sign-in/email-otp', { email, otp, name })
     expect(response.status).toBe(200)
     expect(response.headers.get('set-cookie')).toContain('session_token')
-    const person = await personByEmail(db, email)
-    expect(person).toMatchObject({ emailVerified: true })
-    const profiles = await db
-      .select()
-      .from(schema.profile)
-      .where(eq(schema.profile.personId, person?.id ?? ''))
-    expect(profiles).toMatchObject([{ name: expected }])
+    expect(await personByEmail(db, email)).toMatchObject({ emailVerified: true })
+    expect(await profilesOf(db, email)).toMatchObject([{ name: expected }])
   })
 })
 
@@ -753,21 +521,5 @@ describe('password reset', () => {
     await resetPassword(auth, token, newPassword)
 
     expect(await auth.api.getSession({ headers })).toBeNull()
-  })
-
-  // The mailbox owner takes back an address someone else signed up with first.
-  it('verifies an unverified Person, who can then sign in with the new password', async () => {
-    const { auth, db, mailer } = createTestAuth()
-    const input = newSignUp()
-    await auth.api.signUpEmail({ body: input })
-    mailer.clear()
-
-    const token = await resetTokenFor(auth, mailer, input.email)
-    await resetPassword(auth, token, newPassword)
-
-    expect((await personByEmail(db, input.email))?.emailVerified).toBe(true)
-    await expect(
-      auth.api.signInEmail({ body: { email: input.email, password: newPassword } }),
-    ).resolves.toMatchObject({ user: { email: input.email } })
   })
 })

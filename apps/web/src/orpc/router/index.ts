@@ -1,5 +1,6 @@
 import { event } from '#/modules/event/event.router'
 import { me } from '#/modules/identity/me.router'
+import { password } from '#/modules/identity/password.router'
 import { profile } from '#/modules/identity/profile.router'
 import { invitation } from '#/modules/organization/invitation.router'
 import { member } from '#/modules/organization/member.router'
@@ -14,6 +15,7 @@ export default {
   me,
   member,
   org,
+  password,
   paymentAccount,
   profile,
 }

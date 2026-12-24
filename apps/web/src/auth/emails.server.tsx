@@ -4,8 +4,7 @@ import { Body, Container, Head, Html, Link, Preview, render, Text } from 'react-
 import { sender } from '#/lib/email-sender'
 import { m } from '#/paraglide/messages'
 
-// Emails never include what a visitor typed (like their name): anyone can sign
-// up with someone else's address.
+// Emails never include what a visitor typed: they can go to someone else's address.
 // Emails are English-only until a Person has a stored locale.
 
 export function signInCodeEmail({ to, otp }: { to: string; otp: string }) {
@@ -15,40 +14,6 @@ export function signInCodeEmail({ to, otp }: { to: string; otp: string }) {
     <AuthEmailFrame intro={m.sign_in_code_email_intro()}>
       <Text style={{ fontSize: '24px', fontWeight: 'bold' }}>{otp}</Text>
       <Text>{m.sign_in_code_email_expiry()}</Text>
-    </AuthEmailFrame>,
-  )
-}
-
-/** The email a new Person receives to verify their address. */
-export function verificationEmail({ to, url }: { to: string; url: string }) {
-  return message(
-    to,
-    m.verification_email_subject(),
-    <AuthEmailFrame intro={m.verification_email_intro()}>
-      <LinkLine href={url}>{m.verification_email_link()}</LinkLine>
-      <Text>{m.verification_email_ignore()}</Text>
-    </AuthEmailFrame>,
-  )
-}
-
-/** Sent instead of a second account when someone signs up with a registered address. */
-export function existingAccountEmail({
-  to,
-  signInUrl,
-  forgotPasswordUrl,
-}: {
-  to: string
-  signInUrl: string
-  forgotPasswordUrl: string
-}) {
-  return message(
-    to,
-    m.existing_account_email_subject(),
-    <AuthEmailFrame intro={m.existing_account_email_intro()}>
-      <LinkLine href={signInUrl}>{m.existing_account_email_sign_in()}</LinkLine>
-      <Text>{m.existing_account_email_forgot()}</Text>
-      <LinkLine href={forgotPasswordUrl}>{m.existing_account_email_reset()}</LinkLine>
-      <Text>{m.existing_account_email_ignore()}</Text>
     </AuthEmailFrame>,
   )
 }
