@@ -162,6 +162,35 @@ test('an owner skips the cover and comes back to Media later', async ({ page }) 
   await layoutShots(page, shot, 'media')
 })
 
+test('closing the crop gives the focus back to the button that opened it', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const upload = coverGroup(page).getByRole('button', { name: 'Upload' })
+  const replace = coverGroup(page).getByRole('button', { name: 'Replace' })
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+
+  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Cancel' }).press('Enter')
+  await expect(cropper(page)).toHaveCount(0)
+  await expect(upload).toBeFocused()
+  await shot('focus-after-cancel')
+
+  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await expect(cropper(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cropper(page)).toHaveCount(0)
+  await expect(upload).toBeFocused()
+
+  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Apply' }).press('Enter')
+  await expect(preview(page)).toBeVisible()
+  await expect(replace).toBeFocused()
+  await imagesDrawn(page)
+  await shot('focus-after-apply')
+})
+
 test('an admin changes the cover and then saves other fields without a conflict', async ({
   page,
   request,
