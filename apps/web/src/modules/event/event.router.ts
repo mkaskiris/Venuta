@@ -215,10 +215,7 @@ export const event = {
       listTicketCodes(context.getDb(), input.code, context.person.id),
     ),
 
-  /**
-   * GET /api/my-tickets/{code}/calendar: the calendar file of the Event with short code `code`,
-   * the same as the emailed one. Only for who holds an active ticket, as it can have the join link.
-   */
+  /** The emailed calendar file. It can have the join link, so only an active ticket's holder gets it. */
   ticketCalendar: authed
     .route({ method: 'GET', path: '/my-tickets/{code}/calendar' })
     .input(z.object({ code }))

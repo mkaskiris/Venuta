@@ -697,10 +697,7 @@ export async function listTicketCodes(db: Db, shortCode: string, personId: strin
     .map(({ event: _, ...seat }) => seat)
 }
 
-/**
- * The Event with `shortCode`, with its join link, for a Person who holds an active ticket for it,
- * while it is Published and hasn't ended. Undefined for anyone else.
- */
+/** The Event with its join link, until it ends, for a Person who holds an active ticket for it. */
 export async function findHeldEvent(db: Db, shortCode: string, personId: string) {
   const held = await registrations.findHeldEvent(db, shortCode, personId)
   return held && toEvent(held)
