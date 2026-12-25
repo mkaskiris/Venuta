@@ -110,18 +110,19 @@ test('an owner can read the Events list at desktop and phone widths', async ({ p
     ['Island Summit', 'Draft'],
   ] as const) {
     const row = rows.filter({ has: page.getByRole('link', { name }) })
-    await expect(row.locator('[data-slot=date-tile]')).toHaveText('20May')
     await expect(row).toContainText('May 20, 2099')
     await expect(row).toContainText(status)
   }
-  const newEvent = page.getByRole('link', { name: 'New Event' })
-  // A second line would make the button taller than its 40px.
-  const onOneLine = async () => expect((await boxOf(newEvent)).height).toBe(40)
-  await capture('list', onOneLine)
+  await capture('list')
 
-  await page.setViewportSize({ width: 320, height: 844 })
-  await fitsViewport(page)
-  await onOneLine()
+  await expect(rows.locator('[data-slot=date-tile]')).toHaveText(Array(4).fill('20May'))
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await fitsViewport(page)
+    // A second line would make the button taller than its 40px.
+    const newEvent = await boxOf(page.getByRole('link', { name: 'New Event' }))
+    expect(newEvent.height).toBe(40)
+  }
 
   await rows.filter({ hasText: 'Island Summit' }).locator('time').click()
   await expect(page.getByRole('heading', { name: 'Island Summit' })).toBeVisible()
