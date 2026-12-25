@@ -55,7 +55,7 @@ function capturing(page: Page) {
 }
 
 test('an owner can read and edit Events at desktop and phone widths', async ({ page, request }) => {
-  const { owner, org, slug } = await arrangeEvent(page, request)
+  const { owner, org } = await arrangeEvent(page, request)
   await createEvent(owner, org, { title: 'Design Assembly' })
   const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
   await publishEvent(owner, org, cancelled)
@@ -79,12 +79,9 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
   await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
   await capture('new')
 
-  await gotoHydrated(page, `${events}/${slug}`)
-  await expect(page.getByRole('heading', { name: title })).toBeVisible()
-  await expect(page.getByRole('main')).toContainText('May 20, 2099')
-  await expect(page.getByRole('main')).toContainText('Megaron')
-  await expect(page.getByRole('term').first()).toBeVisible()
-  await capture('detail')
+  await gotoHydrated(page, `${events}/${cancelled}`)
+  await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
+  await capture('cancelled')
 })
 
 test('an owner can edit an Event and read its attendees at desktop and phone widths', async ({
@@ -105,7 +102,7 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
   await capture('attendees')
 })
 
-test('an owner can read a Draft, a Cancelled Event and Ticket Types with long names at desktop and phone widths', async ({
+test('an owner can read Overview, a Draft and Ticket Types with long names at desktop and phone widths', async ({
   page,
   request,
 }) => {
@@ -117,9 +114,6 @@ test('an owner can read a Draft, a Cancelled Event and Ticket Types with long na
     capacity: 5,
   })
   const draft = await createEvent(owner, org, { title: `Design Assembly ${'a'.repeat(100)}` })
-  const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
-  await publishEvent(owner, org, cancelled)
-  await cancelEvent(owner, org, cancelled)
   const capture = capturing(page)
   const events = `/orgs/${org.slug}/events`
 
@@ -131,7 +125,10 @@ test('an owner can read a Draft, a Cancelled Event and Ticket Types with long na
   await expect(page.getByText('This Event is ready to publish.')).toBeVisible()
   await capture('draft')
 
-  await gotoHydrated(page, `${events}/${cancelled}`)
-  await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
-  await capture('cancelled')
+  await gotoHydrated(page, `${events}/${slug}`)
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('May 20, 2099')
+  await expect(page.getByRole('main')).toContainText('Megaron')
+  await expect(page.getByRole('term').first()).toBeVisible()
+  await capture('detail')
 })
