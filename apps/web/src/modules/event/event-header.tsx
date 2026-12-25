@@ -57,7 +57,7 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
   return (
     <>
       <header className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:items-center lg:flex-nowrap">
-        <DateTile startsAt={event.startsAt} timeZone={event.timeZone} />
+        <DateTile size="lg" startsAt={event.startsAt} timeZone={event.timeZone} />
         <EventIdentity orgSlug={orgSlug} event={event} note={draftNote} />
         <div className="flex w-full items-center gap-2 *:data-[slot=button]:not-data-[size=icon]:flex-1 lg:w-auto">
           {draft ? (

@@ -5,8 +5,9 @@ import { useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { canEditOrg, canEditOrgContact } from '#/auth/roles'
 import { ImagePicker } from '#/components/image-picker'
-import { PageHeader, PageSection } from '#/components/page-section'
+import { OrganizerPage, PageHeader, SideColumn } from '#/components/page-section'
 import { TextField } from '#/components/text-field'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { changedFields } from '#/lib/changed-fields'
 import { restartFetch } from '#/lib/restart-fetch'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
@@ -62,21 +63,27 @@ function OrgSettings() {
   const org = useOrg(orgSlug)
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
+    <OrganizerPage>
       <PageHeader title={m.org_settings_title()} description={org.name} />
-      {canEditOrg(org.role) ? (
-        <OrgDetailsSection key={org.id} org={org} orgSlug={orgSlug} />
-      ) : org.logoUrl ? (
-        <PageSection title={m.org_logo()}>
-          <OrgLogo org={org} size="xl" />
-        </PageSection>
-      ) : null}
-      {canEditOrgContact(org.role) ? null : <OrgContactSection org={org} />}
-      <PaymentAccountSection orgSlug={orgSlug} role={org.role} />
-      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="mt-8 inline-block text-sm">
+      <SideColumn side={<PaymentAccountSection orgSlug={orgSlug} role={org.role} />}>
+        {canEditOrg(org.role) ? (
+          <OrgDetailsSection key={org.id} org={org} orgSlug={orgSlug} />
+        ) : org.logoUrl ? (
+          <Card size="compact">
+            <CardHeader>
+              <CardTitle as="h2">{m.org_logo()}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <OrgLogo org={org} size="xl" />
+            </CardContent>
+          </Card>
+        ) : null}
+        {canEditOrgContact(org.role) ? null : <OrgContactSection org={org} />}
+      </SideColumn>
+      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>
-    </main>
+    </OrganizerPage>
   )
 }
 
@@ -133,8 +140,12 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
   })
 
   return (
-    <PageSection title={m.org_details_title()} description={m.org_settings_description()}>
-      <div className="grid max-w-md gap-6">
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.org_details_title()}</CardTitle>
+        <CardDescription>{m.org_settings_description()}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid items-start justify-start gap-x-10 gap-y-6 sm:grid-cols-[auto_minmax(0,28rem)]">
         <ImagePicker
           label={m.org_logo()}
           preview={<OrgLogo org={org} size="xl" />}
@@ -164,7 +175,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
             </>
           ) : null}
         </AuthForm>
-      </div>
-    </PageSection>
+      </CardContent>
+    </Card>
   )
 }

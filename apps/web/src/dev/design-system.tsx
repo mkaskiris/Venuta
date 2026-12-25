@@ -1,9 +1,9 @@
 import { ticketLooks } from '@venuta/core/rules'
 import type { VariantProps } from 'class-variance-authority'
 import { Plus } from 'lucide-react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { EmailField } from '#/components/email-field'
-import { PageHeader, PageSection } from '#/components/page-section'
+import { PageHeader } from '#/components/page-section'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import {
@@ -165,6 +165,27 @@ const banner = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#4a1048"/><circle cx="5" cy="4" r="2.5" fill="#ffd23f"/><rect y="9" width="10" height="1" fill="#fff"/></svg>',
 )}`
 
+/** One titled part of this page, ruled off from the next by a hairline. */
+function PageSection({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="space-y-5 border-b py-8">
+      <header className="space-y-1">
+        <h2 className="text-xl">{title}</h2>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      </header>
+      {children}
+    </section>
+  )
+}
+
 export default function DesignSystem() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-8">
@@ -213,8 +234,7 @@ export default function DesignSystem() {
             Headline {size}
           </Headline>
         ))}
-        <h3 className="text-[2.125rem] leading-[1.06] sm:text-[2.5rem]">PageHeader title</h3>
-        <h3 className="text-xl">PageSection title · CardTitle</h3>
+        <h3 className="text-xl">CardTitle</h3>
         <p className="font-ticket text-5xl uppercase">13 Feb</p>
         <p>Body text. Doors open at 18:00; bring the email we send you.</p>
         <p className="text-sm text-muted-foreground">Secondary text, for descriptions and hints.</p>
@@ -439,7 +459,14 @@ export default function DesignSystem() {
           {ticketLooks.map((look) => (
             <SmallTicket key={look} look={look} />
           ))}
-          <DateTile startsAt={sampleTicket.startsAt} timeZone={sampleTicket.timeZone} />
+          {(['sm', 'lg'] as const).map((size) => (
+            <DateTile
+              key={size}
+              size={size}
+              startsAt={sampleTicket.startsAt}
+              timeZone={sampleTicket.timeZone}
+            />
+          ))}
         </div>
       </PageSection>
 

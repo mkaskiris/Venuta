@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test'
 import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
-import { layoutShots } from './layout'
+import { boxOf } from './image-picker'
+import { layoutShots, settled } from './layout'
+import { choose, menuOf } from './menu'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -21,7 +23,7 @@ test("an owner changes a Member's role and removes them", async ({ page, request
   await expect(role).toHaveValue('staff')
   await expect(memberRow(page, owner.email).getByText('owner', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Role of Olive Owner')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Remove Olive Owner' })).toHaveCount(0)
+  await expect(menuOf(page, 'Olive Owner')).toHaveCount(0)
   await shot('members-list')
 
   await role.selectOption('admin')
@@ -30,9 +32,32 @@ test("an owner changes a Member's role and removes them", async ({ page, request
   await expect(page.getByLabel('Role of Stacy Staff')).toHaveValue('admin')
   await shot('role-changed')
 
-  await page.getByRole('button', { name: 'Remove Stacy Staff' }).click()
+  await menuOf(page, 'Stacy Staff').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeFocused()
+  await settled(page)
+  await shot('remove-in-menu')
+  await page.keyboard.press('Enter')
   await expect(memberRow(page, staff.email)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Current members' })).toBeFocused()
   await shot('member-removed')
+})
+
+test('an owner is told when the Member they remove has already left', async ({ page, request }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const staff = await signedInPerson(request, 'Stacy Staff')
+  await addMember(owner, org, staff, 'staff')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
+  await expect(menuOf(page, 'Stacy Staff')).toBeVisible()
+  await staff.post('/organization/leave', { organizationId: org.id })
+  await choose(page, 'Stacy Staff', 'Remove')
+  await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
+  await expect(memberRow(page, staff.email)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Current members' })).toBeFocused()
+  await shot('already-left')
 })
 
 test("an admin manages staff but can't change the owner", async ({ page, request, browser }) => {
@@ -46,11 +71,12 @@ test("an admin manages staff but can't change the owner", async ({ page, request
   await gotoHydrated(page, `/orgs/${org.slug}/members`)
   await expect(memberRow(page, owner.email).getByText('owner', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Role of Olive Owner')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Remove Olive Owner' })).toHaveCount(0)
+  await expect(menuOf(page, 'Olive Owner')).toHaveCount(0)
+  await expect(menuOf(page, 'Stacy Staff')).toBeVisible()
   const staffRole = page.getByLabel('Role of Stacy Staff')
   await expect(staffRole.getByRole('option')).toHaveText(['admin', 'staff'])
   await expect(page.getByLabel('Role of Adam Admin')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Remove Adam Admin' })).toHaveCount(0)
+  await expect(menuOf(page, 'Adam Admin')).toHaveCount(0)
   await shot('admin-view')
 
   await staffRole.selectOption('admin')
@@ -80,6 +106,16 @@ test("an owner's Members screen fits a phone, in light and dark", async ({ page,
   ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send invitation' })).toBeVisible()
   await layoutShots(page, shot, 'members')
+
+  const cardOf = (name: string) =>
+    boxOf(page.locator('[data-slot=card]', { has: page.getByRole('heading', { name }) }))
+  const below = await cardOf('Pending invitations')
+  expect((await cardOf('Invite a member')).y).toBeGreaterThan(below.y + below.height)
+  await page.setViewportSize({ width: 1280, height: 844 })
+  const beside = await cardOf('Current members')
+  const inviting = await cardOf('Invite a member')
+  expect(inviting.y).toBe(beside.y)
+  expect(inviting.x).toBeGreaterThan(beside.x + beside.width)
 })
 
 test('the last owner is refused leaving', async ({ page }) => {

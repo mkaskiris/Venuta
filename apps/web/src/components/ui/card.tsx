@@ -98,13 +98,13 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** A Card's list, down to its bottom edge. Each `li` holds one CardRow. */
+/** A Card's list. As its last part it reaches the bottom edge. Each `li` holds one CardRow. */
 function CardRows({ className, ...props }: React.ComponentProps<"ul">) {
   return (
     <ul
       data-slot="card-rows"
       className={cn(
-        "-mb-(--card-y) divide-y overflow-hidden rounded-b-lg border-t",
+        "divide-y overflow-hidden border-t first:-mt-(--card-y) first:rounded-t-lg first:border-t-0 last:-mb-(--card-y) last:rounded-b-lg not-last:border-b",
         className
       )}
       {...props}

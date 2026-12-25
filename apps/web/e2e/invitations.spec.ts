@@ -40,7 +40,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   await page.getByLabel('Role').selectOption('admin')
   await page.getByRole('button', { name: 'Send invitation' }).click()
   await expect(page.getByText(`Invitation sent to ${email}.`)).toBeVisible()
-  await expect(page.getByRole('listitem').filter({ hasText: `${email} as admin` })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: email })).toContainText('As admin')
   await shot('invitation-pending')
 
   // The invitee opens the link before having an account.
@@ -178,7 +178,7 @@ test('an owner revokes an invitation, whose link then no longer works', async ({
   }
   page.on('request', recordCall)
   await gotoHydrated(page, `/orgs/${org.slug}/members`)
-  await expect(page.getByText(`${email} as staff`)).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: email })).toContainText('As staff')
   page.off('request', recordCall)
   // The loader prefetched them on the server.
   expect(calls).not.toContain('/api/rpc/invitation/listOfOrg')
