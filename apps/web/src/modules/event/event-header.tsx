@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type { StatusTarget } from '@venuta/core/rules'
 import {
   ArrowLeft,
   CalendarDays,
@@ -23,7 +24,7 @@ import { m } from '#/paraglide/messages'
 import { DateTile } from './date-tile'
 import { cacheEvent, invalidateEventSeats, ticketTypesQuery } from './event.queries'
 import { ConflictAlert, type EventWriter, hasEnded, isConflict } from './event-writer'
-import { formatInZone } from './wall-clock'
+import { formatInZone, hasPassed } from './wall-clock'
 
 /**
  * The same on every section of an Event's workspace: which Event it is, its public page and, for
@@ -40,7 +41,7 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
       },
     }),
   )
-  const changeTo = (status: 'draft' | 'published') =>
+  const changeTo = (status: StatusTarget) =>
     change.mutate({ orgSlug, code: event.shortCode, version, status })
   const draft = event.status === 'draft'
   // Only picks the view: the server refuses to publish an ended Draft.
@@ -151,7 +152,7 @@ function PublishedMenu({
   const { event, writing } = writer
   const [cancelling, setCancelling] = useState(false)
   // Only hides the action: the server refuses a cancel once the Event starts.
-  const started = event.startsAt <= new Date()
+  const started = hasPassed(event.startsAt)
 
   return (
     <>
