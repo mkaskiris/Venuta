@@ -9,6 +9,7 @@ import {
   checkIn as checkInTicket,
   createEvent,
   createOrg,
+  endEvent,
   invite,
   newEmail,
   publishEvent,
@@ -41,10 +42,10 @@ async function holdFailure(page: Page, procedure: string) {
   return holdRequest(page, url)
 }
 
-/** The keyboard's repeats while Enter stays down, after `keyboard.down('Enter')`. */
-async function keepHoldingEnter(page: Page) {
+/** The keyboard's repeats while `key` stays down, after `keyboard.down(key)`. */
+async function keepHolding(page: Page, key = 'Enter') {
   // Playwright sends each `down` of a key that is already down as a repeat.
-  for (let repeat = 0; repeat < 5; repeat++) await page.keyboard.down('Enter')
+  for (let repeat = 0; repeat < 5; repeat++) await page.keyboard.down(key)
 }
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -256,7 +257,7 @@ test('staff who hold Enter on Check in check the attendee in once', async ({ pag
   await button(page, 'Check in Ada Attendee').focus()
   await page.keyboard.down('Enter')
   await expect(undo).toBeEnabled()
-  await keepHoldingEnter(page)
+  await keepHolding(page)
   await page.keyboard.up('Enter')
   await expect(undo).toBeEnabled()
   await expect(undo).toBeFocused()
@@ -279,7 +280,7 @@ test('an owner who holds Enter on the Event form sends one save, and adds lines 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await description.fill('Talks')
   await page.keyboard.down('Enter')
-  await keepHoldingEnter(page)
+  await keepHolding(page)
   await page.keyboard.up('Enter')
   await expect(description).toHaveValue(`Talks${'\n'.repeat(6)}`)
   expect(saves.count).toBe(0)
@@ -291,7 +292,7 @@ test('an owner who holds Enter on the Event form sends one save, and adds lines 
     await page.keyboard.down('Enter')
     await saved
     await expect(save).toBeEnabled()
-    await keepHoldingEnter(page)
+    await keepHolding(page)
     await page.keyboard.up('Enter')
     await expect(save).toBeEnabled()
     await expect(held).toBeFocused()
@@ -318,7 +319,7 @@ test('an owner who holds Enter on Save in a Speaker’s dialog saves once and st
   await button(page, 'Save Speaker').focus()
   await page.keyboard.down('Enter')
   await expect(edit).toBeFocused()
-  await keepHoldingEnter(page)
+  await keepHolding(page)
   await page.keyboard.up('Enter')
   await expect(edit).toBeFocused()
   await expect(dialog).toHaveCount(0)
@@ -326,35 +327,37 @@ test('an owner who holds Enter on Save in a Speaker’s dialog saves once and st
   await shot('saved')
 })
 
-test('an owner who holds Enter opens an attendee’s menu, then its confirm dialog, and no further', async ({
-  page,
-  request,
-}) => {
-  const owner = await signInPage(page, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await publishEvent(owner, org, slug)
-  await register(await signedInPerson(request, 'Ada Attendee'), slug)
-  const shot = screenshots(page)
-  const item = page.getByRole('menuitem', { name: 'Cancel registration' })
-  const dialog = page.getByRole('alertdialog')
+for (const key of ['Enter', 'Space']) {
+  test(`an owner who holds ${key} opens an attendee’s menu, then its confirm dialog, and no further`, async ({
+    page,
+    request,
+  }) => {
+    const owner = await signInPage(page, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+    await publishEvent(owner, org, slug)
+    await register(await signedInPerson(request, 'Ada Attendee'), slug)
+    const shot = screenshots(page)
+    const item = page.getByRole('menuitem', { name: 'Cancel registration' })
+    const dialog = page.getByRole('alertdialog')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
-  await menuOf(page, 'Ada Attendee').focus()
-  await page.keyboard.down('Enter')
-  await expect(item).toBeFocused()
-  await keepHoldingEnter(page)
-  await page.keyboard.up('Enter')
-  await expect(item).toBeFocused()
-  await shot('menu')
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+    await menuOf(page, 'Ada Attendee').focus()
+    await page.keyboard.down(key)
+    await expect(item).toBeFocused()
+    await keepHolding(page, key)
+    await page.keyboard.up(key)
+    await expect(item).toBeFocused()
+    await shot('menu')
 
-  await page.keyboard.down('Enter')
-  await expect(dialog.locator(':focus')).toBeVisible()
-  await keepHoldingEnter(page)
-  await page.keyboard.up('Enter')
-  await expect(dialog.locator(':focus')).toBeVisible()
-  await shot('confirm')
-})
+    await page.keyboard.down(key)
+    await expect(dialog.locator(':focus')).toBeVisible()
+    await keepHolding(page, key)
+    await page.keyboard.up(key)
+    await expect(dialog.locator(':focus')).toBeVisible()
+    await shot('confirm')
+  })
+}
 
 test('an owner who publishes an Event, or moves it to Draft, is on its title', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
@@ -537,6 +540,26 @@ test('an owner who invites with Enter stays in the emptied Email field', async (
     await expect(email).toBeFocused()
   }
   await shot('invited')
+
+  // A refused address is forgotten with it, and one typed meanwhile stays.
+  await email.pressSequentially('ada@')
+  await email.press('Enter')
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
+  await email.fill(newEmail())
+  await email.press('Enter')
+  await expect(email).toHaveValue('')
+  await email.pressSequentially('b')
+  await expect(email).not.toHaveAttribute('aria-invalid')
+
+  await email.fill(newEmail())
+  const send = await holdRequest(page, '**/api/auth/organization/invite-member')
+  await email.press('Enter')
+  await expect(button(page, 'Sending…')).toBeVisible()
+  const next = newEmail()
+  await email.fill(next)
+  send()
+  await expect(button(page, 'Send invitation')).toBeVisible()
+  await expect(email).toHaveValue(next)
 })
 
 test('a Person who registers for free is on the Tickets heading', async ({ page, request }) => {
@@ -668,4 +691,79 @@ test('a Person who pressed the page’s background isn’t moved when the last c
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
   await expect(page.locator('body')).toBeFocused()
+})
+
+test('a Person who loads the last of their collection isn’t moved past it', async ({
+  page,
+  request,
+}) => {
+  const person = await signInPage(page, 'Ada King')
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slugs = await Promise.all(
+    Array.from({ length: 22 }, (_, index) =>
+      createEvent(owner, org, { title: `Meetup ${index + 1}` }),
+    ),
+  )
+  await Promise.all(
+    slugs.map(async (slug) => {
+      await publishEvent(owner, org, slug)
+      await register(person, slug)
+    }),
+  )
+  await cancelTicket(person, slugs[0] ?? '')
+  await Promise.all(slugs.map((slug) => endEvent(slug)))
+  const shot = screenshots(page)
+  const loadMore = button(page, 'Load more')
+
+  await gotoHydrated(page, '/my-tickets?tab=past')
+  await expect(heading(page, 'Other past Orders')).toBeVisible()
+  await loadMore.press('Enter')
+  await expect(loadMore).toHaveCount(0)
+  await expect(heading(page, 'My tickets')).toBeFocused()
+  await shot('all-loaded')
+})
+
+test('a phone Buyer who closes the tickets of an Event that sold out is on a heading', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit', capacity: 1 })
+  await signInPage(page, 'Ada Attendee')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await button(page, 'Get ticket').press('Enter')
+  await register(await signedInPerson(request, 'Bo Buyer'), slug)
+  await panel(page).getByRole('button', { name: 'Register' }).press('Enter')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await button(page, 'Close').press('Enter')
+  await expect(page.locator('[data-slot=ticket-bar] button')).toBeDisabled()
+  await expect(page.locator(':focus')).toHaveRole('heading')
+  await shot('closed')
+})
+
+test('a Person who pressed Tab before the page was ready keeps their place too', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  await signInPage(page, 'Ada Attendee')
+  let load = () => {}
+  const ready = new Promise<void>((resolve) => {
+    load = resolve
+  })
+  await page.route('**/*.js', async (route) => {
+    await ready
+    await route.fallback()
+  })
+
+  await page.goto(`/events/${slug}`, { waitUntil: 'commit' })
+  await button(page, 'Register').focus()
+  load()
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+  await page.keyboard.press('Enter')
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
+  await expect(heading(page, 'Tickets')).toBeFocused()
 })

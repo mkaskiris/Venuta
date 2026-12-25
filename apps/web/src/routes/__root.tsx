@@ -60,12 +60,15 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   shellComponent: RootDocument,
 })
 
-// A held Enter repeats, and a browser takes each repeat as a new press. Capturing it here also
-// covers dialogs and menus: React events reach the body from a portal, and Radix skips a key whose
-// default is prevented.
-function ignoreHeldEnter(event: KeyboardEvent) {
-  const addsLine = event.target instanceof HTMLTextAreaElement
-  if (event.key === 'Enter' && event.repeat && !addsLine) event.preventDefault()
+// A held Enter repeats, and a browser takes each repeat as a new press; so do menus with Space.
+// Dialogs and menus too: React events reach the body from a portal, and Radix skips a prevented key.
+function ignoreHeldPress(event: KeyboardEvent) {
+  if (!event.repeat || !(event.target instanceof Element)) return
+  const pressesAgain =
+    event.key === 'Enter'
+      ? !(event.target instanceof HTMLTextAreaElement)
+      : event.key === ' ' && event.target.closest('[role=menuitem], [aria-haspopup=menu]')
+  if (pressesAgain) event.preventDefault()
 }
 
 function RootDocument({ children }: { children: React.ReactNode }) {
@@ -87,7 +90,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body data-glow={organizing ? 'top' : undefined} onKeyDownCapture={ignoreHeldEnter}>
+      <body data-glow={organizing ? 'top' : undefined} onKeyDownCapture={ignoreHeldPress}>
         <PostHogProvider>
           <AppHeader />
           {children}

@@ -1,12 +1,10 @@
-const isGone = (control: Element) =>
-  !control.isConnected || control.matches(':disabled') || control.closest('[inert]') !== null
+const headings = 'h1, h2, h3, h4, h5, h6'
 
-function partsAround(control: Element) {
-  const parts: Element[] = []
-  for (let part = control.parentElement; part && part !== document.body; part = part.parentElement)
-    parts.push(part)
-  return parts
-}
+const isGone = (control: Element) =>
+  !control.isConnected ||
+  control.matches(':disabled') ||
+  control.closest('[inert]') !== null ||
+  !control.checkVisibility()
 
 function focusHeading(heading: HTMLElement) {
   if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
@@ -15,52 +13,69 @@ function focusHeading(heading: HTMLElement) {
 }
 
 /**
- * When the control with the focus leaves the page or becomes disabled, and nothing else takes the
- * focus, moves it to the first visible heading in the closest part of the page that is left.
+ * When the control with the focus leaves the page, is hidden or becomes disabled, and nothing else
+ * takes the focus, moves it to the first visible heading in the closest part of the page that is
+ * left. A heading that came after the control counts only when there is no other.
  */
 export function recoverLostFocus() {
+  const { body } = document
   let control: Element | null = null
-  let around: Element[] = []
+  let below = new Set<Element>()
+  let around = new Map<Element, Set<Element>>()
   let waiting = false
 
-  function onFocusIn({ target }: FocusEvent) {
-    if (!(target instanceof Element)) return
-    control = target
-    // Then those of the controls before it, for a dialog whose opener went first.
-    around = [
-      ...new Set([...partsAround(target), ...around.filter(({ isConnected }) => isConnected)]),
-    ]
-  }
-
-  function onFocusOut() {
-    // Chromium sends this before it removes a control, so look after.
-    queueMicrotask(() => {
-      if (control && control !== document.activeElement && !isGone(control)) control = null
-    })
+  function note(focused: Element) {
+    control = focused
+    below = new Set(
+      [...body.querySelectorAll(headings)].filter(
+        (heading) => focused.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    )
+    const before = around
+    around = new Map()
+    for (let part = focused.parentElement; part && part !== body; part = part.parentElement)
+      around.set(part, below)
+    // Then around the controls before it, for a dialog whose opener went first.
+    for (const [part, theirs] of before)
+      if (part.isConnected && !around.has(part)) around.set(part, theirs)
   }
 
   function recover() {
     waiting = false
     if (!control || !isGone(control)) return
-    const { activeElement, body } = document
+    const { activeElement } = document
     if (activeElement && activeElement !== body && activeElement !== control) return
-    for (const part of [...around, body]) {
-      if (!part.isConnected) continue
-      for (const heading of part.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'))
-        if (focusHeading(heading)) return
-    }
+    for (const skipsBelow of [true, false])
+      for (const [part, after] of [...around, [body, below] as const])
+        for (const heading of part.isConnected ? part.querySelectorAll<HTMLElement>(headings) : [])
+          if (!(skipsBelow && after.has(heading)) && focusHeading(heading)) return
   }
 
-  const changes = new MutationObserver(() => {
+  function recoverSoon() {
     if (waiting || !control || !isGone(control)) return
     waiting = true
     // Closing dialogs and menus, and effects, move the focus themselves first.
     requestAnimationFrame(() => setTimeout(recover))
-  })
+  }
 
+  function onFocusIn({ target }: FocusEvent) {
+    if (target instanceof Element) note(target)
+  }
+
+  function onFocusOut() {
+    // Chromium sends this before it removes a control, so look after.
+    queueMicrotask(() => {
+      if (!control || control === document.activeElement) return
+      if (isGone(control)) recoverSoon()
+      else control = null
+    })
+  }
+
+  if (document.activeElement && document.activeElement !== body) note(document.activeElement)
+  const changes = new MutationObserver(recoverSoon)
   document.addEventListener('focusin', onFocusIn)
   document.addEventListener('focusout', onFocusOut)
-  changes.observe(document.body, {
+  changes.observe(body, {
     subtree: true,
     childList: true,
     attributeFilter: ['disabled', 'inert'],
