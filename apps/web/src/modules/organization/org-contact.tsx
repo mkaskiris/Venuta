@@ -1,4 +1,5 @@
 import { orgContactLimits } from '@venuta/core/rules'
+import { EmailField } from '#/components/email-field'
 import { PageSection } from '#/components/page-section'
 import { TextField } from '#/components/text-field'
 import type { InputSize } from '#/components/ui/input'
@@ -13,12 +14,11 @@ export function SupportEmailField({
   size?: InputSize
 }) {
   return (
-    <TextField
+    <EmailField
       name="supportEmail"
       label={m.org_support_email()}
       hint={m.org_support_email_hint()}
       size={size}
-      type="email"
       autoComplete="email"
       required
       defaultValue={defaultValue}

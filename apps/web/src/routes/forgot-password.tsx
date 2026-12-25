@@ -2,7 +2,7 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { authClient } from '#/auth/auth-client'
 import { redirectSearch } from '#/lib/redirect'
-import { AuthCard, AuthForm, EmailField, useAuthForm } from '#/modules/identity/auth-card'
+import { AuthCard, AuthEmailField, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { m } from '#/paraglide/messages'
 
 export const Route = createFileRoute('/forgot-password')({
@@ -53,7 +53,7 @@ function ForgotPassword() {
         submitLabel={m.auth_send_reset_link()}
         pendingLabel={m.auth_sending_reset_link()}
       >
-        <EmailField />
+        <AuthEmailField />
       </AuthForm>
     </AuthCard>
   )

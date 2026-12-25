@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { QrCode } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { EmailField } from '#/components/email-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
@@ -253,11 +254,10 @@ function AttendeeForm({
           value={attendee.name}
           onChange={(change) => setAttendee({ ...attendee, name: change.target.value })}
         />
-        <Label htmlFor={`${id}-email`}>{m.attendees_email()}</Label>
-        <Input
-          id={`${id}-email`}
+        <EmailField
+          name={`${id}-email`}
+          label={m.attendees_email()}
           required
-          type="email"
           maxLength={254}
           autoComplete="off"
           value={attendee.email}

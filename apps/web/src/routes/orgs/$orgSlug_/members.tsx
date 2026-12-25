@@ -8,9 +8,9 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
+import { EmailField } from '#/components/email-field'
 import { LoadMore } from '#/components/load-more'
 import { PageHeader, PageSection } from '#/components/page-section'
-import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
@@ -205,13 +205,7 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
           submitLabel={m.members_invite()}
           pendingLabel={m.members_inviting()}
         >
-          <TextField
-            name="email"
-            label={m.members_email()}
-            type="email"
-            autoComplete="off"
-            required
-          />
+          <EmailField name="email" label={m.members_email()} autoComplete="off" required />
           <div className="space-y-2">
             <Label htmlFor="role">{m.members_role()}</Label>
             <NativeSelect id="role" name="role" defaultValue="staff">
