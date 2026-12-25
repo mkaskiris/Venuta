@@ -5,21 +5,30 @@ import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
-import { AuthForm, PasswordField, useAuthForm } from './auth-card'
+import { AuthForm, EmailField, PasswordField, useAuthForm } from './auth-card'
 
-/** The name `NameAndPassword` starts with, or null for a Person who has a password and skips it. */
-export async function nameToFinishWith() {
+/**
+ * What `NameAndPassword` starts with for the Person who just signed in with a code sent to `email`,
+ * or null for one who has a password and skips it.
+ */
+export async function accountToFinish(email: string) {
   const [{ data: accounts }, me] = await Promise.all([
     authClient.listAccounts(),
     client.me().catch(() => null),
   ])
   if (accounts?.some(({ providerId }) => providerId === 'credential')) return null
-  if (!me) return ''
+  if (!me) return { name: '', email }
   const placeholder = startingProfile({ name: '', email: me.email }).name
-  return me.name === placeholder ? '' : me.name
+  return { name: me.name === placeholder ? '' : me.name, email: me.email }
 }
 
-export function NameAndPassword({ name, onDone }: { name: string; onDone: () => Promise<void> }) {
+export function NameAndPassword({
+  account: { name, email },
+  onDone,
+}: {
+  account: { name: string; email: string }
+  onDone: () => Promise<void>
+}) {
   const form = useAuthForm(async (data) => {
     try {
       await client.profile.update({ name: String(data.get('name')) })
@@ -64,6 +73,8 @@ export function NameAndPassword({ name, onDone }: { name: string; onDone: () => 
         defaultValue={name}
         required
       />
+      {/* Right above the password, where a password manager looks for the username to save with it. */}
+      <EmailField autoComplete="username" defaultValue={email} readOnly />
       <PasswordField isNew />
     </AuthForm>
   )

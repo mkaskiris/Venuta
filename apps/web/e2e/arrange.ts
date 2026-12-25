@@ -189,7 +189,13 @@ export async function eventWithFreeTicketTypes(
     names = ['VIP'],
     cover,
     banner,
-  }: { names?: string[]; cover?: Uint8Array | undefined; banner?: Uint8Array | undefined } = {},
+    namedTickets = false,
+  }: {
+    names?: string[]
+    cover?: Uint8Array | undefined
+    banner?: Uint8Array | undefined
+    namedTickets?: boolean
+  } = {},
 ) {
   const owner = await signedInPerson(request, 'Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -197,6 +203,7 @@ export async function eventWithFreeTicketTypes(
     title: 'Tech Summit',
     category: 'Conference',
     description: 'Talks and workshops.',
+    namedTickets,
   })
   for (const name of names) {
     await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })

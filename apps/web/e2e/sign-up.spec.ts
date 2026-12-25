@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { newEmail, password, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { codeFor } from './mailpit'
-import { confirmEmail, gotoHydrated, setOwnClientIp, signIn } from './session'
+import { confirmEmail, gotoHydrated, savesWithPassword, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 const lastStep = (page: Page) => page.getByRole('heading', { name: 'Finish your account' })
@@ -31,6 +31,7 @@ test('a visitor signs up with a code and a password, creates an Org, signs out a
 
   await expect(lastStep(page)).toBeVisible()
   await expect(page.getByLabel('Name')).toHaveValue('')
+  await savesWithPassword(page.getByRole('main'), email)
   await shot('name-and-password')
   await page.getByLabel('Name').fill('Ada Lovelace')
   await page.getByLabel('Password').fill(password)
@@ -78,8 +79,7 @@ test('a visitor signs up from an Event without a password and returns to it', as
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, `/events/${slug}`)
-  await page.getByRole('button', { name: 'Continue · Free' }).click()
-  await page.getByRole('link', { name: 'Use a password' }).click()
+  await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click()
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
   await confirmEmail(page, newEmail())

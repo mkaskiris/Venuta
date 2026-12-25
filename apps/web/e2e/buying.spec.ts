@@ -17,9 +17,8 @@ import {
 import { chooseTickets, motionOnClick, oneLess, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
-import { fitsViewport, settled } from './layout'
-import { codeFor } from './mailpit'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { fitsViewport, isOnOneLine, settled } from './layout'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
 const desktop = { width: 1280, height: 900 }
@@ -228,42 +227,6 @@ test('a Buyer names mixed tickets, goes back for another and keeps what they typ
   await expect(fields(page, 1, 'Gold').getByLabel('Name')).toHaveValue('Grace')
 })
 
-test('a guest goes back from signing in and keeps their tickets, their email and the code they were sent', async ({
-  page,
-  request,
-}) => {
-  const { slug } = await summit(request)
-  const email = newEmail()
-  const shot = screenshots(page)
-  await setOwnClientIp(page)
-  await page.setViewportSize(desktop)
-  await gotoHydrated(page, `/events/${slug}`)
-  await chooseTickets(page, 'Standard', 1)
-  await button(page, 'Continue · €35.00').click()
-  await expect(heading(page, 'Sign in to register')).toBeFocused()
-  await panel(page).getByLabel('Email').fill(email)
-  await shot('sign-in')
-  await button(page, 'Back').click()
-  await chooseTickets(page, 'Gold', 1)
-  await button(page, 'Continue · €95.00').click()
-  await expect(panel(page).getByLabel('Email')).toHaveValue(email)
-  await button(page, 'Email me a code').click()
-  await expect(panel(page).getByLabel('6-digit code')).toBeVisible()
-  await button(page, 'Back').click()
-  await button(page, 'Continue · €95.00').click()
-  await panel(page)
-    .getByLabel('6-digit code')
-    .fill(await codeFor(email))
-  await button(page, 'Sign in').click()
-
-  await expect(heading(page, 'Almost done')).toBeFocused()
-  await expect(panel(page).getByText('1 × Standard, 1 × Gold')).toBeVisible()
-  await expect(panel(page).getByRole('checkbox')).toHaveCount(2)
-  await expect(button(page, 'Pay €95.00')).toBeEnabled()
-  await settled(page)
-  await shot('almost-done')
-})
-
 test('a Buyer is taken back to the Ticket Type that sold out, and keeps the rest', async ({
   page,
   request,
@@ -445,6 +408,22 @@ test.describe('on a 390px phone', () => {
     })
     const box = await boxOf(sheet)
     expect(box.y + box.height).toBe(phone.height)
+  })
+
+  test('the total stays on one line beside three Ticket Types', async ({ page, request }) => {
+    const { slug } = await summit(request, {
+      namedTickets: true,
+      types: { Standard: { priceCents: 9500 }, Gold: { priceCents: 9500 } },
+    })
+    await signInPage(page, 'Ada King')
+    const shot = screenshots(page)
+    await gotoHydrated(page, `/events/${slug}`)
+    await bar(page).getByRole('button', { name: 'Get ticket' }).click()
+    for (const name of ['General admission', 'Standard', 'Gold']) await chooseTickets(page, name, 1)
+    await button(page, 'Continue · €190.00').click()
+    await isOnOneLine(panel(page).getByText('€190.00', { exact: true }))
+    await settled(page)
+    await shot('who-is-coming')
   })
 
   test('the bar says when a payment is unfinished', async ({ page, request }) => {

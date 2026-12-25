@@ -18,7 +18,7 @@ import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport, settled } from './layout'
 import { codeFor, emailTo, linkInEmailTo } from './mailpit'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -96,30 +96,6 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   await shot('registered-again')
 })
 
-test('a signed-out visitor signs in from an Event and comes back to register', async ({
-  page,
-  request,
-}) => {
-  const slug = await summit(request)
-  const email = newEmail()
-  await signedInPerson(request, 'Ada Attendee', undefined, email)
-  await setOwnClientIp(page)
-  const shot = screenshots(page)
-
-  await gotoHydrated(page, `/events/${slug}`)
-  await shot('signed-out')
-  await page.getByRole('button', { name: 'Continue · Free' }).click()
-  await page.getByRole('link', { name: 'Use a password' }).click()
-  await expect(page).toHaveURL(/\/sign-in\?redirect=/)
-  await expect(page.getByLabel('Password')).toBeVisible()
-  await signIn(page, email, 'correct horse battery staple')
-
-  await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
-  await page.getByRole('button', { name: 'Register' }).click()
-  await expect(panel(page).getByText("You're registered")).toBeVisible()
-  await shot('registered')
-})
-
 test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   const slug = await summit(request, 1)
   const first = await signedInPerson(request, 'First')
@@ -129,8 +105,7 @@ test('a visitor sees a full Event as sold out', async ({ page, request }) => {
   await gotoHydrated(page, `/events/${slug}`)
 
   await expect(panel(page).getByRole('button', { name: 'Sold out' })).toBeDisabled()
-  await expect(page.getByRole('link', { name: 'Use a password' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0)
   await shot('sold-out')
 })
 
@@ -147,7 +122,7 @@ test('a signed-in Person sees a full Event as sold out, with nothing to register
 
   await expect(panel(page).getByRole('button', { name: 'Sold out' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Register' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0)
   await shot('sold-out')
 })
 
@@ -324,7 +299,7 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await setOwnClientIp(page)
   const shot = screenshots(page)
   await gotoHydrated(page, await linkInEmailTo(email, 'You have a ticket for Tech Summit'))
-  await page.getByRole('button', { name: 'Use an email code' }).click()
+  await page.getByRole('button', { name: 'Email me a code instead' }).click()
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', { name: 'Email me a code' }).click()
   await page.getByLabel('6-digit code').fill(await codeFor(email))
@@ -498,7 +473,7 @@ test('a signed-out visitor is offered tickets while the Event is running, until 
   await page.getByRole('button', { name: 'Get ticket' }).click()
   await settled(page)
   await page.getByRole('button', { name: 'Continue · Free' }).click()
-  await expect(page.getByText('Sign in to register')).toBeVisible()
+  await expect(page.getByText('How do you want to continue?')).toBeVisible()
   await expect(page.getByRole('main').getByText('Registration closed')).toHaveCount(0)
   await shot('running')
 

@@ -21,6 +21,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await shot('signed-out')
 
   await tickets.getByRole('button', { name: 'Continue · Free' }).click()
+  await tickets.getByRole('button', { name: 'Continue as guest' }).click()
   await address.fill(email)
   await tickets.getByRole('button', { name: 'Email me a code' }).click()
   const field = tickets.getByLabel('6-digit code')
@@ -34,7 +35,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await expect(address).toHaveValue(email)
   await tickets.getByRole('button', { name: 'Email me a code' }).click()
   await field.fill(code)
-  await tickets.getByRole('button', { name: 'Sign in' }).click()
+  await tickets.getByRole('button', { name: 'Continue', exact: true }).click()
   const register = tickets.getByRole('button', { name: 'Register' })
   await expect(register).toBeVisible()
   await expect(page).toHaveURL(`/events/${slug}`)
@@ -73,7 +74,7 @@ test('a Person with a password can correct a wrong code and return to their Prof
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, '/profile')
-  const useCode = page.getByRole('button', { name: 'Use an email code' })
+  const useCode = page.getByRole('button', { name: 'Email me a code instead' })
   await expect(useCode).toBeVisible()
   await shot('choose-code')
 
@@ -110,9 +111,10 @@ for (const screen of ['sign-in', 'Event']) {
       const slug = await publishedEvent(request, { title: 'Tech Summit' })
       await gotoHydrated(page, `/events/${slug}`)
       await page.getByRole('button', { name: 'Continue · Free' }).click()
+      await page.getByRole('button', { name: 'Continue as guest' }).click()
     } else {
       await gotoHydrated(page, '/sign-in')
-      await page.getByRole('button', { name: 'Use an email code' }).click()
+      await page.getByRole('button', { name: 'Email me a code instead' }).click()
     }
     await page.getByLabel('Email').fill(newEmail())
     await shot('request-code')
@@ -133,7 +135,7 @@ test('switching sign-in methods clears the previous password error', async ({ pa
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Incorrect email or password.')
   await shot('password-error')
-  await page.getByRole('button', { name: 'Use an email code' }).click()
+  await page.getByRole('button', { name: 'Email me a code instead' }).click()
   await page.getByRole('button', { name: 'Use a password' }).click()
   await expect(page.getByLabel('Password')).toHaveValue('')
   await expect(page.getByRole('alert')).toHaveCount(0)

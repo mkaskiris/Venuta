@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { type ReactNode, type SubmitEvent, useState } from 'react'
+import { type ComponentProps, type ReactNode, type SubmitEvent, useState } from 'react'
 import { minPasswordLength } from '#/auth/password'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -41,7 +41,7 @@ export function AuthCard({
   )
 }
 
-/** The buttons that end a card, side by side at equal widths. */
+/** A card's buttons, side by side at equal widths. */
 export function AuthActions({ children }: { children: ReactNode }) {
   return <div className="grid auto-cols-fr grid-flow-col gap-2.5">{children}</div>
 }
@@ -128,16 +128,23 @@ export function useFinishSignIn(redirect?: string | undefined) {
   }
 }
 
-export function EmailField({ defaultValue }: { defaultValue?: string }) {
+/** `autoComplete` is `username` where a password follows, so a password manager pairs the two. */
+export function EmailField({
+  autoComplete = 'email',
+  ...input
+}: Pick<
+  ComponentProps<typeof TextField>,
+  'autoComplete' | 'defaultValue' | 'onChange' | 'readOnly'
+>) {
   return (
     <TextField
       name="email"
       label={m.auth_email()}
       size="lg"
       type="email"
-      autoComplete="email"
-      defaultValue={defaultValue}
+      autoComplete={autoComplete}
       required
+      {...input}
     />
   )
 }

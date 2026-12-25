@@ -339,7 +339,7 @@ export default function DesignSystem() {
             <CardContent className="grid gap-4">
               <TextField name="ds-card-email" label="Email" size="lg" type="email" />
               <Button size="lg">Sign in</Button>
-              <Button variant="link">Use an email code</Button>
+              <Button variant="link">Email me a code instead</Button>
             </CardContent>
             <CardFooter className="justify-center border-t">
               <p className="text-sm text-muted-foreground">

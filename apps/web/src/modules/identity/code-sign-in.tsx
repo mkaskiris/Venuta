@@ -5,15 +5,38 @@ import { Button } from '#/components/ui/button'
 import { m } from '#/paraglide/messages'
 import { AuthForm, EmailField, useAuthForm } from './auth-card'
 
+/** Signs in with an emailed code, which creates a Person for a new address. */
 export function CodeSignIn({
-  confirmLabel = m.auth_sign_in(),
+  confirmLabel,
   onSignedIn,
 }: {
-  confirmLabel?: string
-  onSignedIn: () => Promise<void>
+  confirmLabel?: string | undefined
+  onSignedIn: (email: string) => Promise<void>
 }) {
   const [{ email, sent }, setDelivery] = useState({ email: '', sent: false })
-  const request = useAuthForm(async (data) => {
+  return sent ? (
+    <ConfirmCode
+      email={email}
+      confirmLabel={confirmLabel}
+      onBack={() => setDelivery({ email, sent: false })}
+      onSignedIn={() => onSignedIn(email)}
+    />
+  ) : (
+    <RequestCode email={email} onSent={(address) => setDelivery({ email: address, sent: true })} />
+  )
+}
+
+/** `onType` gets the email as typed, for a caller that keeps it when this form goes away. */
+export function RequestCode({
+  email,
+  onType,
+  onSent,
+}: {
+  email: string
+  onType?: (email: string) => void
+  onSent: (email: string) => void
+}) {
+  const form = useAuthForm(async (data) => {
     const address = String(data.get('email')).trim()
     const { error } = await authClient.emailOtp.sendVerificationOtp({
       email: address,
@@ -22,36 +45,25 @@ export function CodeSignIn({
     if (error?.status === 400) return m.auth_invalid_email()
     if (authErrorCode(error) === 'TOO_MANY_SIGN_IN_CODES') return m.auth_too_many_codes()
     if (error) return error.status === 429 ? m.auth_too_many_attempts() : m.auth_something_wrong()
-    setDelivery({ email: address, sent: true })
+    onSent(address)
     return null
   })
 
-  if (sent) {
-    return (
-      <ConfirmCode
-        email={email}
-        confirmLabel={confirmLabel}
-        onBack={() => setDelivery({ email, sent: false })}
-        onSignedIn={onSignedIn}
-      />
-    )
-  }
-
   return (
-    <AuthForm form={request} submitLabel={m.auth_send_code()} pendingLabel={m.auth_sending_code()}>
-      <EmailField defaultValue={email} />
+    <AuthForm form={form} submitLabel={m.auth_send_code()} pendingLabel={m.auth_sending_code()}>
+      <EmailField defaultValue={email} onChange={(change) => onType?.(change.target.value)} />
     </AuthForm>
   )
 }
 
-function ConfirmCode({
+export function ConfirmCode({
   email,
-  confirmLabel,
+  confirmLabel = m.auth_sign_in(),
   onBack,
   onSignedIn,
 }: {
   email: string
-  confirmLabel: string
+  confirmLabel?: string | undefined
   onBack: () => void
   onSignedIn: () => Promise<void>
 }) {
