@@ -243,23 +243,34 @@ if (baseRef) {
 const out = join(work, 'out')
 mkdirSync(out)
 // `<test>-<NN>-<step>.jpg`: before and after are paired by step name, not number.
-const stepOf = (test, f) =>
-  f
-    .slice(test.slug.length + 1)
-    .replace(/^\d+-/, '')
-    .replace(/\.jpg$/, '')
+// A repeated name pairs in order: the nth "large" before with the nth "large" after.
+function stepsOf(dir, test) {
+  const seen = new Map()
+  return stillsOf(dir, test).map((file) => {
+    const step = file
+      .slice(test.slug.length + 1)
+      .replace(/^\d+-/, '')
+      .replace(/\.jpg$/, '')
+    const nth = (seen.get(step) ?? 0) + 1
+    seen.set(step, nth)
+    return { file, step, nth }
+  })
+}
 
 const sections = []
 for (const test of after.tests) {
-  const rows = stillsOf(after.shots, test).map((f) => {
-    const step = stepOf(test, f)
-    const name = `${slug}--${test.slug}--${step}--after.jpg`
-    copyFileSync(join(after.shots, f), join(out, name))
-    const row = { step, after: name }
-    const b = before && stillsOf(before.shots, test).find((g) => stepOf(test, g) === step)
+  const afterSteps = stepsOf(after.shots, test)
+  const beforeSteps = before ? stepsOf(before.shots, test) : []
+  const rows = afterSteps.map(({ file, step, nth }) => {
+    const repeated = afterSteps.filter((s) => s.step === step).length > 1
+    // "--" keeps the second "large" apart from a step named "large-2".
+    const name = `${slug}--${test.slug}--${step}${repeated ? `--${nth}` : ''}`
+    const row = { step: repeated ? `${step} ${nth}` : step, after: `${name}--after.jpg` }
+    copyFileSync(join(after.shots, file), join(out, row.after))
+    const b = beforeSteps.find((s) => s.step === step && s.nth === nth)
     if (b) {
-      row.before = `${slug}--${test.slug}--${step}--before.jpg`
-      copyFileSync(join(before.shots, b), join(out, row.before))
+      row.before = `${name}--before.jpg`
+      copyFileSync(join(before.shots, b.file), join(out, row.before))
     }
     return row
   })
@@ -275,18 +286,26 @@ for (const test of after.tests) {
   sections.push({ test, rows, motion })
 }
 
-function gif(video, skip, file) {
+// The path of ffmpeg-static's binary, or '' when it can't be found.
+function findFfmpeg() {
   // npx puts the fetched package's node_modules/.bin on PATH; require it from there.
   const locate =
     "const p=require('path'),d=process.env.PATH.split(p.delimiter).find(x=>require('fs').existsSync(p.join(x,'..','ffmpeg-static')));console.log(require(p.join(d,'..','ffmpeg-static')))"
-  gif.ffmpeg ??= run('npx', [
-    '-y',
-    '-p',
-    'ffmpeg-static',
-    'node',
-    '-e',
-    JSON.stringify(locate),
-  ]).trim()
+  // Quoted only for the shell that runs npx on Windows; without one, Node would get a string.
+  const script = isWin ? JSON.stringify(locate) : locate
+  try {
+    return run('npx', ['-y', '-p', 'ffmpeg-static', 'node', '-e', script]).trim()
+  } catch {
+    return ''
+  }
+}
+
+function gif(video, skip, file) {
+  gif.ffmpeg ??= findFfmpeg()
+  if (!gif.ffmpeg) {
+    console.error(`ffmpeg not found for ${video}; continuing without its GIF`)
+    return false
+  }
   const r = spawnSync(
     gif.ffmpeg,
     [
