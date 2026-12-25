@@ -30,6 +30,7 @@ export {
   checkInByCode,
   claimTickets,
   editAttendee,
+  findHeldEvent,
   findRegistration,
   listRegisteredEvents,
   listRegistrationsOfEvent,

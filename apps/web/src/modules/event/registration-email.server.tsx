@@ -1,12 +1,11 @@
-import {
-  type CancelledRegistration,
-  type EmailMessage,
-  type Event,
-  type EventChange,
-  icsCalendar,
-  type MessageToEach,
-  type OrderTicket,
-  type RegisteredEvent,
+import type {
+  CancelledRegistration,
+  EmailMessage,
+  Event,
+  EventChange,
+  MessageToEach,
+  OrderTicket,
+  RegisteredEvent,
 } from '@venuta/core'
 import { toBuffer } from 'qrcode'
 import type { ReactNode } from 'react'
@@ -24,44 +23,12 @@ import {
   Text,
 } from 'react-email'
 import { sender } from '#/lib/email-sender'
+import { calendarFile, placeOf, ticketsUrl } from '#/modules/event/calendar-file'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 function eventUrl(slug: string, baseUrl: string) {
   return new URL(`/events/${slug}`, baseUrl).toString()
-}
-
-function ticketsUrl(slug: string, baseUrl: string) {
-  return new URL(`/my-tickets?event=${slug}`, baseUrl).toString()
-}
-
-type Location = Event['location']
-
-/** Where `location` is, as one line. */
-function placeOf(location: Location) {
-  return location.kind === 'online' ? location.url : `${location.venueName}, ${location.address}`
-}
-
-/** `event` as an .ics file. The same UID and a growing SEQUENCE make a calendar app update its entry. */
-function calendarFile(
-  event: Pick<
-    Event,
-    'id' | 'title' | 'description' | 'startsAt' | 'endsAt' | 'version' | 'slug' | 'location'
-  >,
-  baseUrl: string,
-) {
-  const content = icsCalendar({
-    uid: `${event.id}@${new URL(baseUrl).host}`,
-    title: event.title,
-    description: event.description,
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    location: placeOf(event.location),
-    url: ticketsUrl(event.slug, baseUrl),
-    stamp: new Date(),
-    sequence: event.version,
-  })
-  return { filename: `${event.slug}.ics`, contentType: 'text/calendar', content }
 }
 
 /** The shell every Event email shares: the Event's title and `intro`, then `children`. */

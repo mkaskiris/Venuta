@@ -698,6 +698,15 @@ export async function listTicketCodes(db: Db, shortCode: string, personId: strin
 }
 
 /**
+ * The Event with `shortCode`, with its join link, for a Person who holds an active ticket for it,
+ * while it is Published and hasn't ended. Undefined for anyone else.
+ */
+export async function findHeldEvent(db: Db, shortCode: string, personId: string) {
+  const held = await registrations.findHeldEvent(db, shortCode, personId)
+  return held && toEvent(held)
+}
+
+/**
  * Recheck the recipient after commit. Skip a stale address entirely. A null code still
  * allows the invitation, e.g. for an online Event.
  */

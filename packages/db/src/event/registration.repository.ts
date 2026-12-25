@@ -794,6 +794,42 @@ export function listTicketCodes(
     )
 }
 
+const heldEventFields = {
+  id: event.id,
+  title: event.title,
+  description: event.description,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  version: event.version,
+  shortCode: event.shortCode,
+  venueName: event.venueName,
+  venueAddress: event.venueAddress,
+  onlineUrl: event.onlineUrl,
+} as const
+
+/** The Published Event that hasn't ended for which `personId` has an active seat linked to them. */
+export async function findHeldEvent(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<RowOf<typeof heldEventFields> | undefined> {
+  const [held] = await db
+    .select(heldEventFields)
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(event.status, 'published'),
+        gt(event.endsAt, sql`now()`),
+        eq(registration.personId, personId),
+        eq(registration.status, 'active'),
+      ),
+    )
+    .limit(1)
+  return held
+}
+
 /** Active seats addressed to this recipient, limited to the Order's Registrations. */
 export function ticketsForEmail(
   db: Db,

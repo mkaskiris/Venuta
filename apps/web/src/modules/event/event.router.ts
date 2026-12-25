@@ -20,6 +20,7 @@ import {
   eventImageSlots,
   findDraftPreview,
   findEvent,
+  findHeldEvent,
   findInvoiceUrl,
   findOrgMembership,
   findPublishedEvent,
@@ -59,6 +60,7 @@ import {
 import { z } from 'zod'
 import { canManageEvents } from '#/auth/roles'
 import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
+import { calendarFile } from '#/modules/event/calendar-file'
 import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
 import {
@@ -212,6 +214,20 @@ export const event = {
     .handler(({ context, input }) =>
       listTicketCodes(context.getDb(), input.code, context.person.id),
     ),
+
+  /**
+   * GET /api/my-tickets/{code}/calendar: the calendar file of the Event with short code `code`,
+   * the same as the emailed one. Only for who holds an active ticket, as it can have the join link.
+   */
+  ticketCalendar: authed
+    .route({ method: 'GET', path: '/my-tickets/{code}/calendar' })
+    .input(z.object({ code }))
+    .handler(async ({ context, input }) => {
+      const held = await findHeldEvent(context.getDb(), input.code, context.person.id)
+      if (!held) throw new ORPCError('NOT_FOUND')
+      const { filename, contentType, content } = calendarFile(held, context.baseUrl)
+      return new File([content], filename, { type: contentType })
+    }),
 
   /** Places a free Order or starts Checkout for a paid Order. */
   register: authed
