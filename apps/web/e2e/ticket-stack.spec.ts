@@ -18,12 +18,12 @@ import { fitsViewport, settled } from './layout'
 import { codeFor } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
+import { stack, swipe } from './stack'
 
 const desktop = { width: 1280, height: 900 }
 const phone = { width: 390, height: 844 }
 const seven = ['VIP', 'Student', 'Speaker', 'Sponsor', 'Press', 'Volunteer', 'Workshop']
 
-const stack = (page: Page) => page.locator('main [data-slot=ticket-stack]').first()
 const inStack = (page: Page, name: string) =>
   stack(page).getByRole('radio', { name: new RegExp(`^${name}, `) })
 const inList = (page: Page, name: string) => panel(page).getByRole('radio', { name, exact: true })
@@ -47,21 +47,6 @@ async function expectChosen(page: Page, name: string) {
   await expect(stack(page).getByRole('radio', { checked: true })).toHaveCount(1)
   await expect(slotOf(page, name)).toHaveAttribute('data-position', '0')
   if (await panel(page).isVisible()) await expect(inList(page, name)).toBeChecked()
-}
-
-/** Drags sideways across the stack with a finger. */
-async function swipe(page: Page, to: 'left' | 'right') {
-  const box = await boxOf(stack(page))
-  const y = box.y + box.height / 2
-  const middle = box.x + box.width / 2
-  const way = to === 'left' ? -1 : 1
-  const cdp = await page.context().newCDPSession(page)
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] })
-  await touch('touchStart', middle)
-  for (const step of [20, 50, 80]) await touch('touchMove', middle + way * step)
-  await touch('touchEnd')
-  await cdp.detach()
 }
 
 test('choosing a Ticket Type pulls its ticket to the front of the stack', {

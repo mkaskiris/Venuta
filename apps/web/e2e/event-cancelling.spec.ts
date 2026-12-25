@@ -56,7 +56,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(page.getByText(/need(s)? a refund/)).toHaveCount(0)
 
   const email = await emailTo(attendee.email, 'Tech Summit was cancelled')
-  expect(email.Text).toContain(`/your-events/${slug}`)
+  expect(email.Text).toContain(`/my-tickets?event=${slug}`)
   expect(email.Text).not.toContain('The organizer handles refunds')
 
   await gotoHydrated(page, `/events/${slug}`)

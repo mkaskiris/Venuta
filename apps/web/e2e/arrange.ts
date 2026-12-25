@@ -241,6 +241,13 @@ export async function register(
   await person.rpc('event/register', { code, tickets: [{ ticketTypeId: ticket.id, ...line }] })
 }
 
+/** `person` cancels their one free ticket for the Event at URL segment `slug`. */
+export async function cancelTicket(person: ApiPerson, slug: string) {
+  const code = shortCodeOf(slug)
+  const { tickets } = await person.rpc<{ tickets: { id: string }[] }>('event/getTickets', { code })
+  await person.rpc('event/cancelRegistration', { code, registrationId: tickets[0]?.id })
+}
+
 /** What `createEvent` sets on an Event unless told otherwise. */
 const defaultEvent = {
   description: '',
