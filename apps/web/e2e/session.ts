@@ -8,13 +8,12 @@ export function newClientIp() {
 }
 
 /**
- * Gives the page its own client IP, so a rerun isn't rate limited by the last one. Only on the
- * app's own requests: on a cross-origin one the header fails CORS, so fonts and PostHog don't load.
+ * Gives the page its own client IP, so a rerun isn't rate limited by the last one. Every request
+ * carries it: adding it with `page.route` instead makes each one wait for the test and turns off the
+ * browser's cache. Another site refuses it on its own requests, so a spec that visits one removes it.
  */
 export async function setOwnClientIp(page: Page, ip = newClientIp()) {
-  await page.route('/**', (route) =>
-    route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }),
-  )
+  await page.setExtraHTTPHeaders({ 'cf-connecting-ip': ip })
 }
 
 /** Fills in and submits the sign-in form on the current page, or the one it is opening. */

@@ -1,5 +1,12 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { createOrg, invite, password, publishedEvent, signedInPerson } from './arrange'
+import {
+  createOrg,
+  invite,
+  password,
+  personWithPassword,
+  publishedEvent,
+  signedInPerson,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
@@ -9,7 +16,7 @@ const headerSignIn = (page: Page) => page.getByRole('banner').getByRole('link', 
 
 /** Ivy Invitee, who has a password, and the page inviting them to join Acme. */
 async function invitedPerson(request: APIRequestContext) {
-  const { email } = await signedInPerson(request, 'Ivy Invitee')
+  const { email } = await personWithPassword(request, 'Ivy Invitee')
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const { id } = await invite(owner, org, email, 'staff')
@@ -34,7 +41,7 @@ test('a visitor who signs in from the header of an Event page comes back to it',
   request,
 }) => {
   const slug = await publishedEvent(request, { title: 'Tech Summit' })
-  const { email } = await signedInPerson(request, 'Ada Lovelace')
+  const { email } = await personWithPassword(request, 'Ada Lovelace')
   const shot = screenshots(page)
   await setOwnClientIp(page)
 
@@ -122,7 +129,7 @@ test('the reset and sign-in pages ignore a return address on another site', asyn
   page,
   request,
 }) => {
-  const { email } = await signedInPerson(request, 'Ada Lovelace')
+  const { email } = await personWithPassword(request, 'Ada Lovelace')
   const elsewhere = `?redirect=${encodeURIComponent('https://evil.example/')}`
   await setOwnClientIp(page)
 

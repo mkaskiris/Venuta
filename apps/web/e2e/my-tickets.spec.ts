@@ -14,6 +14,7 @@ import {
   eventWithFreeTicketTypes,
   newEmail,
   password,
+  personWithPassword,
   publishEvent,
   publishedEvent,
   recordPayment,
@@ -34,7 +35,7 @@ import { screenshots } from './shots'
 import { drag, qrCode, stack, swipe } from './stack'
 
 test('a visitor signs in and returns to empty My tickets', async ({ page, request }) => {
-  const person = await signedInPerson(request, 'Ada King')
+  const person = await personWithPassword(request, 'Ada King')
   await setOwnClientIp(page)
   const shot = screenshots(page)
   await gotoHydrated(page, '/my-tickets')
@@ -749,7 +750,7 @@ test('an emailed link from before My tickets opens it with that Event in front, 
   playwright,
   baseURL,
 }) => {
-  const person = await signedInPerson(
+  const person = await personWithPassword(
     await playwright.request.newContext({ baseURL: baseURL ?? '' }),
     'Ada King',
   )

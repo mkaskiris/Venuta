@@ -19,7 +19,7 @@ export interface ApiPerson {
   upload: (path: string, input: Record<string, unknown>, png: Uint8Array) => Promise<void>
 }
 
-/** The password of every Person `signedInPerson` signs up with one. */
+/** The password of every `personWithPassword`. */
 export const password = 'correct horse battery staple'
 
 /** An email address no other test uses. */
@@ -38,7 +38,6 @@ export async function signedInPerson(
   name: string,
   ip = newClientIp(),
   email = newEmail(),
-  { withPassword = true } = {},
 ): Promise<ApiPerson> {
   const origin = test.info().project.use.baseURL ?? 'http://localhost:3000'
   const headers = { origin, 'cf-connecting-ip': ip }
@@ -75,8 +74,14 @@ export async function signedInPerson(
     }),
   )
   await post('/sign-in/email-otp', { email, otp, name })
-  if (withPassword) await rpc('password/set', { password })
   return { email, post, rpc, upload }
+}
+
+/** A `signedInPerson` who can also sign in with `password`. Hashing it is the slowest call in a test's setup. */
+export async function personWithPassword(request: APIRequestContext, name: string, email?: string) {
+  const person = await signedInPerson(request, name, undefined, email)
+  await person.rpc('password/set', { password })
+  return person
 }
 
 /**

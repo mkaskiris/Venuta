@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { newEmail, password, publishedEvent, signedInPerson } from './arrange'
+import { newEmail, password, personWithPassword, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { codeFor } from './mailpit'
 import { confirmEmail, gotoHydrated, savesWithPassword, setOwnClientIp, signIn } from './session'
@@ -101,7 +101,7 @@ test('a Person with a password who signs up again is signed in and keeps it', as
   page,
   request,
 }) => {
-  const { email } = await signedInPerson(request, 'Grace Hopper')
+  const { email } = await personWithPassword(request, 'Grace Hopper')
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, '/sign-up')
@@ -114,9 +114,7 @@ test('a Person without a password who signs up keeps their name and is offered o
   page,
   request,
 }) => {
-  const { email } = await signedInPerson(request, 'Grace Hopper', undefined, undefined, {
-    withPassword: false,
-  })
+  const { email } = await signedInPerson(request, 'Grace Hopper')
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, '/sign-up')

@@ -4,9 +4,9 @@ import {
   eventWithFreeTicketTypes,
   newEmail,
   password,
+  personWithPassword,
   publishedEvent,
   register,
-  signedInPerson,
   signInPage,
 } from './arrange'
 import { chooseTickets, panel } from './buying'
@@ -76,7 +76,7 @@ test('a Person corrects their email while signing in with a password', async ({
   page,
   request,
 }) => {
-  const { email } = await signedInPerson(request, 'Ada King')
+  const { email } = await personWithPassword(request, 'Ada King')
   await setOwnClientIp(page)
   await gotoHydrated(page, '/sign-in')
   await page.getByLabel('Password').fill(password)
@@ -89,7 +89,7 @@ test('a Person corrects their email while signing in with a password in the buyi
   request,
 }) => {
   const slug = await eventWithFreeTicketTypes(request, { names: ['Gold'] })
-  const { email } = await signedInPerson(request, 'Ada King')
+  const { email } = await personWithPassword(request, 'Ada King')
   await setOwnClientIp(page)
   await gotoHydrated(page, `/events/${slug}`)
   await chooseTickets(page, 'Gold', 1)
