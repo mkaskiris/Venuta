@@ -131,9 +131,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The adapter tests' bucket, set up as for local development. A step, since a service container
-      # can't read the setup from the compose file. It starts while the packages install.
+      # can't read the setup from the compose file. Its image downloads while the packages install; only
+      # Package tests starts it, since two starts at once fail on the container name.
       - if: matrix.shard == '1/2'
-        run: docker compose up -d --wait rustfs > /dev/null 2>&1 &
+        run: docker compose pull rustfs > /dev/null 2>&1 &
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
