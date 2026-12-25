@@ -1,6 +1,7 @@
 import { type TicketAttendee, type TicketLook, ticketAttendee } from '@venuta/core/rules'
 import { useEffect, useId, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { EmailField } from '#/components/email-field'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -116,12 +117,11 @@ export function TicketAttendees({
           value={attendee.name}
           onChange={(change) => onChange(key, { ...attendee, name: change.target.value })}
         />
-        <TextField
+        <EmailField
           name={fieldId(key, 'email')}
           label={m.attendees_email()}
-          error={problems.includes('email') ? m.auth_invalid_email() : null}
+          checked={checked}
           required
-          type="email"
           maxLength={254}
           autoComplete="off"
           value={attendee.email}

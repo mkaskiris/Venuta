@@ -5,7 +5,7 @@ import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
-import { AuthForm, EmailField, PasswordField, useAuthForm } from './auth-card'
+import { AuthEmailField, AuthForm, PasswordField, useAuthForm } from './auth-card'
 
 /**
  * What `NameAndPassword` starts with for the Person who just signed in with a code sent to `email`,
@@ -74,7 +74,7 @@ export function NameAndPassword({
         required
       />
       {/* Right above the password, where a password manager looks for the username to save with it. */}
-      <EmailField autoComplete="username" defaultValue={email} readOnly />
+      <AuthEmailField autoComplete="username" defaultValue={email} readOnly />
       <PasswordField isNew />
     </AuthForm>
   )

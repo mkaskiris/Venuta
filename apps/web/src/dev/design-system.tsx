@@ -2,6 +2,7 @@ import { ticketLooks } from '@venuta/core/rules'
 import type { VariantProps } from 'class-variance-authority'
 import { Plus } from 'lucide-react'
 import type { ComponentProps } from 'react'
+import { EmailField } from '#/components/email-field'
 import { PageHeader, PageSection } from '#/components/page-section'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
@@ -337,7 +338,7 @@ export default function DesignSystem() {
               </Headline>
             </CardHeader>
             <CardContent className="grid gap-4">
-              <TextField name="ds-card-email" label="Email" size="lg" type="email" />
+              <EmailField name="ds-card-email" label="Email" size="lg" />
               <Button size="lg">Sign in</Button>
               <Button variant="link">Email me a code instead</Button>
             </CardContent>

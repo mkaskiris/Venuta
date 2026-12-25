@@ -3,7 +3,7 @@ import { authClient, authErrorCode } from '#/auth/auth-client'
 import { TextField } from '#/components/text-field'
 import { Button } from '#/components/ui/button'
 import { m } from '#/paraglide/messages'
-import { AuthForm, EmailField, useAuthForm } from './auth-card'
+import { AuthEmailField, AuthForm, useAuthForm } from './auth-card'
 
 /** Signs in with an emailed code, which creates a Person for a new address. */
 export function CodeSignIn({
@@ -42,7 +42,6 @@ export function RequestCode({
       email: address,
       type: 'sign-in',
     })
-    if (error?.status === 400) return m.auth_invalid_email()
     if (authErrorCode(error) === 'TOO_MANY_SIGN_IN_CODES') return m.auth_too_many_codes()
     if (error) return error.status === 429 ? m.auth_too_many_attempts() : m.auth_something_wrong()
     onSent(address)
@@ -51,7 +50,7 @@ export function RequestCode({
 
   return (
     <AuthForm form={form} submitLabel={m.auth_send_code()} pendingLabel={m.auth_sending_code()}>
-      <EmailField defaultValue={email} onChange={(change) => onType?.(change.target.value)} />
+      <AuthEmailField defaultValue={email} onChange={(change) => onType?.(change.target.value)} />
     </AuthForm>
   )
 }
