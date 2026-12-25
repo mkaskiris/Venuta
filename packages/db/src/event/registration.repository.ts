@@ -702,6 +702,7 @@ const ticketFields = {
 /**
  * Buyers see their whole Orders. Other Attendees see only their own ticket.
  * `edit` is set on a Buyer's unclaimed ticket not checked in, with the email they typed for it.
+ * `paidCents` and `refundedCents` are its Order's, for the Buyer only.
  */
 export async function listVisibleTickets(
   db: Db,
@@ -713,6 +714,8 @@ export async function listVisibleTickets(
     orgId: string
     joinLink: string | null
     invoiced: boolean
+    paidCents: number | null
+    refundedCents: number | null
     own: boolean
     edit: { version: number; email: string | null } | null
   })[]
@@ -727,6 +730,14 @@ export async function listVisibleTickets(
       orgId: event.organizationId,
       joinLink: sql<string | null>`case when ${active} and ${claimed} then ${event.onlineUrl} end`,
       invoiced: sql<boolean>`${bought} and ${payment.providerInvoiceId} is not null`,
+      paidCents: sql<
+        number | null
+      >`case when ${bought} and ${payment.status} = 'succeeded' then ${payment.amountCents} end`.mapWith(
+        Number,
+      ),
+      refundedCents: sql<
+        number | null
+      >`case when ${bought} then ${succeededRefundCents(payment)} end`.mapWith(Number),
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
       editable: sql<boolean>`${active} and ${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,

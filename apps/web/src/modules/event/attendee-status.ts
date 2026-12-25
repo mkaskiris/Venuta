@@ -37,7 +37,7 @@ export function canCancelAttendee(status: Status): boolean {
   }
 }
 
-/** How the attendee list names where a paid Order's money stands; null for a Registration with no payment. */
+/** How the attendee list and My tickets name where a paid Order's money stands; null for a Registration with no payment. */
 export function paymentLabel(payment: Attendee['payment'], currency: Currency): string | null {
   if (!payment) return null
   switch (payment.status) {

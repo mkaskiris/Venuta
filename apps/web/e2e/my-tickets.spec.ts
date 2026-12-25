@@ -17,6 +17,7 @@ import {
   publishEvent,
   publishedEvent,
   recordPayment,
+  recordRefund,
   register,
   registerAsSold,
   signedInPerson,
@@ -240,6 +241,46 @@ test('cancelled tickets, Cancelled Events and Orders for others are listed below
   await expect(openTicket(page).getByRole('link', { name: 'View invoice' })).toBeVisible()
   await settled(page)
   await shot('cancelled-invoice')
+})
+
+test('a Buyer sees how much of a cancelled Event was refunded, before and after it ends', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const buyer = await signInPage(page, 'Ada King')
+  const slug = await createEvent(owner, org, { title: 'Winter Gala' })
+  await publishEvent(owner, org, slug)
+  await registerAsSold(buyer, slug, { status: 'active', priceCents: 12100 })
+  await recordPayment(buyer, {
+    accountId: 'acct_e2e',
+    paymentId: `pi_${crypto.randomUUID()}`,
+    amountCents: 12100,
+  })
+  await cancelEvent(owner, org, slug)
+  await recordRefund(buyer, slug, 5000)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  const order = page.getByText('€121.00 ·')
+  await expect(order).toHaveText('€121.00 · Partly refunded (€50.00)')
+  await order.scrollIntoViewIfNeeded()
+  await settled(page)
+  await shot('partly-refunded')
+
+  await recordRefund(buyer, slug, 7100)
+  await page.reload()
+  await expect(order).toHaveText('€121.00 · Refunded')
+  await order.scrollIntoViewIfNeeded()
+  await settled(page)
+  await shot('refunded')
+
+  await endEvent(slug)
+  await gotoHydrated(page, `/my-tickets?event=${slug}&tab=past`)
+  await expect(openTicket(page).getByText('€121.00 ·')).toHaveText('€121.00 · Refunded')
+  await openTicket(page).getByText('€121.00 ·').scrollIntoViewIfNeeded()
+  await settled(page)
+  await shot('refunded-past')
 })
 
 test('a collection longer than a page loads more on request', async ({ page, request }) => {

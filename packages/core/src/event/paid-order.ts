@@ -1,11 +1,16 @@
-/**
- * Where a paid Order's money stands, as one of its Registrations shows it:
- * refunded once its succeeded refunds cover the payment; below that, a
- * cancelled Registration needs a refund while those refunds are less than the
- * prices of the Order's cancelled Registrations (`cancelledCents`), else
- * partly refunded, refund failed when its only refunds failed, or paid.
- * A pending refund counts for nothing until it succeeds.
- */
+/** Whether a paid Order's money came back; only succeeded refunds count. */
+export function refundedOrderOf(payment: { amountCents: number; refundedCents: number | null }) {
+  const refundedCents = payment.refundedCents ?? 0
+  const status =
+    refundedCents >= payment.amountCents
+      ? 'refunded'
+      : refundedCents > 0
+        ? 'partly_refunded'
+        : 'paid'
+  return { status, refundedCents } as const
+}
+
+/** The organizer's view of it, as one Registration shows it: also says when a refund is due or failed. */
 export function paidOrderOf(
   payment: {
     amountCents: number
@@ -15,17 +20,15 @@ export function paidOrderOf(
   },
   registration: 'pending' | 'active' | 'cancelled',
 ) {
-  const refundedCents = payment.refundedCents ?? 0
+  const { status: returned, refundedCents } = refundedOrderOf(payment)
   const status =
-    refundedCents >= payment.amountCents
-      ? 'refunded'
-      : registration === 'cancelled' && refundedCents < payment.cancelledCents
-        ? 'needs_refund'
-        : refundedCents > 0
-          ? 'partly_refunded'
-          : payment.refundFailed
-            ? 'refund_failed'
-            : 'paid'
+    returned !== 'refunded' &&
+    registration === 'cancelled' &&
+    refundedCents < payment.cancelledCents
+      ? 'needs_refund'
+      : returned === 'paid' && payment.refundFailed
+        ? 'refund_failed'
+        : returned
   return { status, refundedCents } as const
 }
 

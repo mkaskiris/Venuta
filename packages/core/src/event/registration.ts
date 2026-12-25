@@ -16,7 +16,7 @@ import {
   type OrderTickets,
   type TicketAttendee,
 } from './order-input.ts'
-import { checksCreditNote, paidOrderOf } from './paid-order.ts'
+import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
 import { vatAmountCents } from './vat.ts'
 
@@ -671,17 +671,23 @@ export async function listVisibleTickets(
   const supportEmail = rows[0] ? await supportEmailOf(db, rows[0].orgId) : null
   const joinLink = rows.find((row) => row.joinLink)?.joinLink ?? null
   const invoices = new Map<string, string>()
-  const tickets = rows.map(({ orgId: _, joinLink: __, invoiced, ...ticket }) => {
-    if (invoiced && ticket.orderId && !invoices.has(ticket.orderId))
-      invoices.set(ticket.orderId, ticket.id)
-    return ticket
-  })
+  const payments = new Map<string, ReturnType<typeof refundedOrderOf>>()
+  const tickets = rows.map(
+    ({ orgId: _, joinLink: __, invoiced, paidCents, refundedCents, ...ticket }) => {
+      if (invoiced && ticket.orderId && !invoices.has(ticket.orderId))
+        invoices.set(ticket.orderId, ticket.id)
+      if (paidCents !== null && ticket.orderId)
+        payments.set(ticket.orderId, refundedOrderOf({ amountCents: paidCents, refundedCents }))
+      return ticket
+    },
+  )
   return {
     tickets,
     supportEmail,
     joinLink,
     checkout,
     invoices: Array.from(invoices, ([orderId, registrationId]) => ({ orderId, registrationId })),
+    payments: Array.from(payments, ([orderId, payment]) => ({ orderId, ...payment })),
   }
 }
 
