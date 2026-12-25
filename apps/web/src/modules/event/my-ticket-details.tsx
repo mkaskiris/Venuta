@@ -3,8 +3,9 @@ import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { StatusText } from '#/components/ui/status-text'
+import { directionsUrl } from '#/modules/event/directions'
 import { ordersOf, type TicketsPage } from '#/modules/event/event-tickets'
-import type { PersonalEvent } from '#/modules/event/personal-events'
+import { isLive, type PersonalEvent } from '#/modules/event/personal-events'
 import { priceLabel } from '#/modules/event/price'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -36,6 +37,7 @@ export function MyTicketDetails({
   const active = details?.tickets.filter((ticket) => !ticket.cancelled) ?? []
   const [only] = active
   const type = active.length === 1 && only ? only.ticketType : front.ticketType
+  const usable = isLive(front)
   const unpaid = details?.checkout?.status === 'pending'
   return (
     <>
@@ -67,7 +69,27 @@ export function MyTicketDetails({
             </Link>
           </Button>
         ) : null}
-        {turnButton}
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {turnButton}
+          {usable && front.venueName !== null ? (
+            <Button asChild variant="outline" size="lg">
+              <a
+                href={directionsUrl(front.venueName, front.venueAddress ?? '')}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {m.my_tickets_directions()}
+              </a>
+            </Button>
+          ) : null}
+          {usable && front.status === 'attending' ? (
+            <Button asChild variant="outline" size="lg">
+              <a href={`/api/my-tickets/${front.shortCode}/calendar`} download>
+                {m.my_tickets_add_to_calendar()}
+              </a>
+            </Button>
+          ) : null}
+        </div>
       </div>
       <dl className={facts}>
         <Fact label={m.events_public_when()}>

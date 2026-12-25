@@ -415,6 +415,8 @@
   "my_tickets_finish_paying": "Finish paying",
   "my_tickets_order": "Order",
   "my_tickets_questions": "Questions?",
+  "my_tickets_directions": "Directions",
+  "my_tickets_add_to_calendar": "Add to calendar",
   "my_tickets_loading": "Loading your tickets…",
   "replacement_ticket_subject": "Your new ticket code for {title}",
   "replacement_ticket_intro": "Show this new code at the entrance to {title}. Earlier codes for this ticket no longer work.",

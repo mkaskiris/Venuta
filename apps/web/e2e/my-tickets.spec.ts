@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
@@ -102,6 +103,8 @@ test('the collection has a ticket of each past Event, which turns over to its st
     await expect(openTicket(page).getByRole('region', { name: 'Tickets' })).toBeVisible()
     await settled(page)
     await fitsViewport(page)
+    await expect(directions(page)).toHaveCount(0)
+    await expect(addToCalendar(page)).toHaveCount(0)
     await shot('large')
     const { x, y } = await boxOf(largeTicket(page))
     await page.mouse.click(x + 100, y + 200)
@@ -386,7 +389,80 @@ test('cancelled tickets and Cancelled Events are listed below the stack, without
   await expect(tickets.getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /QR code/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: /^Winter Gala/ })).toBeVisible()
+  await expect(directions(page)).toHaveCount(0)
+  await expect(addToCalendar(page)).toHaveCount(0)
   await shot('cancelled-event')
+
+  await list.getByRole('link', { name: 'Design Assembly' }).click()
+  await expect(page.getByRole('heading', { name: 'Design Assembly' })).toBeVisible()
+  await expect(tickets).toContainText('Ticket cancelled')
+  await expect(directions(page)).toHaveCount(0)
+  await expect(addToCalendar(page)).toHaveCount(0)
+  await shot('cancelled-ticket')
+})
+
+const directions = (page: Page) => page.getByRole('link', { name: 'Directions' })
+const addToCalendar = (page: Page) => page.getByRole('link', { name: 'Add to calendar' })
+
+test('Directions opens a map of the venue, and Add to calendar downloads the Event', async ({
+  page,
+  request,
+  context,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  await register(await signInPage(page, 'Ada King'), slug)
+  const mapRequests: string[] = []
+  // Answered here, so the test never reaches Google.
+  await context.route(/google/, (route) => {
+    mapRequests.push(route.request().url())
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Map</h1>' })
+  })
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/my-tickets')
+  await expect(page.getByRole('button', { name: 'Show QR code' }).first()).toBeEnabled()
+  await expect(directions(page)).toBeVisible()
+  await shot('details')
+
+  const downloading = page.waitForEvent('download')
+  await addToCalendar(page).click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toBe(`${slug}.ics`)
+  const file = (await readFile(await download.path(), 'utf8')).replaceAll('\r\n ', '')
+  expect(file).toContain('SUMMARY:Tech Summit')
+  expect(file).toContain('DTSTART:20990520T060000Z')
+  expect(file).toContain('LOCATION:Megaron\\, Vasilissis Sofias\\, Athens')
+  expect(file).toContain(`/my-tickets?event=${slug}`)
+
+  expect(mapRequests).toEqual([])
+  const opening = page.waitForEvent('popup')
+  await directions(page).click()
+  const map = await opening
+  await expect(map.getByRole('heading', { name: 'Map' })).toBeVisible()
+  const { hostname, searchParams } = new URL(map.url())
+  expect(hostname).toBe('www.google.com')
+  expect(searchParams.get('query')).toBe('Megaron, Vasilissis Sofias, Athens')
+  await expect(page).toHaveURL('/my-tickets')
+})
+
+test('an online Event has no Directions, and its calendar file has the join link', async ({
+  page,
+  request,
+}) => {
+  const url = 'https://meet.example.com/summit'
+  const slug = await publishedEvent(request, {
+    title: 'Tech Summit',
+    location: { kind: 'online', url },
+  })
+  await register(await signInPage(page, 'Ada King'), slug)
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/my-tickets')
+  await expect(page.getByRole('link', { name: url })).toBeVisible()
+  await expect(directions(page)).toHaveCount(0)
+  await shot('online')
+  const downloading = page.waitForEvent('download')
+  await addToCalendar(page).click()
+  const file = await readFile(await (await downloading).path(), 'utf8')
+  expect(file).toContain(`LOCATION:${url}`)
 })
 
 /** Three upcoming Events of one Org, not registered in date order, each with one ticket of `person`. */
