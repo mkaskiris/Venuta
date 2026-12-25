@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { ordersOf, type TicketsPage } from '#/modules/event/event-tickets'
 import type { PersonalEvent } from '#/modules/event/personal-events'
@@ -16,6 +15,7 @@ import { m } from '#/paraglide/messages'
  */
 export function MyTicketDetails({
   front,
+  heading,
   details,
   failed,
   returning,
@@ -23,6 +23,7 @@ export function MyTicketDetails({
   children,
 }: {
   front: PersonalEvent
+  heading: ReactNode
   details: TicketsPage | undefined
   failed: boolean
   /** Whether Stripe just sent the Buyer back after paying. */
@@ -52,7 +53,7 @@ export function MyTicketDetails({
             {active.length > 1 ? m.registration_count({ count: active.length }) : type}
           </span>
         </div>
-        <Headline as="h2">{front.title}</Headline>
+        {heading}
         {unpaid ? (
           // Only Stripe's return after paying names the Order; on any other visit it may be unpaid.
           <output className="block">

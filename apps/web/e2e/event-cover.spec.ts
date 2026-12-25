@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { redPng } from '@venuta/core/testing'
 import {
   addMember,
+  cancelTicket,
   createEvent,
   createOrg,
   endEvent,
@@ -262,7 +263,7 @@ test('staff see the cover and the banner but cannot change them', async ({ page,
   await shot('read-only')
 })
 
-test('an attendee sees covers beside the titles of their past Events', async ({
+test('an attendee sees covers beside the titles of their other past Events', async ({
   page,
   request,
 }) => {
@@ -287,6 +288,7 @@ test('an attendee sees covers beside the titles of their past Events', async ({
   for (const slug of [covered, plain]) {
     await publishEvent(owner, org, slug)
     await register(attendee, slug)
+    await cancelTicket(attendee, slug)
     await endEvent(slug)
   }
   const shot = screenshots(page)

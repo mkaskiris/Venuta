@@ -582,16 +582,14 @@ export async function findCheckoutOrder(
   return found ?? null
 }
 
-type PersonalStatus =
-  | 'attending'
-  | 'others'
-  | 'pending'
-  | 'ticket_cancelled'
-  | 'cancelled'
-  | 'checked_in'
+type PersonalStatus = 'attending' | 'others' | 'pending' | 'ticket_cancelled' | 'cancelled'
 
-/** `home` has only live tickets of Published Events; one `shortCode` is that Event, ended or not. */
-type PersonalSection = 'home' | 'upcoming' | 'past' | { shortCode: string }
+/**
+ * `home` has only live tickets of Published Events; one `shortCode` is that Event, ended or not.
+ * An ended Event is in the `collection` when it took place and the Person holds an active ticket
+ * for it, and else in `otherPast`.
+ */
+type PersonalSection = 'home' | 'upcoming' | 'collection' | 'otherPast' | { shortCode: string }
 
 export async function listOfPerson(
   db: Db,
@@ -610,7 +608,7 @@ export async function listOfPerson(
       }
   >
 > {
-  const past = section === 'past'
+  const past = section === 'collection' || section === 'otherPast'
   const one = typeof section === 'object' ? section.shortCode : undefined
   const active = eq(registration.status, 'active')
   const held = eq(registration.personId, personId)
@@ -631,6 +629,12 @@ export async function listOfPerson(
       section === 'upcoming' || one !== undefined ? pendingOrderOf(personId) : undefined,
     ),
   )
+  const status = sql<PersonalStatus>`case
+      when ${event.status} = 'cancelled' then 'cancelled'
+      when bool_or(${active} and ${held}) then 'attending'
+      when bool_or(${active}) then 'others'
+      when bool_or(${registration.status} = 'pending') then 'pending'
+      else 'ticket_cancelled' end`
   // The Person's own ticket, or else the first of their Orders, as `listVisibleTickets` orders them.
   const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${ticketType.name}, ${registration.id}`
   const direction = past ? desc : asc
@@ -657,13 +661,7 @@ export async function listOfPerson(
       look: sql<
         typeof ticketType.$inferSelect.look
       >`(array_agg(${ticketType.look} order by ${inFront}))[1]`,
-      status: sql<PersonalStatus>`case
-      when ${event.status} = 'cancelled' then 'cancelled'
-      when ${event.endsAt} <= now() and bool_or(${active} and ${held} and ${checkedIn}) then 'checked_in'
-      when bool_or(${active} and ${held}) then 'attending'
-      when bool_or(${active}) then 'others'
-      when bool_or(${registration.status} = 'pending') then 'pending'
-      else 'ticket_cancelled' end`,
+      status,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -678,6 +676,13 @@ export async function listOfPerson(
       ),
     )
     .groupBy(event.id)
+    .having(
+      past
+        ? section === 'collection'
+          ? eq(status, 'attending')
+          : ne(status, 'attending')
+        : undefined,
+    )
     .orderBy(direction(event.startsAt), direction(event.id))
     .limit(limit + 1)
   return toPage(rows, limit)
@@ -721,7 +726,7 @@ export async function listVisibleTickets(
       ...ticketFields,
       orgId: event.organizationId,
       joinLink: sql<string | null>`case when ${active} and ${claimed} then ${event.onlineUrl} end`,
-      invoiced: sql<boolean>`${active} and ${bought} and ${payment.providerInvoiceId} is not null`,
+      invoiced: sql<boolean>`${bought} and ${payment.providerInvoiceId} is not null`,
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
       editable: sql<boolean>`${active} and ${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,

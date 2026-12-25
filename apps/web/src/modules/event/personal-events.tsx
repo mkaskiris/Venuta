@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
+import { Ticket } from './ticket'
 import { formatInZone } from './wall-clock'
 
 type Items = PersonalEvent[]
@@ -13,13 +14,32 @@ const labels = {
   others: m.my_tickets_others,
   cancelled: m.events_status_cancelled,
   ticket_cancelled: m.registration_ticket_cancelled,
-  checked_in: m.attendees_attendance_checked_in,
 }
 
-/** Past and cancelled Events as a plain list. Each one opens its tickets. */
-export function PersonalEvents({ items }: { items: Items }) {
+function stampOf({ status }: PersonalEvent) {
+  if (status === 'pending') return m.my_tickets_unpaid()
+  return status === 'cancelled' || status === 'ticket_cancelled' ? m.my_tickets_cancelled() : null
+}
+
+/** The Event's ticket to show in front, stamped when it can't be used. */
+export function PersonalTicket({ item }: { item: PersonalEvent }) {
   return (
-    <ul className="divide-y">
+    <Ticket
+      look={item.look}
+      orgName={item.orgName}
+      ticketType={item.ticketType}
+      startsAt={item.startsAt}
+      timeZone={item.timeZone}
+      bannerUrl={item.bannerUrl}
+      stamp={stampOf(item)}
+    />
+  )
+}
+
+/** Events without a ticket to show, as a plain list. Each one opens its tickets on the `tab`. */
+export function PersonalEvents({ items, tab }: { items: Items; tab?: 'past' }) {
+  return (
+    <ul className="w-full divide-y">
       {items.map((event) => (
         <li key={event.shortCode} className="flex gap-4 py-3 wrap-anywhere">
           <div className="w-24 shrink-0 sm:w-36">
@@ -30,8 +50,9 @@ export function PersonalEvents({ items }: { items: Items }) {
               <Link
                 className="font-semibold"
                 to="/my-tickets"
-                search={{ event: event.slug }}
+                search={{ ...(tab ? { tab } : {}), event: event.slug }}
                 preload={false}
+                resetScroll={!tab}
               >
                 {event.title}
               </Link>
