@@ -30,7 +30,6 @@ import {
   CardRow,
   CardRows,
   CardTitle,
-  StubPanel,
 } from '#/components/ui/card'
 import {
   Dialog,
@@ -367,8 +366,8 @@ export default function DesignSystem() {
       </PageSection>
 
       <PageSection
-        title="Card and StubPanel"
-        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. StubPanel is an Aurora ticket on its side. The organizer pages use the compact size, with their lists in CardRows."
+        title="Card"
+        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. The organizer pages use the compact size, with their lists in CardRows."
       >
         <div className="grid items-start gap-8 md:grid-cols-2">
           <Card>
@@ -388,9 +387,6 @@ export default function DesignSystem() {
               </p>
             </CardFooter>
           </Card>
-          <StubPanel barcode>
-            <p className="text-center font-ticket text-5xl uppercase">13 Feb</p>
-          </StubPanel>
           <Card>
             <CardHeader>
               <CardTitle>CardTitle</CardTitle>

@@ -20,7 +20,6 @@ export { type EventImageSlot, eventImageSlots } from './event/event-image-slot.t
 export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
 export {
   type EventStatus,
-  nextStatus,
   type StatusTarget,
   statusTargets,
 } from './event/event-status.ts'
