@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { redPng } from '@venuta/core/testing'
 import {
   addTicketType,
   createEvent,
@@ -429,6 +430,50 @@ test.describe('on a 390px phone', () => {
     await expect(sheet).toHaveCount(0)
     await expect(panel(page)).toBeVisible()
   })
+
+  for (const { uploaded, banner } of [
+    { uploaded: 'no banner', banner: undefined },
+    { uploaded: 'a banner', banner: redPng },
+  ]) {
+    test(`the small ticket of the buying steps fits its date and the longest time, with ${uploaded}`, async ({
+      page,
+      request,
+    }) => {
+      const slug = await eventWithFreeTicketTypes(request, {
+        banner,
+        startsAt: '2099-01-20T10:30',
+        endsAt: '2099-01-20T17:00',
+        timeZone: 'Australia/Adelaide',
+      })
+      const shot = screenshots(page)
+      await gotoHydrated(page, `/events/${slug}`)
+      await page.getByRole('button', { name: 'Get ticket' }).click()
+      await panel(page).getByRole('button', { name: 'Continue · Free' }).click()
+      await expect(
+        panel(page).getByRole('heading', { name: 'How do you want to continue?' }),
+      ).toBeFocused()
+      await page.evaluate(() => document.fonts.ready)
+      await settled(page)
+      await shot('small-ticket')
+
+      const ticket = page
+        .getByRole('dialog', { name: 'Tickets' })
+        .locator('[data-position="0"] [data-slot=ticket]')
+      const box = (text: string) => boxOf(ticket.getByText(text, { exact: true }))
+      const edge = await boxOf(ticket)
+      const top = await boxOf(ticket.locator('p').first())
+      const bottom = await boxOf(ticket.locator('p').last())
+      const day = await box('20')
+      const month = await box('Jan')
+      const time = await box('10:30 AM GMT+10:30')
+      expect(edge.width).toBe(112)
+      expect(day.y).toBeGreaterThanOrEqual(top.y + top.height)
+      expect(month.y + month.height).toBeLessThanOrEqual(bottom.y)
+      expect(time.x).toBeGreaterThanOrEqual(bottom.x)
+      expect(time.x + time.width).toBeLessThanOrEqual(bottom.x + bottom.width)
+    })
+  }
+
   test('a guest signs in with a code inside the open sheet and registers', async ({
     page,
     request,

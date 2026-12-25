@@ -189,12 +189,15 @@ export async function eventWithFreeTicketTypes(
     names = ['VIP'],
     cover,
     banner,
-    namedTickets = false,
+    ...event
   }: {
     names?: string[]
     cover?: Uint8Array | undefined
     banner?: Uint8Array | undefined
     namedTickets?: boolean
+    startsAt?: string
+    endsAt?: string
+    timeZone?: string
   } = {},
 ) {
   const owner = await signedInPerson(request, 'Owner')
@@ -203,7 +206,7 @@ export async function eventWithFreeTicketTypes(
     title: 'Tech Summit',
     category: 'Conference',
     description: 'Talks and workshops.',
-    namedTickets,
+    ...event,
   })
   for (const name of names) {
     await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })
@@ -211,8 +214,8 @@ export async function eventWithFreeTicketTypes(
   for (const [slot, image] of Object.entries({ cover, banner })) {
     if (!image) continue
     const { version } = await getEvent(owner, org, slug)
-    const event = { orgSlug: org.slug, code: shortCodeOf(slug), version }
-    await owner.upload('event/setImage', { ...event, slot }, image)
+    const target = { orgSlug: org.slug, code: shortCodeOf(slug), version }
+    await owner.upload('event/setImage', { ...target, slot }, image)
   }
   await publishEvent(owner, org, slug)
   return slug
