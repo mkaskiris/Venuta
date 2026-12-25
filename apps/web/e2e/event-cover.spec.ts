@@ -184,7 +184,10 @@ test('closing the crop gives the focus back to the button that opened it', async
   await expect(upload).toBeFocused()
 
   await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
-  await cropper(page).getByRole('button', { name: 'Apply' }).press('Enter')
+  const apply = cropper(page).getByRole('button', { name: 'Apply' })
+  // Unlike a click, press doesn't wait for the button to be enabled.
+  await expect(apply).toBeEnabled()
+  await apply.press('Enter')
   await expect(preview(page)).toBeVisible()
   await expect(replace).toBeFocused()
   await imagesDrawn(page)
