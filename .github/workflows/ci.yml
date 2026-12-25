@@ -123,9 +123,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: node .claude/skills/venuta-mode/scripts/adr-status.mjs
 
-  e2e:
+  e2e-shard:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    strategy:
+      # One half failing must not hide what fails in the other.
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Browsers and their system libraries come preinstalled; keep the tag at
@@ -159,10 +164,23 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
-      - run: pnpm --filter @venuta/web e2e
+      - run: pnpm --filter @venuta/web e2e --shard=${{ matrix.shard }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ strategy.job-index }}
           path: apps/web/test-results/
           retention-days: 7
+
+  # The ruleset requires a check named `e2e`. It always runs, because a skipped job counts as passed.
+  e2e:
+    needs: [changes, e2e-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CODE: ${{ needs.changes.outputs.code }}
+          SHARDS: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "code=$CODE shards=$SHARDS"
+          [ "$SHARDS" = success ] || { [ "$CODE" = false ] && [ "$SHARDS" = skipped ]; }
