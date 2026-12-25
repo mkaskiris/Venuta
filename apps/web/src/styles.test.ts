@@ -11,7 +11,7 @@ const textOn = {
   popover: ['popover-foreground', 'foreground', 'muted-foreground', 'destructive'],
   muted: ['foreground', 'muted-foreground', ...statuses],
   'card muted': ['foreground', 'muted-foreground', ...statuses],
-  'popover muted': ['foreground', 'muted-foreground'],
+  'popover muted': ['foreground', 'muted-foreground', 'destructive'],
   accent: ['accent-foreground', 'muted-foreground'],
   'card accent': ['accent-foreground', 'muted-foreground'],
   'popover accent': ['accent-foreground', 'muted-foreground'],

@@ -2,6 +2,7 @@ import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { canManageEvents } from '#/auth/roles'
 import { LoadMore } from '#/components/load-more'
+import { OrganizerPage } from '#/components/page-section'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Headline } from '#/components/ui/headline'
@@ -34,7 +35,7 @@ function OrgEvents() {
   const items = events.data?.pages.flatMap((page) => page.items)
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8">
+    <OrganizerPage>
       <header className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <Headline size="compact">{m.events_title()}</Headline>
@@ -88,6 +89,6 @@ function OrgEvents() {
       <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>
-    </main>
+    </OrganizerPage>
   )
 }
