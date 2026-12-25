@@ -499,7 +499,6 @@ test('a Person who removes their photo is on the page’s heading, and stays in 
   await shot('photo-removed')
 
   await headline.fill('  Rear admiral ')
-  await expect(page.getByRole('heading', { level: 1 })).not.toHaveAttribute('tabindex')
   const save = await holdRequest(page, '**/api/rpc/profile/update')
   await headline.press('Enter')
   await expect(button(page, 'Saving…')).toBeVisible()

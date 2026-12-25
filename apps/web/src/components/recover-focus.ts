@@ -10,16 +10,9 @@ function partsAround(control: Element) {
 
 /** Returns whether `heading` took the focus: a hidden one can't. */
 function focusHeading(heading: HTMLElement) {
-  const focusable = heading.hasAttribute('tabindex')
-  if (!focusable) heading.tabIndex = -1
+  if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
   heading.focus({ preventScroll: true })
-  const focused = document.activeElement === heading
-  if (!focusable) {
-    const restore = () => heading.removeAttribute('tabindex')
-    if (focused) heading.addEventListener('blur', restore, { once: true })
-    else restore()
-  }
-  return focused
+  return document.activeElement === heading
 }
 
 /**
