@@ -1,11 +1,11 @@
-import { password, signedInPerson, signInPage } from './arrange'
+import { password, personWithPassword, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
 import { gotoHydrated, refocus, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page, request }) => {
-  const { email } = await signedInPerson(request, 'Grace Hopper')
+  const { email } = await personWithPassword(request, 'Grace Hopper')
   const shot = screenshots(page)
   await setOwnClientIp(page)
 

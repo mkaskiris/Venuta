@@ -20,9 +20,19 @@ export async function scan(image: Locator) {
     const context = canvas.getContext('2d')
     if (!context) throw new Error('No canvas context')
     context.drawImage(img, 0, 0, width, height)
-    return { pixels: Array.from(context.getImageData(0, 0, width, height).data), width, height }
+    return {
+      pixels: Array.from(context.getImageData(0, 0, width, height).data, (byte) =>
+        String.fromCharCode(byte),
+      ).join(''),
+      width,
+      height,
+    }
   })
-  const code = jsQR(new Uint8ClampedArray(pixels), width, height)
+  const code = jsQR(
+    Uint8ClampedArray.from(pixels, (byte) => byte.charCodeAt(0)),
+    width,
+    height,
+  )
   if (!code) throw new Error('Unreadable ticket code')
   return code.data
 }

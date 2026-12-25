@@ -133,6 +133,14 @@ async function expectTermsAgreement(page: Page, url: string) {
 // Stripe's pages are slow, and more so while another worktree runs its own suite.
 test.beforeEach(() => test.slow())
 
+// Stripe refuses requests with the header `setOwnClientIp` puts on every one.
+test.beforeEach(({ page }) =>
+  page.route(/^https:/, (route) => {
+    const { 'cf-connecting-ip': _, ...headers } = route.request().headers()
+    return route.continue({ headers })
+  }),
+)
+
 test('a guest buys three paid tickets with an emailed code and one Stripe Checkout', async ({
   page,
   request,
@@ -462,6 +470,7 @@ test('a signed-out buyer opening the invoice link in their email signs in first,
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
   const { slug } = await paidEvent(request, accountId ?? '')
   const buyer = await signInPage(page, 'Ada Attendee')
+  await buyer.rpc('password/set', { password })
   await buyInvoiced(page, request, { slug, accountId: accountId ?? '' })
   const link = await invoiceLinkInEmailTo(buyer.email)
   const shot = screenshots(page)

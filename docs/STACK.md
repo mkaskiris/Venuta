@@ -107,7 +107,7 @@ One Cloudflare account; staging and production are separate Workers; all deploys
 
 ### CI (GitHub Actions)
 
-- **Every push to a PR** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers. `verify` also starts the compose file's RustFS; Playwright uses an in-memory stand-in (`apps/web/e2e/image-store.mjs`), as does any run without `S3_ENDPOINT`. Required to merge, on a branch up to date with `main`, so `main` gets only tested commits.
+- **Every push to a PR** (`.github/workflows/ci.yml`): `pnpm verify`, and Playwright (Chromium) against the built app, both on Postgres and Mailpit service containers and split into about ten jobs, so two PRs fit GitHub's 20 at once; the `verify` and `e2e` jobs only collect the results. `unit` also starts the compose file's RustFS; Playwright uses an in-memory stand-in (`apps/web/e2e/image-store.mjs`), as does any run without `S3_ENDPOINT`. Required to merge, on a branch up to date with `main`, so `main` gets only tested commits.
 - **Planned, PR labelled `ready`:** Neon preview branch → migrate → deploy preview Worker → Playwright against it.
 - **Planned, push to `main`:** migrate staging → deploy staging → smoke tests → delete the PR's preview branch and Worker.
 - **`v*` tag:** rehearse migrations on `migrate-check-*` → migrate prod → deploy prod → wait for `/api/health` to report the tag → smoke tests → GitHub Release.

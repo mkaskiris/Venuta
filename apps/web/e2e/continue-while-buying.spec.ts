@@ -4,9 +4,9 @@ import {
   eventWithFreeTicketTypes,
   newEmail,
   password,
+  personWithPassword,
   priceTicketTypes,
   register,
-  signedInPerson,
 } from './arrange'
 import { chooseTickets, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
@@ -120,7 +120,7 @@ test('a Person signs in with their password while buying, after a wrong one', as
   request,
 }) => {
   const slug = await summit(request)
-  const person = await signedInPerson(request, 'Ada King')
+  const person = await personWithPassword(request, 'Ada King')
   const shot = screenshots(page)
   await page.setViewportSize(phone)
   await chooseSignedOut(page, slug, ['Standard'], '€95.00')
@@ -159,7 +159,7 @@ test('a Person signs in with a code instead of their password while buying', asy
   request,
 }) => {
   const slug = await summit(request)
-  const person = await signedInPerson(request, 'Ada King')
+  const person = await personWithPassword(request, 'Ada King')
   const shot = screenshots(page)
   await chooseSignedOut(page, slug, ['Gold'], '€95.00')
   await button(page, 'Sign in').click()
@@ -250,7 +250,7 @@ test('a Person who turns out to be registered sees it, and keeps the free ticket
   request,
 }) => {
   const slug = await summit(request)
-  const person = await signedInPerson(request, 'Ada King')
+  const person = await personWithPassword(request, 'Ada King')
   await register(person, slug)
   const shot = screenshots(page)
   await chooseSignedOut(page, slug, ['General admission', 'Gold'], '€95.00')
@@ -274,7 +274,7 @@ test('a Person who turns out to have an unfinished payment sees it, also when th
   request,
 }) => {
   const slug = await summit(request)
-  const person = await signedInPerson(request, 'Ada King')
+  const person = await personWithPassword(request, 'Ada King')
   await arrangePendingCheckout(person, slug, 9500)
   const shot = screenshots(page)
   await chooseSignedOut(page, slug, ['Standard'], '€95.00')

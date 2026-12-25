@@ -43,24 +43,10 @@ jobs:
             echo code=true >> "$GITHUB_OUTPUT"
           fi
 
-  verify:
+  checks:
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: venuta
-          POSTGRES_PASSWORD: venuta
-          POSTGRES_DB: venuta
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U venuta -d venuta"
-          --health-interval 2s --health-timeout 3s --health-retries 20
-      mailpit:
-        image: axllent/mailpit:latest
-        ports: ['8025:8025']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -69,10 +55,18 @@ jobs:
           node-version: 22
           # A docs-only run skips install, so on a cache miss the cache save finds no store and fails.
           cache: ${{ needs.changes.outputs.code == 'true' && 'pnpm' || '' }}
+      # pnpm's record that this lockfile passed the supply-chain rules, which it otherwise checks over
+      # the network on every install. It names the lockfile's hash and the rules, so neither can change
+      # unchecked.
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pnpm/lockfile-verified.jsonl
+          key: lockfile-verified-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - id: install
         if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
-      # The checks of `pnpm verify`, one step each so a run names what failed. Each runs
+      # The checks of `pnpm verify` but its tests, one step each so a run names what failed. Each runs
       # after an earlier one fails, except knip, which needs Build. A docs-only change
       # skips install and all but the two that need no packages, which call node
       # because pnpm 11 installs before a script.
@@ -92,21 +86,6 @@ jobs:
       - name: knip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm knip
-      # The adapter tests' bucket, set up as for local development. A step, since a service container
-      # can't read the setup from the compose file.
-      - name: RustFS
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: docker compose up -d --wait rustfs
-      - name: Test
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm test
-        env:
-          S3_ENDPOINT: http://localhost:9000
-          S3_REGION: us-east-1
-          S3_BUCKET: venuta
-          S3_ACCESS_KEY_ID: venuta
-          S3_SECRET_ACCESS_KEY: venuta-local
-          IMAGE_BASE_URL: http://localhost:9000/venuta
       - name: Tooling tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test:tooling
@@ -123,24 +102,100 @@ jobs:
         if: ${{ !cancelled() }}
         run: node .claude/skills/venuta-mode/scripts/adr-status.mjs
 
-  e2e-shard:
+  unit:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
-      # One half failing must not hide what fails in the other.
       fail-fast: false
       matrix:
         shard: ['1/2', '2/2']
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Browsers and their system libraries come preinstalled; keep the tag at
-    # @playwright/test's version (the factory's Dockerfile uses the same image).
-    container: mcr.microsoft.com/playwright:v1.65.1-noble
-    # Inside a container job, services are reached by name, not localhost.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: venuta
+          POSTGRES_PASSWORD: venuta
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: venuta
+        ports: ['5432:5432']
+        # In memory: the data is thrown away with the job.
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U venuta -d venuta"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ['8025:8025']
+    steps:
+      - uses: actions/checkout@v4
+      # The adapter tests' bucket, set up as for local development. A step, since a service container
+      # can't read the setup from the compose file. It starts while the packages install.
+      - if: matrix.shard == '1/2'
+        run: docker compose up -d --wait rustfs > /dev/null 2>&1 &
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pnpm/lockfile-verified.jsonl
+          key: lockfile-verified-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      # The web tests import the messages, which `typecheck` and `build` generate elsewhere.
+      - run: pnpm --filter @venuta/web exec paraglide-js compile --project ./project.inlang --outdir ./src/paraglide
+      - name: Package tests
+        if: matrix.shard == '1/2'
+        run: docker compose up -d --wait rustfs && pnpm test --filter='!@venuta/web'
+        env:
+          S3_ENDPOINT: http://localhost:9000
+          S3_REGION: us-east-1
+          S3_BUCKET: venuta
+          S3_ACCESS_KEY_ID: venuta
+          S3_SECRET_ACCESS_KEY: venuta-local
+          IMAGE_BASE_URL: http://localhost:9000/venuta
+      - name: Web tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @venuta/web test --shard=${{ matrix.shard }}
+
+  # The ruleset requires checks named `verify` and `e2e`. They always run, because a skipped job counts as passed.
+  verify:
+    needs: [changes, checks, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CODE: ${{ needs.changes.outputs.code }}
+          CHECKS: ${{ needs.checks.result }}
+          UNIT: ${{ needs.unit.result }}
+        run: |
+          echo "code=$CODE checks=$CHECKS unit=$UNIT"
+          [ "$CHECKS" = success ] || exit 1
+          [ "$UNIT" = success ] || { [ "$CODE" = false ] && [ "$UNIT" = skipped ]; }
+
+  e2e-shard:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      # One part failing must not hide what fails in the others.
+      fail-fast: false
+      matrix:
+        # The parts of E2E_PART in apps/web/playwright.config.ts, sized to take about as long.
+        include:
+          - { part: checkout, shard: 1/2 }
+          - { part: checkout, shard: 2/2 }
+          - { part: design-system, shard: 1/1 }
+          - { part: rest, shard: 1/4 }
+          - { part: rest, shard: 2/4 }
+          - { part: rest, shard: 3/4 }
+          - { part: rest, shard: 4/4 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      DATABASE_URL: postgres://venuta:venuta@postgres:5432/venuta
-      MAILPIT_URL: http://mailpit:8025
       BETTER_AUTH_URL: http://localhost:3000
+      E2E_PART: ${{ matrix.part }}
       # A throwaway app's signing key, not a secret.
       BETTER_AUTH_SECRET: ci-e2e-only-signing-key-0123456789abcdef
     services:
@@ -149,12 +204,17 @@ jobs:
         env:
           POSTGRES_USER: venuta
           POSTGRES_PASSWORD: venuta
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: venuta
+        ports: ['5432:5432']
+        # In memory: the data is thrown away with the job.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U venuta -d venuta"
           --health-interval 2s --health-timeout 3s --health-retries 20
       mailpit:
         image: axllent/mailpit:latest
+        ports: ['8025:8025']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -162,7 +222,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pnpm/lockfile-verified.jsonl
+          key: lockfile-verified-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - run: pnpm install --frozen-lockfile
+      # Without --with-deps: the runner has Chromium's system libraries, and installing them again
+      # with apt-get has hung for minutes.
+      - run: pnpm --filter @venuta/web exec playwright install --only-shell chromium
       - run: pnpm db:migrate
       - run: pnpm --filter @venuta/web e2e --shard=${{ matrix.shard }}
       - if: failure()
@@ -172,7 +239,6 @@ jobs:
           path: apps/web/test-results/
           retention-days: 7
 
-  # The ruleset requires a check named `e2e`. It always runs, because a skipped job counts as passed.
   e2e:
     needs: [changes, e2e-shard]
     if: always()
