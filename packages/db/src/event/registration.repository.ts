@@ -721,7 +721,7 @@ export async function listVisibleTickets(
       ...ticketFields,
       orgId: event.organizationId,
       joinLink: sql<string | null>`case when ${active} and ${claimed} then ${event.onlineUrl} end`,
-      invoiced: sql<boolean>`${active} and ${bought} and ${payment.providerInvoiceId} is not null`,
+      invoiced: sql<boolean>`${bought} and ${payment.providerInvoiceId} is not null`,
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
       editable: sql<boolean>`${active} and ${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,

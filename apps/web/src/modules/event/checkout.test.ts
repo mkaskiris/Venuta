@@ -1030,7 +1030,7 @@ describe('the invoice of a paid Registration', () => {
     })
   })
 
-  it('still opens from the email once an organizer cancelled the Registration', async () => {
+  it('is still linked and opens once an organizer cancelled the Registration', async () => {
     const org = await orgWithPaidTicketType()
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
     const { invoiceId, registrationId } = await buyInvoiced(buyer, org)
@@ -1041,7 +1041,7 @@ describe('the invoice of a paid Registration', () => {
     )
 
     expect(await call(event.getTickets, { code: org.code }, { context: buyer })).toMatchObject({
-      invoices: [],
+      invoices: [{ registrationId }],
       tickets: [{ id: registrationId, cancelled: true }],
     })
     expect(

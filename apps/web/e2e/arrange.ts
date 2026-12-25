@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
+import type { TicketLook } from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import { newClientIp, setOwnClientIp } from './session'
@@ -132,7 +133,7 @@ type TicketType = { id: string; name: string; version: number }
 /**
  * `manager` (an owner or admin) creates a Draft Event in the Org, its free
  * Ticket Type holding `capacity`, no limit by default, and described as
- * `ticketDescription`; returns its URL segment.
+ * `ticketDescription` in its `look`; returns its URL segment.
  */
 export async function createEvent(
   manager: ApiPerson,
@@ -140,6 +141,7 @@ export async function createEvent(
   {
     capacity = null,
     ticketDescription = '',
+    look,
     ...event
   }: {
     title: string
@@ -147,6 +149,7 @@ export async function createEvent(
     description?: string
     capacity?: number | null
     ticketDescription?: string
+    look?: TicketLook
     namedTickets?: boolean
     startsAt?: string
     endsAt?: string
@@ -158,7 +161,7 @@ export async function createEvent(
     orgSlug: org.slug,
     event: { ...defaultEvent, ...event },
   })
-  if (capacity !== null || ticketDescription) {
+  if (capacity !== null || ticketDescription || look) {
     const code = created.shortCode
     const [ticket] = await manager.rpc<TicketType[]>('event/ticketTypes', {
       orgSlug: org.slug,
@@ -176,6 +179,7 @@ export async function createEvent(
         priceCents: 0,
         vatRateBp: 0,
         capacity,
+        look,
       },
     })
   }
@@ -485,20 +489,27 @@ export async function arrangePendingCheckout(buyer: ApiPerson, slug: string, pri
   return { accountId, checkoutId, orderId }
 }
 
-/** Records a pending Checkout or completed payment for `person`'s one Order. */
+/** Records a pending Checkout or completed payment for `person`'s one Order, or their one for the Event at `slug`. */
 export async function recordPayment(
   person: ApiPerson,
   payment: { accountId: string; amountCents: number } & (
     | { paymentId: string; invoiceId?: string }
     | { checkoutId: string }
   ),
+  slug?: string,
 ) {
   return inAppDb(async (db) => {
     const [order] = await db
       .select({ id: schema.order.id, organizationId: schema.order.organizationId })
       .from(schema.order)
       .innerJoin(schema.person, eq(schema.person.id, schema.order.personId))
-      .where(eq(schema.person.email, person.email))
+      .innerJoin(schema.event, eq(schema.event.id, schema.order.eventId))
+      .where(
+        and(
+          eq(schema.person.email, person.email),
+          slug ? eq(schema.event.shortCode, shortCodeOf(slug) ?? '') : undefined,
+        ),
+      )
     if (!order) throw new Error(`No Order of ${person.email}`)
     if ('checkoutId' in payment) {
       await db

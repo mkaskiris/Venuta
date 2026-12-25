@@ -63,6 +63,7 @@ async function twoPast(person: ApiPerson, request: APIRequestContext) {
   await checkIn(person.email)
   const webinar = await publishedEvent(request, {
     title: 'Pricing in a Downturn',
+    look: 'gold',
     location: { kind: 'online', url: 'https://meet.example.com/rooms/pricing-in-a-downturn-2025' },
   })
   await register(person, webinar)
@@ -88,6 +89,9 @@ test('the collection has a ticket of each past Event, which turns over to its st
     /Pricing in a Downturn/,
     /Founders Dinner/,
   ])
+  const looks = collection(page).locator('[data-slot=ticket]')
+  await expect(looks.nth(0)).toHaveAttribute('data-look', 'gold')
+  await expect(looks.nth(1)).toHaveAttribute('data-look', 'aurora')
   await expect(otherPast(page)).toHaveCount(0)
   await shot('collection')
 
@@ -173,7 +177,6 @@ test('cancelled tickets, Cancelled Events and Orders for others are listed below
     await publishEvent(owner, org, slug)
     return slug
   }
-  // Before the others, because `recordPayment` pays for the Person's one Order.
   const forOthers = await published('Tech Summit', true)
   await registerAsSold(
     person,
@@ -181,17 +184,26 @@ test('cancelled tickets, Cancelled Events and Orders for others are listed below
     { status: 'active', priceCents: 12100 },
     { name: 'Grace Hopper', email: newEmail() },
   )
-  await recordPayment(person, {
-    accountId: 'acct_e2e',
-    paymentId: `pi_${crypto.randomUUID()}`,
-    invoiceId: `in_${crypto.randomUUID()}`,
-    amountCents: 12100,
-  })
   const ticketCancelled = await published('Design Assembly')
   await register(person, ticketCancelled)
   await cancelTicket(person, ticketCancelled)
   const cancelled = await published('Winter Gala')
-  await register(person, cancelled)
+  await registerAsSold(person, cancelled, { status: 'active', priceCents: 6000 })
+  for (const [slug, amountCents] of [
+    [forOthers, 12100],
+    [cancelled, 6000],
+  ] as const) {
+    await recordPayment(
+      person,
+      {
+        accountId: 'acct_e2e',
+        paymentId: `pi_${crypto.randomUUID()}`,
+        invoiceId: `in_${crypto.randomUUID()}`,
+        amountCents,
+      },
+      slug,
+    )
+  }
   await cancelEvent(owner, org, cancelled)
   const kept = await published('Founders Dinner')
   await register(person, kept)
@@ -217,6 +229,13 @@ test('cancelled tickets, Cancelled Events and Orders for others are listed below
   await expect(stamp(page)).toHaveCount(0)
   await settled(page)
   await shot('invoice')
+  await page.keyboard.press('Escape')
+
+  await rows.getByRole('link', { name: 'Winter Gala' }).click()
+  await expect(openTicket(page)).toHaveAccessibleName('Winter Gala')
+  await expect(openTicket(page).getByRole('link', { name: 'View invoice' })).toBeVisible()
+  await settled(page)
+  await shot('cancelled-invoice')
 })
 
 test('a collection longer than a page loads more on request', async ({ page, request }) => {
