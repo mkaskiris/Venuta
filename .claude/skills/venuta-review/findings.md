@@ -4,7 +4,7 @@
 
 Apply this policy on every axis, regardless of model. Before pursuing an edge case, identify who can trigger it today, how likely it is in supported use, and the concrete consequence. Put all three in each blocking issue. A reproduction establishes confidence, not priority.
 
-- **Block** credible data loss, incorrect payments, security or tenant isolation failures even when rare (include deliberate misuse). Also block broken everyday workflows, unmet explicit requirements and failing mandatory checks.
+- **Block** credible data loss, incorrect payments, security or tenant isolation failures even when rare (include deliberate misuse). Also block broken everyday workflows, failing mandatory checks, unmet explicit requirements (an acceptance criterion missed in an ordinary state, such as a pending Order, counts), and a regression from the base branch that you confirmed people meet in ordinary use, however recoverable.
 - **Advise** on plausible but uncommon failures with meaningful, recoverable impact. Report them once without requesting changes.
 - **Omit** contrived timing or scale with no credible impact, harmless quirks, speculative future needs and style preferences. A copied check alone is no reason to request changes.
 - **Re-review** only the earlier blockers and regressions introduced by the fixes. Check the patch since the reviewed revision and relevant callers. Keep required checks and report any unresolved blocker, even if its line didn't change. Don't reopen unrelated parts of the branch.

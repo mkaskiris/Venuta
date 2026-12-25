@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Claude Code and Codex both send PreToolUse JSON on stdin and block on exit 2.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { checkCommand, checkFileWrite, checkPrTitle } from './policy.mjs'
+import { checkCommand, checkFileWrite, checkPrMerge, checkPrTitle } from './policy.mjs'
 
 /** Decide on one PreToolUse payload. Returns null (allow) or { decision: 'deny', reason }. */
 export function evaluate(payload, ctx = {}) {
@@ -14,7 +14,28 @@ export function evaluate(payload, ctx = {}) {
   if (tool === 'mcp__github__create_pull_request') return checkPrTitle(input.title, input.head)
   if (/^mcp__t3[-_]code__pull_request_create$/.test(tool))
     return checkPrTitle(input.title, input.head ?? ctx.currentBranch?.(cwd))
+  if (/^mcp__t3[-_]code__pull_request_merge$/.test(tool))
+    return checkPrMerge({ pr: input.number, repo: input.repository }, cwd, ctx)
+  // Linear names a PR by its own id, which `gh` can't look up, so these are refused outright.
+  if (/^mcp__linear[-_]venuta__(MergePullRequest|EnablePullRequestAutoMerge)$/.test(tool))
+    return checkPrMerge({}, cwd, {})
   return null
+}
+
+/** The PR's checks as `gh` lists them, or undefined when they can't be read. */
+function prChecks({ pr, repo }, dir) {
+  const args = ['pr', 'checks', ...(pr ? [String(pr)] : []), ...(repo ? ['--repo', repo] : [])]
+  // gh exits non-zero while a check is pending or failed, but still prints the list.
+  const { stdout } = spawnSync('gh', [...args, '--json', 'name,bucket'], {
+    cwd: dir || undefined,
+    encoding: 'utf8',
+    timeout: 8000,
+  })
+  try {
+    return JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
 }
 
 function currentBranch(dir) {
@@ -39,7 +60,7 @@ async function main() {
     process.stderr.write('guardrails: could not parse hook input; allowing\n')
     return
   }
-  const verdict = evaluate(payload, { currentBranch })
+  const verdict = evaluate(payload, { currentBranch, prChecks })
   if (verdict) {
     process.stderr.write(`${verdict.reason}\n`)
     process.exitCode = 2

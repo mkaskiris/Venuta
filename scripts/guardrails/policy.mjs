@@ -146,7 +146,7 @@ function checkSegment(words, cwd, ctx) {
     const c = w.findIndex((x) => /^-(c|command)$/i.test(x))
     if (c !== -1 && w[c + 1]) return checkCommand(w[c + 1], cwd, ctx)
   }
-  if (cmd === 'gh') return checkGhPrCreate(w, cwd, ctx)
+  if (cmd === 'gh') return checkGhPrCreate(w, cwd, ctx) ?? checkGhPrMerge(w, cwd, ctx)
   return cmd === 'git' ? checkGit(w, cwd, ctx) : checkPackageManager(w)
 }
 
@@ -188,6 +188,51 @@ function checkGhPrCreate(words, cwd, ctx) {
     return words[k].includes('=') ? words[k].slice(words[k].indexOf('=') + 1) : words[k + 1]
   }
   return checkPrTitle(value('--title', '-t'), value('--head', '-H') ?? ctx.currentBranch?.(cwd))
+}
+
+const MERGE_VALUE_OPTS = new Set(
+  '-R --repo -b --body -F --body-file -t --subject -A --author-email --match-head-commit'.split(
+    ' ',
+  ),
+)
+
+function checkGhPrMerge(words, cwd, ctx) {
+  if (words[1] !== 'pr' || words[2] !== 'merge') return null
+  let pr
+  let repo
+  for (let k = 3; k < words.length; k++) {
+    const [name, inline] = words[k].split(/=(.*)/s)
+    if (!name.startsWith('-')) pr ??= words[k]
+    else if (MERGE_VALUE_OPTS.has(name)) {
+      const value = inline ?? words[++k]
+      if (name === '-R' || name === '--repo') repo = value
+    }
+  }
+  return checkPrMerge({ pr, repo }, cwd, ctx)
+}
+
+const REQUIRED_CHECKS = ['verify', 'e2e']
+
+/**
+ * The owner's account may bypass the ruleset, so GitHub merges a PR whose checks are still running,
+ * and it lists `e2e` only once the shards finish, so "all checks passed" can come too early.
+ */
+export function checkPrMerge({ pr, repo }, cwd, ctx) {
+  const checks = ctx.prChecks?.({ pr, repo }, cwd)
+  const missing = REQUIRED_CHECKS.filter(
+    (name) => !checks?.some((c) => c.name === name && c.bucket === 'pass'),
+  )
+  if (!missing.length) return null
+  const state = checks
+    ? `${missing.map((n) => `\`${n}\``).join(' and ')} ${missing.length > 1 ? 'have' : 'has'} not passed on this PR`
+    : "this PR's checks could not be read"
+  return {
+    decision: 'deny',
+    reason:
+      `BLOCKED by scripts/guardrails/policy.mjs: ${state}. Merge with a separate ` +
+      '`gh pr merge <number>` once `gh pr checks <number>` lists both `verify` and `e2e` as ' +
+      'passed; `e2e` is missing from that list until its shards finish.',
+  }
 }
 
 export function checkCommand(command, cwd, ctx = {}) {

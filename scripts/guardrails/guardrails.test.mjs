@@ -155,6 +155,63 @@ describe('a PR title names only the ticket its branch carries', () => {
   })
 })
 
+describe('a PR merges only once verify and e2e have passed', () => {
+  const pass = (...names) => names.map((name) => ({ name, bucket: 'pass' }))
+  const merge = (payload, checks) => {
+    const asked = []
+    const verdict = evaluate(
+      { cwd: '.', ...payload },
+      {
+        prChecks: (target) => {
+          asked.push(target)
+          return checks
+        },
+      },
+    )
+    return { decision: verdict?.decision ?? 'allow', reason: verdict?.reason, asked }
+  }
+  const gh = (command, checks) => merge({ tool_name: 'Bash', tool_input: { command } }, checks)
+  const green = pass('changes', 'verify', 'e2e')
+
+  test('both passed is allowed', () =>
+    assert.equal(gh('gh pr merge 208 --squash', green).decision, 'allow'))
+  test('e2e not listed yet is denied', () => {
+    const r = gh('gh pr merge 208 --squash', pass('changes', 'verify', 'e2e-shard (1/2)'))
+    assert.equal(r.decision, 'deny')
+    assert.match(r.reason, /`e2e` has not passed/)
+  })
+  for (const bucket of ['pending', 'fail', 'cancel', 'skipping'])
+    test(`a required check in state ${bucket} is denied`, () =>
+      assert.equal(
+        gh('gh pr merge 208', [...pass('verify'), { name: 'e2e', bucket }]).decision,
+        'deny',
+      ))
+  test('unreadable checks are denied', () => {
+    const r = gh('gh pr merge 208 --admin', undefined)
+    assert.equal(r.decision, 'deny')
+    assert.match(r.reason, /could not be read/)
+  })
+  test('it checks the PR and repo the command names', () => {
+    const asked = (command) => gh(command, green).asked
+    assert.deepEqual(asked('gh pr merge --match-head-commit abc -t "x y" 208 -R o/r'), [
+      { pr: '208', repo: 'o/r' },
+    ])
+    assert.deepEqual(asked('gh pr merge --squash --repo=o/r'), [{ pr: undefined, repo: 'o/r' }])
+    assert.deepEqual(asked('gh pr checks 208 && gh pr view 208'), [])
+  })
+  test('the T3 merge tool follows the same rule', () => {
+    const t3 = (checks) =>
+      merge({ tool_name: 'mcp__t3-code__pull_request_merge', tool_input: { number: 208 } }, checks)
+    assert.equal(t3(green).decision, 'allow')
+    assert.equal(t3(pass('verify')).decision, 'deny')
+  })
+  test('Linear merges are denied', () =>
+    assert.equal(
+      merge({ tool_name: 'mcp__linear-venuta__MergePullRequest' }, green).decision,
+      'deny',
+    ))
+})
+
 describe('PreToolUse wire format', () => {
   const script = fileURLToPath(new URL('./pre-tool-use.mjs', import.meta.url))
   const hook = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8' })

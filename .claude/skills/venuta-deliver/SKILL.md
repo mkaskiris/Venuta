@@ -51,7 +51,7 @@ Then post the plan: which tickets run in which order, which run side by side, an
 When every ticket in the batch is Done:
 
 1. Mark a Project Completed in Linear once it has no open ticket left.
-2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user: the leftovers thread's open questions, and any bug that is ready in Todo outside the batch.
+2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user: a link to the leftovers thread when it has open questions, and any bug that is ready in Todo outside the batch.
 3. Ask, with ➡️ yes, whether to remove the merged tickets' worktrees. On yes, run `git worktree remove <path>` for each worktree this run created, without `--force`; report any it refuses.
 4. Once the user has answered, run the retro in this thread without asking: read `.claude/skills/venuta-retro/SKILL.md` and follow it. It covers the whole batch: this thread, every ticket thread, the leftovers thread and the PRs. A ticket thread's transcripts stay in `~/.claude/projects/` after its worktree is gone; pass that folder to `thread-stats.mjs` with `--dir`.
 5. Settle this thread once the retro's chosen changes are applied, or the user chose none.
@@ -74,8 +74,10 @@ Fill in the ids and append the notes from finished tickets that bear on this one
 
 Bugs and advisories that ticket threads leave behind go to one side thread, so they don't widen or hold up the batch. On the first one, launch `Leftovers: <Project, or the ticket ids>` in the project checkout with the same model and add it to the [group](#thread-group); send later ones there. Its brief:
 
-> Evaluate these leftovers; investigate and file only, no fixes. For each: reproduce the claim in a throwaway copy, judge severity, frequency and fix size, and look for duplicates in Linear. File what passes "Worth building" in `.claude/skills/venuta-mode/tracker.md`, and route it by that file's rule for bugs, linking two that change the same flow so one waits for the other. Report to the user in this thread, with each open question and ➡️ your answer; once they answer, mark the ticket ready. Send the orchestrator thread `<this thread's id>` the ids you filed. Delete the copies and their databases.
+> Evaluate these leftovers; investigate and file only, no fixes. For each: reproduce the claim in a throwaway copy, judge severity, frequency and fix size, and look for duplicates in Linear. File what passes "Worth building" in `.claude/skills/venuta-mode/tracker.md`, and route it by that file's rule for bugs, linking two that change the same flow so one waits for the other. Ask the user in this thread, in one message, every open question with ➡️ your answer; you hold the evidence, so only you ask. Once they answer, mark the tickets ready and send the orchestrator thread `<this thread's id>` one message with the ids you filed and which are ready. Delete the copies and their databases.
 
 A bug that is ready and in the batch's Project joins the batch: tell the user, and launch it like any other ticket without asking. The batch then ends after it.
 
-When a filed bug sits in code that a ticket still to come builds on or shows to users, ask the user whether to run it first, with ➡️. On yes, it takes a slot like any other ticket, and the ticket it precedes waits for it.
+When that bug sits in code that a ticket still to come builds on or shows to users, run it first: the later ticket waits for it. Say so in the next report.
+
+Questions about leftovers stay in their thread: link it, and leave the asking to it.
