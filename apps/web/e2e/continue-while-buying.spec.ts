@@ -1,35 +1,27 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import {
-  addTicketType,
   arrangePendingCheckout,
-  createEvent,
-  createOrg,
+  eventWithFreeTicketTypes,
   newEmail,
   password,
   priceTicketTypes,
-  publishEvent,
   register,
   signedInPerson,
 } from './arrange'
 import { chooseTickets, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
-import { fitsViewport, isOnOneLine, settled } from './layout'
+import { fitsViewport, isOnOneLine, mainButtonIs, settled } from './layout'
 import { codeFor } from './mailpit'
-import { gotoHydrated, savesWithPassword, setOwnClientIp } from './session'
+import { confirmEmail, gotoHydrated, savesWithPassword, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 const phone = { width: 390, height: 844 }
 
 /** Tech Summit with free General admission, and Standard and Gold at €95 each. */
 async function summit(request: APIRequestContext, event: { namedTickets?: boolean } = {}) {
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Tech Summit', ...event })
-  for (const name of ['Standard', 'Gold']) {
-    await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })
-  }
-  await publishEvent(owner, org, slug)
-  for (const name of ['Standard', 'Gold']) await priceTicketTypes(slug, 9500, name)
+  const names = ['Standard', 'Gold']
+  const slug = await eventWithFreeTicketTypes(request, { names, ...event })
+  for (const name of names) await priceTicketTypes(slug, 9500, name)
   return slug
 }
 
@@ -76,9 +68,7 @@ test('a visitor continues as a guest on a phone, goes back a step at a time and 
   const shot = screenshots(page)
   await page.setViewportSize(phone)
   await chooseSignedOut(page, slug, ['General admission', 'Standard', 'Gold'], '€190.00')
-  await expect(panel(page).locator('[data-slot=button][data-variant=default]')).toHaveText([
-    'Continue as guest',
-  ])
+  await mainButtonIs(page, 'Continue as guest', panel(page))
   await fitsViewport(page)
   await settled(page)
   await shot('how-to-continue')
@@ -289,10 +279,7 @@ test('a Person who turns out to have an unfinished payment sees it, also when th
   const shot = screenshots(page)
   await chooseSignedOut(page, slug, ['Standard'], '€95.00')
   await button(page, 'Sign up').click()
-  await email(page).fill(person.email)
-  await button(page, 'Email me a code').click()
-  await code(page).fill(await codeFor(person.email))
-  await button(page, 'Continue').click()
+  await confirmEmail(page, person.email)
 
   // They have a password, so there is no account to finish.
   await expect(heading(page, 'Tickets')).toBeFocused()

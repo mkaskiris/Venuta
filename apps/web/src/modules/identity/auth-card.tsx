@@ -41,7 +41,7 @@ export function AuthCard({
   )
 }
 
-/** The buttons that end a card, side by side at equal widths. */
+/** A card's buttons, side by side at equal widths. */
 export function AuthActions({ children }: { children: ReactNode }) {
   return <div className="grid auto-cols-fr grid-flow-col gap-2.5">{children}</div>
 }

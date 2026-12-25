@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '#/components/ui/button'
-import { useResetSession } from '#/modules/identity/auth-card'
+import { AuthActions, useResetSession } from '#/modules/identity/auth-card'
 import { ConfirmCode, RequestCode } from '#/modules/identity/code-sign-in'
 import { accountToFinish, NameAndPassword } from '#/modules/identity/name-and-password'
 import { PasswordSignIn } from '#/modules/identity/password-sign-in'
@@ -155,14 +155,14 @@ function Choice({ onChoose }: { onChoose: (screen: 'guest' | 'password' | 'signU
       <p className="flex items-center gap-3 text-sm text-muted-foreground before:flex-1 before:border-t before:border-border after:flex-1 after:border-t after:border-border">
         {m.registration_or_account()}
       </p>
-      <div className="grid grid-cols-2 gap-2.5">
+      <AuthActions>
         <Button size="lg" variant="outline" onClick={() => onChoose('password')}>
           {m.auth_sign_in()}
         </Button>
         <Button size="lg" variant="outline" onClick={() => onChoose('signUp')}>
           {m.auth_sign_up()}
         </Button>
-      </div>
+      </AuthActions>
       <p className="text-center text-sm text-muted-foreground">{m.registration_tickets_kept()}</p>
     </>
   )

@@ -89,8 +89,12 @@ export async function layoutShots(page: Page, shot: ReturnType<typeof screenshot
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
-/** The page has one main button, named `name`, or none; its other actions are outlined or links. */
-export async function mainButtonIs(page: Page, name: string | null) {
-  const main = page.locator('body > main [data-slot=button][data-variant=default]')
+/** The page, or `scope` on it, has one main button, named `name`, or none; its other actions are outlined or links. */
+export async function mainButtonIs(
+  page: Page,
+  name: string | null,
+  scope = page.locator('body > main'),
+) {
+  const main = scope.locator('[data-slot=button][data-variant=default]')
   await expect(main).toHaveText(name === null ? [] : [name])
 }

@@ -84,6 +84,8 @@ test('a visitor signs up by keyboard', async ({ page }) => {
   await page.getByLabel('Name').focus()
   await page.keyboard.type('Ada Lovelace')
   await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Email')).toBeFocused()
+  await page.keyboard.press('Tab')
   await page.keyboard.type(password)
   await page.keyboard.press('Enter')
   await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
