@@ -921,6 +921,7 @@ export async function changedTicketForEmail(
 const attendeeFields = {
   ...holderFields,
   ticketType: ticketType.name,
+  look: ticketType.look,
   attendeeName: registration.attendeeName,
   status: registration.status,
   createdAt: registration.createdAt,

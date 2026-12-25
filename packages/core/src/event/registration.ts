@@ -810,12 +810,13 @@ export async function listRegistrationsOfEvent(
   )
   return {
     items: items.map((item) => {
-      const { id, personId, buyerId, ticketType, status, priceCents, createdAt, payment } = item
+      const { id, personId, buyerId, status, priceCents, createdAt, payment } = item
       return {
         id,
         name: item.attendeeName,
         email: item.attendeeEmail,
-        ticketType,
+        ticketType: item.ticketType,
+        look: item.look,
         ...(personId === null ? { unclaimed: true as const } : {}),
         ...(personId === buyerId ? {} : { buyer: persons.get(buyerId) }),
         registeredAt: createdAt,
