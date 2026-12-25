@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
+import type { ReactNode } from 'react'
 import { errorMessage } from '#/lib/orpc-errors'
 import { CoverImage } from '#/modules/event/cover-image'
 import { type Event, sessionsQuery } from '#/modules/event/event.queries'
+import { EventCard } from '#/modules/event/event-card'
 import { EventForm, matchesInput } from '#/modules/event/event-form'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { ConflictAlert, isConflict } from '#/modules/event/event-writer'
@@ -39,22 +41,20 @@ function EditEvent({
   const { data: sessions } = useQuery(sessionsQuery(orgSlug, event.shortCode))
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-2xl">{m.events_edit_title()}</h2>
-      <div className="max-w-3xl">
-        <EventForm
-          draft={draft}
-          submitLabel={m.events_save()}
-          pendingLabel={m.events_saving()}
-          pending={update.isPending}
-          disabled={writing}
-          error={isConflict(update.error) ? null : errorMessage(update.error)}
-          registeredCount={event.registeredCount}
-          hasAgenda={Boolean(sessions?.length)}
-          accountCurrency={accountCurrency}
-          currencyLocked={event.hasOrders}
-        />
-      </div>
+    <section className="max-w-3xl space-y-4">
+      <h2 className="sr-only">{m.events_edit_title()}</h2>
+      <EventForm
+        draft={draft}
+        submitLabel={m.events_save()}
+        pendingLabel={m.events_saving()}
+        pending={update.isPending}
+        disabled={writing}
+        error={isConflict(update.error) ? null : errorMessage(update.error)}
+        registeredCount={event.registeredCount}
+        hasAgenda={Boolean(sessions?.length)}
+        accountCurrency={accountCurrency}
+        currencyLocked={event.hasOrders}
+      />
       {isConflict(update.error) ? (
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
       ) : null}
@@ -75,39 +75,66 @@ function EditEvent({
   )
 }
 
-/** The Event as entered, with no way to change it, and `notice` saying why. */
+/** The Event as entered, in the form's cards, with no way to change it, and `notice` saying why. */
 function EventDetails({ event, notice }: { event: Event; notice: string }) {
   const { location } = event
   return (
-    <section className="space-y-3 wrap-anywhere">
+    <section className="max-w-3xl space-y-4 wrap-anywhere">
+      <h2 className="sr-only">{m.events_edit_title()}</h2>
       <p className="text-sm text-muted-foreground">{notice}</p>
-      {event.coverUrl ? (
-        <div className="max-w-xl">
-          <CoverImage src={event.coverUrl} />
+      <EventCard title={m.events_group_about()}>
+        <div className="space-y-4">
+          {event.coverUrl ? (
+            <div className="max-w-xl">
+              <CoverImage src={event.coverUrl} />
+            </div>
+          ) : null}
+          {event.description ? (
+            <p className="whitespace-pre-line">{event.description}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">{m.events_description_none()}</p>
+          )}
         </div>
-      ) : null}
-      {event.description ? <p className="whitespace-pre-line">{event.description}</p> : null}
-      <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
-        <dt>{m.events_field_starts_at()}</dt>
-        <dd>{formatInZone(event.startsAt, event.timeZone)}</dd>
-        <dt>{m.events_field_ends_at()}</dt>
-        <dd>{formatInZone(event.endsAt, event.timeZone)}</dd>
-        <dt>{m.events_field_time_zone()}</dt>
-        <dd>{event.timeZone}</dd>
-        {location.kind === 'in_person' ? (
-          <>
-            <dt>{m.events_field_address()}</dt>
-            <dd>{location.address}</dd>
-          </>
-        ) : (
-          <>
-            <dt>{m.events_field_url()}</dt>
-            <dd>{location.url}</dd>
-          </>
-        )}
-        <dt>{m.events_field_currency()}</dt>
-        <dd>{event.currency}</dd>
-      </dl>
+      </EventCard>
+      <EventCard title={m.events_group_when()}>
+        <Facts>
+          <dt>{m.events_field_starts_at()}</dt>
+          <dd>{formatInZone(event.startsAt, event.timeZone)}</dd>
+          <dt>{m.events_field_ends_at()}</dt>
+          <dd>{formatInZone(event.endsAt, event.timeZone)}</dd>
+          <dt>{m.events_field_time_zone()}</dt>
+          <dd>{event.timeZone}</dd>
+        </Facts>
+      </EventCard>
+      <EventCard title={m.events_group_where()}>
+        <Facts>
+          {location.kind === 'in_person' ? (
+            <>
+              <dt>{m.events_field_address()}</dt>
+              <dd>{location.address}</dd>
+            </>
+          ) : (
+            <>
+              <dt>{m.events_field_url()}</dt>
+              <dd>{location.url}</dd>
+            </>
+          )}
+        </Facts>
+      </EventCard>
+      <EventCard title={m.events_section_tickets()}>
+        <Facts>
+          <dt>{m.events_field_currency()}</dt>
+          <dd>{event.currency}</dd>
+        </Facts>
+      </EventCard>
     </section>
+  )
+}
+
+function Facts({ children }: { children: ReactNode }) {
+  return (
+    <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2 text-sm [&_dd]:whitespace-pre-line [&_dt]:text-muted-foreground">
+      {children}
+    </dl>
   )
 }

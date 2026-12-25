@@ -1,6 +1,14 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { eventImageSlots } from '@venuta/core/rules'
 import { Button } from '#/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '#/components/ui/card'
 import { EventImage, EventImagePicker } from '#/modules/event/event-image'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { m } from '#/paraglide/messages'
@@ -25,26 +33,26 @@ function EventMedia() {
     navigate({ to: '/orgs/$orgSlug/events/$slug', params: { orgSlug, slug: event.slug } })
 
   return (
-    <section className="space-y-4">
-      <header className="space-y-1">
-        <h2 className="text-2xl">{m.events_media_title()}</h2>
-        <p className="text-sm text-muted-foreground">{readOnly ?? m.events_media_description()}</p>
-      </header>
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.events_media_title()}</CardTitle>
+        <CardDescription>{readOnly ?? m.events_media_description()}</CardDescription>
+      </CardHeader>
       {readOnly ? (
-        <div className={slots}>
+        <CardContent className={slots}>
           {eventImageSlots.map((slot) => (
             <EventImage key={slot} slot={slot} event={event} />
           ))}
-        </div>
+        </CardContent>
       ) : (
         <>
-          <div key={reloads} className={slots}>
+          <CardContent key={reloads} className={slots}>
             {eventImageSlots.map((slot) => (
               <EventImagePicker key={slot} slot={slot} {...writer} />
             ))}
-          </div>
+          </CardContent>
           {/* Held while a write is in flight, so its refusal is seen here. */}
-          <div className="flex gap-2 border-t pt-4">
+          <CardFooter className="gap-2 border-t">
             <Button disabled={writing} onClick={toOverview}>
               {m.events_media_done()}
             </Button>
@@ -53,9 +61,9 @@ function EventMedia() {
                 {m.events_media_skip()}
               </Button>
             )}
-          </div>
+          </CardFooter>
         </>
       )}
-    </section>
+    </Card>
   )
 }

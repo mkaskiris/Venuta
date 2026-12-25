@@ -4,10 +4,9 @@ import { QrCode } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { EmailField } from '#/components/email-field'
+import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
 import { errorMessage } from '#/lib/orpc-errors'
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
@@ -243,10 +242,10 @@ function AttendeeForm({
         save.mutate({ code, registrationId: ticket.id, version, attendee })
       }}
     >
-      <fieldset disabled={save.isPending} className="grid min-w-0 gap-2">
-        <Label htmlFor={`${id}-name`}>{m.attendees_name()}</Label>
-        <Input
-          id={`${id}-name`}
+      <fieldset disabled={save.isPending} className="grid min-w-0 gap-4">
+        <TextField
+          name={`${id}-name`}
+          label={m.attendees_name()}
           required
           pattern=".*\S.*"
           maxLength={100}

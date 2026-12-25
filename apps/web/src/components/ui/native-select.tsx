@@ -6,11 +6,16 @@ import { fieldStyles } from "./field-styles"
 function NativeSelect({
   className,
   size = "default",
+  fullWidth = false,
   ...props
-}: Omit<React.ComponentProps<"select">, "size"> & { size?: "sm" | "default" }) {
+}: Omit<React.ComponentProps<"select">, "size"> & {
+  size?: "sm" | "default"
+  /** Fills its column, as an Input does, instead of fitting its options. */
+  fullWidth?: boolean
+}) {
   return (
     <div
-      className="group/native-select relative w-fit max-w-full"
+      className={cn("group/native-select relative max-w-full", !fullWidth && "w-fit")}
       data-slot="native-select-wrapper"
     >
       <select

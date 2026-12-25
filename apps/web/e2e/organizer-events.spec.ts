@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import {
+  addMember,
+  addSession,
+  addSpeaker,
   addTicketType,
   arrangePendingCheckout,
   cancelEvent,
@@ -136,6 +139,10 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
 
   await gotoHydrated(page, `${events}/${slug}/details`)
   await expect(page.getByLabel('Title')).toHaveValue(title)
+  await expect(page.getByLabel('Currency')).toBeDisabled()
+  await expect(page.getByLabel('Currency')).toHaveAccessibleDescription(
+    'Fixed once the Event has orders.',
+  )
   await capture('details')
 
   await gotoHydrated(page, `${events}/${slug}/attendees`)
@@ -179,4 +186,78 @@ test('an owner can read Overview, a Draft and Ticket Types with long names at de
   await expect(page.getByRole('main')).toContainText('Megaron')
   await expect(page.getByRole('term').first()).toBeVisible()
   await capture('detail')
+})
+
+test("an owner can read an Event's Media, Speakers and Agenda with long names at desktop and phone widths", async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  const slug = await createEvent(owner, org, { title })
+  await publishEvent(owner, org, slug)
+  const speakerIds: string[] = []
+  for (const speaker of [
+    { name: 'Ada Lovelace', headline: 'Head of Pricing', company: 'Analytical Engines' },
+    { name: `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(5)}` },
+  ]) {
+    speakerIds.push((await addSpeaker(owner, org, slug, speaker)).id)
+  }
+  await addSession(owner, org, slug, {
+    title: 'What we changed, what we kept and what our customers said about it',
+    day: 1,
+    startsAt: '09:30',
+    endsAt: '10:15',
+    room: 'Hall A',
+    speakerIds,
+  })
+  await addSession(owner, org, slug, { title: 'Party', day: 2, startsAt: '22:00', endsAt: '01:00' })
+  const capture = capturing(page)
+  const url = `/orgs/${org.slug}/events/${slug}`
+
+  await gotoHydrated(page, `${url}/media`)
+  await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(2)
+  await capture('media')
+
+  const actions = page.getByRole('listitem').getByRole('button')
+  await gotoHydrated(page, `${url}/speakers`)
+  await expect(actions).toHaveCount(8)
+  await capture('speakers', async () => {
+    expect(await insideScreen(actions)).toEqual(Array(8).fill(true))
+  })
+
+  await gotoHydrated(page, `${url}/agenda`)
+  await expect(actions).toHaveCount(4)
+  await capture('agenda', async () => {
+    expect(await insideScreen(actions)).toEqual(Array(4).fill(true))
+  })
+})
+
+test('staff can read the details, Speakers and Agenda of an Event at desktop and phone widths', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  const slug = await createEvent(owner, org, { title, description: 'Coffee, then three talks.' })
+  await addMember(owner, org, await signInPage(page, 'Sam Staff'), 'staff')
+  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace', bio: 'Writes programs.' })
+  await addSession(owner, org, slug, {
+    title: 'Opening',
+    day: 1,
+    startsAt: '09:30',
+    endsAt: '10:15',
+    description: 'Welcome.',
+  })
+  const capture = capturing(page)
+  const url = `/orgs/${org.slug}/events/${slug}`
+  for (const [section, shows] of [
+    ['details', 'Coffee, then three talks.'],
+    ['speakers', 'Writes programs.'],
+    ['agenda', 'Welcome.'],
+  ] as const) {
+    await gotoHydrated(page, `${url}/${section}`)
+    await expect(page.getByText(shows)).toBeVisible()
+    await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
+    await capture(`staff-${section}`)
+  }
 })

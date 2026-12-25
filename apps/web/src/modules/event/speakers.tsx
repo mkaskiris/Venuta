@@ -7,13 +7,24 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query'
 import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rules'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ImagePicker } from '#/components/image-picker'
 import { LoadMore } from '#/components/load-more'
+import { TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardRow,
+  CardRows,
+  CardTitle,
+} from '#/components/ui/card'
 import {
   Dialog,
   DialogClose,
@@ -23,6 +34,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
+import { textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import {
@@ -33,7 +45,6 @@ import {
   speakerMatchesQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'
-import { TextAreaField, TextField } from '#/modules/event/event-form'
 import { SpeakerRole } from '#/modules/event/public-speakers'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { orpc } from '#/orpc/client'
@@ -93,78 +104,87 @@ export function Speakers({
   }
 
   return (
-    <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h2 className="text-2xl">{m.speakers_title()}</h2>
-          <p className="text-sm text-muted-foreground">{readOnly ?? m.speakers_description()}</p>
-        </div>
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.speakers_title()}</CardTitle>
+        <CardDescription>{readOnly ?? m.speakers_description()}</CardDescription>
         {readOnly ? null : (
-          <SpeakerDialog
-            orgSlug={orgSlug}
-            event={event}
-            trigger={<Button variant="outline">{m.speakers_add()}</Button>}
-          />
+          <CardAction>
+            <SpeakerDialog
+              orgSlug={orgSlug}
+              event={event}
+              trigger={
+                <Button>
+                  <Plus aria-hidden />
+                  {m.speakers_add()}
+                </Button>
+              }
+            />
+          </CardAction>
         )}
-      </header>
+      </CardHeader>
       {reorderError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{reorderError}</AlertDescription>
-        </Alert>
+        <CardContent>
+          <Alert variant="destructive">
+            <AlertDescription>{reorderError}</AlertDescription>
+          </Alert>
+        </CardContent>
       ) : null}
       {speakers.length ? (
-        <ul className="divide-y border-y">
+        <CardRows>
           {speakers.map((speaker, index) => (
-            <li key={speaker.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
-              <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
-                <PersonAvatar person={speaker} size="sm" />
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="font-semibold">{speaker.name}</p>
-                  <SpeakerRole speaker={speaker} />
-                  {readOnly && speaker.bio ? (
-                    <p className="mt-2 max-w-[60ch] text-sm whitespace-pre-line">{speaker.bio}</p>
-                  ) : null}
+            <li key={speaker.id}>
+              <CardRow className="flex-wrap">
+                <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
+                  <PersonAvatar person={speaker} size="sm" />
+                  <div className="min-w-0 wrap-anywhere">
+                    <p className="font-semibold">{speaker.name}</p>
+                    <SpeakerRole speaker={speaker} />
+                    {readOnly && speaker.bio ? (
+                      <p className="mt-2 max-w-[60ch] text-sm whitespace-pre-line">{speaker.bio}</p>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-              {readOnly ? null : (
-                <div className="flex gap-2">
-                  <Button
-                    {...swapButton(index, index - 1)}
-                    aria-label={m.speakers_move_up({ name: speaker.name })}
-                  >
-                    <ArrowUp />
-                  </Button>
-                  <Button
-                    {...swapButton(index, index + 1)}
-                    aria-label={m.speakers_move_down({ name: speaker.name })}
-                  >
-                    <ArrowDown />
-                  </Button>
-                  <SpeakerDialog
-                    orgSlug={orgSlug}
-                    event={event}
-                    speaker={speaker}
-                    onOpenChange={(open) => setEditing(open ? speaker : null)}
-                    trigger={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={m.speakers_edit_named({ name: speaker.name })}
-                      >
-                        {m.speakers_edit()}
-                      </Button>
-                    }
-                  />
-                  <RemoveSpeaker orgSlug={orgSlug} event={event} speaker={speaker} />
-                </div>
-              )}
+                {readOnly ? null : (
+                  <div className="flex gap-2">
+                    <Button
+                      {...swapButton(index, index - 1)}
+                      aria-label={m.speakers_move_up({ name: speaker.name })}
+                    >
+                      <ArrowUp />
+                    </Button>
+                    <Button
+                      {...swapButton(index, index + 1)}
+                      aria-label={m.speakers_move_down({ name: speaker.name })}
+                    >
+                      <ArrowDown />
+                    </Button>
+                    <SpeakerDialog
+                      orgSlug={orgSlug}
+                      event={event}
+                      speaker={speaker}
+                      onOpenChange={(open) => setEditing(open ? speaker : null)}
+                      trigger={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={m.speakers_edit_named({ name: speaker.name })}
+                        >
+                          {m.speakers_edit()}
+                        </Button>
+                      }
+                    />
+                    <RemoveSpeaker orgSlug={orgSlug} event={event} speaker={speaker} />
+                  </div>
+                )}
+              </CardRow>
             </li>
           ))}
-        </ul>
+        </CardRows>
       ) : (
-        <p className="border-y py-6 text-muted-foreground">{m.speakers_none()}</p>
+        <CardContent className="text-muted-foreground">{m.speakers_none()}</CardContent>
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -474,7 +494,7 @@ function SpeakerForm({
         >
           {(field) => (
             <TextField
-              field={field}
+              {...textFieldProps(field)}
               label={m.speakers_field_name()}
               maxLength={speakerLimits.name}
               autoComplete="off"
@@ -487,7 +507,7 @@ function SpeakerForm({
       <form.Field name="headline">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.speakers_field_headline()}
             maxLength={speakerLimits.headline}
           />
@@ -496,7 +516,7 @@ function SpeakerForm({
       <form.Field name="company">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.speakers_field_company()}
             maxLength={speakerLimits.company}
             autoComplete="off"
@@ -506,7 +526,7 @@ function SpeakerForm({
       <form.Field name="bio">
         {(field) => (
           <TextAreaField
-            field={field}
+            {...textFieldProps(field)}
             label={m.speakers_field_bio()}
             maxLength={speakerLimits.bio}
           />

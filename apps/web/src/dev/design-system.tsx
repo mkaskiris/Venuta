@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { EmailField } from '#/components/email-field'
 import { PageHeader, PageSection } from '#/components/page-section'
-import { TextField } from '#/components/text-field'
+import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import {
   AlertDialog,
@@ -43,8 +43,7 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { Headline } from '#/components/ui/headline'
-import { Input, type InputSize } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import type { InputSize } from '#/components/ui/input'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { SearchInput } from '#/components/ui/search-input'
@@ -58,7 +57,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { Textarea } from '#/components/ui/textarea'
 import { DateTile } from '#/modules/event/date-tile'
 import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
 import css from '#/styles.css?raw'
@@ -254,7 +252,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Fields"
-        description="TextField is a Label and an Input with its hint and error. Textarea and NativeSelect share the Input's fieldStyles. Use lg in an AuthCard."
+        description="Field gives any control its label, hint and error, with one spacing. TextField and TextAreaField are a Field with an Input or a Textarea. Use lg in an AuthCard."
       >
         <div className="grid gap-5 sm:grid-cols-2">
           {inputSizes.map((size) => (
@@ -273,26 +271,39 @@ export default function DesignSystem() {
             defaultValue="not-an-email"
             error="Enter an email address."
           />
-          <div className="grid gap-2">
-            <Label htmlFor="ds-disabled">Disabled</Label>
-            <Input id="ds-disabled" defaultValue="Locked after publish" disabled />
-          </div>
+          <TextField
+            name="ds-disabled"
+            label="Disabled"
+            defaultValue="Locked after publish"
+            disabled
+          />
           <div className="self-end">
             <SearchInput aria-label="SearchInput" placeholder="SearchInput" />
           </div>
           {selectSizes.map((size) => (
-            <div key={size} className="grid gap-2">
-              <Label htmlFor={`ds-select-${size}`}>NativeSelect {size}</Label>
-              <NativeSelect id={`ds-select-${size}`} size={size}>
-                <NativeSelectOption>Staff</NativeSelectOption>
-                <NativeSelectOption>Admin</NativeSelectOption>
-                <NativeSelectOption>Owner</NativeSelectOption>
-              </NativeSelect>
-            </div>
+            <Field key={size} name={`ds-select-${size}`} label={`NativeSelect ${size}`}>
+              {(control) => (
+                <NativeSelect {...control} size={size}>
+                  <NativeSelectOption>Staff</NativeSelectOption>
+                  <NativeSelectOption>Admin</NativeSelectOption>
+                  <NativeSelectOption>Owner</NativeSelectOption>
+                </NativeSelect>
+              )}
+            </Field>
           ))}
-          <div className="grid gap-2 sm:col-span-2">
-            <Label htmlFor="ds-textarea">Textarea</Label>
-            <Textarea id="ds-textarea" placeholder="What attendees should know" />
+          <Field name="ds-select-full" label="NativeSelect fullWidth">
+            {(control) => (
+              <NativeSelect {...control} fullWidth>
+                <NativeSelectOption>Europe/Athens</NativeSelectOption>
+              </NativeSelect>
+            )}
+          </Field>
+          <div className="sm:col-span-2">
+            <TextAreaField
+              name="ds-textarea"
+              label="TextAreaField"
+              placeholder="What attendees should know"
+            />
           </div>
         </div>
       </PageSection>
