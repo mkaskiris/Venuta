@@ -1,9 +1,5 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "home_page": "Home page",
-  "about_page": "About page",
-  "example_message": "Welcome to your i18n app.",
-  "learn_router": "Learn Paraglide JS",
   "status_done": "Done",
   "status_payment_pending": "Payment pending",
   "auth_name": "Name",
@@ -222,7 +218,6 @@
   "events_field_url": "Join link",
   "events_field_capacity": "Capacity",
   "events_field_capacity_hint": "Leave empty for no limit.",
-  "events_capacity_unlimited": "No limit",
   "events_title_invalid": "Enter a title of up to 120 characters.",
   "events_description_invalid": "Keep the description under 5000 characters.",
   "events_starts_at_invalid": "Enter a start date and time between the years 1900 and 9000.",

@@ -15,7 +15,7 @@ test('the design system page shows every shared component', async ({ page }) => 
     'Avatar',
     'StatusText',
     'Alert',
-    'Card and StubPanel',
+    'Card',
     'Ticket',
     'Table',
     'Dialog and AlertDialog',

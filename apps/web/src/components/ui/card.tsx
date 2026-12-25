@@ -143,51 +143,7 @@ function CardPerforation({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** A ticket in the Aurora colours. The mask cuts a notch at each end of the tear line, so the page shows through. */
-function StubPanel({
-  barcode = false,
-  className,
-  children,
-  ...props
-}: React.ComponentProps<"div"> & { barcode?: boolean }) {
-  return (
-    <div
-      data-slot="stub-panel"
-      data-look="aurora"
-      className={cn(
-        "flex overflow-hidden rounded-lg [background:var(--look)] text-look-foreground [--stub:min(100%/6,4.25rem)] [--tear:calc(100%-var(--stub))] [mask:radial-gradient(circle_10px_at_var(--tear)_0,#0000_97%,#000)_intersect,radial-gradient(circle_10px_at_var(--tear)_100%,#0000_97%,#000)]",
-        className
-      )}
-      {...props}
-    >
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-5">
-        {children}
-      </div>
-      <div
-        aria-hidden="true"
-        className="relative w-(--stub) shrink-0 border-l-2 border-dashed border-current/55"
-      >
-        {barcode && (
-          <svg
-            className="absolute inset-x-1/4 top-[9%] h-[82%] w-1/2"
-            viewBox="0 0 32 264"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M16 0v264"
-              stroke="currentColor"
-              strokeWidth="32"
-              strokeDasharray="2 2 1 3 2.7 1.3 1 3 1.5 2.5 2.8 1.2 1 3 1 3 3 1"
-            />
-          </svg>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export {
-  StubPanel,
   Card,
   CardPerforation,
   CardRows,
