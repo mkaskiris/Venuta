@@ -238,7 +238,6 @@ function AttendeeForm({
       className="grid gap-2 py-2"
       onSubmit={(submit) => {
         submit.preventDefault()
-        if (save.isPending || conflict) return
         save.mutate({ code, registrationId: ticket.id, version, attendee })
       }}
     >

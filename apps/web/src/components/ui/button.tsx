@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex max-w-full items-center justify-center gap-2 rounded-full text-center text-sm font-semibold transition-[color,background-color,filter] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex max-w-full items-center justify-center gap-2 rounded-full text-center text-sm font-semibold transition-[color,background-color,filter] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -38,7 +38,8 @@ const buttonVariants = cva(
   }
 )
 
-// Also stops a submit button from sending its form.
+// Also stops a submit button from sending its form. The button still takes the click: one that fell
+// through to the page would move the focus there.
 const ignorePress = (event: React.MouseEvent) => event.preventDefault()
 
 function Button({
@@ -60,19 +61,16 @@ function Button({
     pending?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
+  const unavailable = pending || ariaDisabled
 
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(
-        buttonVariants({ variant, size, className }),
-        // A second click that fell through to the page would move the focus there.
-        pending && "aria-disabled:pointer-events-auto"
-      )}
-      aria-disabled={pending || ariaDisabled}
-      onClick={pending ? ignorePress : onClick}
+      className={cn(buttonVariants({ variant, size, className }))}
+      aria-disabled={unavailable}
+      onClick={unavailable ? ignorePress : onClick}
       {...props}
     />
   )

@@ -130,13 +130,7 @@ export function BuyTickets({
           }}
         >
           {step === 'tickets' ? (
-            <TicketTypeList
-              event={event}
-              order={order}
-              stack={stack}
-              pending={pending}
-              preview={preview}
-            />
+            <TicketTypeList event={event} order={order} stack={stack} preview={preview} />
           ) : order.attendees.tickets.length ? (
             <div className="px-6">
               <TicketAttendees
@@ -290,15 +284,13 @@ function OrderError({ order: { error, unclaimed }, slug }: { order: TicketOrder;
 
 function TicketTypeList({
   event,
-  order: { quantities, count, setQuantity },
+  order: { quantities, count, pending, setQuantity },
   stack,
-  pending,
   preview,
 }: {
   event: PublishedEventPage['event']
   order: TicketOrder
   stack: EventStack
-  pending: boolean
   preview: boolean
 }) {
   const group = useId()
@@ -418,9 +410,7 @@ function QuantityStepper({
         pending={pending}
         // Not `disabled`, which would drop the focus of whoever pressed it to get here.
         aria-disabled={reached}
-        onClick={() => {
-          if (!reached) onChange(next)
-        }}
+        onClick={() => onChange(next)}
       >
         {icon}
       </Button>
