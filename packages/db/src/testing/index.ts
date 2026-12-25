@@ -12,7 +12,7 @@ const defaultAdminUrl = 'postgres://venuta:venuta@localhost:5432/venuta'
 export interface TestDatabase {
   /** Connection string of a fresh database. */
   url: string
-  /** Drops the database. */
+  /** Drops the database. Close every connection first: one still open after 5 seconds fails the drop. */
   drop(): Promise<void>
 }
 
@@ -44,10 +44,7 @@ export async function createEmptyTestDatabase(
 
   return {
     url: url.toString(),
-    drop: () =>
-      withAdmin(adminUrl, (client) =>
-        client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
-      ),
+    drop: () => withAdmin(adminUrl, (client) => client.query(`DROP DATABASE IF EXISTS "${name}"`)),
   }
 }
 
