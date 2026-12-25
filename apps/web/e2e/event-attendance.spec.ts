@@ -24,12 +24,14 @@ const main = (page: Page) => page.getByRole('main')
 const attendeesLink = (page: Page) =>
   main(page).getByRole('link', { name: 'View attendees', exact: true })
 const checkInLink = (page: Page) => main(page).getByRole('link', { name: 'Check in', exact: true })
+const checkInOpen = (page: Page) => main(page).getByRole('heading', { name: 'Check-in is open' })
 
-/** Expects Overview to show exactly these counts, each `label` with its number. */
-async function showsCounts(page: Page, counts: Record<string, string>) {
+/** Expects Overview to show exactly these counts, each `label` with its number, and `bars` for a capacity. */
+async function showsCounts(page: Page, counts: Record<string, string>, bars = 0) {
   const labels = main(page).getByRole('term')
   await expect(labels).toHaveText(Object.keys(counts))
   await expect(main(page).getByRole('definition')).toHaveText(Object.values(counts))
+  await expect(main(page).locator('[data-slot=capacity-bar]')).toHaveCount(bars)
 }
 
 /** Pauses the page's clock around `change`, then runs it past the page's next recheck. */
@@ -56,14 +58,14 @@ test('an owner publishes a Draft from Overview and watches its active registrati
   await page.getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByRole('heading', { name: 'Registrations' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Event setup' })).toHaveCount(0)
-  await showsCounts(page, { Registered: '0 of 50', 'Checked in': '0', 'Still expected': '0' })
+  await showsCounts(page, { Registered: '0 of 50', 'Checked in': '0', 'Still expected': '0' }, 1)
 
   // A seat still being paid for is not an active registration.
   await whileOpen(page, async () => {
     await arrangePendingCheckout(await signedInPerson(request, 'Pia Pending'), slug, 12100)
     await register(await signedInPerson(request, 'Ada Attendee'), slug, 2)
   })
-  await showsCounts(page, { Registered: '2 of 50', 'Checked in': '0', 'Still expected': '2' })
+  await showsCounts(page, { Registered: '2 of 50', 'Checked in': '0', 'Still expected': '2' }, 1)
   await shot('registrations')
 
   await attendeesLink(page).click()
@@ -96,6 +98,8 @@ test.describe('on a phone', () => {
     await whileOpen(page, () => checkIn(ada.email))
     await showsCounts(page, { Registered: '3', 'Checked in': '1', 'Still expected': '2' })
     await fitsViewport(page)
+    await expect(checkInOpen(page)).toBeVisible()
+    await expect(attendeesLink(page)).toBeVisible()
     await checkInLink(page).hover()
     await shot('at-the-door')
 
@@ -120,8 +124,9 @@ test('an admin sees who came to an ended Event', async ({ page, request }) => {
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await showsCounts(page, { Registered: '3', Attended: '1', 'Not checked in': '2' })
+  await showsCounts(page, { Registered: '3 of 50', Attended: '1', 'Not checked in': '2' }, 1)
   await expect(checkInLink(page)).toHaveCount(0)
+  await expect(checkInOpen(page)).toHaveCount(0)
   await expect(attendeesLink(page)).toBeVisible()
   await shot('ended')
 })
@@ -142,15 +147,17 @@ test('an online Event shows only its registrations, before and after it ends', a
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await showsCounts(page, { Registered: '1 of 50' })
+  await showsCounts(page, { Registered: '1 of 50' }, 1)
   await expect(checkInLink(page)).toHaveCount(0)
+  await expect(checkInOpen(page)).toHaveCount(0)
   await expect(attendeesLink(page)).toBeVisible()
   await shot('online')
 
   await endEvent(slug)
   await page.reload()
-  await showsCounts(page, { Registered: '1' })
+  await showsCounts(page, { Registered: '1 of 50' }, 1)
   await expect(checkInLink(page)).toHaveCount(0)
+  await expect(checkInOpen(page)).toHaveCount(0)
   await expect(attendeesLink(page)).toBeVisible()
   await shot('online-ended')
 })

@@ -10,6 +10,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { choose } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
@@ -61,7 +62,7 @@ test('an owner publishes an Event, the public sees it without the join link, and
   await expect(visitor).toHaveURL(new RegExp(`/events/${slug}$`))
 
   await page.getByRole('link', { name: 'Manage' }).click()
-  await page.getByRole('button', { name: 'Move to Draft' }).click()
+  await choose(page, 'Tech Summit', 'Move to Draft')
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'View public page', exact: true })).toHaveCount(0)
   await shot('back-to-draft')
@@ -91,7 +92,7 @@ test('an owner cannot move an Event back to Draft while a buyer’s payment is p
   await row.scrollIntoViewIfNeeded()
   await shot('payment-pending')
 
-  await page.getByRole('button', { name: 'Move to Draft' }).click()
+  await choose(page, 'Tech Summit', 'Move to Draft')
   const refusal = page.getByText(
     "People are registered for this Event, so it can't go back to Draft.",
   )

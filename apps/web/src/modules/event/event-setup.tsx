@@ -1,20 +1,27 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardRow,
+  CardRows,
+  CardTitle,
+} from '#/components/ui/card'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
 import { sessionsQuery, speakersQuery, ticketTypesQuery } from './event.queries'
 import { SectionLink, sections } from './event-sections'
-import { EventStatusActions } from './event-status-actions'
 import { useEventWorkspace } from './event-workspace'
 import { hasEnded } from './event-writer'
 import { priceLabel } from './price'
 
-/** What a Draft has so far, each part opening its section, and for owners and admins its Publish button. */
+/** What a Draft has so far, each part opening its section, and for owners and admins whether it is ready to publish. */
 export function EventSetup() {
-  const { writer, reloads, manager } = useEventWorkspace()
+  const { writer, manager } = useEventWorkspace()
   const { orgSlug, event } = writer
-  // Not suspended on: Publish shows even when they fail to load.
+  // Not suspended on: the sections stay in reach even when they fail to load.
   const { data: ticketTypes, isError } = useQuery(ticketTypesQuery(orgSlug, event.shortCode))
   const speakers = useQuery(speakersQuery(orgSlug, event.shortCode))
   const sessions = useQuery(sessionsQuery(orgSlug, event.shortCode))
@@ -25,9 +32,16 @@ export function EventSetup() {
   const simpleFree = ticketTypes?.length === 1 && ticketTypes[0]?.priceCents === 0
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-2xl">{m.events_setup()}</h2>
-      <ul className="divide-y border-y">
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.events_setup()}</CardTitle>
+        {manager && ticketTypes && !hasEnded(event) ? (
+          <CardDescription>
+            {simpleFree ? m.events_setup_ready() : m.events_setup_review_tickets()}
+          </CardDescription>
+        ) : null}
+      </CardHeader>
+      <CardRows>
         <SetupRow section="details" done>
           {event.title}
         </SetupRow>
@@ -47,20 +61,8 @@ export function EventSetup() {
               ? m.auth_something_wrong()
               : null}
         </SetupRow>
-      </ul>
-      {hasEnded(event) ? (
-        <p>{m.events_draft_ended()}</p>
-      ) : manager ? (
-        <div className="flex flex-col items-start gap-3">
-          {ticketTypes ? (
-            <p className="font-semibold">
-              {simpleFree ? m.events_setup_ready() : m.events_setup_review_tickets()}
-            </p>
-          ) : null}
-          <EventStatusActions key={reloads} {...writer} />
-        </div>
-      ) : null}
-    </section>
+      </CardRows>
+    </Card>
   )
 }
 
@@ -100,20 +102,19 @@ function SetupRow({
   const { icon: Icon, label } = sections[section]
   return (
     <li>
-      <SectionLink
-        id={section}
-        orgSlug={orgSlug}
-        slug={event.slug}
-        className="flex min-h-11 items-center gap-3 py-3 no-underline hover:bg-muted"
-      >
-        <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{label()}</span>
-          <span className="block text-sm wrap-anywhere text-muted-foreground">{children}</span>
-        </span>
-        {done ? <StatusText variant="done" /> : null}
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      </SectionLink>
+      <CardRow asChild>
+        <SectionLink id={section} orgSlug={orgSlug} slug={event.slug}>
+          <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground">
+            <Icon aria-hidden className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{label()}</span>
+            <span className="block text-sm wrap-anywhere text-muted-foreground">{children}</span>
+          </span>
+          {done ? <StatusText variant="done" /> : null}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        </SectionLink>
+      </CardRow>
     </li>
   )
 }

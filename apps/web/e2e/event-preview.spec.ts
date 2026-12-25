@@ -18,7 +18,7 @@ import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
 
-const previewLink = (page: Page) => page.getByRole('link', { name: 'Preview public page' })
+const previewLink = (page: Page) => page.getByRole('link', { name: 'Preview', exact: true })
 const banner = (page: Page) =>
   page.getByRole('complementary', { name: 'This is a preview of a Draft.' })
 const tickets = (page: Page) => page.getByRole('region', { name: 'Tickets' })

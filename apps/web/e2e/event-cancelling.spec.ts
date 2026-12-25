@@ -12,6 +12,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
+import { choose, menuOf } from './menu'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -34,7 +35,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(page.getByLabel('Title')).toHaveValue('Tech Summit')
   await shot('published-event')
 
-  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  await choose(page, 'Tech Summit', 'Cancel Event')
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText("This can't be undone.")
   await expect(dialog).toContainText('Attendees will receive an email update (1 registered).')
@@ -46,7 +47,7 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
 
   await expect(dialog).toBeHidden()
   await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Cancel Event' })).toHaveCount(0)
+  await expect(menuOf(page, 'Tech Summit')).toHaveCount(0)
   await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('cancelled')
@@ -118,7 +119,7 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   await expect(page.getByLabel('Venue')).toHaveValue('Megaron')
   await shot('in-person-edit-saved')
 
-  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  await choose(page, 'Tech Summit 2099', 'Cancel Event')
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText(
     'Checked-in tickets are cancelled too and keep their Check-in (1 checked in).',

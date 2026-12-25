@@ -19,6 +19,7 @@ import {
 import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
+import { choose } from './menu'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 import { deliverCheckoutCompleted, deliverEvent, refundInStripe } from './stripe'
@@ -507,7 +508,7 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await row.scrollIntoViewIfNeeded()
   await shot('awaiting-payment')
 
-  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  await choose(page, 'Tech Summit', 'Cancel Event')
   const dialog = page.getByRole('alertdialog')
   await dialog.getByRole('button', { name: 'Cancel Event' }).click()
   await expect(dialog).toBeHidden()
@@ -608,7 +609,7 @@ test('an owner who cancels an Event sees which paid Orders still need a refund',
   const dialog = page.getByRole('alertdialog')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
-  await page.getByRole('button', { name: 'Cancel Event' }).click()
+  await choose(page, 'Tech Summit', 'Cancel Event')
   await expect(
     dialog.getByText("It doesn't refund anyone. Refunds are made in Stripe."),
   ).toBeVisible()

@@ -82,7 +82,7 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   await expect(photoIn(page, 'Ada Lovelace')).toBeVisible()
   await shot('listed')
 
-  const toPreview = page.getByRole('link', { name: 'Preview public page' })
+  const toPreview = page.getByRole('link', { name: 'Preview', exact: true })
   await toPreview.click()
   // The workspace lists the photo too, so first wait to have left it.
   await expect(toPreview).toHaveCount(0)

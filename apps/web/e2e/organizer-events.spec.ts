@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import {
+  addTicketType,
   arrangePendingCheckout,
   cancelEvent,
   createEvent,
@@ -82,6 +83,7 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await expect(page.getByRole('main')).toContainText('May 20, 2099')
   await expect(page.getByRole('main')).toContainText('Megaron')
+  await expect(page.getByRole('term').first()).toBeVisible()
   await capture('detail')
 })
 
@@ -101,4 +103,35 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
   await expect(page.getByRole('row', { name: /Sam Ellis/ })).toContainText('Paid')
   await expect(page.getByRole('row', { name: /Pia Martin/ })).toContainText('Payment pending')
   await capture('attendees')
+})
+
+test('an owner can read a Draft, a Cancelled Event and Ticket Types with long names at desktop and phone widths', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await arrangeEvent(page, request)
+  await addTicketType(owner, org, slug, {
+    name: 'Early bird with breakfast and workshops',
+    priceCents: 0,
+    vatRateBp: 0,
+    capacity: 5,
+  })
+  const draft = await createEvent(owner, org, { title: `Design Assembly ${'a'.repeat(100)}` })
+  const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
+  await publishEvent(owner, org, cancelled)
+  await cancelEvent(owner, org, cancelled)
+  const capture = capturing(page)
+  const events = `/orgs/${org.slug}/events`
+
+  await gotoHydrated(page, `${events}/${slug}/tickets`)
+  await expect(page.getByText('0 of 5 taken')).toBeVisible()
+  await capture('tickets')
+
+  await gotoHydrated(page, `${events}/${draft}`)
+  await expect(page.getByText('This Event is ready to publish.')).toBeVisible()
+  await capture('draft')
+
+  await gotoHydrated(page, `${events}/${cancelled}`)
+  await expect(page.getByText("This Event was cancelled, so it can't be edited.")).toBeVisible()
+  await capture('cancelled')
 })

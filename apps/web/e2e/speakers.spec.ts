@@ -42,7 +42,7 @@ test('an owner adds, edits and removes Speakers of a Draft, and its preview and 
   const url = `/orgs/${org.slug}/events/${slug}`
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
-  const preview = page.getByRole('link', { name: 'Preview public page' })
+  const preview = page.getByRole('link', { name: 'Preview', exact: true })
 
   await gotoHydrated(page, url)
   await page.getByRole('link', { name: /^Speakers Optional$/ }).click()
@@ -238,7 +238,7 @@ test('an owner puts the same Speaker on two Events, and a visitor goes from one 
   await dialog.getByRole('listitem').getByRole('button', { name: ada.name }).click()
   await expect(speakers(page)).toHaveText([/Ada Lovelace/])
 
-  await page.getByRole('link', { name: 'Preview public page' }).click()
+  await page.getByRole('link', { name: 'Preview', exact: true }).click()
   await expect(title(page)).toBeVisible()
   await expect(main(page).getByText(ada.name)).toBeVisible()
   await expect(main(page).getByRole('link', { name: ada.name })).toHaveCount(0)

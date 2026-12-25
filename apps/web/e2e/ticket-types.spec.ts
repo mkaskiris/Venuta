@@ -18,6 +18,7 @@ import {
 import { chooseTickets, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
+import { choose, menuOf } from './menu'
 import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
@@ -58,6 +59,7 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   const vip = tickets.filter({ hasText: 'VIP' })
   await expect(vip).toContainText('Free')
   await expect(vip).toContainText('0 of 50 taken')
+  await expect(vip.locator('[data-slot=capacity-bar]')).toBeVisible()
   await shot('added')
 
   await vip.getByRole('button', { name: 'Edit' }).click()
@@ -69,10 +71,22 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Save ticket type' }).click()
   const lounge = tickets.filter({ hasText: 'VIP lounge' })
   await expect(lounge).toContainText('0 taken')
+  await expect(lounge.locator('[data-slot=capacity-bar]')).toHaveCount(0)
   await shot('edited')
 
-  await lounge.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  // By keyboard: the focus returns to the menu's button when its dialog closes.
+  const more = menuOf(lounge, 'VIP lounge')
+  const confirm = page.getByRole('alertdialog')
+  await more.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(confirm.getByRole('button', { name: 'Keep it' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(confirm).toHaveCount(0)
+  await expect(more).toBeFocused()
+
+  await choose(page, 'VIP lounge', 'Delete')
+  await confirm.getByRole('button', { name: 'Delete' }).click()
   await expect(lounge).toHaveCount(0)
   await expect(tickets.filter({ hasText: 'General admission' })).toBeVisible()
   await shot('deleted')
@@ -90,7 +104,7 @@ test('an owner picks the look of a ticket, by keyboard too', async ({ page }) =>
   const look = (name: string) => looks.getByRole('radio', { name, exact: true })
   const preview = dialog.locator('[data-slot=ticket]')
   const swatchOf = (name: string) =>
-    page.getByRole('listitem').filter({ hasText: name }).locator('[data-slot=ticket-swatch]')
+    page.getByRole('listitem').filter({ hasText: name }).locator('[data-slot=small-ticket]')
   const save = dialog.getByRole('button', { name: 'Save ticket type' })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
@@ -213,11 +227,11 @@ test('staff see the Ticket Types but cannot change them', async ({ page, request
   await expect(page.getByRole('listitem').filter({ hasText: 'General admission' })).toContainText(
     '0 of 50 taken',
   )
-  await expect(page.locator('[data-slot=ticket-swatch]')).toHaveAttribute('data-look', 'aurora')
+  await expect(page.locator('[data-slot=small-ticket]')).toHaveAttribute('data-look', 'aurora')
   await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add ticket type' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^More actions/ })).toHaveCount(0)
   await shot('read-only')
 })
 
@@ -248,7 +262,7 @@ for (const { state, close, reason } of [
     await expect(page.getByText(reason)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add ticket type' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+    await expect(menuOf(page, 'General admission')).toHaveCount(0)
     await shot('closed')
   })
 }
