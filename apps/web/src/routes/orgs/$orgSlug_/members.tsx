@@ -80,6 +80,18 @@ function OrgMembers() {
   )
 }
 
+/** Moves the focus to the list's `title` when the row that holds it goes. */
+function useKeepFocus() {
+  const title = useRef<HTMLDivElement>(null)
+  const keepFocus = useCallback(
+    (row: HTMLLIElement) => () => {
+      if (row.contains(document.activeElement)) title.current?.focus({ preventScroll: true })
+    },
+    [],
+  )
+  return { title, keepFocus }
+}
+
 function MemberList({
   organizationId,
   orgSlug,
@@ -96,15 +108,7 @@ function MemberList({
   const failed = changeRole.error ?? remove.error
   const disabled = changeRole.isPending || remove.isPending
   const items = members.data?.pages.flatMap((page) => page.items)
-  const title = useRef<HTMLDivElement>(null)
-
-  // Removing a Member from their row's menu takes the focus with it.
-  const keepFocus = useCallback(
-    (row: HTMLLIElement) => () => {
-      if (row.contains(document.activeElement)) title.current?.focus({ preventScroll: true })
-    },
-    [],
-  )
+  const { title, keepFocus } = useKeepFocus()
 
   return (
     <Card size="compact">
@@ -133,9 +137,11 @@ function MemberList({
                         <NativeSelect
                           size="sm"
                           value={member.role}
-                          disabled={disabled}
+                          // `disabled` would drop the focus.
+                          aria-disabled={disabled}
                           aria-label={m.members_role_label({ name: member.name })}
                           onChange={(event) => {
+                            if (disabled) return
                             const role = roles.find((option) => option === event.target.value)
                             if (!role) return
                             remove.reset()
@@ -287,11 +293,14 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: query.queryKey }),
   })
   const items = invitations.data?.pages.flatMap((page) => page.items)
+  const { title, keepFocus } = useKeepFocus()
 
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2">{m.members_pending_title()}</CardTitle>
+        <CardTitle as="h2" ref={title} tabIndex={-1} className="outline-none">
+          {m.members_pending_title()}
+        </CardTitle>
       </CardHeader>
       {invitations.isError || revoke.isError ? (
         <CardAlert>{m.auth_something_wrong()}</CardAlert>
@@ -300,7 +309,7 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
         (items.length ? (
           <CardRows>
             {items.map((invitation) => (
-              <li key={invitation.id}>
+              <li key={invitation.id} ref={keepFocus}>
                 <CardRow>
                   <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground">
                     <Mail aria-hidden className="size-4" />
@@ -315,8 +324,11 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={revoke.isPending}
-                      onClick={() => revoke.mutate(invitation.id)}
+                      // `disabled` would drop the focus.
+                      aria-disabled={revoke.isPending}
+                      onClick={() => {
+                        if (!revoke.isPending) revoke.mutate(invitation.id)
+                      }}
                       aria-label={m.members_revoke_label({ email: invitation.email })}
                     >
                       {m.members_revoke()}

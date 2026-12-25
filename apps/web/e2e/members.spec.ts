@@ -1,10 +1,18 @@
 import type { Page } from '@playwright/test'
-import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
+import {
+  addMember,
+  changeRole,
+  createOrg,
+  invite,
+  newEmail,
+  signedInPerson,
+  signInPage,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { layoutShots, settled } from './layout'
 import { choose, menuOf } from './menu'
-import { gotoHydrated } from './session'
+import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
 function memberRow(page: Page, email: string) {
@@ -82,6 +90,130 @@ test("an admin manages staff but can't change the owner", async ({ page, request
   await staffRole.selectOption('admin')
   await expect(staffRole).toHaveValue('admin')
   await shot('staff-promoted')
+})
+
+for (const change of ['changing a role', 'removing someone'] as const) {
+  test(`an admin demoted while on Members is refused ${change} without a wait`, async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const owner = await signedInPerson(request, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const admin = await signInPage(page, 'Adam Admin')
+    await addMember(owner, org, admin, 'admin')
+    await addMember(owner, org, await signInPage(await browser.newPage(), 'Stacy Staff'), 'staff')
+    const shot = screenshots(page)
+
+    await gotoHydrated(page, `/orgs/${org.slug}/members`)
+    const role = page.getByLabel('Role of Stacy Staff')
+    await expect(role).toHaveValue('staff')
+    await changeRole(owner, org, admin, 'staff')
+    await shot('before-refusal')
+
+    const reads: string[] = []
+    page.on('request', (sent) => {
+      if (sent.url().includes('/api/rpc/member/listOfOrg')) reads.push(sent.url())
+    })
+    if (change === 'changing a role') await role.selectOption('admin')
+    else await choose(page, 'Stacy Staff', 'Remove')
+    await expect(page.getByText("You aren't allowed to change this member.")).toBeVisible()
+    await expect(role).toBeEnabled()
+    expect(reads).toHaveLength(1)
+    await shot('refused')
+  })
+}
+
+test('an owner keeps their place by keyboard while changing a role, also when it fails', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, await signedInPerson(request, 'Stacy Staff'), 'staff')
+  const shot = screenshots(page)
+  const url = '**/api/auth/organization/update-member-role'
+  const changes: string[] = []
+  page.on('request', (sent) => {
+    if (sent.url().endsWith('/update-member-role')) changes.push(sent.postDataJSON().role)
+  })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
+  const role = page.getByLabel('Role of Stacy Staff')
+  await expect(role).toHaveValue('staff')
+  await role.focus()
+
+  await page.route(url, (route) => route.fulfill({ status: 500 }), { times: 1 })
+  const fail = await holdRequest(page, url)
+  await page.keyboard.press('ArrowUp')
+  await expect(role).toBeDisabled()
+  await page.keyboard.press('ArrowUp')
+  await shot('role-saving')
+  fail()
+  await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
+  await expect(role).toBeEnabled()
+  await expect(role).toBeFocused()
+  await expect(role).toHaveValue('staff')
+  expect(changes).toEqual(['admin'])
+  await shot('role-change-failed')
+
+  const save = await holdRequest(page, url)
+  await page.keyboard.press('ArrowUp')
+  await expect(role).toBeDisabled()
+  await page.keyboard.press('ArrowUp')
+  save()
+  await expect(role).toHaveValue('admin')
+  await expect(role).toBeEnabled()
+  await expect(role).toBeFocused()
+  expect(changes).toEqual(['admin', 'admin'])
+  await shot('role-changed')
+})
+
+test('an owner keeps their place by keyboard while revoking invitations, also when it fails', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const [first, last] = [newEmail(), newEmail()]
+  await invite(owner, org, first, 'staff')
+  await invite(owner, org, last, 'staff')
+  const shot = screenshots(page)
+  const url = '**/api/auth/organization/cancel-invitation'
+  let revokes = 0
+  page.on('request', (sent) => {
+    if (sent.url().endsWith('/cancel-invitation')) revokes += 1
+  })
+  const revokeOf = (email: string) =>
+    page.getByRole('button', { name: `Revoke the invitation for ${email}` })
+  const heading = page.getByRole('heading', { name: 'Pending invitations' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
+  await expect(revokeOf(last)).toBeVisible()
+  await revokeOf(first).focus()
+  const revoke = await holdRequest(page, url)
+  await page.keyboard.press('Enter')
+  await expect(revokeOf(first)).toBeDisabled()
+  await page.keyboard.press('Enter')
+  await shot('revoking')
+  revoke()
+  await expect(revokeOf(first)).toHaveCount(0)
+  await expect(heading).toBeFocused()
+  expect(revokes).toBe(1)
+  await shot('revoked')
+
+  await page.keyboard.press('Tab')
+  await expect(revokeOf(last)).toBeFocused()
+  await page.route(url, (route) => route.fulfill({ status: 500 }), { times: 1 })
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
+  await expect(revokeOf(last)).toBeEnabled()
+  await expect(revokeOf(last)).toBeFocused()
+  await shot('revoke-failed')
+
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('No pending invitations.')).toBeVisible()
+  await expect(heading).toBeFocused()
+  await shot('last-revoked')
 })
 
 test("an owner's Members screen fits a phone, in light and dark", async ({ page, request }) => {

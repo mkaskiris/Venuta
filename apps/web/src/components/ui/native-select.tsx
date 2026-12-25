@@ -21,7 +21,7 @@ function NativeSelect({
       <select
         data-slot="native-select"
         data-size={size}
-        className={cn(fieldStyles, "h-10 appearance-none py-2 pr-9 data-[size=sm]:h-8 data-[size=sm]:py-1", className)}
+        className={cn(fieldStyles, "h-10 appearance-none py-2 pr-9 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=sm]:h-8 data-[size=sm]:py-1", className)}
         {...props}
       />
       <ChevronDownIcon

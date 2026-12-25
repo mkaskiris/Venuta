@@ -27,12 +27,11 @@ import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-s
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
-/** A signed-out visitor never gets here, and an Event without tickets isn't worth asking for again. */
+/** A signed-out visitor never gets here. */
 function useTickets(code: string | undefined, orderId?: string) {
   return useQuery({
     ...ticketsQuery(code ?? '', orderId),
     enabled: code !== undefined,
-    retry: (failures, error) => !isCode(error, 'NOT_FOUND') && failures < 3,
     refetchInterval: (query) => (query.state.data?.checkout?.status === 'pending' ? 1500 : false),
   })
 }
