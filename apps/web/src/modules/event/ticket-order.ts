@@ -13,6 +13,8 @@ import { m } from '#/paraglide/messages'
 
 export type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
 
+export type EventStack = Stack<PublishedEventPage['event']['ticketTypes'][number]>
+
 type Viewer = NonNullable<PublishedEventPage['viewer']>
 
 /** Whether the viewer has something at this Event to know about before buying more. */
@@ -26,7 +28,7 @@ export type TicketOrder = ReturnType<typeof useTicketOrder>
  * The Order being made on an Event's page, from choosing tickets to registering or going to
  * Checkout: its quantities, Attendees and options, the step it is at and what the server refused.
  */
-export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Stack) {
+export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: EventStack) {
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<Record<string, number>>({})
   const [details, setDetails] = useState<Record<string, TicketAttendee>>({})

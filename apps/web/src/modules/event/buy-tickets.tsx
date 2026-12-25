@@ -11,8 +11,12 @@ import { BuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketAttendees } from '#/modules/event/ticket-attendees'
-import { hasHistory, type PublishedEventPage, type TicketOrder } from '#/modules/event/ticket-order'
-import type { Stack } from '#/modules/event/ticket-stack'
+import {
+  type EventStack,
+  hasHistory,
+  type PublishedEventPage,
+  type TicketOrder,
+} from '#/modules/event/ticket-order'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -28,7 +32,7 @@ export function BuyTickets({
 }: {
   page: PublishedEventPage
   order: TicketOrder
-  stack: Stack
+  stack: EventStack
   preview: boolean
 }) {
   const { event, viewer } = page
@@ -238,7 +242,7 @@ export function TicketsLink({ slug, registered }: { slug: string; registered: bo
           <span>{m.registration_registered()}</span> ·{' '}
         </>
       ) : null}
-      <Link to="/your-events/$slug" params={{ slug }}>
+      <Link to="/my-tickets" search={{ event: slug }}>
         {m.registration_view_tickets()}
       </Link>
     </p>
@@ -291,7 +295,7 @@ function TicketTypeList({
 }: {
   event: PublishedEventPage['event']
   order: TicketOrder
-  stack: Stack
+  stack: EventStack
   disabled: boolean
 }) {
   const group = useId()

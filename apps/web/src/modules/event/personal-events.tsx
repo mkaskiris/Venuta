@@ -4,16 +4,19 @@ import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
 import { formatInZone } from './wall-clock'
 
-type Items = Awaited<ReturnType<typeof client.event.listPersonal>>['items']
+type Items = PersonalEvent[]
+
+export type PersonalEvent = Awaited<ReturnType<typeof client.event.listPersonal>>['items'][number]
 
 const labels = {
   pending: m.registration_payment_pending,
-  others: m.your_events_others,
+  others: m.my_tickets_others,
   cancelled: m.events_status_cancelled,
   ticket_cancelled: m.registration_ticket_cancelled,
   checked_in: m.attendees_attendance_checked_in,
 }
 
+/** Past and cancelled Events as a plain list. Each one opens its tickets. */
 export function PersonalEvents({ items }: { items: Items }) {
   return (
     <ul className="divide-y">
@@ -26,8 +29,8 @@ export function PersonalEvents({ items }: { items: Items }) {
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <Link
                 className="font-semibold"
-                to={event.status === 'pending' ? '/events/$slug' : '/your-events/$slug'}
-                params={{ slug: event.slug }}
+                to="/my-tickets"
+                search={{ event: event.slug }}
                 preload={false}
               >
                 {event.title}

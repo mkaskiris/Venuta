@@ -381,7 +381,7 @@ export default function DesignSystem() {
         </div>
         <div className="grid items-start gap-8 sm:grid-cols-[22rem_8.75rem_7rem]">
           <Ticket {...longTicket} look="gold" bannerUrl={banner} quantity={2} />
-          <Ticket {...longTicket} look="frost" bannerUrl={banner} soldOut />
+          <Ticket {...longTicket} look="frost" bannerUrl={banner} stamp="Sold out" />
           <Ticket {...longTicket} look="ember" bannerUrl={banner} attendeeName="Ada Lovelace" />
         </div>
         <div className="flex gap-3">
