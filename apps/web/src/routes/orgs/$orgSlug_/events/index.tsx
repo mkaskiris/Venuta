@@ -1,13 +1,14 @@
 import { useInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { ChevronRight, Plus } from 'lucide-react'
 import { canManageEvents } from '#/auth/roles'
-import { LoadMore } from '#/components/load-more'
-import { OrganizerPage } from '#/components/page-section'
+import { CardLoadMore } from '#/components/load-more'
+import { OrganizerPage, PageHeader } from '#/components/page-section'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Headline } from '#/components/ui/headline'
+import { Card, CardContent, CardRow, CardRows } from '#/components/ui/card'
 import { StatusText } from '#/components/ui/status-text'
-import { CoverImage } from '#/modules/event/cover-image'
+import { DateTile } from '#/modules/event/date-tile'
 import { orgEventsQuery } from '#/modules/event/event.queries'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { loadMembership } from '#/modules/organization/org-guard'
@@ -36,56 +37,61 @@ function OrgEvents() {
 
   return (
     <OrganizerPage>
-      <header className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <Headline size="compact">{m.events_title()}</Headline>
-          <p className="text-sm text-muted-foreground">{m.events_description()}</p>
-        </div>
-        {canManageEvents(org.role) ? (
-          <Button asChild>
-            <Link to="/orgs/$orgSlug/events/new" params={{ orgSlug }}>
-              {m.events_new_link()}
-            </Link>
-          </Button>
-        ) : null}
-      </header>
+      <PageHeader
+        title={m.events_title()}
+        description={m.events_description()}
+        action={
+          canManageEvents(org.role) ? (
+            <Button asChild>
+              <Link to="/orgs/$orgSlug/events/new" params={{ orgSlug }}>
+                <Plus aria-hidden />
+                {m.events_new_link()}
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
       {events.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
-      {items &&
-        (items.length ? (
-          <ul className="divide-y border-y">
-            {items.map((event) => (
-              <li
-                key={event.id}
-                className="grid grid-cols-[6rem_1fr] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[9rem_1fr_16rem_7rem]"
-              >
-                <div className="row-span-3 self-start sm:row-span-1">
-                  <CoverImage src={event.coverUrl} />
-                </div>
-                <Link
-                  to="/orgs/$orgSlug/events/$slug"
-                  params={{ orgSlug, slug: event.slug }}
-                  className="w-fit font-semibold wrap-anywhere no-underline hover:underline"
-                >
-                  {event.title}
-                </Link>
-                <time
-                  dateTime={event.startsAt.toISOString()}
-                  className="text-sm text-muted-foreground tabular-nums"
-                >
-                  {formatInZone(event.startsAt, event.timeZone)}
-                </time>
-                <StatusText variant={event.status} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">{m.events_empty()}</p>
-        ))}
-      <LoadMore query={events} />
+      {items ? (
+        <Card size="compact">
+          {items.length ? (
+            <CardRows>
+              {items.map((event) => (
+                <li key={event.id}>
+                  <CardRow asChild>
+                    <Link to="/orgs/$orgSlug/events/$slug" params={{ orgSlug, slug: event.slug }}>
+                      <DateTile size="sm" startsAt={event.startsAt} timeZone={event.timeZone} />
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 sm:flex-nowrap">
+                        <div className="min-w-0 wrap-anywhere">
+                          <p className="font-semibold">{event.title}</p>
+                          <time
+                            dateTime={event.startsAt.toISOString()}
+                            className="block text-sm text-muted-foreground"
+                          >
+                            {formatInZone(event.startsAt, event.timeZone)}
+                          </time>
+                        </div>
+                        <StatusText variant={event.status} />
+                      </div>
+                      <ChevronRight
+                        aria-hidden
+                        className="hidden size-4 shrink-0 text-muted-foreground sm:block"
+                      />
+                    </Link>
+                  </CardRow>
+                </li>
+              ))}
+            </CardRows>
+          ) : (
+            <CardContent className="text-muted-foreground">{m.events_empty()}</CardContent>
+          )}
+          <CardLoadMore query={events} />
+        </Card>
+      ) : null}
       <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>

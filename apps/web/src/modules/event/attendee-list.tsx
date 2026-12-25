@@ -5,7 +5,7 @@ import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/
 import { Check, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
-import { LoadMore } from '#/components/load-more'
+import { CardLoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -309,11 +309,7 @@ export function AttendeeList({
           </Table>
         ) : null}
       </div>
-      {registrations.hasNextPage ? (
-        <div className="flex justify-center">
-          <LoadMore query={registrations} />
-        </div>
-      ) : null}
+      <CardLoadMore query={registrations} />
     </Card>
   )
 }

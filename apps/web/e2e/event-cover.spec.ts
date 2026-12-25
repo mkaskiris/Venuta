@@ -126,11 +126,6 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   const publicPath = await page
     .getByRole('link', { name: 'View public page', exact: true })
     .getAttribute('href')
-  await gotoHydrated(page, `/orgs/${org.slug}/events`)
-  await expect(page.getByRole('listitem').locator('img')).toBeVisible()
-  await imagesDrawn(page)
-  await layoutShots(page, shot, 'event-list')
-
   const visitor = await (await browser.newContext()).newPage()
   await gotoHydrated(visitor, new URL(publicPath ?? '', page.url()).href)
   await expect(visitor.locator('[data-slot=cover-glow]')).toBeVisible()

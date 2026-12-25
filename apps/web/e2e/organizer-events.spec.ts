@@ -18,6 +18,8 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { boxOf } from './image-picker'
+import { fitsViewport } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -86,9 +88,107 @@ function capturing(page: Page) {
   }
 }
 
-test('an owner can read and edit Events at desktop and phone widths', async ({ page, request }) => {
-  const { owner, org } = await arrangeEvent(page, request)
-  await createEvent(owner, org, { title: 'Design Assembly' })
+test('an owner can read the Events list at desktop and phone widths', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  await publishEvent(owner, org, await createEvent(owner, org, { title }))
+  await createEvent(owner, org, { title: `Design Assembly ${'a'.repeat(100)}` })
+  const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
+  await publishEvent(owner, org, cancelled)
+  await cancelEvent(owner, org, cancelled)
+  // Still 19 May in UTC and in every other zone here.
+  await createEvent(owner, org, { title: 'Island Summit', timeZone: 'Pacific/Kiritimati' })
+  const capture = capturing(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events`)
+  const rows = page.getByRole('main').getByRole('listitem')
+  await expect(rows).toHaveCount(4)
+  for (const [name, status] of [
+    [title, 'Published'],
+    ['Design Assembly', 'Draft'],
+    ['Founders Forum', 'Cancelled'],
+    ['Island Summit', 'Draft'],
+  ] as const) {
+    const row = rows.filter({ has: page.getByRole('link', { name }) })
+    await expect(row.locator('[data-slot=date-tile]')).toHaveText('20May')
+    await expect(row).toContainText('May 20, 2099')
+    await expect(row).toContainText(status)
+  }
+  const newEvent = page.getByRole('link', { name: 'New Event' })
+  // A second line would make the button taller than its 40px.
+  const onOneLine = async () => expect((await boxOf(newEvent)).height).toBe(40)
+  await capture('list', onOneLine)
+
+  await page.setViewportSize({ width: 320, height: 844 })
+  await fitsViewport(page)
+  await onOneLine()
+
+  await rows.filter({ hasText: 'Island Summit' }).locator('time').click()
+  await expect(page.getByRole('heading', { name: 'Island Summit' })).toBeVisible()
+})
+
+test('an owner loads more Events than fit the first page', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  await Promise.all(
+    Array.from({ length: 21 }, (_, i) => createEvent(owner, org, { title: `Meetup ${i + 1}` })),
+  )
+  const shot = screenshots(page, { fullPage: true })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events`)
+  const rows = page.getByRole('main').getByRole('listitem')
+  const loadMore = page.getByRole('button', { name: 'Load more' })
+  await expect(rows).toHaveCount(20)
+  await expect(loadMore).toBeVisible()
+  await shot('first-page')
+  await loadMore.click()
+  await expect(rows).toHaveCount(21)
+  await expect(loadMore).toHaveCount(0)
+  await shot('all-events')
+})
+
+test('every organizer page shares one page width', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  const event = await createEvent(owner, org, { title })
+  const shot = screenshots(page)
+  const url = `/orgs/${org.slug}`
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    const edges: Record<string, unknown> = {}
+    const paths = ['', '/events', '/events/new', `/events/${event}`, '/members', '/settings']
+    for (const path of paths) {
+      await gotoHydrated(page, `${url}${path}`)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await fitsViewport(page)
+      edges[path] = await page.getByRole('main').evaluate((main) => {
+        const { left, width } = main.getBoundingClientRect()
+        return [left, width, getComputedStyle(main).paddingLeft]
+      })
+    }
+    const expected = width === 1440 ? [80, 1280, '32px'] : [0, 390, '16px']
+    expect(edges).toEqual(Object.fromEntries(paths.map((path) => [path, expected])))
+  }
+  await shot('settings')
+})
+
+test("an owner can read the Org's Overview at desktop and phone widths", async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  const capture = capturing(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}`)
+  await expect(page.getByText('You are owner of this organization.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Leave organization' })).toBeVisible()
+  await capture('org-overview')
+})
+
+test('an owner can start an Event and read a cancelled one at desktop and phone widths', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
   const cancelled = await createEvent(owner, org, { title: 'Founders Forum' })
   await publishEvent(owner, org, cancelled)
   await cancelEvent(owner, org, cancelled)
@@ -96,17 +196,6 @@ test('an owner can read and edit Events at desktop and phone widths', async ({ p
 
   const events = `/orgs/${org.slug}/events`
   await gotoHydrated(page, events)
-  for (const [name, status] of [
-    [title, 'Published'],
-    ['Design Assembly', 'Draft'],
-    ['Founders Forum', 'Cancelled'],
-  ] as const) {
-    const item = page.getByRole('listitem').filter({ has: page.getByRole('link', { name }) })
-    await expect(item).toContainText('May 20, 2099')
-    await expect(item).toContainText(status)
-  }
-  await capture('list')
-
   await page.getByRole('link', { name: 'New Event' }).click()
   await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
   await capture('new')

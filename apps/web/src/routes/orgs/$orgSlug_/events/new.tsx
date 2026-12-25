@@ -2,8 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { defaultCurrencyOf } from '@venuta/core/rules'
 import { canManageEvents } from '#/auth/roles'
-import { OrganizerPage } from '#/components/page-section'
-import { Headline } from '#/components/ui/headline'
+import { OrganizerPage, PageHeader } from '#/components/page-section'
 import { cacheEvent } from '#/modules/event/event.queries'
 import { EventForm, newEventValues, useEventForm } from '#/modules/event/event-form'
 import { loadMembership } from '#/modules/organization/org-guard'
@@ -49,10 +48,7 @@ function NewEvent() {
 
   return (
     <OrganizerPage>
-      <header className="space-y-1">
-        <Headline size="compact">{m.events_new_title()}</Headline>
-        <p className="text-sm text-muted-foreground">{m.events_new_description()}</p>
-      </header>
+      <PageHeader title={m.events_new_title()} description={m.events_new_description()} />
       <div className="max-w-3xl">
         <EventForm
           draft={draft}

@@ -1,7 +1,25 @@
 import { getLocale } from '#/paraglide/runtime'
 
+const sizes = {
+  sm: { tile: 'size-13.5 rounded-md', day: 'text-xl', month: 'text-xs' },
+  lg: {
+    tile: 'size-15.5 rounded-lg sm:size-21',
+    day: 'text-2xl sm:text-[2.125rem]',
+    month: 'text-sm sm:text-[1.1875rem]',
+  },
+}
+
 /** An Event's day and month, as on its ticket. Decorative: the full date stands beside it as text. */
-export function DateTile({ startsAt, timeZone }: { startsAt: Date; timeZone: string }) {
+export function DateTile({
+  startsAt,
+  timeZone,
+  size,
+}: {
+  startsAt: Date
+  timeZone: string
+  size: keyof typeof sizes
+}) {
+  const { tile, day, month } = sizes[size]
   const part = (options: Intl.DateTimeFormatOptions) =>
     startsAt.toLocaleDateString(getLocale(), { ...options, timeZone })
   return (
@@ -9,10 +27,10 @@ export function DateTile({ startsAt, timeZone }: { startsAt: Date; timeZone: str
       data-slot="date-tile"
       data-look="aurora"
       aria-hidden="true"
-      className="grid size-15.5 shrink-0 content-center justify-items-center rounded-lg font-ticket leading-[1.08] uppercase [background:var(--look)] text-look-foreground sm:size-21"
+      className={`grid shrink-0 content-center justify-items-center font-ticket uppercase [background:var(--look)] text-look-foreground ${tile}`}
     >
-      <span className="text-2xl leading-[1.08] sm:text-[2.125rem]">{part({ day: 'numeric' })}</span>
-      <span className="text-sm leading-[1.08] sm:text-[1.1875rem]">{part({ month: 'short' })}</span>
+      <span className={`${day} leading-[1.08]`}>{part({ day: 'numeric' })}</span>
+      <span className={`${month} leading-[1.08]`}>{part({ month: 'short' })}</span>
     </div>
   )
 }
