@@ -13,13 +13,18 @@ const labels = {
   others: m.my_tickets_others,
   cancelled: m.events_status_cancelled,
   ticket_cancelled: m.registration_ticket_cancelled,
-  checked_in: m.attendees_attendance_checked_in,
 }
 
-/** Past and cancelled Events as a plain list. Each one opens its tickets. */
-export function PersonalEvents({ items }: { items: Items }) {
+/** What is stamped across the ticket's face. */
+export function stampOf({ status }: PersonalEvent) {
+  if (status === 'pending') return m.my_tickets_unpaid()
+  return status === 'cancelled' || status === 'ticket_cancelled' ? m.my_tickets_cancelled() : null
+}
+
+/** Events without a ticket to show, as a plain list. Each one opens its tickets on the `tab`. */
+export function PersonalEvents({ items, tab }: { items: Items; tab?: 'past' }) {
   return (
-    <ul className="divide-y">
+    <ul className="w-full divide-y">
       {items.map((event) => (
         <li key={event.shortCode} className="flex gap-4 py-3 wrap-anywhere">
           <div className="w-24 shrink-0 sm:w-36">
@@ -30,8 +35,9 @@ export function PersonalEvents({ items }: { items: Items }) {
               <Link
                 className="font-semibold"
                 to="/my-tickets"
-                search={{ event: event.slug }}
+                search={{ ...(tab ? { tab } : {}), event: event.slug }}
                 preload={false}
+                resetScroll={!tab}
               >
                 {event.title}
               </Link>

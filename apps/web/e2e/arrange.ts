@@ -295,25 +295,25 @@ async function inAppDb<T>(write: (db: ReturnType<typeof openRequestDb>['db']) =>
 }
 
 /**
- * Moves the Event at URL segment `slug` into the past, straight in the app's database:
+ * Moves the Event at URL segment `slug` into the past, to `day`, straight in the app's database:
  * no procedure accepts an end that has passed.
  */
-export function endEvent(slug: string) {
-  return moveEvent(slug, new Date('2025-05-20T14:00:00Z'))
+export function endEvent(slug: string, day = '2025-05-20') {
+  return moveEvent(slug, day, new Date(`${day}T14:00:00Z`))
 }
 
 /** Starts the Event at URL segment `slug`, which `createEvent` ends in 2099, without ending it. */
 export function startEvent(slug: string) {
-  return moveEvent(slug)
+  return moveEvent(slug, '2025-05-20')
 }
 
-async function moveEvent(slug: string, endsAt?: Date) {
+async function moveEvent(slug: string, day: string, endsAt?: Date) {
   const code = shortCodeOf(slug)
   if (!code) throw new Error(`No short code in ${slug}`)
   await inAppDb((db) =>
     db
       .update(schema.event)
-      .set({ startsAt: new Date('2025-05-20T06:00:00Z'), endsAt })
+      .set({ startsAt: new Date(`${day}T06:00:00Z`), endsAt })
       .where(eq(schema.event.shortCode, code)),
   )
 }

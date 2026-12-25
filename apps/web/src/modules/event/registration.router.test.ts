@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { call } from '@orpc/server'
+import type { OrderTickets } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { and, eq } from 'drizzle-orm'
@@ -891,18 +892,9 @@ describe('a checked-in ticket', () => {
     }
   }
 
-  async function list(context: ORPCContext, section: 'upcoming' | 'past') {
+  async function list(context: ORPCContext, section: 'upcoming' | 'collection' | 'otherPast') {
     return (await call(event.listPersonal, { section }, { context })).items
   }
-
-  it('shows only personal past Check-ins', async () => {
-    const { org, buyer, attendee, grace } = await adasOrder()
-    await markCheckedIn(org.owner, grace.id)
-    expect(await list(attendee, 'upcoming')).toMatchObject([{ status: 'attending' }])
-    await moveEvent(org.owner, org.id, past)
-    expect(await list(attendee, 'past')).toMatchObject([{ status: 'checked_in' }])
-    expect(await list(buyer, 'past')).toMatchObject([{ status: 'attending' }])
-  })
 
   it('gives Event cancellation precedence over Check-ins for Buyer and holder', async () => {
     const { org, buyer, attendee, grace } = await adasOrder()
@@ -918,7 +910,8 @@ describe('a checked-in ticket', () => {
     await moveEvent(org.owner, org.id, past)
     for (const context of [buyer, attendee]) {
       expect(await list(context, 'upcoming')).toEqual([])
-      expect(await list(context, 'past')).toMatchObject([{ status: 'cancelled' }])
+      expect(await list(context, 'collection')).toEqual([])
+      expect(await list(context, 'otherPast')).toMatchObject([{ status: 'cancelled' }])
     }
   })
 
@@ -2324,13 +2317,91 @@ describe('event.listPersonal', () => {
       endsAt: new Date('2021-01-02'),
     })
     await moveEvent(now.owner, now.id, { startsAt: past.startsAt, endsAt: new Date('2099-01-02') })
-    const first = await call(event.listPersonal, { section: 'past', limit: 1 }, { context })
+    const first = await call(event.listPersonal, { section: 'collection', limit: 1 }, { context })
     expect(first).toMatchObject({ items: [{ shortCode: recent.code }], nextCursor: recent.id })
     expect(
-      await call(event.listPersonal, { section: 'past', cursor: recent.id }, { context }),
+      await call(event.listPersonal, { section: 'collection', cursor: recent.id }, { context }),
     ).toMatchObject({ items: [{ shortCode: older.code }], nextCursor: null })
     expect(await call(event.listPersonal, { section: 'upcoming' }, { context })).toMatchObject({
       items: [{ shortCode: now.code }],
+    })
+  })
+
+  it("moves an ended Event's ticket to its holders' collections, checked in or not, and to nobody else's", async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const vip = await addFreeTicketType(org)
+    const buyer = await signedInPerson('Ada')
+    const guest = await signedInPerson('Lin')
+    const onlyBought = await signedInPerson('Bo')
+    const named = async (name: string, context: ORPCContext) => ({
+      name,
+      email: await emailOf(context),
+    })
+    const order = (context: ORPCContext, tickets: OrderTickets) =>
+      call(event.register, { code: org.code, tickets }, { context })
+    await order(buyer, [
+      {
+        ticketTypeId: org.ticketTypeId,
+        quantity: 1,
+        attendees: [{ name: 'Kim', email: 'kim@example.com' }],
+      },
+      { ticketTypeId: vip.id, quantity: 1, attendees: [await named('Ada', buyer)] },
+    ])
+    await order(onlyBought, [
+      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [await named('Lin', guest)] },
+    ])
+    const sections = async (context: ORPCContext) => {
+      const read = async (section: 'upcoming' | 'collection' | 'otherPast') =>
+        (await call(event.listPersonal, { section }, { context })).items.map(
+          ({ ticketType, look, status }) => ({ ticketType, look, status }),
+        )
+      return {
+        upcoming: await read('upcoming'),
+        collection: await read('collection'),
+        otherPast: await read('otherPast'),
+      }
+    }
+    const adas = { ticketType: vip.name, look: vip.look, status: 'attending' }
+    const lins = { ticketType: 'General admission', look: 'aurora', status: 'attending' }
+    expect(await sections(buyer)).toEqual({ upcoming: [adas], collection: [], otherPast: [] })
+    expect(await sections(guest)).toEqual({ upcoming: [lins], collection: [], otherPast: [] })
+    const own = (await ticketsOf(guest, org.code)).tickets.find((ticket) => ticket.own)
+    if (!own) throw new Error('No ticket')
+    await markCheckedIn(org.owner, own.id)
+
+    await moveEvent(org.owner, org.id, past)
+
+    expect(await sections(buyer)).toEqual({ upcoming: [], collection: [adas], otherPast: [] })
+    expect(await sections(guest)).toEqual({ upcoming: [], collection: [lins], otherPast: [] })
+    expect(await sections(onlyBought)).toEqual({
+      upcoming: [],
+      collection: [],
+      otherPast: [{ ...lins, status: 'others' }],
+    })
+    for (const context of [org.owner, await signedInPerson('Eve')]) {
+      expect(await sections(context)).toEqual({ upcoming: [], collection: [], otherPast: [] })
+    }
+  })
+
+  it('keeps cancelled tickets and Cancelled Events out of the collection, listed apart', async () => {
+    const context = await signedInPerson('Ada')
+    const kept = await orgWithPublishedEvent()
+    const ticketCancelled = await orgWithPublishedEvent()
+    const eventCancelled = await orgWithPublishedEvent()
+    for (const org of [kept, ticketCancelled, eventCancelled]) await register(context, org.code)
+    await cancelOwnTicket(context, ticketCancelled.code)
+    await cancelEvent(eventCancelled.owner, eventCancelled, eventCancelled.current.version)
+    for (const org of [kept, ticketCancelled, eventCancelled]) {
+      await moveEvent(org.owner, org.id, past)
+    }
+    const read = async (section: 'collection' | 'otherPast') =>
+      (await call(event.listPersonal, { section }, { context })).items.map(
+        ({ shortCode, status }) => [shortCode, status],
+      )
+    expect(await read('collection')).toEqual([[kept.code, 'attending']])
+    expect(Object.fromEntries(await read('otherPast'))).toEqual({
+      [ticketCancelled.code]: 'ticket_cancelled',
+      [eventCancelled.code]: 'cancelled',
     })
   })
 })
@@ -2414,7 +2485,7 @@ describe('event.nextTicket', () => {
 
   it('refuses a signed-out visitor', async () => {
     await expect(
-      call(event.listPersonal, { section: 'past' }, { context: signedOut() }),
+      call(event.listPersonal, { section: 'collection' }, { context: signedOut() }),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await expect(call(event.nextTicket, undefined, { context: signedOut() })).rejects.toMatchObject(
       {

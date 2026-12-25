@@ -1,6 +1,7 @@
 import type { TicketLook } from '@venuta/core/rules'
 import type { ReactNode } from 'react'
 import { ticketCode } from '#/modules/event/ticket-code'
+import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 const line =
@@ -161,22 +162,69 @@ export function TicketBack({
   hint: string
 }) {
   return (
+    <BackShape look={look} top={[title, ticketType]} stub={[holder, hint]}>
+      <div className="m-auto w-[80cqw] overflow-hidden rounded-[3cqw]">
+        <QrCode checkInToken={checkInToken} label={label} />
+      </div>
+    </BackShape>
+  )
+}
+
+/** The back of an ended Event's ticket. The stamp is for fun, and says nothing about Check-in. */
+export function StampedBack({
+  look,
+  title,
+  orgName,
+  ticketType,
+  holder,
+}: {
+  look: TicketLook
+  title: string
+  orgName: string
+  ticketType: string
+  holder: string
+}) {
+  return (
+    <BackShape look={look} top={[ticketType, orgName]} stub={[holder, ticketType]}>
+      <div className="m-auto grid w-full justify-items-center gap-[8cqw] text-center">
+        <p className="-rotate-8 rounded-[3cqw] border-[1cqw] border-current px-[5cqw] py-[2.5cqw] font-ticket text-[13cqw] leading-[1.1] whitespace-nowrap uppercase">
+          {m.my_tickets_stamp()}
+        </p>
+        <p className="line-clamp-4 w-full text-[max(12px,5cqw)] leading-snug font-bold wrap-anywhere">
+          {title}
+        </p>
+      </div>
+    </BackShape>
+  )
+}
+
+/** A ticket's outline from behind, with two names on its `top` line and two lines on its stub. */
+function BackShape({
+  look,
+  top,
+  stub,
+  children,
+}: {
+  look: TicketLook
+  top: [string, string]
+  stub: [string, string]
+  children: ReactNode
+}) {
+  return (
     <div data-slot="ticket-back" data-look={look} className="@container relative">
       <TicketShape
         stub={
           <div className="flex h-full flex-col justify-center leading-snug">
-            <p className="truncate text-[max(12px,4.6cqw)] font-bold">{holder}</p>
-            <p className="truncate text-[max(10px,3.2cqw)] font-semibold">{hint}</p>
+            <p className="truncate text-[max(12px,4.6cqw)] font-bold">{stub[0]}</p>
+            <p className="truncate text-[max(10px,3.2cqw)] font-semibold">{stub[1]}</p>
           </div>
         }
       >
         <p className={`${line} grid grid-cols-[auto_auto] border-b pb-[3.6cqw]`}>
-          <span className="truncate">{title}</span>
-          <span className="truncate">{ticketType}</span>
+          <span className="truncate">{top[0]}</span>
+          <span className="truncate">{top[1]}</span>
         </p>
-        <div className="m-auto w-[80cqw] overflow-hidden rounded-[3cqw]">
-          <QrCode checkInToken={checkInToken} label={label} />
-        </div>
+        {children}
       </TicketShape>
     </div>
   )

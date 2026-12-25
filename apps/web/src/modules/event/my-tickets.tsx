@@ -15,7 +15,8 @@ import {
   type YourTicket,
 } from '#/modules/event/event-tickets'
 import { MyTicketDetails } from '#/modules/event/my-ticket-details'
-import { type PersonalEvent, PersonalEvents } from '#/modules/event/personal-events'
+import { PastTickets } from '#/modules/event/past-tickets'
+import { type PersonalEvent, PersonalEvents, stampOf } from '#/modules/event/personal-events'
 import { Ticket, TicketBack, TicketSwatch } from '#/modules/event/ticket'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
@@ -37,24 +38,25 @@ function useTickets(code: string | undefined, orderId?: string) {
 
 /**
  * The signed-in Person's tickets. The upcoming ones are a stack with the Event at URL segment
- * `event` in front, or else the soonest, and all about it beside it. An ended or cancelled Event
- * in front is alone, because its ticket can't be used.
+ * `event` in front, or else the soonest, and all about it beside it. A cancelled Event in front is
+ * alone, because its ticket can't be used. An ended one opens over the past ones.
  */
 export function MyTickets({
   tab,
   event,
   orderId,
   onChoose,
+  onClose,
 }: {
   tab?: 'past'
   event?: string
   orderId?: string
   onChoose: (slug: string) => void
+  /** Closes the ended Event that is open. */
+  onClose: () => void
 }) {
   const upcoming = useSuspenseInfiniteQuery(personalEventsQuery('upcoming'))
-  const past = useSuspenseInfiniteQuery(personalEventsQuery('past'))
   const comingUp = upcoming.data.pages.flatMap((page) => page.items)
-  const ended = past.data.pages.flatMap((page) => page.items)
 
   const linkedCode = event === undefined ? undefined : shortCodeOf(event)
   const linked = useTickets(linkedCode, orderId)
@@ -65,7 +67,7 @@ export function MyTickets({
   const frontCode = hasNoTickets || !linkedCode ? soonest?.shortCode : linkedCode
   const frontOrderId = frontCode === linkedCode ? orderId : undefined
   const { data: details, isError } = useTickets(frontCode, frontOrderId)
-  const listed = [...comingUp, ...ended].find(({ shortCode }) => shortCode === frontCode)
+  const listed = comingUp.find(({ shortCode }) => shortCode === frontCode)
   const front = details?.item ?? listed
   useRefreshLists(listed, details)
 
@@ -92,7 +94,9 @@ export function MyTickets({
             ) : null}
           </p>
         ) : null}
-        {front ? (
+        {showsPast ? (
+          <PastTickets code={frontCode} details={details} failed={isError} onClose={onClose} />
+        ) : front ? (
           <FrontEvent
             // A ticket that can't be used isn't in the stack.
             key={isLive(front) ? 'live' : front.shortCode}
@@ -102,11 +106,11 @@ export function MyTickets({
             failed={isError}
             orderId={frontOrderId}
             onChoose={onChoose}
-            upcoming={showsPast ? null : upcoming}
+            upcoming={upcoming}
           >
-            {showsPast ? null : <Cancelled items={cancelled} />}
+            <Cancelled items={cancelled} />
           </FrontEvent>
-        ) : showsPast ? null : (
+        ) : (
           <div className="grid gap-9">
             {upcoming.hasNextPage ? null : (
               <p className="text-muted-foreground">{m.my_tickets_no_upcoming()}</p>
@@ -115,17 +119,7 @@ export function MyTickets({
             <Cancelled items={cancelled} />
           </div>
         )}
-        {showsPast ? (
-          <section aria-label={m.my_tickets_past()} className={front ? 'mt-9 border-t pt-5' : ''}>
-            {ended.length ? (
-              <PersonalEvents items={ended} />
-            ) : (
-              <p className="text-muted-foreground">{m.my_tickets_no_past()}</p>
-            )}
-            <LoadMore query={past} />
-          </section>
-        ) : null}
-        {upcoming.isError || past.isError ? (
+        {upcoming.isError || (isError && !front && !hasNoTickets) ? (
           <Alert variant="destructive">
             <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
           </Alert>
@@ -174,7 +168,7 @@ function Tabs({ past }: { past: boolean }) {
         aria-current={past ? 'page' : undefined}
         className={tab}
       >
-        {m.my_tickets_past()}
+        {m.my_tickets_collection()}
       </Link>
     </nav>
   )
@@ -202,8 +196,7 @@ function FrontEvent({
   failed: boolean
   orderId: string | undefined
   onChoose: (slug: string) => void
-  /** Null on the past tab. */
-  upcoming: Parameters<typeof LoadMore>[0]['query'] | null
+  upcoming: Parameters<typeof LoadMore>[0]['query']
   children: ReactNode
 }) {
   const code = front.shortCode
@@ -318,7 +311,7 @@ function FrontEvent({
               items.length > 1
                 ? m.my_tickets_position({
                     position: items.findIndex(({ id }) => id === code) + 1,
-                    total: `${items.length}${upcoming?.hasNextPage ? '+' : ''}`,
+                    total: `${items.length}${upcoming.hasNextPage ? '+' : ''}`,
                   })
                 : null,
               turn ? (turned ? m.my_tickets_press_front() : m.my_tickets_press_code()) : null,
@@ -331,6 +324,7 @@ function FrontEvent({
       <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-6">
         <MyTicketDetails
           front={front}
+          heading={<Headline as="h2">{front.title}</Headline>}
           details={details}
           failed={failed}
           returning={orderId !== undefined}
@@ -365,7 +359,7 @@ function FrontEvent({
             tickets={tickets}
             code={code}
             orderId={orderId}
-            canEdit={!hasPassed(front.endsAt)}
+            canEdit
             atDoor={atDoor}
             withCode={withCode}
             shown={turned ? shown : null}
@@ -375,7 +369,7 @@ function FrontEvent({
             <p className="text-sm text-muted-foreground">{m.registration_ticket_codes_hint()}</p>
           ) : null}
         </MyTicketDetails>
-        {upcoming && (live.length || upcoming.hasNextPage) ? (
+        {live.length || upcoming.hasNextPage ? (
           <section aria-labelledby="also" className="grid justify-items-start gap-3 border-t pt-5">
             <h2 id="also" className="text-sm font-semibold tracking-normal">
               {m.my_tickets_also()}
@@ -413,11 +407,6 @@ function FrontEvent({
       </div>
     </div>
   )
-}
-
-function stampOf({ status }: PersonalEvent) {
-  if (status === 'pending') return m.my_tickets_unpaid()
-  return status === 'cancelled' || status === 'ticket_cancelled' ? m.my_tickets_cancelled() : null
 }
 
 /** Cancelled Events, and those where every ticket was cancelled. */

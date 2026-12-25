@@ -443,7 +443,7 @@ export const event = {
   }),
 
   listPersonal: authed
-    .input(pageInput.extend({ section: z.enum(['upcoming', 'past']) }))
+    .input(pageInput.extend({ section: z.enum(['upcoming', 'collection', 'otherPast']) }))
     .handler(async ({ context, input }) => {
       const db = context.getDb()
       if (!input.cursor) await claimWaitingTickets({ ...context, db }, context.person)

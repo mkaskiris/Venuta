@@ -41,44 +41,210 @@ test('a visitor signs in and returns to empty My tickets', async ({ page, reques
   await expect(page).toHaveURL('/my-tickets')
   await expect(page.getByText('No upcoming tickets.')).toBeVisible()
   await shot('empty')
-  await page.getByRole('link', { name: 'Past', exact: true }).click()
-  await expect(page.getByText('No past Events.')).toBeVisible()
+  await page.getByRole('link', { name: 'Collection' }).click()
+  await expect(
+    page.getByText('Your ticket for each Event joins your collection here once the Event ends.'),
+  ).toBeVisible()
+  await shot('empty-collection')
   await expect(page.getByText('No upcoming tickets.')).toHaveCount(0)
 })
 
-test('an Attendee finds past Events on the second tab', async ({ page, request }) => {
-  const slug = await publishedEvent(request, { title: 'Design Assembly' })
-  const person = await signInPage(page, 'Ada King')
-  await register(person, slug)
+const collection = (page: Page) => page.getByRole('region', { name: 'Collection' })
+const otherPast = (page: Page) => page.getByRole('region', { name: 'Other past Orders' })
+const openTicket = (page: Page) => page.getByRole('dialog')
+const stamp = (page: Page) => openTicket(page).getByText('I was there')
+/** The large ticket, which a press turns over. */
+const largeTicket = (page: Page) => openTicket(page).getByRole('radio')
+
+/** Two ended Events of `person`: one in person where they checked in, then one online. */
+async function twoPast(person: ApiPerson, request: APIRequestContext) {
+  const dinner = await publishedEvent(request, { title: 'Founders Dinner', namedTickets: true })
+  await register(person, dinner, [{ name: 'Ada King', email: person.email }])
   await checkIn(person.email)
+  const webinar = await publishedEvent(request, {
+    title: 'Pricing in a Downturn',
+    location: { kind: 'online', url: 'https://meet.example.com/rooms/pricing-in-a-downturn-2025' },
+  })
+  await register(person, webinar)
+  await endEvent(dinner, '2025-03-10')
+  await endEvent(webinar, '2025-06-10')
+  return { dinner, webinar }
+}
+
+test('the collection has a ticket of each past Event, which turns over to its stamp', {
+  tag: '@motion',
+}, async ({ page, request }) => {
+  await twoPast(await signInPage(page, 'Ada King'), request)
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/my-tickets')
+  await expect(page.getByText('No upcoming tickets.')).toBeVisible()
+  await expect(page.getByText('Founders Dinner')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Collection' }).click()
+  await expect(page.getByRole('link', { name: 'Collection' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(collection(page).getByRole('listitem')).toHaveText([
+    /Pricing in a Downturn/,
+    /Founders Dinner/,
+  ])
+  await expect(otherPast(page)).toHaveCount(0)
+  await shot('collection')
+
+  for (const title of ['Pricing in a Downturn', 'Founders Dinner']) {
+    await collection(page).getByRole('link', { name: title }).click()
+    await expect(openTicket(page)).toHaveAccessibleName(title)
+    await expect(openTicket(page).getByRole('region', { name: 'Tickets' })).toBeVisible()
+    await settled(page)
+    await fitsViewport(page)
+    await shot('large')
+    const { x, y } = await boxOf(largeTicket(page))
+    await page.mouse.click(x + 100, y + 200)
+    await settled(page)
+    await expect(stamp(page)).toBeVisible()
+    const back = openTicket(page).locator('[data-slot=ticket-back]')
+    await expect(back).toContainText(title)
+    await expect(back).toContainText('Ada King')
+    await expect(page.getByRole('img', { name: /QR code/ })).toHaveCount(0)
+    await shot('stamp')
+    await page.mouse.click(x + 100, y + 200)
+    await expect(back.locator('..')).toHaveAttribute('aria-hidden', 'true')
+    await page.keyboard.press('Escape')
+    await expect(openTicket(page)).toHaveCount(0)
+  }
+  await expect(page).toHaveURL('/my-tickets?tab=past')
+})
+
+test('an emailed link to an ended Event opens its ticket over the collection, and Back closes one', async ({
+  page,
+  request,
+}) => {
+  const { dinner } = await twoPast(await signInPage(page, 'Ada King'), request)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/my-tickets?event=${dinner}`)
+  await expect(openTicket(page)).toHaveAccessibleName('Founders Dinner')
+  await shot('linked')
+  await openTicket(page).getByRole('button', { name: 'Close' }).click()
+  await expect(collection(page).getByRole('listitem')).toHaveCount(2)
+  await collection(page).getByRole('link', { name: 'Pricing in a Downturn' }).click()
+  await expect(openTicket(page)).toHaveAccessibleName('Pricing in a Downturn')
+  await page.goBack()
+  await expect(openTicket(page)).toHaveCount(0)
+  await expect(collection(page).getByRole('listitem')).toHaveCount(2)
+})
+
+test('a Buyer reaches the Event page and their invoice from the large ticket', async ({
+  page,
+  request,
+}) => {
+  const buyer = await signInPage(page, 'Ada King')
+  const slug = await publishedEvent(request, { title: 'Founders Dinner' })
+  await registerAsSold(buyer, slug, { status: 'active', priceCents: 6000 })
+  await recordPayment(buyer, {
+    accountId: 'acct_e2e',
+    paymentId: `pi_${crypto.randomUUID()}`,
+    invoiceId: `in_${crypto.randomUUID()}`,
+    amountCents: 6000,
+  })
   await endEvent(slug)
   const shot = screenshots(page)
-  await gotoHydrated(page, '/')
-  await page.getByRole('main').getByRole('link', { name: 'My tickets' }).click()
-  await expect(page.getByText('No upcoming tickets.')).toBeVisible()
-  await expect(page.getByText('Design Assembly')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Past', exact: true }).click()
-  await expect(page.getByRole('link', { name: 'Past', exact: true })).toHaveAttribute(
-    'aria-current',
-    'page',
+  await gotoHydrated(page, '/my-tickets?tab=past')
+  await collection(page).getByRole('link', { name: 'Founders Dinner' }).click()
+  await expect(openTicket(page).getByText('€60.00 · Paid')).toBeVisible()
+  await expect(openTicket(page).getByRole('link', { name: 'View invoice' })).toHaveAttribute(
+    'href',
+    /\/registrations\/.+\/invoice/,
   )
-  await expect(page.getByText('Megaron', { exact: false })).toBeVisible()
-  await expect(page.getByText('Checked in', { exact: true })).toBeVisible()
-  await shot('past')
-  await page.getByRole('link', { name: 'Design Assembly' }).click()
-  await expect(page.getByRole('region', { name: 'Tickets' })).toContainText('Your ticket')
-  await expect(page.getByRole('link', { name: 'Past', exact: true })).toHaveAttribute(
-    'aria-current',
-    'page',
+  await settled(page)
+  await shot('invoice')
+  await openTicket(page).getByRole('link', { name: 'View the Event' }).click()
+  await expect(page).toHaveURL(`/events/${slug}`)
+})
+
+test('cancelled tickets, Cancelled Events and Orders for others are listed below the collection', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const person = await signInPage(page, 'Ada King')
+  const published = async (title: string, namedTickets = false) => {
+    const slug = await createEvent(owner, org, { title, namedTickets })
+    await publishEvent(owner, org, slug)
+    return slug
+  }
+  // Before the others, because `recordPayment` pays for the Person's one Order.
+  const forOthers = await published('Tech Summit', true)
+  await registerAsSold(
+    person,
+    forOthers,
+    { status: 'active', priceCents: 12100 },
+    { name: 'Grace Hopper', email: newEmail() },
   )
-  await expect(page.getByRole('button', { name: /QR code/ })).toHaveCount(0)
-  await shot('past-ticket')
-  await page.getByRole('button', { name: 'Ada King' }).click()
-  const menu = page.getByRole('banner').getByRole('link', { name: 'My tickets' })
-  await expect(menu).toBeVisible()
-  await shot('account')
-  await menu.click()
-  await expect(page.getByText('No upcoming tickets.')).toBeVisible()
+  await recordPayment(person, {
+    accountId: 'acct_e2e',
+    paymentId: `pi_${crypto.randomUUID()}`,
+    invoiceId: `in_${crypto.randomUUID()}`,
+    amountCents: 12100,
+  })
+  const ticketCancelled = await published('Design Assembly')
+  await register(person, ticketCancelled)
+  await cancelTicket(person, ticketCancelled)
+  const cancelled = await published('Winter Gala')
+  await register(person, cancelled)
+  await cancelEvent(owner, org, cancelled)
+  const kept = await published('Founders Dinner')
+  await register(person, kept)
+  for (const slug of [forOthers, ticketCancelled, cancelled, kept]) await endEvent(slug)
+
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/my-tickets?tab=past')
+  await expect(collection(page).getByRole('listitem')).toHaveText([/Founders Dinner/])
+  const rows = otherPast(page).getByRole('listitem')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Tech Summit' })).toContainText('Tickets for others')
+  await expect(rows.filter({ hasText: 'Design Assembly' })).toContainText('Ticket cancelled')
+  await expect(rows.filter({ hasText: 'Winter Gala' })).toContainText('Cancelled')
+  await otherPast(page).scrollIntoViewIfNeeded()
+  await shot('listed')
+
+  await rows.getByRole('link', { name: 'Tech Summit' }).click()
+  await expect(openTicket(page).getByRole('link', { name: 'View invoice' })).toBeVisible()
+  await expect(openTicket(page).getByRole('region', { name: 'Tickets' })).toContainText(
+    'Grace Hopper',
+  )
+  await expect(openTicket(page).getByRole('button', { name: 'Turn it over' })).toHaveCount(0)
+  await expect(stamp(page)).toHaveCount(0)
+  await settled(page)
+  await shot('invoice')
+})
+
+test('a collection longer than a page loads more on request', async ({ page, request }) => {
+  const person = await signInPage(page, 'Ada King')
+  const owner = await signedInPerson(request, 'Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  // A few at a time, so the server keeps up with the other tests.
+  for (let day = 1; day <= 21; day += 7) {
+    await Promise.all(
+      [0, 1, 2, 3, 4, 5, 6].map(async (more) => {
+        const slug = await createEvent(owner, org, { title: `Day ${day + more}` })
+        await publishEvent(owner, org, slug)
+        await register(person, slug)
+        await endEvent(slug, `2025-05-${String(day + more).padStart(2, '0')}`)
+      }),
+    )
+  }
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/my-tickets?tab=past')
+  const tickets = collection(page).getByRole('listitem')
+  await expect(tickets).toHaveCount(20)
+  await expect(tickets.first()).toContainText('Day 21')
+  await page.getByRole('button', { name: 'Load more' }).click()
+  await expect(tickets).toHaveCount(21)
+  await expect(tickets.last()).toContainText('Day 1')
+  await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+  await tickets.last().scrollIntoViewIfNeeded()
+  await shot('loaded')
 })
 
 test('a Buyer finds tickets for others and their invoice without being registered', async ({
@@ -506,6 +672,38 @@ test.describe('on a 390px phone', () => {
     await expect(qrCode(page)).toHaveCount(0)
     await settled(page)
     await layoutShots(page, shot, 'my-tickets')
+  })
+})
+
+test.describe('the collection on a 390px phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('works by keyboard, fits both widths and modes, and stays still with reduced motion', async ({
+    page,
+    request,
+  }) => {
+    await twoPast(await signInPage(page, 'Ada King'), request)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const shot = screenshots(page)
+    const still = async () =>
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+    await gotoHydrated(page, '/my-tickets?tab=past')
+    const link = collection(page).getByRole('link', { name: 'Founders Dinner' })
+    await link.press('Enter')
+    await expect(openTicket(page).getByRole('region', { name: 'Tickets' })).toBeVisible()
+    await still()
+    await expect(largeTicket(page)).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(stamp(page)).toBeInViewport({ ratio: 1 })
+    await still()
+    await layoutShots(page, shot, 'stamp')
+    await openTicket(page).getByRole('button', { name: 'Turn it over' }).press('Enter')
+    await still()
+    await layoutShots(page, shot, 'large')
+    await page.keyboard.press('Escape')
+    await expect(openTicket(page)).toHaveCount(0)
+    await expect(link).toBeFocused()
+    await layoutShots(page, shot, 'collection')
   })
 })
 

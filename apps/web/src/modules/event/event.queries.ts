@@ -170,7 +170,7 @@ export function nextTicketQuery() {
   return orpc.event.nextTicket.queryOptions()
 }
 
-export function personalEventsQuery(section: 'upcoming' | 'past') {
+export function personalEventsQuery(section: 'upcoming' | 'collection' | 'otherPast') {
   return orpc.event.listPersonal.infiniteOptions({
     input: (cursor: string | undefined) => ({ section, cursor }),
     ...paging,
