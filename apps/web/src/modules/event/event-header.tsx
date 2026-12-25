@@ -50,6 +50,8 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
     : draft && manager
       ? m.events_draft_hint()
       : null
+  // Cancelled is final, so a refused change no longer matters.
+  const refusal = event.status === 'cancelled' ? null : change.error
 
   return (
     <>
@@ -86,11 +88,11 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
           ) : null}
         </div>
       </header>
-      {isConflict(change.error) ? (
+      {isConflict(refusal) ? (
         <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
-      ) : change.isError ? (
+      ) : refusal ? (
         <Alert variant="destructive">
-          <AlertDescription>{errorMessage(change.error)}</AlertDescription>
+          <AlertDescription>{errorMessage(refusal)}</AlertDescription>
         </Alert>
       ) : null}
     </>

@@ -100,9 +100,16 @@ test('an owner cannot move an Event back to Draft while a buyer’s payment is p
   await expect(published).toBeVisible()
   await refusal.scrollIntoViewIfNeeded()
   await shot('back-to-draft-refused')
-
   await page.reload()
   await expect(published).toBeVisible()
+  await choose(page, 'Tech Summit', 'Move to Draft')
+  await expect(refusal).toBeVisible()
+
+  // Cancelling is still open, and leaves nothing of the refusal behind.
+  await choose(page, 'Tech Summit', 'Cancel Event')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(page.locator('main > header').getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(refusal).toHaveCount(0)
 })
 
 test('a signed-out visitor sees that a Published Event has ended', async ({ page, request }) => {
