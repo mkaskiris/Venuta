@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -113,7 +113,6 @@ function PastTicket({
   onClose: () => void
 }) {
   const [turned, setTurned] = useState(false)
-  const opener = useRef<Element | null>(null)
   const stack = useTicketStack([{ ...item, id: item.shortCode }])
   const me = useQuery(orpc.me.queryOptions({ retry: false }))
   const turn = item.status === 'attending' ? () => setTurned(!turned) : undefined
@@ -122,14 +121,6 @@ function PastTicket({
       <DialogContent
         aria-describedby={undefined}
         className="max-h-[95dvh] overflow-y-auto sm:max-w-3xl"
-        onOpenAutoFocus={() => {
-          opener.current = document.activeElement
-        }}
-        // Radix gives the focus back only to a trigger of its own, and a link opened this.
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          if (opener.current instanceof HTMLElement) opener.current.focus()
-        }}
       >
         <div className="grid min-w-0 gap-x-10 gap-y-7 wrap-anywhere md:grid-cols-[17.5rem_minmax(0,1fr)]">
           <div className="mx-auto w-55 md:w-full">
