@@ -45,8 +45,8 @@ Judges the final `HEAD`, once the review has accepted it. Paths under `venuta-fa
 | Outcome | Label | Next |
 |---|---|---|
 | Approved, no tripwire | `merge-gate:auto-merge` | You squash-merge it when CI passes |
-| The gate asks for a human | `merge-gate:human-review` | The user merges |
-| A tripwire | `merge-gate:tripwire` | The user merges |
+| The gate asks for a human | `merge-gate:human-review` | The user [approves](playbooks/shipping.md) |
+| A tripwire | `merge-gate:tripwire` | The user [approves](playbooks/shipping.md) |
 | The review still wants changes | `merge-gate:revision-needed` | Stop and ask |
 
 If the gate can't run, treat it as `human-review` and say so.
