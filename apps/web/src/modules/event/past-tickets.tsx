@@ -9,8 +9,8 @@ import { Headline } from '#/components/ui/headline'
 import { personalEventsQuery } from '#/modules/event/event.queries'
 import { EventTickets, type TicketsPage } from '#/modules/event/event-tickets'
 import { MyTicketDetails } from '#/modules/event/my-ticket-details'
-import { type PersonalEvent, PersonalEvents, stampOf } from '#/modules/event/personal-events'
-import { StampedBack, Ticket } from '#/modules/event/ticket'
+import { type PersonalEvent, PersonalEvents, PersonalTicket } from '#/modules/event/personal-events'
+import { StampedBack } from '#/modules/event/ticket'
 import { TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
@@ -52,7 +52,7 @@ export function PastTickets({
                   className="grid gap-4 rounded-md no-underline"
                 >
                   <span aria-hidden="true">
-                    <Face item={item} />
+                    <PersonalTicket item={item} />
                   </span>
                   <span className="text-sm">
                     <span className="block font-semibold">{item.title}</span>{' '}
@@ -100,20 +100,6 @@ export function PastTickets({
   )
 }
 
-function Face({ item }: { item: PersonalEvent }) {
-  return (
-    <Ticket
-      look={item.look}
-      orgName={item.orgName}
-      ticketType={item.ticketType}
-      startsAt={item.startsAt}
-      timeZone={item.timeZone}
-      bannerUrl={item.bannerUrl}
-      stamp={stampOf(item)}
-    />
-  )
-}
-
 /** An ended Event's ticket, large, and all about it. Only one from the collection turns over. */
 function PastTicket({
   item,
@@ -151,7 +137,7 @@ function PastTicket({
               stack={stack}
               label={m.my_tickets_title()}
               nameOf={({ title }) => `${title}, ${formatInZone(item.startsAt, item.timeZone)}`}
-              face={(ticket) => <Face item={ticket} />}
+              face={(ticket) => <PersonalTicket item={ticket} />}
               back={
                 turn ? (
                   <StampedBack

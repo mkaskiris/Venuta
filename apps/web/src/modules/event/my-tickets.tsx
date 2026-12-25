@@ -16,8 +16,8 @@ import {
 } from '#/modules/event/event-tickets'
 import { MyTicketDetails } from '#/modules/event/my-ticket-details'
 import { PastTickets } from '#/modules/event/past-tickets'
-import { type PersonalEvent, PersonalEvents, stampOf } from '#/modules/event/personal-events'
-import { Ticket, TicketBack, TicketSwatch } from '#/modules/event/ticket'
+import { type PersonalEvent, PersonalEvents, PersonalTicket } from '#/modules/event/personal-events'
+import { TicketBack, TicketSwatch } from '#/modules/event/ticket'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -265,14 +265,12 @@ function FrontEvent({
             label={m.my_tickets_title()}
             nameOf={(item) => `${item.title}, ${formatInZone(item.startsAt, item.timeZone)}`}
             face={(item, isFront) => (
-              <Ticket
-                look={(isFront && viewed && shown?.look) || item.look}
-                orgName={item.orgName}
-                ticketType={(isFront && viewed && shown?.ticketType) || item.ticketType}
-                startsAt={item.startsAt}
-                timeZone={item.timeZone}
-                bannerUrl={item.bannerUrl}
-                stamp={stampOf(item)}
+              <PersonalTicket
+                item={
+                  isFront && viewed && shown
+                    ? { ...item, look: shown.look, ticketType: shown.ticketType }
+                    : item
+                }
               />
             )}
             back={

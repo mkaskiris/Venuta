@@ -629,8 +629,12 @@ export async function listOfPerson(
       section === 'upcoming' || one !== undefined ? pendingOrderOf(personId) : undefined,
     ),
   )
-  const holds = sql<boolean>`bool_or(${active} and ${held})`
-  const collected = sql`${event.status} = 'published' and coalesce(${holds}, false)`
+  const status = sql<PersonalStatus>`case
+      when ${event.status} = 'cancelled' then 'cancelled'
+      when bool_or(${active} and ${held}) then 'attending'
+      when bool_or(${active}) then 'others'
+      when bool_or(${registration.status} = 'pending') then 'pending'
+      else 'ticket_cancelled' end`
   // The Person's own ticket, or else the first of their Orders, as `listVisibleTickets` orders them.
   const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${ticketType.name}, ${registration.id}`
   const direction = past ? desc : asc
@@ -657,12 +661,7 @@ export async function listOfPerson(
       look: sql<
         typeof ticketType.$inferSelect.look
       >`(array_agg(${ticketType.look} order by ${inFront}))[1]`,
-      status: sql<PersonalStatus>`case
-      when ${event.status} = 'cancelled' then 'cancelled'
-      when ${holds} then 'attending'
-      when bool_or(${active}) then 'others'
-      when bool_or(${registration.status} = 'pending') then 'pending'
-      else 'ticket_cancelled' end`,
+      status,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
@@ -677,7 +676,13 @@ export async function listOfPerson(
       ),
     )
     .groupBy(event.id)
-    .having(past ? (section === 'collection' ? collected : sql`not (${collected})`) : undefined)
+    .having(
+      past
+        ? section === 'collection'
+          ? eq(status, 'attending')
+          : ne(status, 'attending')
+        : undefined,
+    )
     .orderBy(direction(event.startsAt), direction(event.id))
     .limit(limit + 1)
   return toPage(rows, limit)

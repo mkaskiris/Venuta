@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
+import { Ticket } from './ticket'
 import { formatInZone } from './wall-clock'
 
 type Items = PersonalEvent[]
@@ -15,10 +16,24 @@ const labels = {
   ticket_cancelled: m.registration_ticket_cancelled,
 }
 
-/** What is stamped across the ticket's face. */
-export function stampOf({ status }: PersonalEvent) {
+function stampOf({ status }: PersonalEvent) {
   if (status === 'pending') return m.my_tickets_unpaid()
   return status === 'cancelled' || status === 'ticket_cancelled' ? m.my_tickets_cancelled() : null
+}
+
+/** The Event's ticket to show in front, stamped when it can't be used. */
+export function PersonalTicket({ item }: { item: PersonalEvent }) {
+  return (
+    <Ticket
+      look={item.look}
+      orgName={item.orgName}
+      ticketType={item.ticketType}
+      startsAt={item.startsAt}
+      timeZone={item.timeZone}
+      bannerUrl={item.bannerUrl}
+      stamp={stampOf(item)}
+    />
+  )
 }
 
 /** Events without a ticket to show, as a plain list. Each one opens its tickets on the `tab`. */
