@@ -69,6 +69,14 @@ jobs:
           node-version: 22
           # A docs-only run skips install, so on a cache miss the cache save finds no store and fails.
           cache: ${{ needs.changes.outputs.code == 'true' && 'pnpm' || '' }}
+      # pnpm's record that this lockfile passed the supply-chain rules, which it otherwise checks over
+      # the network on every install. It names the lockfile's hash and the rules, so neither can change
+      # unchecked. A key per job: the e2e container's home is elsewhere, so it can't share the file.
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pnpm/lockfile-verified.jsonl
+          key: lockfile-verified-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - id: install
         if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
@@ -127,10 +135,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
-      # One half failing must not hide what fails in the other.
+      # One part failing must not hide what fails in the others.
       fail-fast: false
       matrix:
-        shard: ['1/2', '2/2']
+        # The parts of E2E_PART in apps/web/playwright.config.ts, sized to take about as long.
+        include:
+          - { part: checkout, shard: 1/1 }
+          - { part: rest, shard: 1/3 }
+          - { part: rest, shard: 2/3 }
+          - { part: rest, shard: 3/3 }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Browsers and their system libraries come preinstalled; keep the tag at
@@ -141,6 +154,7 @@ jobs:
       DATABASE_URL: postgres://venuta:venuta@postgres:5432/venuta
       MAILPIT_URL: http://mailpit:8025
       BETTER_AUTH_URL: http://localhost:3000
+      E2E_PART: ${{ matrix.part }}
       # A throwaway app's signing key, not a secret.
       BETTER_AUTH_SECRET: ci-e2e-only-signing-key-0123456789abcdef
     services:
@@ -162,6 +176,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pnpm/lockfile-verified.jsonl
+          key: lockfile-verified-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
       - run: pnpm --filter @venuta/web e2e --shard=${{ matrix.shard }}

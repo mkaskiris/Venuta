@@ -30,6 +30,13 @@ const devPort = port + 2
 const devUrl = `http://localhost:${devPort}`
 const designSystemSpec = /design-system\.spec\.ts/
 
+// CI's split (.github/workflows/ci.yml). `checkout` waits on Stripe's pages and takes a quarter of
+// the suite's time, so it runs apart, with the spec that needs the dev server. Unset runs everything.
+const part = process.env.E2E_PART
+if (part && part !== 'checkout' && part !== 'rest') throw new Error(`Unknown E2E_PART "${part}"`)
+const checkoutSpec = /\/checkout\.spec\.ts/
+const runsDesignSystem = part !== 'rest'
+
 // Set by e2e/webkit.mjs, which serves Safari's engine from Docker.
 const webkitServer = process.env.E2E_WEBKIT_SERVER
 const browser = webkitServer
@@ -49,14 +56,19 @@ export default defineConfig({
   projects: [
     {
       name: webkitServer ? 'webkit' : 'chromium',
-      testIgnore: designSystemSpec,
+      testMatch: part === 'checkout' ? checkoutSpec : /\.spec\.ts$/,
+      testIgnore: part === 'rest' ? [designSystemSpec, checkoutSpec] : designSystemSpec,
       use: { ...browser },
     },
-    {
-      name: 'design-system',
-      testMatch: designSystemSpec,
-      use: { ...browser, baseURL: devUrl },
-    },
+    ...(runsDesignSystem
+      ? [
+          {
+            name: 'design-system',
+            testMatch: designSystemSpec,
+            use: { ...browser, baseURL: devUrl },
+          },
+        ]
+      : []),
   ],
   // The built app, not `vite dev`: dev compiles modules on first request, which
   // under parallel workers outlasts expect timeouts on client-fetched data.
@@ -69,13 +81,17 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 300_000,
     },
-    {
-      command: `vite dev --port ${devPort} --strictPort`,
-      // Polling the page itself also compiles it before the spec opens it.
-      url: `${devUrl}/design-system`,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
+    ...(runsDesignSystem
+      ? [
+          {
+            command: `vite dev --port ${devPort} --strictPort`,
+            // Polling the page itself also compiles it before the spec opens it.
+            url: `${devUrl}/design-system`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+          },
+        ]
+      : []),
     ...(needsImageStore
       ? [{ command: `node e2e/image-store.mjs ${imageStorePort}`, port: imageStorePort }]
       : []),
