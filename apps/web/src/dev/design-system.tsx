@@ -368,7 +368,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Ticket"
-        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and shrinks on a small ticket. TicketSwatch is a look without the ticket."
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. TicketSwatch is a look without the ticket."
       >
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
           {ticketLooks.map((look) => (

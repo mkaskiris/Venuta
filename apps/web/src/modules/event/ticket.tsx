@@ -3,7 +3,7 @@ import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 const stamp =
-  'justify-between gap-x-[4cqw] border-current text-[max(9px,3.2cqw)] leading-normal font-bold tracking-[0.08em] uppercase'
+  'justify-between gap-x-[4cqw] border-current text-[max(9px,3.2cqw)] leading-normal font-bold tracking-[0.08em] uppercase @max-[8rem]:tracking-normal'
 
 const soldOutFace =
   'data-sold-out:contrast-78 data-sold-out:brightness-108 data-sold-out:saturate-50 dark:data-sold-out:contrast-100 dark:data-sold-out:brightness-74 dark:data-sold-out:saturate-58'
@@ -69,10 +69,15 @@ export function Ticket({
               />
             ) : null}
             <p
-              className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto] gap-[5cqw] text-[20cqw]' : 'min-h-0 flex-1 flex-col text-[46cqw]'}`}
+              className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto] text-[20cqw]' : 'min-h-0 flex-1 [container-type:size]'}`}
             >
-              <span>{part({ day: 'numeric' })}</span>
-              <span>{part({ month: 'short' })}</span>
+              {/* The large date is 46% of the ticket's width, or less where its two lines wouldn't fit. */}
+              <span
+                className={`flex items-center ${bannerUrl ? 'gap-[5cqw]' : 'flex-col text-[min(53.24cqw,47cqh)]'}`}
+              >
+                <span>{part({ day: 'numeric' })}</span>
+                <span>{part({ month: 'short' })}</span>
+              </span>
             </p>
             <p className={`${stamp} flex flex-wrap border-t pt-[3.6cqw] whitespace-nowrap`}>
               <span className="max-w-full truncate">
