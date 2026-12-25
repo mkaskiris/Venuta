@@ -4,7 +4,7 @@ import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { z } from 'zod'
 import { findPersonsAsShown } from '../identity/index.ts'
-import { connectedPaymentAccountId, findOrg } from '../organization/index.ts'
+import { connectedPaymentAccountId, findOrg, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
@@ -733,16 +733,22 @@ export async function orderEmailCodes(
   return codes
 }
 
+/** The Events the Person has tickets for, each with its Org's name and the ticket to show in front. */
 export async function listRegisteredEvents(
   db: Db,
   personId: string,
-  input: PageInput & { section: 'home' | 'upcoming' | 'past' },
+  input: PageInput & Pick<Parameters<typeof registrations.listOfPerson>[2], 'section'>,
 ) {
   const { items, nextCursor } = await registrations.listOfPerson(db, personId, input)
+  const names = await orgNamesOf(
+    db,
+    items.map((event) => event.organizationId),
+  )
   return {
     nextCursor,
-    items: items.map(({ id: _, ...event }) => ({
+    items: items.map(({ id: _, organizationId, ...event }) => ({
       ...event,
+      orgName: names.get(organizationId) ?? '',
       slug: eventSlug(event.title, event.shortCode),
     })),
   }
