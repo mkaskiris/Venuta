@@ -184,7 +184,7 @@ function AgendaVisibility({
         <p>{text}</p>
         <Button
           variant="outline"
-          disabled={writing}
+          pending={writing}
           onClick={() => change.mutate({ orgSlug, code, version, shown: !shown })}
         >
           {shown ? m.agenda_hide() : m.agenda_show()}
@@ -253,7 +253,7 @@ function OutdatedAlert({
     <Alert variant="destructive">
       <AlertDescription>
         <p>{reload.isError ? m.auth_something_wrong() : m.agenda_conflict()}</p>
-        <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
+        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
           {m.events_reload()}
         </Button>
       </AlertDescription>
@@ -353,7 +353,7 @@ function SessionDialog({
         ) : null}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost" disabled={save.isPending}>
+            <Button variant="ghost" pending={save.isPending}>
               {m.dialog_close()}
             </Button>
           </DialogClose>
@@ -514,7 +514,7 @@ function SessionForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" pending={pending}>
         {pending ? m.events_saving() : m.agenda_save()}
       </Button>
     </form>

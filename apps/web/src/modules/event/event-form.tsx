@@ -172,7 +172,7 @@ export function EventForm({
   submitLabel,
   pendingLabel,
   pending,
-  disabled = false,
+  writing = false,
   error,
   registeredCount = 0,
   hasAgenda = false,
@@ -183,8 +183,8 @@ export function EventForm({
   submitLabel: string
   pendingLabel: string
   pending: boolean
-  /** Holds the submit button while something else is writing. */
-  disabled?: boolean
+  /** Something else is writing, so the submit button waits. */
+  writing?: boolean
   error: string | null
   /** Attendees a change to the times or location emails; the form says so once one is made. */
   registeredCount?: number
@@ -451,7 +451,7 @@ export function EventForm({
         }}
       </form.Subscribe>
       <div className="grid sm:justify-start">
-        <Button type="submit" disabled={pending || disabled}>
+        <Button type="submit" pending={pending || writing}>
           {pending ? pendingLabel : submitLabel}
         </Button>
       </div>

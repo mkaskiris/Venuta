@@ -68,7 +68,7 @@ function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug
       <Button
         variant="outline"
         size="sm"
-        disabled={leave.isPending}
+        pending={leave.isPending}
         onClick={() => leave.mutate(undefined, { onSuccess: () => navigate({ to: '/' }) })}
       >
         {leave.isPending ? m.org_leaving() : m.org_leave()}

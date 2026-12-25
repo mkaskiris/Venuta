@@ -24,7 +24,7 @@ export function LoadMore({ query }: LoadMoreProps) {
       type="button"
       variant="outline"
       size="sm"
-      disabled={query.isFetchingNextPage}
+      pending={query.isFetchingNextPage}
       onClick={() => query.fetchNextPage()}
     >
       {query.isFetchingNextPage ? m.load_more_loading() : m.load_more()}

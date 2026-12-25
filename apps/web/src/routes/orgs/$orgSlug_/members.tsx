@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { Mail, UserMinus } from 'lucide-react'
-import { type ReactNode, useCallback, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
 import { EmailField } from '#/components/email-field'
@@ -18,6 +18,7 @@ import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardRow, CardRows, CardTitle } from '#/components/ui/card'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { useKeepFocus } from '#/components/use-keep-focus'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import {
@@ -78,18 +79,6 @@ function OrgMembers() {
       </Link>
     </OrganizerPage>
   )
-}
-
-/** Moves the focus to the list's `title` when the row that holds it goes. */
-function useKeepFocus() {
-  const title = useRef<HTMLDivElement>(null)
-  const keepFocus = useCallback(
-    (row: HTMLLIElement) => () => {
-      if (row.contains(document.activeElement)) title.current?.focus({ preventScroll: true })
-    },
-    [],
-  )
-  return { title, keepFocus }
 }
 
 function MemberList({
@@ -324,11 +313,8 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      // `disabled` would drop the focus.
-                      aria-disabled={revoke.isPending}
-                      onClick={() => {
-                        if (!revoke.isPending) revoke.mutate(invitation.id)
-                      }}
+                      pending={revoke.isPending}
+                      onClick={() => revoke.mutate(invitation.id)}
                       aria-label={m.members_revoke_label({ email: invitation.email })}
                     >
                       {m.members_revoke()}

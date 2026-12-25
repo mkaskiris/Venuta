@@ -238,7 +238,6 @@ function AttendeeForm({
       className="grid gap-2 py-2"
       onSubmit={(submit) => {
         submit.preventDefault()
-        if (save.isPending) return
         save.mutate({ code, registrationId: ticket.id, version, attendee })
       }}
     >
@@ -278,7 +277,7 @@ function AttendeeForm({
             <Button
               type="button"
               variant="outline"
-              disabled={reload.isPending}
+              pending={reload.isPending}
               onClick={() => reload.mutate()}
             >
               {m.events_reload()}
@@ -287,10 +286,10 @@ function AttendeeForm({
         </Alert>
       ) : null}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={save.isPending || conflict}>
+        <Button type="submit" size="sm" pending={save.isPending || conflict}>
           {save.isPending ? m.registration_ticket_saving() : m.registration_ticket_save()}
         </Button>
-        <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={onClose}>
+        <Button type="button" variant="ghost" size="sm" pending={save.isPending} onClick={onClose}>
           {m.registration_ticket_edit_cancel()}
         </Button>
       </div>

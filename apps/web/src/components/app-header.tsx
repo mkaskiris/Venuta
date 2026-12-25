@@ -114,7 +114,7 @@ function SignOut() {
           <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
         </Alert>
       ) : null}
-      <Button variant="outline" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+      <Button variant="outline" pending={signOut.isPending} onClick={() => signOut.mutate()}>
         {m.auth_sign_out()}
       </Button>
     </>

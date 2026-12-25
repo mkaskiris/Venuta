@@ -2,7 +2,7 @@ import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { type ProfileInput, profileLimits } from '@venuta/core/rules'
-import { type ComponentProps, type FormEvent, useState } from 'react'
+import { type ComponentProps, type FormEvent, Fragment, useState } from 'react'
 import { ImagePicker } from '#/components/image-picker'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -111,38 +111,35 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
         round
         save={savePhoto}
       />
-      {/* Keyed by the values it saves, so the inputs show them after a save. */}
-      <form
-        key={JSON.stringify([saved.name, saved.headline, saved.company])}
-        method="post"
-        onSubmit={onSubmit}
-        className="grid gap-4"
-        noValidate
-      >
-        <ProfileField
-          name="name"
-          label={m.profile_name()}
-          defaultValue={saved.name}
-          invalid={invalid}
-          autoComplete="name"
-          maxLength={profileLimits.name}
-          required
-        />
-        <ProfileField
-          name="headline"
-          label={m.profile_headline()}
-          defaultValue={saved.headline}
-          invalid={invalid}
-          maxLength={profileLimits.headline}
-        />
-        <ProfileField
-          name="company"
-          label={m.profile_company()}
-          defaultValue={saved.company}
-          invalid={invalid}
-          autoComplete="organization"
-          maxLength={profileLimits.company}
-        />
+      <form method="post" onSubmit={onSubmit} className="grid gap-4" noValidate>
+        {/* Keyed by the values it saves, so the inputs show them after a save. Not the form, whose
+            Save button keeps the focus. */}
+        <Fragment key={JSON.stringify([saved.name, saved.headline, saved.company])}>
+          <ProfileField
+            name="name"
+            label={m.profile_name()}
+            defaultValue={saved.name}
+            invalid={invalid}
+            autoComplete="name"
+            maxLength={profileLimits.name}
+            required
+          />
+          <ProfileField
+            name="headline"
+            label={m.profile_headline()}
+            defaultValue={saved.headline}
+            invalid={invalid}
+            maxLength={profileLimits.headline}
+          />
+          <ProfileField
+            name="company"
+            label={m.profile_company()}
+            defaultValue={saved.company}
+            invalid={invalid}
+            autoComplete="organization"
+            maxLength={profileLimits.company}
+          />
+        </Fragment>
         {outcome === 'failed' ? (
           <Alert variant="destructive">
             <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
@@ -151,7 +148,7 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
         {outcome === 'saved' ? (
           <output className="text-sm font-semibold text-success">{m.profile_saved()}</output>
         ) : null}
-        <Button type="submit" size="lg" disabled={pending}>
+        <Button type="submit" size="lg" pending={pending}>
           {pending ? m.profile_saving() : m.profile_save()}
         </Button>
       </form>

@@ -104,10 +104,10 @@ function AcceptInvitation({
         </Alert>
       ) : null}
       <AuthActions>
-        <Button size="lg" disabled={busy} onClick={accept}>
+        <Button size="lg" pending={busy} onClick={accept}>
           {accepting ? m.invitation_accepting() : m.invitation_accept()}
         </Button>
-        <Button variant="outline" size="lg" disabled={busy} onClick={decline}>
+        <Button variant="outline" size="lg" pending={busy} onClick={decline}>
           {m.invitation_decline()}
         </Button>
       </AuthActions>

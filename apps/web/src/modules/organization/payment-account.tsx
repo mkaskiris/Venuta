@@ -76,7 +76,7 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
             disconnectButton={
               <ConfirmCancel
                 trigger={
-                  <Button variant="outline" disabled={busy}>
+                  <Button variant="outline" pending={busy}>
                     {m.payments_disconnect()}
                   </Button>
                 }
@@ -170,7 +170,7 @@ function NotConnected({
       ) : null}
       {owner && typeof previousAccount === 'object' && previousAccount ? (
         <>
-          <Button disabled={busy} onClick={() => onConnect()}>
+          <Button pending={busy} onClick={() => onConnect()}>
             {busy
               ? m.payments_opening()
               : previousAccount.displayName
@@ -204,7 +204,7 @@ function Connected({
       {owner ? (
         <div className="flex flex-wrap gap-2">
           {resume ? (
-            <Button disabled={busy} onClick={() => onConnect()}>
+            <Button pending={busy} onClick={() => onConnect()}>
               {busy ? m.payments_opening() : m.payments_resume()}
             </Button>
           ) : null}
@@ -269,7 +269,7 @@ function CountryForm({
           </NativeSelect>
         )}
       </Field>
-      <Button type="submit" variant={variant} disabled={busy}>
+      <Button type="submit" variant={variant} pending={busy}>
         {busy ? m.payments_opening() : label}
       </Button>
     </form>

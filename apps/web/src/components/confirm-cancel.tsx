@@ -84,11 +84,11 @@ export function ConfirmCancelDialog({
             </Alert>
           ) : null)}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={mutation.isPending}>{keepLabel}</AlertDialogCancel>
+          <AlertDialogCancel pending={mutation.isPending}>{keepLabel}</AlertDialogCancel>
           {/* Not AlertDialogAction, which closes the dialog before the cancel lands. */}
           <Button
             variant="destructive"
-            disabled={mutation.isPending}
+            pending={mutation.isPending}
             onClick={() => onConfirm(() => onOpenChange(false))}
           >
             {mutation.isPending ? pendingLabel : confirmLabel}

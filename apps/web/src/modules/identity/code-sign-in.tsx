@@ -98,7 +98,7 @@ export function ConfirmCode({
           required
         />
       </AuthForm>
-      <Button type="button" variant="link" disabled={form.pending} onClick={onBack}>
+      <Button type="button" variant="link" pending={form.pending} onClick={onBack}>
         {m.auth_code_start_over()}
       </Button>
     </div>

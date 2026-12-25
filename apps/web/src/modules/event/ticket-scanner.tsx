@@ -155,7 +155,7 @@ function Camera({ orgSlug, code, timeZone }: ScannerProps) {
       {scan.isSuccess || scan.isError ? (
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={undo.isPending}
+            pending={undo.isPending}
             onClick={() => {
               undo.reset()
               scan.reset()
@@ -166,7 +166,7 @@ function Camera({ orgSlug, code, timeZone }: ScannerProps) {
           {admitted && !admitted.alreadyCheckedIn && !undo.isSuccess ? (
             <Button
               variant="outline"
-              disabled={undo.isPending}
+              pending={undo.isPending}
               aria-label={m.attendees_undo_check_in_label({ name })}
               onClick={() =>
                 undo.mutate({
