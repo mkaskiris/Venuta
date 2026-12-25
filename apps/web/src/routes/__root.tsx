@@ -7,7 +7,7 @@ import {
   useMatches,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
-import { useEffect } from 'react'
+import { type KeyboardEvent, useEffect } from 'react'
 import { AppHeader } from '#/components/app-header'
 import { orpc } from '#/orpc/client'
 import { getLocale } from '#/paraglide/runtime'
@@ -59,6 +59,14 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   shellComponent: RootDocument,
 })
 
+// A held Enter repeats, and a browser takes each repeat as a new press. Capturing it here also
+// covers dialogs and menus: React events reach the body from a portal, and Radix skips a key whose
+// default is prevented.
+function ignoreHeldEnter(event: KeyboardEvent) {
+  const addsLine = event.target instanceof HTMLTextAreaElement
+  if (event.key === 'Enter' && event.repeat && !addsLine) event.preventDefault()
+}
+
 function RootDocument({ children }: { children: React.ReactNode }) {
   // A Draft's preview is under its Org, but shows the public page.
   const organizing = useMatches({
@@ -77,7 +85,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body data-glow={organizing ? 'top' : undefined}>
+      <body data-glow={organizing ? 'top' : undefined} onKeyDownCapture={ignoreHeldEnter}>
         <PostHogProvider>
           <AppHeader />
           {children}
