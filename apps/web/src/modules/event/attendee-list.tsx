@@ -283,7 +283,7 @@ export function AttendeeList({
           </p>
         ) : null}
         {data.length ? (
-          <Table layout="card">
+          <Table>
             <TableHeader>
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
@@ -352,7 +352,7 @@ function Standing({ attendee, currency }: { attendee: Attendee; currency: Event[
     status === 'paid' && payment?.status === 'paid' ? null : paymentLabel(payment, currency)
 
   return (
-    <div className="flex flex-col items-start gap-1 text-muted-foreground max-lg:max-w-40 max-lg:items-end max-lg:text-right">
+    <div className="flex flex-col items-start gap-1 text-muted-foreground max-lg:items-end max-lg:text-right">
       <StatusText variant={status} />
       <p>{'unclaimed' in attendee ? m.attendees_unclaimed() : m.attendees_claimed()}</p>
       {standing ? (
@@ -431,7 +431,7 @@ function SeatActions({
   return (
     <div className="flex flex-col items-end gap-2">
       {checkedInAt ? (
-        <div className="text-right max-lg:max-w-40">
+        <div className="text-right">
           <p className="font-semibold text-success">
             <Check aria-hidden className="mr-1 inline size-4" />
             {m.attendees_checked_in_at({ time: formatInZone(checkedInAt, timeZone) })}

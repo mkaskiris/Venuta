@@ -2,38 +2,21 @@ import * as React from "react"
 import { cn } from "cn"
 
 /*
- * Every part sets its role: browsers drop a table's own roles once CSS lays it out as blocks,
- * as the card layout does.
+ * Fills a Card's width and never scrolls: text wraps, and below `lg` each row is a block of two
+ * columns, in which a cell places itself, with the headers left to screen readers. Every part sets
+ * its role, because browsers drop a table's own once CSS lays it out as blocks.
  */
 
-const layouts = {
-  /** As wide as its content, scrolling sideways when that doesn't fit. */
-  default: { container: "overflow-x-auto", table: "" },
-  /**
-   * Fills a Card's width and never scrolls: text wraps, and below `lg` each row is a block of two
-   * columns, in which a cell places itself, with the headers left to screen readers.
-   */
-  card: {
-    container: "",
-    table: "border-t max-lg:block lg:table-fixed",
-  },
-}
-
-function Table({
-  layout = "default",
-  className,
-  ...props
-}: React.ComponentProps<"table"> & { layout?: keyof typeof layouts }) {
+function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className={cn("relative w-full", layouts[layout].container)}
+      className="relative w-full"
     >
       <table
         role="table"
         data-slot="table"
-        data-layout={layout}
-        className={cn("group/table w-full caption-bottom text-sm tabular-nums", layouts[layout].table, className)}
+        className={cn("w-full caption-bottom border-t text-sm tabular-nums max-lg:block lg:table-fixed", className)}
         {...props}
       />
     </div>
@@ -45,7 +28,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
     <thead
       role="rowgroup"
       data-slot="table-header"
-      className={cn("border-t [&_tr]:border-b group-data-[layout=card]/table:max-lg:sr-only", className)}
+      className={cn("[&_tr]:border-b max-lg:sr-only", className)}
       {...props}
     />
   )
@@ -56,7 +39,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
     <tbody
       role="rowgroup"
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0 group-data-[layout=card]/table:max-lg:block", className)}
+      className={cn("[&_tr:last-child]:border-0 max-lg:block", className)}
       {...props}
     />
   )
@@ -83,7 +66,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
       data-slot="table-row"
       className={cn(
         "border-b transition-colors hover:bg-muted has-aria-expanded:bg-muted data-[state=selected]:bg-muted",
-        "group-data-[layout=card]/table:max-lg:grid group-data-[layout=card]/table:max-lg:grid-cols-[minmax(0,1fr)_auto] group-data-[layout=card]/table:max-lg:gap-x-4 group-data-[layout=card]/table:max-lg:gap-y-2.5 group-data-[layout=card]/table:max-lg:px-(--card-x) group-data-[layout=card]/table:max-lg:py-3.5",
+        "max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_fit-content(10rem)] max-lg:gap-x-4 max-lg:gap-y-2.5 max-lg:px-(--card-x) max-lg:py-3.5",
         className
       )}
       {...props}
@@ -93,7 +76,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
 
 /** Lines the outer columns up with the rest of the Card. */
 const cardEdges =
-  "group-data-[layout=card]/table:lg:first:pl-(--card-x) group-data-[layout=card]/table:lg:last:pr-(--card-x)"
+  "lg:first:pl-(--card-x) lg:last:pr-(--card-x)"
 
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
@@ -116,8 +99,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
       role="cell"
       data-slot="table-cell"
       className={cn(
-        "px-3 py-2.5 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
-        "group-data-[layout=card]/table:whitespace-normal group-data-[layout=card]/table:wrap-anywhere group-data-[layout=card]/table:max-lg:p-0",
+        "px-3 py-2.5 align-middle wrap-anywhere max-lg:p-0 [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         cardEdges,
         className
       )}
@@ -133,7 +115,7 @@ function TableCaption({
   return (
     <caption
       data-slot="table-caption"
-      className={cn("mt-4 text-sm text-muted-foreground", className)}
+      className={cn("mt-4 px-(--card-x) text-sm text-muted-foreground max-lg:block", className)}
       {...props}
     />
   )
