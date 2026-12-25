@@ -154,21 +154,21 @@ test('every organizer page shares one page width', async ({ page }) => {
   const shot = screenshots(page)
   const url = `/orgs/${org.slug}`
 
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 844 })
-    const edges: Record<string, unknown> = {}
-    const paths = ['', '/events', '/events/new', `/events/${event}`, '/members', '/settings']
-    for (const path of paths) {
-      await gotoHydrated(page, `${url}${path}`)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  for (const path of ['', '/events', '/events/new', `/events/${event}`, '/members', '/settings']) {
+    await gotoHydrated(page, `${url}${path}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    for (const [width, expected] of [
+      [1440, [80, 1280, '32px']],
+      [390, [0, 390, '16px']],
+    ] as const) {
+      await page.setViewportSize({ width, height: 844 })
       await fitsViewport(page)
-      edges[path] = await page.getByRole('main').evaluate((main) => {
+      const edges = await page.getByRole('main').evaluate((main) => {
         const { left, width } = main.getBoundingClientRect()
         return [left, width, getComputedStyle(main).paddingLeft]
       })
+      expect(edges, `${path} at ${width}px`).toEqual(expected)
     }
-    const expected = width === 1440 ? [80, 1280, '32px'] : [0, 390, '16px']
-    expect(edges).toEqual(Object.fromEntries(paths.map((path) => [path, expected])))
   }
   await shot('settings')
 })
