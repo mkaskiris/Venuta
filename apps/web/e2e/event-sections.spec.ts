@@ -11,12 +11,14 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, settled } from './layout'
+import { choose, menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Event sections' })
 const tab = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true })
+const header = (page: Page) => page.locator('main > header')
 const back = (page: Page) => page.getByRole('link', { name: 'Back to Events' })
 
 test('an owner moves between the sections of an Event, each at its own URL', async ({ page }) => {
@@ -28,8 +30,6 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
   const shot = screenshots(page)
 
   await gotoHydrated(page, url)
-  await expect(page.getByRole('main')).toContainText('May 20, 2099')
-  await expect(page.getByRole('main')).toContainText('Megaron')
   await expect(sections(page).getByRole('link')).toHaveText([
     'Overview',
     'Event',
@@ -46,7 +46,7 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
     { name: 'Agenda', path: '/agenda', current: ['Event', 'Agenda'], shows: 'Agenda' },
     { name: 'Tickets', path: '/tickets', current: ['Tickets'], shows: 'Ticket types' },
     { name: 'Attendees', path: '/attendees', current: ['Attendees'], shows: 'Attendees' },
-    { name: 'Overview', path: '', current: ['Overview'], shows: 'Tech Summit' },
+    { name: 'Overview', path: '', current: ['Overview'], shows: 'Check-in is open' },
   ]) {
     await tab(page, name).click()
     await expect(page).toHaveURL(`${url}${path}`)
@@ -54,8 +54,12 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
     await expect(sections(page).locator('a[aria-current]')).toHaveText(current)
     await expect(page.getByRole('heading', { name: 'Tech Summit' })).toHaveCount(1)
     await expect(page.getByText('Published', { exact: true })).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Move to Draft' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Cancel Event' })).toBeVisible()
+    await expect(header(page).locator('[data-slot=date-tile]')).toHaveText('20May')
+    await expect(page.getByRole('main').getByText(/May 20, 2099/)).toHaveCount(1)
+    await expect(page.getByRole('main').getByText('Megaron')).toHaveCount(1)
+    await expect(header(page)).toContainText('Megaron')
+    await expect(menuOf(header(page), 'Tech Summit')).toBeVisible()
+    await expect(page.getByText(/^(Move to Draft|Cancel Event)$/)).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'View public page', exact: true })).toBeVisible()
     await expect(back(page)).toBeVisible()
     if (name === 'Media') await shot('media')
@@ -75,6 +79,90 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
 })
 
+test('an owner of a Draft can preview and publish it from every section, and sees why it is refused', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  const publish = page.getByRole('button', { name: 'Publish', exact: true })
+  const refusal = page.locator('main > header + [role=alert]')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
+  for (const name of ['Overview', 'Event', 'Media', 'Speakers', 'Agenda', 'Tickets', 'Attendees']) {
+    await tab(page, name).click()
+    await expect(sections(page).locator('a[aria-current]').last()).toHaveText(
+      name === 'Event' ? 'Details' : name,
+    )
+    await expect(publish).toHaveCount(1)
+    await expect(header(page).getByRole('link', { name: 'Preview', exact: true })).toBeVisible()
+    await expect(header(page)).toContainText('Only Members can see a Draft.')
+    await expect(menuOf(page, 'Tech Summit')).toHaveCount(0)
+  }
+
+  await renameEvent(owner, org, slug, 'Tech Summit by Ada')
+  await publish.click()
+  await expect(refusal).toContainText('This Event changed since you opened it.')
+  await shot('refused')
+  await refusal.getByRole('button', { name: 'Reload' }).click()
+  await expect(refusal).toHaveCount(0)
+  await publish.click()
+  await expect(menuOf(page, 'Tech Summit by Ada')).toBeVisible()
+})
+
+test('an owner works the menu of an Event by keyboard and keeps their place', async ({ page }) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const shot = screenshots(page)
+  const more = menuOf(page, 'Tech Summit')
+  const item = (name: string) => page.getByRole('menuitem', { name })
+  const dialog = page.getByRole('alertdialog')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+  await more.press('Enter')
+  await expect(item('Move to Draft')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('Cancel Event')).toBeFocused()
+  await settled(page)
+  await shot('menu')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(more).toBeFocused()
+
+  for (const close of ['Escape', 'Enter']) {
+    await page.keyboard.press('Enter')
+    await expect(item('Move to Draft')).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(item('Cancel Event')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Keep Event' })).toBeFocused()
+    await page.keyboard.press(close)
+    await expect(dialog).toHaveCount(0)
+    await expect(more).toBeFocused()
+  }
+
+  // A refusal shows below the header, and the focus is still on the button.
+  await renameEvent(owner, org, slug, 'Tech Summit by Ada')
+  const release = await holdRequest(page, '**/api/rpc/event/changeStatus')
+  await page.keyboard.press('Enter')
+  await expect(item('Move to Draft')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Moving to Draft…' })).toBeFocused()
+  release()
+  await expect(page.locator('main > header + [role=alert]')).toContainText('Reload')
+  await expect(more).toBeFocused()
+
+  // With the mouse too, and the page takes clicks again afterwards.
+  await choose(page, 'Tech Summit', 'Cancel Event')
+  await dialog.getByRole('button', { name: 'Keep Event' }).click()
+  await expect(more).toBeFocused()
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.getByRole('heading', { name: 'Tech Summit by Ada' })).toBeVisible()
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
@@ -86,7 +174,7 @@ test.describe('on a phone', () => {
     const shot = screenshots(page)
     const trigger = sections(page).getByRole('button', { name: 'Event sections' })
     const sheet = page.getByRole('dialog', { name: 'Event sections' })
-    const settled = () =>
+    const sheetSettled = () =>
       sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 
     await gotoHydrated(page, `${url}/details`)
@@ -107,7 +195,7 @@ test.describe('on a phone', () => {
     ])
     await expect(sheet.getByText('Event', { exact: true })).toBeVisible()
     await expect(sheet.locator('a[aria-current=page]')).toHaveText('Details')
-    await settled()
+    await sheetSettled()
     const box = await sheet.boundingBox()
     expect(box).toMatchObject({ x: 0, width: 390 })
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeCloseTo(844, 0)

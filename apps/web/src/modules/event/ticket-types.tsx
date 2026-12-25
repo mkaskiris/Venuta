@@ -13,10 +13,21 @@ import {
   ticketTypeLimits,
   vatRateText,
 } from '@venuta/core/rules'
+import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { ConfirmCancel } from '#/components/confirm-cancel'
+import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { CapacityBar } from '#/components/ui/capacity-bar'
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardRow,
+  CardRows,
+  CardTitle,
+} from '#/components/ui/card'
 import {
   Dialog,
   DialogClose,
@@ -26,12 +37,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
+import { Menu, MenuItem } from '#/components/ui/menu'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { TextField } from '#/modules/event/event-form'
 import { priceLabel } from '#/modules/event/price'
-import { Ticket, TicketSwatch } from '#/modules/event/ticket'
+import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -57,38 +69,42 @@ export function TicketTypes({
   const nextLook = nextTicketLook(latest.map(({ look }) => look))
 
   return (
-    <section className="space-y-3">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h2 className="text-2xl">{m.ticket_types_title()}</h2>
-          {readOnly ? <p className="text-sm text-muted-foreground">{readOnly}</p> : null}
-        </div>
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.ticket_types_title()}</CardTitle>
+        <CardDescription>{readOnly ?? m.ticket_types_description()}</CardDescription>
         {readOnly ? null : (
-          <TicketTypeDialog
-            orgSlug={orgSlug}
-            event={event}
-            nextLook={nextLook}
-            trigger={<Button variant="outline">{m.ticket_types_add()}</Button>}
-          />
+          <CardAction>
+            <TicketTypeDialog
+              orgSlug={orgSlug}
+              event={event}
+              nextLook={nextLook}
+              trigger={
+                <Button>
+                  <Plus aria-hidden />
+                  {m.ticket_types_add()}
+                </Button>
+              }
+            />
+          </CardAction>
         )}
-      </header>
-      <ul className="divide-y border-y">
+      </CardHeader>
+      <CardRows>
         {ticketTypes.map((ticketType) => (
-          <li key={ticketType.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <TicketSwatch look={ticketType.look} />
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <p className="wrap-anywhere">
-                  <span className="font-semibold">{ticketType.name}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {' · '}
-                    {priceLabel(ticketType.priceCents, event.currency)}
-                    {ticketType.priceCents > 0
-                      ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
-                      : null}
-                  </span>
+          <li key={ticketType.id}>
+            <CardRow className="flex-wrap">
+              <SmallTicket look={ticketType.look} />
+              <div className="min-w-0 flex-1 text-sm wrap-anywhere">
+                <p className="font-semibold">{ticketType.name}</p>
+                <p className="text-muted-foreground">
+                  {priceLabel(ticketType.priceCents, event.currency)}
+                  {ticketType.priceCents > 0
+                    ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
+                    : null}
                 </p>
-                <p className="text-sm tabular-nums">
+              </div>
+              <div className="order-last w-full space-y-1.5 text-sm sm:order-none sm:w-52">
+                <p className="tabular-nums">
                   {ticketType.capacity === null
                     ? m.ticket_types_taken({ taken: ticketType.registeredCount })
                     : m.ticket_types_taken_of({
@@ -96,39 +112,28 @@ export function TicketTypes({
                         capacity: ticketType.capacity,
                       })}
                 </p>
+                {ticketType.capacity === null ? null : (
+                  <CapacityBar taken={ticketType.registeredCount} capacity={ticketType.capacity} />
+                )}
               </div>
-              {ticketType.capacity === null ? null : (
-                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary"
-                    style={{
-                      width: `${Math.min(100, (100 * ticketType.registeredCount) / ticketType.capacity)}%`,
-                    }}
+              {readOnly ? null : (
+                <div className="flex items-center gap-1">
+                  <TicketTypeDialog
+                    orgSlug={orgSlug}
+                    event={event}
+                    nextLook={nextLook}
+                    ticketType={ticketType}
+                    onOpenChange={(open) => setEditing(open ? ticketType : null)}
+                    trigger={<Button variant="outline">{m.ticket_types_edit()}</Button>}
                   />
+                  <TicketTypeMenu orgSlug={orgSlug} event={event} ticketType={ticketType} />
                 </div>
               )}
-            </div>
-            {readOnly ? null : (
-              <div className="flex gap-2">
-                <TicketTypeDialog
-                  orgSlug={orgSlug}
-                  event={event}
-                  nextLook={nextLook}
-                  ticketType={ticketType}
-                  onOpenChange={(open) => setEditing(open ? ticketType : null)}
-                  trigger={
-                    <Button variant="outline" size="sm">
-                      {m.ticket_types_edit()}
-                    </Button>
-                  }
-                />
-                <DeleteTicketType orgSlug={orgSlug} event={event} ticketType={ticketType} />
-              </div>
-            )}
+            </CardRow>
           </li>
         ))}
-      </ul>
-    </section>
+      </CardRows>
+    </Card>
   )
 }
 
@@ -438,8 +443,8 @@ function TicketTypeForm({
   )
 }
 
-/** Deletes a Ticket Type once the organizer confirms; the server refuses one with Registrations or the last. */
-function DeleteTicketType({
+/** A Ticket Type's menu, which deletes it once the organizer confirms; the server refuses one with Registrations or the last. */
+function TicketTypeMenu({
   orgSlug,
   event,
   ticketType,
@@ -451,32 +456,39 @@ function DeleteTicketType({
   const queryClient = useQueryClient()
   const remove = useMutation(orpc.event.deleteTicketType.mutationOptions())
 
+  const [confirming, setConfirming] = useState(false)
+
   return (
-    <ConfirmCancel
-      trigger={
-        <Button variant="outline" size="sm">
+    <>
+      <Menu label={m.menu_label({ name: ticketType.name })}>
+        <MenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+          <Trash2 aria-hidden />
           {m.ticket_types_delete()}
-        </Button>
-      }
-      title={m.ticket_types_delete_title({ name: ticketType.name })}
-      description={[m.ticket_types_delete_description()]}
-      keepLabel={m.ticket_types_delete_keep()}
-      confirmLabel={m.ticket_types_delete()}
-      pendingLabel={m.ticket_types_deleting()}
-      mutation={remove}
-      onConfirm={(close) =>
-        remove.mutate(
-          { orgSlug, code: event.shortCode, ticketTypeId: ticketType.id },
-          {
-            onSuccess: () => {
-              cacheTicketTypes(queryClient, orgSlug, event.shortCode, (cached) =>
-                cached.filter((each) => each.id !== ticketType.id),
-              )
-              close()
+        </MenuItem>
+      </Menu>
+      <ConfirmCancelDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={m.ticket_types_delete_title({ name: ticketType.name })}
+        description={[m.ticket_types_delete_description()]}
+        keepLabel={m.ticket_types_delete_keep()}
+        confirmLabel={m.ticket_types_delete()}
+        pendingLabel={m.ticket_types_deleting()}
+        mutation={remove}
+        onConfirm={(close) =>
+          remove.mutate(
+            { orgSlug, code: event.shortCode, ticketTypeId: ticketType.id },
+            {
+              onSuccess: () => {
+                cacheTicketTypes(queryClient, orgSlug, event.shortCode, (cached) =>
+                  cached.filter((each) => each.id !== ticketType.id),
+                )
+                close()
+              },
             },
-          },
-        )
-      }
-    />
+          )
+        }
+      />
+    </>
   )
 }

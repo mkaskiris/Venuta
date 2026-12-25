@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { useOpenerFocus } from "#/components/ui/use-opener-focus"
 import { m } from "#/paraglide/messages"
 
 function Dialog({
@@ -65,7 +66,7 @@ function DialogContent({
   /** `bottom` is a sheet along the screen's bottom edge, for choices on a phone. */
   placement?: keyof typeof placements
 }) {
-  const opener = React.useRef<Element | null>(null)
+  const openerFocus = useOpenerFocus({ onOpenAutoFocus, onCloseAutoFocus })
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -76,16 +77,7 @@ function DialogContent({
           placements[placement],
           className
         )}
-        onOpenAutoFocus={(event) => {
-          opener.current = document.activeElement
-          onOpenAutoFocus?.(event)
-        }}
-        // Radix gives the focus back only to a DialogTrigger, and does so after this.
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event)
-          if (event.defaultPrevented) return
-          if (opener.current instanceof HTMLElement) opener.current.focus()
-        }}
+        {...openerFocus}
         {...props}
       >
         {children}

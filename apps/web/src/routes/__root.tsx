@@ -1,6 +1,11 @@
 import { TanStackDevtools } from '@tanstack/react-devtools'
 import type { QueryClient } from '@tanstack/react-query'
-import { createRootRouteWithContext, HeadContent, Scripts } from '@tanstack/react-router'
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Scripts,
+  useMatches,
+} from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
 import { AppHeader } from '#/components/app-header'
@@ -55,6 +60,13 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  // A Draft's preview is under its Org, but shows the public page.
+  const organizing = useMatches({
+    select: (matches) => {
+      const routeId = matches.at(-1)?.routeId
+      return routeId?.startsWith('/orgs/') && !routeId.endsWith('/preview')
+    },
+  })
   // e2e waits on this before its first click.
   useEffect(() => {
     document.documentElement.dataset.hydrated = ''
@@ -65,7 +77,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body>
+      <body data-glow={organizing ? 'top' : undefined}>
         <PostHogProvider>
           <AppHeader />
           {children}

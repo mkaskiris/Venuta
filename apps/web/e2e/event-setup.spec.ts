@@ -14,6 +14,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
+import { choose, menuOf } from './menu'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -58,12 +59,12 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
   await expect(main(page).getByRole('listitem')).toHaveCount(0)
   await expect(publish(page)).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'View public page', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Cancel Event' })).toBeVisible()
+  await expect(menuOf(page, 'Tech Summit')).toBeVisible()
   await shot('published')
 
   // From a page that opened Published, so nothing has loaded the Ticket Types.
   await page.reload()
-  await page.getByRole('button', { name: 'Move to Draft' }).click()
+  await choose(page, 'Tech Summit', 'Move to Draft')
   await expect(ready(page)).toBeVisible()
   await expect(row(page, /^Tickets General admission · Free$/)).toBeVisible()
   await expect(publish(page)).toBeEnabled()
@@ -146,10 +147,12 @@ test('an owner sees that an ended Draft cannot be published', async ({ page }) =
   await endEvent(slug)
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  await expect(page.getByText("This Event has ended, so it can't be published.")).toBeVisible()
+  for (const path of ['/speakers', '']) {
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}${path}`)
+    await expect(page.getByText("This Event has ended, so it can't be published.")).toBeVisible()
+    await expect(publish(page)).toHaveCount(0)
+  }
   await expect(row(page, /^Tickets General admission · Free$/)).toBeVisible()
-  await expect(publish(page)).toHaveCount(0)
   await expect(ready(page)).toHaveCount(0)
   await expect(review(page)).toHaveCount(0)
   await shot('ended')

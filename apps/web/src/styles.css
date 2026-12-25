@@ -179,6 +179,11 @@
       radial-gradient(700px 400px at 55% calc(100% + 3rem), var(--glow-cyan), transparent 70%);
   }
 
+  /* The organizer pages are calmer, with only the glow behind their top. */
+  body[data-glow='top'] {
+    --glow-cyan: transparent;
+  }
+
   h1, h2, h3 {
     @apply font-bold tracking-[-0.025em];
   }

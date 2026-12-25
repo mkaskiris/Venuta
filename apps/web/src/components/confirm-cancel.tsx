@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import {
   AlertDialog,
@@ -18,8 +18,20 @@ import { errorMessage } from '#/lib/orpc-errors'
  * `close` once it lands; while it is pending the dialog stays open. A failure
  * shows `alert` when given, else the error's message.
  */
-export function ConfirmCancel({
+export function ConfirmCancel(
+  props: Omit<ComponentProps<typeof ConfirmCancelDialog>, 'open' | 'onOpenChange'> & {
+    trigger: ReactNode
+  },
+) {
+  const [open, setOpen] = useState(false)
+  return <ConfirmCancelDialog {...props} open={open} onOpenChange={setOpen} />
+}
+
+/** ConfirmCancel, opened by its owner: from a MenuItem, which is gone by the time it shows. */
+export function ConfirmCancelDialog({
   trigger,
+  open,
+  onOpenChange,
   title,
   description,
   children,
@@ -30,7 +42,9 @@ export function ConfirmCancel({
   alert,
   onConfirm,
 }: {
-  trigger: ReactNode
+  trigger?: ReactNode
+  open: boolean
+  onOpenChange: (open: boolean) => void
   title: string
   /** One paragraph each. */
   description: string[]
@@ -43,7 +57,6 @@ export function ConfirmCancel({
   alert?: ReactNode
   onConfirm: (close: () => void) => void
 }) {
-  const [open, setOpen] = useState(false)
   const error = errorMessage(mutation.error)
 
   return (
@@ -52,10 +65,10 @@ export function ConfirmCancel({
       onOpenChange={(next) => {
         if (mutation.isPending) return
         mutation.reset()
-        setOpen(next)
+        onOpenChange(next)
       }}
     >
-      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
+      {trigger ? <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger> : null}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
@@ -76,7 +89,7 @@ export function ConfirmCancel({
           <Button
             variant="destructive"
             disabled={mutation.isPending}
-            onClick={() => onConfirm(() => setOpen(false))}
+            onClick={() => onConfirm(() => onOpenChange(false))}
           >
             {mutation.isPending ? pendingLabel : confirmLabel}
           </Button>

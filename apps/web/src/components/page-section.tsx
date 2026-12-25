@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react'
 
+/** Every organizer page's content, at the width they share with the app's header. */
+export function OrganizerPage({ children }: { children: ReactNode }) {
+  return <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8">{children}</main>
+}
+
 /** A page's title, ruled off from the page by a hairline. */
 export function PageHeader({ title, description }: { title: string; description: ReactNode }) {
   return (

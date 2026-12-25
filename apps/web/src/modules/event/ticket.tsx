@@ -249,6 +249,20 @@ function QrCode({ checkInToken, label }: { checkInToken: string; label: string }
   )
 }
 
+/** A Ticket Type's look as a small ticket on its side, with its notches and tear line but no text. */
+export function SmallTicket({ look }: { look: TicketLook }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="small-ticket"
+      data-look={look}
+      className="relative h-10 w-15.5 shrink-0 rounded-sm [background:var(--look)] [mask:radial-gradient(circle_5px_at_74%_0,#0000_97%,#000)_intersect,radial-gradient(circle_5px_at_74%_100%,#0000_97%,#000)]"
+    >
+      <span className="absolute inset-y-2 left-[74%] border-l-2 border-dashed border-look-foreground/45" />
+    </span>
+  )
+}
+
 /** A Ticket Type's look as a small ticket without text, beside its name. */
 export function TicketSwatch({ look, soldOut = false }: { look: TicketLook; soldOut?: boolean }) {
   return (

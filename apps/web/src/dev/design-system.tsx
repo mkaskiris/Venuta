@@ -19,6 +19,7 @@ import {
 } from '#/components/ui/alert-dialog'
 import { Avatar, type avatarVariants } from '#/components/ui/avatar'
 import { Button, type buttonVariants } from '#/components/ui/button'
+import { CapacityBar } from '#/components/ui/capacity-bar'
 import {
   Card,
   CardContent,
@@ -26,6 +27,8 @@ import {
   CardFooter,
   CardHeader,
   CardPerforation,
+  CardRow,
+  CardRows,
   CardTitle,
   StubPanel,
 } from '#/components/ui/card'
@@ -42,6 +45,7 @@ import {
 import { Headline } from '#/components/ui/headline'
 import { Input, type InputSize } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { StatusText } from '#/components/ui/status-text'
 import {
@@ -54,7 +58,8 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { Textarea } from '#/components/ui/textarea'
-import { Ticket, TicketSwatch } from '#/modules/event/ticket'
+import { DateTile } from '#/modules/event/date-tile'
+import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
 import css from '#/styles.css?raw'
 
 /** Lists every member of `K`. A variant added to a component fails to compile until it's listed here. */
@@ -328,7 +333,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Card and StubPanel"
-        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. StubPanel is an Aurora ticket on its side."
+        description="A Card holds one task, as AuthCard does. CardPerforation tears one in two. StubPanel is an Aurora ticket on its side. The organizer pages use the compact size, with their lists in CardRows."
       >
         <div className="grid items-start gap-8 md:grid-cols-2">
           <Card>
@@ -364,12 +369,39 @@ export default function DesignSystem() {
               <p className="text-sm">CardFooter, torn off by a CardPerforation.</p>
             </CardFooter>
           </Card>
+          <Card size="compact">
+            <CardHeader>
+              <CardTitle>Compact Card</CardTitle>
+              <CardDescription>With CardRows, SmallTicket, CapacityBar and Menu.</CardDescription>
+            </CardHeader>
+            <CardRows>
+              {(['frost', 'gold'] as const).map((look, i) => (
+                <li key={look}>
+                  <CardRow>
+                    <SmallTicket look={look} />
+                    <div className="flex-1 space-y-1.5 text-sm">
+                      <p>{12 + 8 * i} of 20 taken</p>
+                      <CapacityBar taken={12 + 8 * i} capacity={20} />
+                    </div>
+                    <Menu label={`More actions for ${look}`}>
+                      <MenuItem onSelect={() => {}}>
+                        <Plus aria-hidden /> Default
+                      </MenuItem>
+                      <MenuItem variant="destructive" onSelect={() => {}}>
+                        <Plus aria-hidden /> Destructive
+                      </MenuItem>
+                    </Menu>
+                  </CardRow>
+                </li>
+              ))}
+            </CardRows>
+          </Card>
         </div>
       </PageSection>
 
       <PageSection
         title="Ticket"
-        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. TicketSwatch is a look without the ticket."
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
       >
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
           {ticketLooks.map((look) => (
@@ -385,10 +417,14 @@ export default function DesignSystem() {
           <Ticket {...longTicket} look="frost" bannerUrl={banner} stamp="Sold out" />
           <Ticket {...longTicket} look="ember" bannerUrl={banner} attendeeName="Ada Lovelace" />
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {ticketLooks.map((look) => (
             <TicketSwatch key={look} look={look} />
           ))}
+          {ticketLooks.map((look) => (
+            <SmallTicket key={look} look={look} />
+          ))}
+          <DateTile startsAt={sampleTicket.startsAt} timeZone={sampleTicket.timeZone} />
         </div>
       </PageSection>
 

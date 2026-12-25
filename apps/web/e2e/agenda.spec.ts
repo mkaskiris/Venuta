@@ -406,7 +406,7 @@ test('a Draft’s preview has the agenda once it is shown and has a Session, wit
   await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
-  const preview = page.getByRole('link', { name: 'Preview public page' })
+  const preview = page.getByRole('link', { name: 'Preview', exact: true })
   const inPreview = page.getByRole('heading', { level: 2, name: 'Speakers' })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)

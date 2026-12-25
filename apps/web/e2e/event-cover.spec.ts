@@ -120,7 +120,7 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   await button(page, 'Done').click()
   await expect(page).toHaveURL(/\/events\/tech-summit-[a-z2-9]{8}$/)
   await button(page, 'Publish').click()
-  await expect(button(page, 'Move to Draft')).toBeVisible()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await shot('event-page')
 
   const publicPath = await page

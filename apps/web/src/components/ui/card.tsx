@@ -1,12 +1,26 @@
 import * as React from "react"
 import { cn } from "cn"
+import { Slot } from "radix-ui"
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+/** The space inside a Card: down its edges, and between its parts. */
+const cardSizes = {
+  default: "[--card-x:--spacing(6)] [--card-y:--spacing(6)]",
+  /** For the organizer pages, where several stand together. */
+  compact: "[--card-x:--spacing(4)] [--card-y:--spacing(4)] sm:[--card-x:--spacing(5)] sm:[--card-y:--spacing(5)]",
+}
+
+function Card({
+  size = "default",
+  className,
+  ...props
+}: React.ComponentProps<"div"> & { size?: keyof typeof cardSizes }) {
   return (
     <div
       data-slot="card"
+      data-size={size}
       className={cn(
-        "flex flex-col gap-6 card-surface py-6 text-card-foreground",
+        "group/card flex flex-col gap-(--card-y) card-surface py-(--card-y) text-card-foreground",
+        cardSizes[size],
         className
       )}
       {...props}
@@ -19,7 +33,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-6 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6",
+        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-(--card-x) group-data-[size=compact]/card:gap-1 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-(--card-y)",
         className
       )}
       {...props}
@@ -35,7 +49,7 @@ function CardTitle({
   return (
     <Title
       data-slot="card-title"
-      className={cn("text-xl leading-tight font-bold tracking-[-0.025em]", className)}
+      className={cn("text-xl leading-tight font-bold tracking-[-0.025em] group-data-[size=compact]/card:text-lg", className)}
       {...props}
     />
   )
@@ -68,7 +82,7 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-content"
-      className={cn("px-6", className)}
+      className={cn("px-(--card-x)", className)}
       {...props}
     />
   )
@@ -78,7 +92,40 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-footer"
-      className={cn("flex items-center px-6 [.border-t]:pt-6", className)}
+      className={cn("flex items-center px-(--card-x) [.border-t]:pt-(--card-y)", className)}
+      {...props}
+    />
+  )
+}
+
+/** A Card's list, down to its bottom edge. Each `li` holds one CardRow. */
+function CardRows({ className, ...props }: React.ComponentProps<"ul">) {
+  return (
+    <ul
+      data-slot="card-rows"
+      className={cn(
+        "-mb-(--card-y) divide-y overflow-hidden rounded-b-lg border-t",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** One row of CardRows. With `asChild` it can be a link that fills the row. */
+function CardRow({
+  asChild = false,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : "div"
+  return (
+    <Comp
+      data-slot="card-row"
+      className={cn(
+        "flex items-center gap-3.5 px-(--card-x) py-3.5 focus-visible:-outline-offset-2 [a]:no-underline [a]:hover:bg-muted",
+        className
+      )}
       {...props}
     />
   )
@@ -143,6 +190,8 @@ export {
   StubPanel,
   Card,
   CardPerforation,
+  CardRows,
+  CardRow,
   CardHeader,
   CardFooter,
   CardTitle,
