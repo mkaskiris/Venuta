@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { boxOf } from './image-picker'
 import { focusIsVisible, layoutShots } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -52,12 +53,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
       }
     }
     // The day, time and zone are never cut short, however small the ticket.
-    for (const text of ['Wed · 2027', '10:30 PM GMT+5:30']) {
+    for (const [text, count] of [
+      ['Wed · 2027', 4],
+      ['10:30 PM GMT+5:30', 5],
+    ] as const) {
       const parts = tickets.getByText(text, { exact: true })
-      await expect(parts).toHaveCount(2)
+      await expect(parts).toHaveCount(count)
       for (const part of await parts.all()) {
         expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
       }
+    }
+    // The banner stays square and uncut, and leaves room for the date and the bottom line above the stub.
+    const framed = tickets.filter({ has: page.locator('img') })
+    await expect(framed).toHaveCount(3)
+    for (const ticket of await framed.all()) {
+      const edge = await boxOf(ticket)
+      const banner = await boxOf(ticket.locator('img'))
+      const date = await boxOf(ticket.getByText('Jan', { exact: true }))
+      const time = await boxOf(ticket.getByText('10:30 PM GMT+5:30'))
+      expect(banner.width).toBeCloseTo(banner.height, 0)
+      expect(banner.width).toBeGreaterThan(edge.width * 0.55)
+      expect(banner.x).toBeGreaterThan(edge.x)
+      expect(date.y).toBeGreaterThanOrEqual(banner.y + banner.height - 1)
+      expect(time.y).toBeGreaterThan(date.y + date.height)
+      expect(time.y + time.height).toBeLessThan(edge.y + edge.height - edge.width * 0.25)
     }
     await page
       .getByRole('heading', { name: 'Ticket', exact: true })

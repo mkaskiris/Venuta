@@ -89,7 +89,7 @@ test('an owner renames a Draft, previews its public page, returns and publishes 
   await expect(banner(page)).toHaveCount(0)
 })
 
-test('staff preview a Draft with a cover and a paid ticket from any section, on a phone too', async ({
+test('staff preview a Draft with a cover, a banner and a paid ticket from any section, on a phone too', async ({
   page,
   request,
 }) => {
@@ -99,6 +99,7 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
   const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
   const { version } = await owner.rpc<{ version: number }>('event/get', event)
   await owner.upload('event/setImage', { ...event, slot: 'cover', version }, redPng)
+  await owner.upload('event/setImage', { ...event, slot: 'banner', version: version + 1 }, redPng)
   await priceTicketTypes(slug, 12100)
   await addMember(owner, org, await signInPage(page, 'Sam Staff'), 'staff')
   const shot = screenshots(page)
@@ -118,6 +119,7 @@ test('staff preview a Draft with a cover and a paid ticket from any section, on 
   await previewLink(page).click()
   await expect(banner(page)).toBeVisible()
   await expect(page.locator('[data-slot=cover-glow]')).toBeVisible()
+  await expect(page.locator('[data-slot=ticket] img').first()).toBeVisible()
   await expect(page.getByText('Megaron')).toBeVisible()
   await expect(tickets(page).getByRole('listitem')).toContainText('€121.00')
   await expect(tickets(page).getByRole('button', { name: 'Continue · €121.00' })).toBeDisabled()

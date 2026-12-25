@@ -6,8 +6,12 @@ export const green = [40, 160, 90]
 export const blue = [40, 90, 200]
 export const yellow = [240, 200, 60]
 
-/** A 1600×1200 PNG in four quadrants, `colors` left to right and top to bottom, with a white disc in the middle. */
-export async function quadrants(page: Page, colors = [red, green, blue, yellow]) {
+/** A PNG of `size` pixels in four quadrants, `colors` left to right and top to bottom, with a white disc in the middle. */
+export async function quadrants(
+  page: Page,
+  colors = [red, green, blue, yellow],
+  [width, height] = [1600, 1200],
+) {
   const base64 = await page.evaluate(
     async ([width, height, fills]) => {
       const canvas = document.createElement('canvas')
@@ -25,7 +29,7 @@ export async function quadrants(page: Page, colors = [red, green, blue, yellow])
       context.fill()
       return canvas.toDataURL('image/png').split(',')[1] ?? ''
     },
-    [1600, 1200, colors] as const,
+    [width, height, colors] as const,
   )
   return Buffer.from(base64, 'base64')
 }
@@ -57,23 +61,40 @@ export async function savedImage(preview: Locator) {
   const page = preview.page()
   const src = await preview.getAttribute('src')
   const response = await page.request.get(src ?? '')
-  const bytes = (await response.body()).toString('base64')
+  const bytes = await response.body()
   const type = response.headers()['content-type']
-  const drawn = await page.evaluate(async (base64) => {
-    const blob = new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))])
-    const bitmap = await createImageBitmap(blob)
-    const canvas = document.createElement('canvas')
-    canvas.width = bitmap.width
-    canvas.height = bitmap.height
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('No 2D canvas')
-    context.drawImage(bitmap, 0, 0)
-    const corners = [20, bitmap.height - 20].flatMap((y) =>
-      [20, bitmap.width - 20].map((x) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]),
-    )
-    return { width: bitmap.width, height: bitmap.height, corners }
-  }, bytes)
-  return { type, ...drawn }
+  const { colors: corners, ...size } = await colorsAt(page, bytes, nearCorners)
+  return { type, bytes, ...size, corners }
+}
+
+const nearCorners = [0.015, 0.985].flatMap((y) => [0.015, 0.985].map((x) => [x, y] as const))
+
+/** The size of the image in `bytes`, and its colours at `points`, each a share of its width and height. */
+export async function colorsAt(
+  page: Page,
+  bytes: Buffer,
+  points: readonly (readonly [x: number, y: number])[],
+) {
+  return page.evaluate(
+    async ([base64, points]) => {
+      const blob = new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))])
+      const bitmap = await createImageBitmap(blob)
+      const { width, height } = bitmap
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('No 2D canvas')
+      context.drawImage(bitmap, 0, 0)
+      const colors = points.map(([x, y]) => [
+        ...context
+          .getImageData(Math.floor(x * width), Math.floor(y * height), 1, 1)
+          .data.slice(0, 3),
+      ])
+      return { width, height, colors }
+    },
+    [bytes.toString('base64'), points] as const,
+  )
 }
 
 /** WebP is lossy, so colours only come close. */

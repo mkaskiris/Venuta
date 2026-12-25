@@ -55,14 +55,14 @@ const swipeDistance = 36
  */
 export function TicketStack({
   stack: { ticketTypes, order, chosen, pulled, bumped, choose, land, settle },
-  event: { org, startsAt, timeZone, currency },
+  event: { org, startsAt, timeZone, currency, bannerUrl },
   quantities,
   attendee,
 }: {
   stack: Stack
   quantities: Record<string, number>
   attendee: { ticketTypeId: string; name: string } | null
-  event: Pick<EventPage, 'org' | 'startsAt' | 'timeZone' | 'currency'>
+  event: Pick<EventPage, 'org' | 'startsAt' | 'timeZone' | 'currency' | 'bannerUrl'>
 }) {
   const group = useId()
   const pressed = useRef<{ x: number; y: number } | null>(null)
@@ -146,6 +146,7 @@ export function TicketStack({
                 ticketType={type.name}
                 startsAt={startsAt}
                 timeZone={timeZone}
+                bannerUrl={bannerUrl}
                 soldOut={type.soldOut}
                 attendeeName={attendee?.ticketTypeId === type.id ? attendee.name : ''}
                 quantity={front ? (quantities[type.id] ?? 0) : 0}

@@ -232,13 +232,16 @@ test('a cover from an outdated copy is refused, and Reload lets it through', asy
   await expect(preview(page)).toBeVisible()
 })
 
-test('staff see the cover but cannot change it', async ({ page, request }) => {
+test('staff see the cover and the banner but cannot change them', async ({ page, request }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
   await applyCover(page, 'Upload', await quadrants(page))
   await expect(preview(page)).toBeVisible()
+  await pick(pickerOf(page, 'Banner'), 'Upload', 'banner.png', await quadrants(page))
+  await cropper(page).getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('img', { name: 'Banner of Tech Summit' })).toBeVisible()
   const staff = await signedInPerson(request, 'Stacy Staff')
   await addMember(owner, org, staff, 'staff')
   await page.context().clearCookies()
@@ -247,8 +250,10 @@ test('staff see the cover but cannot change it', async ({ page, request }) => {
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
   await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
-  await expect(page.locator('main img')).toBeVisible()
+  await expect(page.locator('main [data-slot=event-cover]')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Banner of Tech Summit' })).toBeVisible()
   await expect(coverGroup(page)).toHaveCount(0)
+  await expect(pickerOf(page, 'Banner')).toHaveCount(0)
   await expect(button(page, 'Done')).toHaveCount(0)
   await expect(button(page, 'Skip')).toHaveCount(0)
   await imagesDrawn(page)

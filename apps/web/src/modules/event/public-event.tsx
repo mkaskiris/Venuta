@@ -36,12 +36,22 @@ function EventPage({ page, preview = false }: PublicEventProps) {
     location.kind === 'in_person' ? m.events_location_in_person() : m.events_location_online()
   const sellsTickets = !cancelled && !ended
   const tickets = (
-    <TicketStack
-      stack={stack}
-      event={event}
-      quantities={sellsTickets ? order.quantities : {}}
-      attendee={order.shownAttendee}
-    />
+    <>
+      {event.bannerUrl ? (
+        // The stack's radios hide the tickets from screen readers, so the banner is named here.
+        <img
+          src={event.bannerUrl}
+          alt={m.events_banner_alt({ title: event.title })}
+          className="sr-only"
+        />
+      ) : null}
+      <TicketStack
+        stack={stack}
+        event={event}
+        quantities={sellsTickets ? order.quantities : {}}
+        attendee={order.shownAttendee}
+      />
+    </>
   )
 
   return (

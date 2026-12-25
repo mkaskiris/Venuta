@@ -1,21 +1,43 @@
 import { isDefinedError } from '@orpc/client'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { EventImageSlot } from '@venuta/core/rules'
+import type { ComponentProps } from 'react'
 import { ImagePicker } from '#/components/image-picker'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
+import { BannerImage } from './banner-image'
 import { CoverImage } from './cover-image'
-import { cacheEvent, eventQuery } from './event.queries'
+import { cacheEvent, type Event, eventQuery } from './event.queries'
 import { ConflictAlert, type EventWriter, isConflict } from './event-writer'
 
-/** Uploads, replaces or removes the Event's cover. */
-export function EventCover({
+type Crop = Pick<
+  ComponentProps<typeof ImagePicker>,
+  'ratio' | 'outputWidth' | 'quality' | 'blurredEdges'
+>
+
+const crops: Record<EventImageSlot, Crop> = {
+  cover: { ratio: '16:9', outputWidth: 1920, quality: 0.85 },
+  banner: { ratio: '1:1', outputWidth: 1280, quality: 0.85, blurredEdges: true },
+}
+
+export function EventImage({ slot, event }: { slot: EventImageSlot; event: Event }) {
+  return slot === 'cover' ? (
+    <CoverImage src={event.coverUrl} />
+  ) : (
+    <BannerImage src={event.bannerUrl} title={event.title} />
+  )
+}
+
+/** Uploads, replaces or removes the Event's image in `slot`. */
+export function EventImagePicker({
+  slot,
   orgSlug,
   event,
   version,
   writing,
   onWritten,
   onReloaded,
-}: EventWriter) {
+}: EventWriter & { slot: EventImageSlot }) {
   const queryClient = useQueryClient()
   const setImage = useMutation(
     orpc.event.setImage.mutationOptions({
@@ -23,7 +45,7 @@ export function EventCover({
         onWritten(saved.version)
         cacheEvent(queryClient, orgSlug, {
           ...event,
-          coverUrl: saved.url,
+          [`${slot}Url`]: saved.url,
           version: saved.version,
         })
       },
@@ -43,16 +65,10 @@ export function EventCover({
 
   return (
     <ImagePicker
-      label={m.events_cover()}
-      preview={
-        <div className="w-full max-w-xl">
-          <CoverImage src={event.coverUrl} />
-        </div>
-      }
-      hasImage={event.coverUrl !== null}
-      ratio="16:9"
-      outputWidth={1920}
-      quality={0.85}
+      label={slot === 'cover' ? m.events_cover() : m.events_banner()}
+      preview={<EventImage slot={slot} event={event} />}
+      hasImage={event[`${slot}Url`] !== null}
+      {...crops[slot]}
       disabled={writing}
       alert={
         isConflict(setImage.error) ? (
@@ -63,7 +79,7 @@ export function EventCover({
         await setImage.mutateAsync({
           orgSlug,
           code: event.shortCode,
-          slot: 'cover',
+          slot,
           version,
           file,
         })

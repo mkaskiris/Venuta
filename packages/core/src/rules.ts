@@ -16,7 +16,7 @@ export {
   parseVatRate,
   vatRateText,
 } from './event/currency.ts'
-export { eventImageSlots } from './event/event-image-slot.ts'
+export { type EventImageSlot, eventImageSlots } from './event/event-image-slot.ts'
 export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
 export {
   type EventStatus,

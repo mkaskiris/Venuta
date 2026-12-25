@@ -72,6 +72,7 @@ const eventDetailFields = {
   id: event.id,
   title: event.title,
   coverKey: event.coverKey,
+  bannerKey: event.bannerKey,
   category: event.category,
   description: event.description,
   startsAt: event.startsAt,
@@ -125,6 +126,7 @@ export const isPublic: SQL = ne(event.status, 'draft')
 const publishedFields = {
   title: event.title,
   coverKey: event.coverKey,
+  bannerKey: event.bannerKey,
   category: event.category,
   description: event.description,
   startsAt: event.startsAt,
@@ -340,7 +342,7 @@ export async function updateImageKey(
   tx: EventTx,
   of: LockedEvent,
   version: number,
-  column: 'coverKey',
+  column: 'coverKey' | 'bannerKey',
   key: string | null,
 ): Promise<{ version: number } | undefined> {
   const [updated] = await tx

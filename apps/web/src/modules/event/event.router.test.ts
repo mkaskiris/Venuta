@@ -56,6 +56,7 @@ describe('event.create', () => {
       id: expect.any(String),
       title: 'Tech Summit',
       coverUrl: null,
+      bannerUrl: null,
       category: 'Conference',
       description: 'Talks and workshops.',
       startsAt: new Date('2099-07-01T07:00:00Z'),
@@ -749,6 +750,7 @@ describe('event.getPublished', () => {
       event: {
         title: 'Tech Summit',
         coverUrl: null,
+        bannerUrl: null,
         category: 'Conference',
         description: 'Talks and workshops.',
         startsAt: new Date('2099-07-01T07:00:00Z'),

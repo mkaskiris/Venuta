@@ -156,6 +156,10 @@ const longTicket = {
   timeZone: 'Asia/Kolkata',
 }
 
+const banner = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#4a1048"/><circle cx="5" cy="4" r="2.5" fill="#ffd23f"/><rect y="9" width="10" height="1" fill="#fff"/></svg>',
+)}`
+
 export default function DesignSystem() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-8">
@@ -364,7 +368,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Ticket"
-        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. TicketSwatch is a look without the ticket."
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and shrinks on a small ticket. TicketSwatch is a look without the ticket."
       >
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
           {ticketLooks.map((look) => (
@@ -374,6 +378,11 @@ export default function DesignSystem() {
         <div className="grid items-start gap-8 sm:grid-cols-[22rem_10rem]">
           <Ticket {...longTicket} look="aurora" />
           <Ticket {...longTicket} look="violet" />
+        </div>
+        <div className="grid items-start gap-8 sm:grid-cols-[22rem_8.75rem_7rem]">
+          <Ticket {...longTicket} look="gold" bannerUrl={banner} quantity={2} />
+          <Ticket {...longTicket} look="frost" bannerUrl={banner} soldOut />
+          <Ticket {...longTicket} look="ember" bannerUrl={banner} attendeeName="Ada Lovelace" />
         </div>
         <div className="flex gap-3">
           {ticketLooks.map((look) => (
