@@ -3,11 +3,15 @@ import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
 import { Ticket } from './ticket'
-import { formatInZone } from './wall-clock'
+import { formatInZone, hasPassed } from './wall-clock'
 
 type Items = PersonalEvent[]
 
 export type PersonalEvent = Awaited<ReturnType<typeof client.event.listPersonal>>['items'][number]
+
+/** Whether a ticket for it can still be used or paid for. */
+export const isLive = ({ status, endsAt }: PersonalEvent) =>
+  status !== 'cancelled' && status !== 'ticket_cancelled' && !hasPassed(endsAt)
 
 const labels = {
   pending: m.registration_payment_pending,

@@ -5,7 +5,7 @@ import { Button } from '#/components/ui/button'
 import { StatusText } from '#/components/ui/status-text'
 import { directionsUrl } from '#/modules/event/directions'
 import { ordersOf, type TicketsPage } from '#/modules/event/event-tickets'
-import type { PersonalEvent } from '#/modules/event/personal-events'
+import { isLive, type PersonalEvent } from '#/modules/event/personal-events'
 import { priceLabel } from '#/modules/event/price'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -37,7 +37,7 @@ export function MyTicketDetails({
   const active = details?.tickets.filter((ticket) => !ticket.cancelled) ?? []
   const [only] = active
   const type = active.length === 1 && only ? only.ticketType : front.ticketType
-  const usable = !ended && front.status !== 'cancelled' && front.status !== 'ticket_cancelled'
+  const usable = isLive(front)
   const unpaid = details?.checkout?.status === 'pending'
   return (
     <>

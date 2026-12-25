@@ -16,15 +16,16 @@ import {
 } from '#/modules/event/event-tickets'
 import { MyTicketDetails } from '#/modules/event/my-ticket-details'
 import { PastTickets } from '#/modules/event/past-tickets'
-import { type PersonalEvent, PersonalEvents, PersonalTicket } from '#/modules/event/personal-events'
+import {
+  isLive,
+  type PersonalEvent,
+  PersonalEvents,
+  PersonalTicket,
+} from '#/modules/event/personal-events'
 import { TicketBack, TicketSwatch } from '#/modules/event/ticket'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
-
-/** Whether the Event belongs in the stack: a ticket for it can still be used or paid for. */
-const isLive = ({ status, endsAt }: PersonalEvent) =>
-  status !== 'cancelled' && status !== 'ticket_cancelled' && !hasPassed(endsAt)
 
 /** A signed-out visitor never gets here, and an Event without tickets isn't worth asking for again. */
 function useTickets(code: string | undefined, orderId?: string) {
