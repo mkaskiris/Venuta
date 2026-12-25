@@ -84,8 +84,7 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
       queryClient.setQueryData(profileKey, updated)
       restartFetch(queryClient, profileKey)
       setSaved(updated)
-      // Shows what was saved, such as a trimmed name. Not by remounting the fields, which would drop
-      // the focus and anything typed since.
+      // Remounting the fields would drop the focus and anything typed since.
       for (const name of fieldNames) {
         const input = form.elements.namedItem(name)
         if (input instanceof HTMLInputElement && input.value === data.get(name))

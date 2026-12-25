@@ -224,7 +224,7 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
     if (error) return inviteError(error)
     void queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(orgSlug).queryKey })
     setInvited(email)
-    // Not by remounting the fields, which would drop the focus.
+    // Remounting the fields would drop the focus.
     fields.reset()
     return null
   })

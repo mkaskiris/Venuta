@@ -1,4 +1,3 @@
-/** The browser takes the focus from a control like this, and gives it to nothing. */
 const isGone = (control: Element) =>
   !control.isConnected || control.matches(':disabled') || control.closest('[inert]') !== null
 
@@ -9,7 +8,7 @@ function partsAround(control: Element) {
   return parts
 }
 
-/** Whether `heading` took the focus: one that is hidden, or behind a modal dialog, can't. */
+/** Returns whether `heading` took the focus: a hidden one can't. */
 function focusHeading(heading: HTMLElement) {
   const focusable = heading.hasAttribute('tabindex')
   if (!focusable) heading.tabIndex = -1
@@ -26,27 +25,25 @@ function focusHeading(heading: HTMLElement) {
 /**
  * When the control with the focus leaves the page or becomes disabled, and nothing else takes the
  * focus, moves it to the first visible heading in the closest part of the page that is left.
- * Returns how to stop.
  */
 export function recoverLostFocus() {
   let control: Element | null = null
-  // Noted while the control is on the page: once removed, it no longer says where it was.
+  // Noted early: once removed, a control no longer says where it was.
   let around: Element[] = []
   let waiting = false
 
   function onFocusIn({ target }: FocusEvent) {
     if (!(target instanceof Element)) return
     control = target
-    // The parts around the control before it come after, for a dialog that is gone with its opener.
+    // Then those of the controls before it, for a dialog whose opener went first.
     around = [
       ...new Set([...partsAround(target), ...around.filter(({ isConnected }) => isConnected)]),
     ]
   }
 
   function onFocusOut() {
-    // Chromium also says so just before it removes a control, so look once that is done.
+    // Chromium sends this before it removes a control, so look after.
     queueMicrotask(() => {
-      // The person left it, by pressing the page's background for example.
       if (control && control !== document.activeElement && !isGone(control)) control = null
     })
   }

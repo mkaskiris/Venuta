@@ -95,7 +95,6 @@ export function TicketAttendees({
 }: {
   form: ReturnType<typeof useTicketAttendees>
   refusal: string | null
-  /** The Order is being sent. */
   pending: boolean
   onChange: (key: string, attendee: TicketAttendee) => void
 }) {
