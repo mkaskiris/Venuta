@@ -572,6 +572,34 @@ export async function recordPayment(
   })
 }
 
+/** `buyer`'s paid Order for the Event at URL segment `slug` gets a succeeded refund, set straight in the app's database as Stripe's webhook would. */
+export async function recordRefund(buyer: ApiPerson, slug: string, amountCents: number) {
+  await inAppDb(async (db) => {
+    const [paid] = await db
+      .select({ id: schema.payment.id, organizationId: schema.payment.organizationId })
+      .from(schema.payment)
+      .innerJoin(schema.order, eq(schema.order.id, schema.payment.orderId))
+      .innerJoin(schema.person, eq(schema.person.id, schema.order.personId))
+      .innerJoin(schema.event, eq(schema.event.id, schema.order.eventId))
+      .where(
+        and(
+          eq(schema.person.email, buyer.email),
+          eq(schema.event.shortCode, shortCodeOf(slug) ?? ''),
+        ),
+      )
+    if (!paid) throw new Error(`No payment of ${buyer.email}`)
+    await db.insert(schema.refund).values({
+      id: randomUUID(),
+      organizationId: paid.organizationId,
+      paymentId: paid.id,
+      providerRefundId: `re_${randomUUID()}`,
+      amountCents,
+      status: 'succeeded',
+      createdAt: new Date(),
+    })
+  })
+}
+
 /** `manager` adds a Ticket Type, without a limit unless told otherwise, to the Org's Draft Event at URL segment `slug`. */
 export async function addTicketType(
   manager: ApiPerson,
