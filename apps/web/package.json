@@ -14,6 +14,7 @@
     "skills:map": "intent install --map && node -e \"require('fs').renameSync('AGENTS.md','../../docs/tanstack-skills.md')\"",
     "test": "vitest run",
     "e2e": "sh ../../scripts/with-env.sh playwright test",
+    "e2e:webkit": "sh ../../scripts/with-env.sh node e2e/webkit.mjs",
     "ui:add": "pnpm dlx shadcn@4.23.0 add"
   },
   "dependencies": {

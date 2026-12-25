@@ -51,7 +51,7 @@ Then post the plan: which tickets run in which order, which run side by side, an
 When every ticket in the batch is Done:
 
 1. Mark a Project Completed in Linear once it has no open ticket left.
-2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user: the leftovers thread's open questions, and the bugs now ready in Todo for them to start.
+2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user: the leftovers thread's open questions, and any bug that is ready in Todo outside the batch.
 3. Ask, with ➡️ yes, whether to remove the merged tickets' worktrees. On yes, run `git worktree remove <path>` for each worktree this run created, without `--force`; report any it refuses.
 4. Once the user has answered, run the retro in this thread without asking: read `.claude/skills/venuta-retro/SKILL.md` and follow it. It covers the whole batch: this thread, every ticket thread, the leftovers thread and the PRs. A ticket thread's transcripts stay in `~/.claude/projects/` after its worktree is gone; pass that folder to `thread-stats.mjs` with `--dir`.
 5. Settle this thread once the retro's chosen changes are applied, or the user chose none.
@@ -60,9 +60,9 @@ When every ticket in the batch is Done:
 
 Fill in the ids and append the notes from finished tickets that bear on this one.
 
-> Implement VEN-<n>: read `.claude/skills/venuta-mode/SKILL.md` and follow it. The ticket is settled, and so is its Project spec in Linear (<project id>; leave this out when it has none); read them first. Before anything else run `node scripts/worktree.mjs setup`: it gives this worktree its own database and port. Another ticket may be running beside you, so leave Docker running and use at most 5 Playwright workers.
+> Implement VEN-<n>: read `.claude/skills/venuta-mode/SKILL.md` and follow it. The ticket is settled, and so is its Project spec in Linear (<project id>; leave this out when it has none); read them first. Before anything else run `node scripts/worktree.mjs setup`: it gives this worktree its own database and port. Another ticket may be running beside you, so use at most 5 Playwright workers.
 >
-> You own this PR until it is merged: fix review findings, CI failures and conflicts with `main` yourself, within the retry cap. When the merge gate wants a human, watch the PR and ask the user in this thread to merge it.
+> You own this PR until it is merged: fix review findings, CI failures and conflicts with `main` yourself, within the retry cap. When the merge gate wants a human, watch the PR and ask the user in this thread, as `shipping.md` step 7 says.
 >
 > Ask the user in this thread when you need a decision. When you are stuck, also message the orchestrator thread `<this thread's id>` with `t3_thread_send`.
 >
@@ -75,5 +75,7 @@ Fill in the ids and append the notes from finished tickets that bear on this one
 Bugs and advisories that ticket threads leave behind go to one side thread, so they don't widen or hold up the batch. On the first one, launch `Leftovers: <Project, or the ticket ids>` in the project checkout with the same model and add it to the [group](#thread-group); send later ones there. Its brief:
 
 > Evaluate these leftovers; investigate and file only, no fixes. For each: reproduce the claim in a throwaway copy, judge severity, frequency and fix size, and look for duplicates in Linear. File what passes "Worth building" in `.claude/skills/venuta-mode/tracker.md`, and route it by that file's rule for bugs, linking two that change the same flow so one waits for the other. Report to the user in this thread, with each open question and ➡️ your answer; once they answer, mark the ticket ready. Send the orchestrator thread `<this thread's id>` the ids you filed. Delete the copies and their databases.
+
+A bug that is ready and in the batch's Project joins the batch: tell the user, and launch it like any other ticket without asking. The batch then ends after it.
 
 When a filed bug sits in code that a ticket still to come builds on or shows to users, ask the user whether to run it first, with ➡️. On yes, it takes a slot like any other ticket, and the ticket it precedes waits for it.

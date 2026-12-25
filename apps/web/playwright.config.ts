@@ -30,6 +30,12 @@ const devPort = port + 2
 const devUrl = `http://localhost:${devPort}`
 const designSystemSpec = /design-system\.spec\.ts/
 
+// Set by e2e/webkit.mjs, which serves Safari's engine from Docker.
+const webkitServer = process.env.E2E_WEBKIT_SERVER
+const browser = webkitServer
+  ? { ...devices['Desktop Safari'], connectOptions: { wsEndpoint: webkitServer } }
+  : devices['Desktop Chrome']
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -42,14 +48,14 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'chromium',
+      name: webkitServer ? 'webkit' : 'chromium',
       testIgnore: designSystemSpec,
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...browser },
     },
     {
       name: 'design-system',
       testMatch: designSystemSpec,
-      use: { ...devices['Desktop Chrome'], baseURL: devUrl },
+      use: { ...browser, baseURL: devUrl },
     },
   ],
   // The built app, not `vite dev`: dev compiles modules on first request, which
