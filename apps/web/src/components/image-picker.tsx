@@ -27,7 +27,7 @@ interface Slot {
   quality?: number
   /** Masks the crop with a circle. The whole rectangle is still uploaded. */
   round?: boolean
-  /** Lets the image zoom out until all of it fits, a blurred copy filling the gaps. One with transparent parts stays transparent instead. */
+  /** Lets the image zoom out until all of it fits, a blurred copy filling the gaps unless it is transparent. */
   blurredEdges?: boolean
 }
 
@@ -148,7 +148,7 @@ export function ImagePicker({
 const frameShare = 0.8
 /** How far past "the image just fills the frame" zoom goes. */
 const maxZoom = 4
-/** Shows black and white logos alike, behind a transparent image. Saved only in a JPEG, which has no transparency. */
+/** Behind a transparent image where there is no ticket. Saved only in a JPEG, which can't be transparent. */
 export const lightGrey = '#d4d4d4'
 
 /** What fills the frame around an image that doesn't cover it; a `cropped` one always does. */
@@ -324,7 +324,6 @@ function canvasOf(width: number, height: number) {
   return { canvas, context }
 }
 
-/** Whether any of `image` can be seen through, looked at in `width` × `height` pixels. */
 function hasTransparency(image: HTMLImageElement, width: number, height: number) {
   const { context } = canvasOf(width, height)
   context.drawImage(image, 0, 0, width, height)
@@ -363,7 +362,7 @@ function drawBlurred(context: CanvasRenderingContext2D, image: HTMLImageElement)
 }
 
 /**
- * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy with `blurred` edges.
+ * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy for `blurred` edges.
  * A browser that can't encode WebP (Safari) gives a PNG instead, or a JPEG when that PNG is over the
  * size limit.
  */
