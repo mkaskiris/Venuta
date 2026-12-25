@@ -666,9 +666,12 @@ export async function listVisibleTickets(
   orderId?: string,
 ) {
   // Read the Order first so a completed Checkout always includes the newly activated tickets.
-  const checkout = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
+  const found = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
   const rows = await registrations.listVisibleTickets(db, shortCode, personId)
-  const supportEmail = rows[0] ? await supportEmailOf(db, rows[0].orgId) : null
+  const checkout = found && { id: found.id, status: found.status }
+  // A pending Order has no tickets here yet, but its Buyer may need to ask about the payment.
+  const orgId = rows[0]?.orgId ?? (found?.status === 'pending' ? found.orgId : undefined)
+  const supportEmail = orgId === undefined ? null : await supportEmailOf(db, orgId)
   const joinLink = rows.find((row) => row.joinLink)?.joinLink ?? null
   const invoices = new Map<string, string>()
   const payments = new Map<string, ReturnType<typeof refundedOrderOf>>()

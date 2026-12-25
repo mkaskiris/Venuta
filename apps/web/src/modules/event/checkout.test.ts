@@ -1018,6 +1018,16 @@ describe('the invoice of a paid Registration', () => {
       canResumeCheckout: false,
     })
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({ canResumeCheckout: true })
+    expect(await call(event.getTickets, { code: org.code }, { context: buyer })).toMatchObject({
+      checkout: { id: checkout.orderId, status: 'pending' },
+      tickets: [],
+      supportEmail: 'help@acme.example',
+    })
+    expect(await call(event.getTickets, { code: org.code }, { context: guest })).toMatchObject({
+      checkout: null,
+      tickets: [],
+      supportEmail: null,
+    })
     const invoiceId = org.payments.pay(org.accountId, checkout.checkoutId)
     const mailer = new InMemoryMailer()
     await deliverStripeWebhook(
@@ -1744,15 +1754,13 @@ describe('starting a paid Checkout again', () => {
     expect(
       (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
     ).toEqual([])
-    expect(
-      (
-        await call(
-          event.getTickets,
-          { code: org.code, orderId: checkout.orderId },
-          { context: buyer },
-        )
-      ).checkout?.status,
-    ).not.toBe('pending')
+    const returning = await call(
+      event.getTickets,
+      { code: org.code, orderId: checkout.orderId },
+      { context: buyer },
+    )
+    expect(returning.checkout?.status).not.toBe('pending')
+    expect(returning.supportEmail).toBeNull()
     const sales = await salesOf(org)
     expect(sales.registeredCount).toBe(0)
     expect(sales.registrations.every((row) => row.status === 'cancelled')).toBe(true)
