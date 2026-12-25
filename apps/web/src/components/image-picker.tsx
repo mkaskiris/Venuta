@@ -27,7 +27,7 @@ interface Slot {
   quality?: number
   /** Masks the crop with a circle. The whole rectangle is still uploaded. */
   round?: boolean
-  /** Lets the image zoom out until all of it fits, a blurred copy filling the gaps. */
+  /** Lets the image zoom out until all of it fits, a blurred copy filling the gaps. One with transparent parts stays transparent instead. */
   blurredEdges?: boolean
 }
 
@@ -148,6 +148,16 @@ export function ImagePicker({
 const frameShare = 0.8
 /** How far past "the image just fills the frame" zoom goes. */
 const maxZoom = 4
+/** Shows black and white logos alike, behind a transparent image. Saved only in a JPEG, which has no transparency. */
+export const lightGrey = '#d4d4d4'
+
+/** What fills the frame around an image that doesn't cover it; a `cropped` one always does. */
+type Edges = 'cropped' | 'blurred' | 'transparent'
+
+const fitHints = {
+  blurred: m.image_crop_fit_hint,
+  transparent: m.image_crop_fit_transparent_hint,
+}
 
 function CropDialog({
   image,
@@ -171,6 +181,10 @@ function CropDialog({
   const imageAspect = image.naturalWidth / image.naturalHeight
   const minZoom = blurredEdges ? Math.min(imageAspect / aspect, aspect / imageAspect) : 1
   const height = Math.round(outputWidth / aspect)
+  const [edges] = useState<Edges>(() => {
+    if (!blurredEdges) return 'cropped'
+    return hasTransparency(image, outputWidth, height) ? 'transparent' : 'blurred'
+  })
   const zoomId = useId()
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -190,7 +204,7 @@ function CropDialog({
   )
   const upload = useMutation({
     mutationFn: async (from: Area) =>
-      save(await encode(image, from, outputWidth, height, quality, blurredEdges)),
+      save(await encode(image, from, outputWidth, height, quality, edges)),
     onSuccess: close,
   })
   const error = errorMessage(upload.error)
@@ -203,15 +217,19 @@ function CropDialog({
         <DialogHeader>
           <DialogTitle>{m.image_crop_title()}</DialogTitle>
           <DialogDescription>
-            {m.image_crop_hint()} {blurredEdges ? m.image_crop_fit_hint() : null}
+            {m.image_crop_hint()} {edges === 'cropped' ? null : fitHints[edges]()}
           </DialogDescription>
         </DialogHeader>
         <div
           ref={measure}
-          className="relative mx-auto overflow-hidden bg-black"
-          style={{ aspectRatio: aspect, width: `min(100%, ${45 * aspect}dvh)` }}
+          className="relative mx-auto overflow-hidden"
+          style={{
+            aspectRatio: aspect,
+            width: `min(100%, ${45 * aspect}dvh)`,
+            background: edges === 'transparent' ? lightGrey : 'black',
+          }}
         >
-          {blurredEdges ? (
+          {edges === 'blurred' ? (
             <canvas
               className="absolute top-1/2 left-1/2 -translate-1/2"
               style={{ width: `${frameShare * 100}%` }}
@@ -306,6 +324,14 @@ function canvasOf(width: number, height: number) {
   return { canvas, context }
 }
 
+/** Whether any of `image` can be seen through, looked at in `width` × `height` pixels. */
+function hasTransparency(image: HTMLImageElement, width: number, height: number) {
+  const { context } = canvasOf(width, height)
+  context.drawImage(image, 0, 0, width, height)
+  const { data } = context.getImageData(0, 0, width, height)
+  return data.some((value, i) => i % 4 === 3 && value < 255)
+}
+
 /** Covers the canvas with a blurred, darker copy of `image`. Shrunk and enlarged, as Safari has no canvas blur. */
 function drawBlurred(context: CanvasRenderingContext2D, image: HTMLImageElement) {
   const { width, height } = context.canvas
@@ -337,7 +363,7 @@ function drawBlurred(context: CanvasRenderingContext2D, image: HTMLImageElement)
 }
 
 /**
- * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy with `blurredEdges`.
+ * The `from` area of `image` as a `width` × `height` WebP, over a blurred copy with `blurred` edges.
  * A browser that can't encode WebP (Safari) gives a PNG instead, or a JPEG when that PNG is over the
  * size limit.
  */
@@ -347,10 +373,10 @@ async function encode(
   width: number,
   height: number,
   quality: number,
-  blurredEdges: boolean,
+  edges: Edges,
 ) {
   const { canvas, context } = canvasOf(width, height)
-  if (blurredEdges) drawBlurred(context, image)
+  if (edges === 'blurred') drawBlurred(context, image)
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, from.x, from.y, from.width, from.height, 0, 0, width, height)
   const encodeAs = async (type: (typeof imageTypes)[number]) => {
@@ -359,6 +385,13 @@ async function encode(
     return blob
   }
   let blob = await encodeAs('image/webp')
-  if (blob.size > imageLimits.bytes) blob = await encodeAs('image/jpeg')
+  if (blob.size > imageLimits.bytes) {
+    if (edges === 'transparent') {
+      context.globalCompositeOperation = 'destination-over'
+      context.fillStyle = lightGrey
+      context.fillRect(0, 0, width, height)
+    }
+    blob = await encodeAs('image/jpeg')
+  }
   return new File([blob], 'image', { type: blob.type })
 }

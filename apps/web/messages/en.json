@@ -65,6 +65,7 @@
   "image_crop_title": "Crop image",
   "image_crop_hint": "Drag to move the image. Pinch, scroll or use the slider to zoom.",
   "image_crop_fit_hint": "Zoom out to fit the whole image. A blurred copy fills the gaps.",
+  "image_crop_fit_transparent_hint": "Zoom out to fit the whole image. Its background stays transparent.",
   "image_crop_area": "Image position. Move it with the arrow keys.",
   "image_zoom": "Zoom",
   "image_crop_cancel": "Cancel",

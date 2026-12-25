@@ -34,6 +34,36 @@ export async function quadrants(
   return Buffer.from(base64, 'base64')
 }
 
+/** A 1600 × 400 transparent PNG of a logo in `color`: a disc 300 pixels wide at the left, then the name. */
+export async function transparentLogo(page: Page, color: string) {
+  const base64 = await page.evaluate((color) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 400
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('No 2D canvas')
+    context.fillStyle = color
+    context.arc(200, 200, 150, 0, Math.PI * 2)
+    context.fill()
+    context.font = 'bold 280px sans-serif'
+    context.textBaseline = 'middle'
+    context.fillText('Acme', 440, 210, 1100)
+    return canvas.toDataURL('image/png').split(',')[1] ?? ''
+  }, color)
+  return Buffer.from(base64, 'base64')
+}
+
+/** As Safari does with a detailed photo: asked for WebP, the browser answers with a PNG, here over 5 MB. */
+export async function withoutWebp(page: Page) {
+  await page.addInitScript(() => {
+    const { toBlob } = HTMLCanvasElement.prototype
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      if (type !== 'image/webp') return toBlob.call(this, callback, type, quality)
+      callback(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'image/png' }))
+    }
+  })
+}
+
 /** The picker of the image slot labelled `name`. */
 export const pickerOf = (page: Page, name: string) => page.getByRole('group', { name, exact: true })
 export const cropper = (page: Page) => page.getByRole('dialog', { name: 'Crop image' })
@@ -69,7 +99,7 @@ export async function savedImage(preview: Locator) {
 
 const nearCorners = [0.015, 0.985].flatMap((y) => [0.015, 0.985].map((x) => [x, y] as const))
 
-/** The size of the image in `bytes`, and its colours at `points`, each a share of its width and height. */
+/** The size of the image in `bytes`, and its colours and opacity (0 to 255) at `points`, each a share of its width and height. */
 export async function colorsAt(
   page: Page,
   bytes: Buffer,
@@ -86,12 +116,15 @@ export async function colorsAt(
       const context = canvas.getContext('2d')
       if (!context) throw new Error('No 2D canvas')
       context.drawImage(bitmap, 0, 0)
-      const colors = points.map(([x, y]) => [
-        ...context
-          .getImageData(Math.floor(x * width), Math.floor(y * height), 1, 1)
-          .data.slice(0, 3),
+      const pixels = points.map(([x, y]) => [
+        ...context.getImageData(Math.floor(x * width), Math.floor(y * height), 1, 1).data,
       ])
-      return { width, height, colors }
+      return {
+        width,
+        height,
+        colors: pixels.map((pixel) => pixel.slice(0, 3)),
+        opacity: pixels.map((pixel) => pixel[3]),
+      }
     },
     [bytes.toString('base64'), points] as const,
   )

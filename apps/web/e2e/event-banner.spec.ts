@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test'
 import { redPng } from '@venuta/core/testing'
-import { createEvent, createOrg, eventWithFreeTicketTypes, signInPage } from './arrange'
+import {
+  addTicketType,
+  createEvent,
+  createOrg,
+  eventWithFreeTicketTypes,
+  publishEvent,
+  signInPage,
+} from './arrange'
 import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import {
@@ -16,6 +23,8 @@ import {
   quadrants,
   red,
   savedImage,
+  transparentLogo,
+  withoutWebp,
   yellow,
 } from './image-picker'
 import { fitsViewport, settled } from './layout'
@@ -36,14 +45,14 @@ const spread = [0.05, 0.15, 0.3, 0.7, 0.85, 0.95].flatMap((y) =>
 )
 
 /** Applies the open crop, and checks the saved banner is what its frame showed. */
-async function applyAsShown(page: Page) {
+async function applyAsShown(page: Page, type = 'image/webp') {
   const shown = await colorsAt(page, await frame(page).screenshot(), spread)
   const response = page.waitForResponse('**/api/rpc/event/setImage')
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await response
   await expect(cropper(page)).toHaveCount(0)
   const saved = await savedImage(banner(page))
-  expect(saved).toMatchObject({ type: 'image/webp', width: 1280, height: 1280 })
+  expect(saved).toMatchObject({ type, width: 1280, height: 1280 })
   expectColors((await colorsAt(page, saved.bytes, spread)).colors, shown.colors)
   return saved
 }
@@ -102,6 +111,92 @@ test('an owner fits a portrait and then a wide banner by zooming out, and remove
   await expect(banner(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible()
   await shot('removed')
+})
+
+/** Points around the zoomed-out `transparentLogo`, and one beside it, level with its disc. */
+const aroundLogo = [
+  [0.02, 0.02],
+  [0.5, 0.2],
+  [0.98, 0.98],
+  [0.01, 0.5],
+] as const
+const onLogo = [[0.125, 0.5]] as const
+const lightGrey = [212, 212, 212]
+
+for (const [color, ink] of [
+  ['black', [0, 0, 0]],
+  ['white', [255, 255, 255]],
+] as const) {
+  test(`a transparent ${color} logo stays transparent, and the ticket's look shows through it`, async ({
+    page,
+  }) => {
+    const owner = await signInPage(page, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+    await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
+    const shot = screenshots(page)
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+
+    await pick(bannerGroup(page), 'Upload', 'logo.png', await transparentLogo(page, color))
+    await zoom(page).press('Home')
+    await expect(cropper(page)).toContainText('25%')
+    const cropped = await frame(page).screenshot()
+    expectColors(
+      (await colorsAt(page, cropped, aroundLogo)).colors,
+      aroundLogo.map(() => lightGrey),
+    )
+    expectColors((await colorsAt(page, cropped, onLogo)).colors, [[...ink]])
+    await shot('logo-cropper')
+
+    await cropper(page).getByRole('button', { name: 'Apply' }).click()
+    await expect(cropper(page)).toHaveCount(0)
+    const saved = await savedImage(banner(page))
+    expect(saved).toMatchObject({ type: 'image/webp', width: 1280, height: 1280 })
+    expect((await colorsAt(page, saved.bytes, aroundLogo)).opacity).toEqual([0, 0, 0, 0])
+    const logo = await colorsAt(page, saved.bytes, onLogo)
+    expect(logo.opacity).toEqual([255])
+    expectColors(logo.colors, [[...ink]])
+    const preview = await colorsAt(page, await banner(page).screenshot(), [[0.5, 0.2]])
+    expectColors(preview.colors, [lightGrey])
+    await shot('logo-saved')
+
+    await publishEvent(owner, org, slug)
+    await page.setViewportSize(desktop)
+    await gotoHydrated(page, `/events/${slug}`)
+    const image = frontTicket(page).locator('img')
+    await expect
+      .poll(() => image.evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth))
+      .toBe(1280)
+    await settled(page)
+    const withLogo = await colorsAt(page, await image.screenshot(), aroundLogo)
+    await shot('logo-on-ticket')
+    const { x, y, width, height } = await boxOf(image)
+    await image.evaluate((img) => {
+      img.style.visibility = 'hidden'
+    })
+    const look = await page.screenshot({ clip: { x, y, width, height } })
+    expectColors(withLogo.colors, (await colorsAt(page, look, aroundLogo)).colors)
+  })
+}
+
+test('a browser that can only save a transparent logo as a JPEG puts light grey behind it', async ({
+  page,
+}) => {
+  await withoutWebp(page)
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+
+  await pick(bannerGroup(page), 'Upload', 'logo.png', await transparentLogo(page, 'black'))
+  await zoom(page).press('Home')
+  const saved = await applyAsShown(page, 'image/jpeg')
+  expectColors(
+    (await colorsAt(page, saved.bytes, aroundLogo)).colors,
+    aroundLogo.map(() => lightGrey),
+  )
+  await shot('logo-as-jpeg')
 })
 
 for (const { uploaded, cover, framed } of [

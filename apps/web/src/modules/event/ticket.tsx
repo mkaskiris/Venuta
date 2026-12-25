@@ -65,7 +65,7 @@ export function Ticket({
                 src={bannerUrl}
                 alt=""
                 draggable={false}
-                className="aspect-square h-[86.4cqw] min-h-0 shrink self-center rounded-[2.4cqw] bg-current/10 object-cover"
+                className="aspect-square h-[86.4cqw] min-h-0 shrink self-center rounded-[2.4cqw] object-cover"
               />
             ) : null}
             <p
