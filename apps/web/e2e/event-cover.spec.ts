@@ -23,6 +23,7 @@ import {
   quadrants,
   red,
   savedImage,
+  withoutWebp,
   yellow,
 } from './image-picker'
 import { layoutShots } from './layout'
@@ -295,14 +296,7 @@ test('an attendee sees covers beside the titles in Your Events', async ({ page, 
 })
 
 test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', async ({ page }) => {
-  // As Safari does with a detailed photo: asked for WebP, it answers with a PNG, here over 5 MB.
-  await page.addInitScript(() => {
-    const { toBlob } = HTMLCanvasElement.prototype
-    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
-      if (type !== 'image/webp') return toBlob.call(this, callback, type, quality)
-      callback(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'image/png' }))
-    }
-  })
+  await withoutWebp(page)
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
