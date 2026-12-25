@@ -1,4 +1,4 @@
-import { password, signedInPerson } from './arrange'
+import { password, personWithPassword } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
 import { linkInEmailTo } from './mailpit'
@@ -9,7 +9,7 @@ test('a Person who forgot their password resets it by email and signs in with th
   page,
   request,
 }) => {
-  const { email } = await signedInPerson(request, 'Ada Lovelace')
+  const { email } = await personWithPassword(request, 'Ada Lovelace')
   const newPassword = 'a brand new passphrase'
   const shot = screenshots(page)
   await setOwnClientIp(page)

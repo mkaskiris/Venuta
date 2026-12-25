@@ -3,9 +3,9 @@ import {
   createOrg,
   newEmail,
   password,
+  personWithPassword,
   publishEvent,
   register,
-  signedInPerson,
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
@@ -72,7 +72,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await shot('assignment-email', inbox)
 
   // Signing up with the named address claims the ticket.
-  await signedInPerson(request, 'Grace Hopper', undefined, guest)
+  await personWithPassword(request, 'Grace Hopper', guest)
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
   const claimed = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(claimed.getByText('Claimed', { exact: true })).toBeVisible()

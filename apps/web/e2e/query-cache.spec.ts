@@ -5,7 +5,7 @@ import {
   addSpeaker,
   createEvent,
   createOrg,
-  signedInPerson,
+  personWithPassword,
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
@@ -51,7 +51,7 @@ test("a Person who signs in after another in the same tab sees none of the other
 }) => {
   const olive = await signInPage(page, 'Olive Owner')
   const oliveOrg = await createOrg(olive, { name: 'Olive Org' })
-  const bea = await signedInPerson(request, 'Bea Other')
+  const bea = await personWithPassword(request, 'Bea Other')
   await createOrg(bea, { name: 'Bea Org' })
   const shot = screenshots(page)
 

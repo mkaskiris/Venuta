@@ -1,4 +1,4 @@
-import { eventWithFreeTicketTypes, newEmail, publishedEvent, signedInPerson } from './arrange'
+import { eventWithFreeTicketTypes, newEmail, personWithPassword, publishedEvent } from './arrange'
 import { chooseTickets, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
@@ -70,7 +70,7 @@ test('a Person with a password can correct a wrong code and return to their Prof
   page,
   request,
 }) => {
-  const { email } = await signedInPerson(request, 'Grace Hopper')
+  const { email } = await personWithPassword(request, 'Grace Hopper')
   const shot = screenshots(page)
   await setOwnClientIp(page)
   await gotoHydrated(page, '/profile')

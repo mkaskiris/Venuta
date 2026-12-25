@@ -5,6 +5,7 @@ import {
   invite,
   newEmail,
   password,
+  personWithPassword,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -76,7 +77,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
 })
 
 test('an invited Person signs in with their password and accepts', async ({ page, request }) => {
-  const { email } = await signedInPerson(request, 'Ivy Invitee')
+  const { email } = await personWithPassword(request, 'Ivy Invitee')
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const invitation = await invite(owner, org, email, 'staff')
