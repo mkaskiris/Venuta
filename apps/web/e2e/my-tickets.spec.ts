@@ -3,6 +3,7 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   type ApiPerson,
   arrangePendingCheckout,
+  buyUnconfirmed,
   cancelEvent,
   cancelTicket,
   checkIn,
@@ -572,6 +573,54 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
   await drag(page, 'left')
   await expect(qrCode(page)).toHaveAccessibleName(/General admission, Your ticket$/)
   expect(await scan(qrCode(page))).not.toBe(hers)
+})
+
+test('tickets bought later get their QR codes once the payment is confirmed, beside those already there', async ({
+  page,
+  request,
+}) => {
+  const buyer = await signInPage(page, 'Ada King')
+  const slug = await publishedEvent(request, { title: 'Tech Summit', namedTickets: true })
+  const grace = { name: 'Grace Hopper', email: newEmail() }
+  await registerAsSold(buyer, slug, { status: 'active', priceCents: 12100 }, grace)
+  const lin = { name: 'Lin Chen', email: newEmail() }
+  const { orderId, confirm } = await buyUnconfirmed(buyer, slug, lin, 12100)
+  let codeCalls = 0
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route('**/event/ticketCodes*', async (route) => {
+    codeCalls++
+    if (codeCalls > 1) await held
+    await route.continue()
+  })
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/my-tickets?event=${slug}&orderId=${orderId}`)
+  const rows = page.getByRole('region', { name: 'Tickets' }).getByRole('listitem')
+  const codeOf = (name: string) =>
+    rows.filter({ hasText: name }).getByRole('button', { name: /Show QR/ })
+  await codeOf('Grace Hopper').click()
+  await expect(qrCode(page)).toHaveAccessibleName(/Grace Hopper$/)
+  await expect(rows).toHaveCount(1)
+  const hers = await scan(qrCode(page))
+  await settled(page)
+  await shot('unconfirmed')
+
+  await confirm()
+  await expect(rows).toHaveCount(2)
+  await expect.poll(() => codeCalls).toBe(2)
+  await expect(codeOf('Grace Hopper')).toBeVisible()
+  await expect(codeOf('Lin Chen')).toHaveCount(0)
+  expect(await scan(qrCode(page))).toBe(hers)
+
+  answer()
+  await codeOf('Lin Chen').click()
+  await expect(qrCode(page)).toHaveAccessibleName(/Lin Chen$/)
+  expect(await scan(qrCode(page))).not.toBe(hers)
+  await settled(page)
+  await shot('confirmed')
+  expect(codeCalls).toBe(2)
 })
 
 test('an emailed link from before My tickets opens it with that Event in front, also after signing in', async ({

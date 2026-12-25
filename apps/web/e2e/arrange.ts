@@ -489,6 +489,42 @@ export async function arrangePendingCheckout(buyer: ApiPerson, slug: string, pri
   return { accountId, checkoutId, orderId }
 }
 
+/**
+ * `buyer` buys one more ticket, for `guest`, and its payment isn't confirmed yet. `confirm` does
+ * that, set straight in the app's database as Stripe's webhook would.
+ */
+export async function buyUnconfirmed(
+  buyer: ApiPerson,
+  slug: string,
+  guest: { name: string; email: string },
+  priceCents: number,
+) {
+  await register(buyer, slug, [guest])
+  const orderId = await inAppDb(async (db) => {
+    const [bought] = await db
+      .select({ orderId: schema.registration.orderId })
+      .from(schema.registration)
+      .where(eq(schema.registration.attendeeEmail, guest.email))
+    if (!bought) throw new Error(`No ticket for ${guest.email}`)
+    return bought.orderId
+  })
+  const set = (order: 'pending' | 'completed', registration: 'pending' | 'active') =>
+    inAppDb((db) =>
+      db.transaction(async (tx) => {
+        await tx
+          .update(schema.order)
+          .set({ status: order, totalCents: priceCents })
+          .where(eq(schema.order.id, orderId))
+        await tx
+          .update(schema.registration)
+          .set({ status: registration, priceCents })
+          .where(eq(schema.registration.orderId, orderId))
+      }),
+    )
+  await set('pending', 'pending')
+  return { orderId, confirm: () => set('completed', 'active') }
+}
+
 /** Records a pending Checkout or completed payment for `person`'s one Order, or their one for the Event at `slug`. */
 export async function recordPayment(
   person: ApiPerson,
