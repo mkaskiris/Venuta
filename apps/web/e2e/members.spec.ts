@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test'
-import { addMember, createOrg, invite, newEmail, signedInPerson, signInPage } from './arrange'
+import {
+  addMember,
+  changeRole,
+  createOrg,
+  invite,
+  newEmail,
+  signedInPerson,
+  signInPage,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { layoutShots, settled } from './layout'
@@ -83,6 +91,38 @@ test("an admin manages staff but can't change the owner", async ({ page, request
   await expect(staffRole).toHaveValue('admin')
   await shot('staff-promoted')
 })
+
+for (const change of ['changing a role', 'removing someone'] as const) {
+  test(`an admin demoted while on Members is refused ${change} without a wait`, async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const owner = await signedInPerson(request, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const admin = await signInPage(page, 'Adam Admin')
+    await addMember(owner, org, admin, 'admin')
+    await addMember(owner, org, await signInPage(await browser.newPage(), 'Stacy Staff'), 'staff')
+    const shot = screenshots(page)
+
+    await gotoHydrated(page, `/orgs/${org.slug}/members`)
+    const role = page.getByLabel('Role of Stacy Staff')
+    await expect(role).toHaveValue('staff')
+    await changeRole(owner, org, admin, 'staff')
+    await shot('before-refusal')
+
+    const reads: string[] = []
+    page.on('request', (sent) => {
+      if (sent.url().includes('/api/rpc/member/listOfOrg')) reads.push(sent.url())
+    })
+    if (change === 'changing a role') await role.selectOption('admin')
+    else await choose(page, 'Stacy Staff', 'Remove')
+    await expect(page.getByText("You aren't allowed to change this member.")).toBeVisible()
+    await expect(role).toBeEnabled()
+    expect(reads).toHaveLength(1)
+    await shot('refused')
+  })
+}
 
 test("an owner's Members screen fits a phone, in light and dark", async ({ page, request }) => {
   const owner = await signInPage(page, 'Olive Owner')

@@ -133,6 +133,21 @@ export async function addMember(
   await person.post('/organization/accept-invitation', { invitationId: invitation.id })
 }
 
+/** `owner` gives the Org's Member `person` another `role`. */
+export async function changeRole(
+  owner: ApiPerson,
+  org: ApiOrg,
+  person: ApiPerson,
+  role: 'admin' | 'staff',
+) {
+  const { items } = await owner.rpc<{ items: { id: string; email: string }[] }>(
+    'member/listOfOrg',
+    { orgSlug: org.slug },
+  )
+  const memberId = items.find(({ email }) => email === person.email)?.id
+  await owner.post('/organization/update-member-role', { memberId, role, organizationId: org.id })
+}
+
 type TicketType = { id: string; name: string; version: number }
 
 /**

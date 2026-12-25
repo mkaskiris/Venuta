@@ -7,6 +7,11 @@ export function isCode(error: unknown, code: string) {
   return error instanceof ORPCError && error.code === code
 }
 
+/** Whether the server answered no (any 4xx), so asking again can't help. */
+export function isRefusal(error: unknown) {
+  return error instanceof ORPCError && error.status >= 400 && error.status < 500
+}
+
 /** For a loader's read: shows the route's not-found page when the server answers NOT_FOUND. */
 export function notFoundIfMissing(error: unknown): never {
   if (isCode(error, 'NOT_FOUND')) throw notFound()
