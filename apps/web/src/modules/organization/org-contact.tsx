@@ -1,7 +1,7 @@
 import { orgContactLimits } from '@venuta/core/rules'
 import { EmailField } from '#/components/email-field'
-import { PageSection } from '#/components/page-section'
 import { TextField } from '#/components/text-field'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import type { InputSize } from '#/components/ui/input'
 import { m } from '#/paraglide/messages'
 
@@ -49,17 +49,19 @@ export function OrgContactSection({
   org: { supportEmail: string; termsUrl: string | null }
 }) {
   return (
-    <PageSection title={m.org_contact_title()} description={m.org_contact_owner_only()}>
-      <dl className="divide-y border-t text-sm">
-        <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.org_contact_title()}</CardTitle>
+        <CardDescription>{m.org_contact_owner_only()}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-3">
           <dt className="font-semibold">{m.org_support_email()}</dt>
-          <dd className="wrap-anywhere">{org.supportEmail}</dd>
-        </div>
-        <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
+          <dd className="mb-2 wrap-anywhere sm:mb-0">{org.supportEmail}</dd>
           <dt className="font-semibold">{m.org_terms_url()}</dt>
           <dd className="wrap-anywhere">{org.termsUrl ?? m.org_terms_url_none()}</dd>
-        </div>
-      </dl>
-    </PageSection>
+        </dl>
+      </CardContent>
+    </Card>
   )
 }

@@ -1,7 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router'
+import { OrganizerPage, PageHeader } from '#/components/page-section'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Card, CardContent } from '#/components/ui/card'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import { AuthCard } from '#/modules/identity/auth-card'
@@ -39,11 +41,15 @@ function OrgPage() {
   })
 
   return (
-    <main className="mx-auto max-w-2xl space-y-2 p-8">
-      <h1 className="wrap-anywhere text-3xl">{org.name}</h1>
-      <p className="text-muted-foreground">{m.org_role({ role: roleLabel(org.role) })}</p>
-      <LeaveOrg organizationId={org.id} orgSlug={orgSlug} />
-    </main>
+    <OrganizerPage>
+      <PageHeader title={org.name} />
+      <Card size="compact">
+        <CardContent className="space-y-4">
+          <p>{m.org_role({ role: roleLabel(org.role) })}</p>
+          <LeaveOrg organizationId={org.id} orgSlug={orgSlug} />
+        </CardContent>
+      </Card>
+    </OrganizerPage>
   )
 }
 
@@ -53,7 +59,7 @@ function LeaveOrg({ organizationId, orgSlug }: { organizationId: string; orgSlug
   const leave = useLeaveOrg(organizationId, orgSlug)
 
   return (
-    <div className="space-y-2 pt-4">
+    <div className="space-y-3">
       {leave.error ? (
         <Alert variant="destructive">
           <AlertDescription>{memberError(leave.error)}</AlertDescription>

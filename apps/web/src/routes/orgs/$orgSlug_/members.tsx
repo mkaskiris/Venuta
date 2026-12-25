@@ -5,17 +5,21 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Mail, UserMinus } from 'lucide-react'
+import { type ReactNode, useCallback, useRef, useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
 import { EmailField } from '#/components/email-field'
-import { LoadMore } from '#/components/load-more'
-import { PageHeader, PageSection } from '#/components/page-section'
+import { CardLoadMore } from '#/components/load-more'
+import { OrganizerPage, PageHeader, SideColumn } from '#/components/page-section'
 import { Field } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Card, CardContent, CardHeader, CardRow, CardRows, CardTitle } from '#/components/ui/card'
+import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
+import { PersonAvatar } from '#/modules/identity/person-avatar'
 import {
   formatExpiry,
   orgInvitationsQuery,
@@ -58,20 +62,21 @@ function OrgMembers() {
   const { data: me } = useSuspenseQuery(orpc.me.queryOptions())
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-10 sm:px-8">
+    <OrganizerPage>
       <PageHeader title={m.members_title()} description={m.members_description()} />
-      <MemberList
-        organizationId={org.id}
-        orgSlug={orgSlug}
-        viewerRole={org.role}
-        viewerId={me.id}
-      />
-      <InviteForm organizationId={org.id} orgSlug={orgSlug} />
-      <PendingInvitations orgSlug={orgSlug} />
-      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="mt-8 inline-block text-sm">
+      <SideColumn side={<InviteForm organizationId={org.id} orgSlug={orgSlug} />}>
+        <MemberList
+          organizationId={org.id}
+          orgSlug={orgSlug}
+          viewerRole={org.role}
+          viewerId={me.id}
+        />
+        <PendingInvitations orgSlug={orgSlug} />
+      </SideColumn>
+      <Link to="/orgs/$orgSlug" params={{ orgSlug }} className="block text-sm underline">
         {m.org_back()}
       </Link>
-    </main>
+    </OrganizerPage>
   )
 }
 
@@ -91,78 +96,117 @@ function MemberList({
   const failed = changeRole.error ?? remove.error
   const disabled = changeRole.isPending || remove.isPending
   const items = members.data?.pages.flatMap((page) => page.items)
+  const title = useRef<HTMLDivElement>(null)
+
+  // Removing a Member from their row's menu takes the focus with it.
+  const keepFocus = useCallback(
+    (row: HTMLLIElement) => () => {
+      if (row.contains(document.activeElement)) title.current?.focus({ preventScroll: true })
+    },
+    [],
+  )
 
   return (
-    <PageSection title={m.members_list_title()}>
-      {members.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
-        </Alert>
-      ) : null}
-      {failed ? (
-        <Alert variant="destructive">
-          <AlertDescription>{memberError(failed)}</AlertDescription>
-        </Alert>
-      ) : null}
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2" ref={title} tabIndex={-1} className="outline-none">
+          {m.members_list_title()}
+        </CardTitle>
+      </CardHeader>
+      {members.isError ? <CardAlert>{m.auth_something_wrong()}</CardAlert> : null}
+      {failed ? <CardAlert>{memberError(failed)}</CardAlert> : null}
       {items?.length ? (
-        <ul className="divide-y border-t">
+        <CardRows>
           {items.map((member) => {
             // Shown only where the plugin would allow it; the plugin still decides.
             // Leave is how you remove yourself; another owner demotes an owner.
             const roles =
               member.personId === viewerId ? [] : assignableRoles(viewerRole, member.role)
             return (
-              <li
-                key={member.id}
-                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4"
-              >
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="font-semibold">{member.name}</p>
-                  <p className="text-sm text-muted-foreground">{member.email}</p>
-                </div>
-                {roles.length ? (
-                  <div className="flex items-center gap-2">
-                    <NativeSelect
-                      size="sm"
-                      value={member.role}
-                      disabled={disabled}
-                      aria-label={m.members_role_label({ name: member.name })}
-                      onChange={(event) => {
-                        const role = roles.find((option) => option === event.target.value)
-                        if (!role) return
-                        remove.reset()
-                        changeRole.mutate({ memberId: member.id, role })
-                      }}
-                    >
-                      {roles.map((role) => (
-                        <NativeSelectOption key={role} value={role}>
-                          {roleLabel(role)}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => {
-                        changeRole.reset()
-                        remove.mutate(member.id)
-                      }}
-                      aria-label={m.members_remove_label({ name: member.name })}
-                    >
-                      {m.members_remove()}
-                    </Button>
-                  </div>
-                ) : (
-                  <span className="text-sm text-muted-foreground">{roleLabel(member.role)}</span>
-                )}
+              <li key={member.id} ref={keepFocus}>
+                <CardRow>
+                  {/* The list has no photos. */}
+                  <PersonAvatar person={{ name: member.name, photoUrl: null }} size="sm" />
+                  <RowText title={member.name} detail={member.email}>
+                    {roles.length ? (
+                      <div className="flex items-center gap-2">
+                        <NativeSelect
+                          size="sm"
+                          value={member.role}
+                          disabled={disabled}
+                          aria-label={m.members_role_label({ name: member.name })}
+                          onChange={(event) => {
+                            const role = roles.find((option) => option === event.target.value)
+                            if (!role) return
+                            remove.reset()
+                            changeRole.mutate({ memberId: member.id, role })
+                          }}
+                        >
+                          {roles.map((role) => (
+                            <NativeSelectOption key={role} value={role}>
+                              {roleLabel(role)}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        <Menu label={m.menu_label({ name: member.name })}>
+                          <MenuItem
+                            variant="destructive"
+                            disabled={disabled}
+                            onSelect={() => {
+                              changeRole.reset()
+                              remove.mutate(member.id)
+                            }}
+                          >
+                            <UserMinus aria-hidden />
+                            {m.members_remove()}
+                          </MenuItem>
+                        </Menu>
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">
+                        {roleLabel(member.role)}
+                      </span>
+                    )}
+                  </RowText>
+                </CardRow>
               </li>
             )
           })}
-        </ul>
+        </CardRows>
       ) : null}
-      <LoadMore query={members} />
-    </PageSection>
+      <CardLoadMore query={members} />
+    </Card>
+  )
+}
+
+/** Who a row is about, with its actions beside them, or below where there is no room. */
+function RowText({
+  title,
+  detail,
+  children,
+}: {
+  title: string
+  detail: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="min-w-0 flex-1 basis-44 wrap-anywhere">
+        <p className="font-semibold">{title}</p>
+        <p className="text-sm text-muted-foreground">{detail}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function CardAlert({ children }: { children: string }) {
+  return (
+    <CardContent>
+      <Alert variant="destructive">
+        <AlertDescription>{children}</AlertDescription>
+      </Alert>
+    </CardContent>
   )
 }
 
@@ -196,8 +240,11 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
   })
 
   return (
-    <PageSection title={m.members_invite_title()}>
-      <div className="max-w-md space-y-4">
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.members_invite_title()}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
         <AuthForm
           key={formKey}
           form={form}
@@ -208,7 +255,7 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
           <EmailField name="email" label={m.members_email()} autoComplete="off" required />
           <Field name="role" label={m.members_role()}>
             {(control) => (
-              <NativeSelect {...control} defaultValue="staff">
+              <NativeSelect {...control} fullWidth defaultValue="staff">
                 {invitableRoles.map((role) => (
                   <NativeSelectOption key={role} value={role}>
                     {roleLabel(role)}
@@ -223,8 +270,8 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
             {m.members_invited({ email: invited })}
           </output>
         ) : null}
-      </div>
-    </PageSection>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -242,43 +289,47 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
   const items = invitations.data?.pages.flatMap((page) => page.items)
 
   return (
-    <PageSection title={m.members_pending_title()}>
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.members_pending_title()}</CardTitle>
+      </CardHeader>
       {invitations.isError || revoke.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
-        </Alert>
+        <CardAlert>{m.auth_something_wrong()}</CardAlert>
       ) : null}
       {items &&
         (items.length ? (
-          <ul className="divide-y border-t">
+          <CardRows>
             {items.map((invitation) => (
-              <li
-                key={invitation.id}
-                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4"
-              >
-                <span className="min-w-0 text-sm wrap-anywhere">
-                  {m.members_pending_item({
-                    email: invitation.email,
-                    role: roleLabel(invitation.role),
-                    expires: formatExpiry(invitation.expiresAt),
-                  })}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={revoke.isPending}
-                  onClick={() => revoke.mutate(invitation.id)}
-                  aria-label={m.members_revoke_label({ email: invitation.email })}
-                >
-                  {m.members_revoke()}
-                </Button>
+              <li key={invitation.id}>
+                <CardRow>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground">
+                    <Mail aria-hidden className="size-4" />
+                  </span>
+                  <RowText
+                    title={invitation.email}
+                    detail={m.members_pending_detail({
+                      role: roleLabel(invitation.role),
+                      expires: formatExpiry(invitation.expiresAt),
+                    })}
+                  >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={revoke.isPending}
+                      onClick={() => revoke.mutate(invitation.id)}
+                      aria-label={m.members_revoke_label({ email: invitation.email })}
+                    >
+                      {m.members_revoke()}
+                    </Button>
+                  </RowText>
+                </CardRow>
               </li>
             ))}
-          </ul>
+          </CardRows>
         ) : (
-          <p className="text-sm text-muted-foreground">{m.members_pending_empty()}</p>
+          <CardContent className="text-muted-foreground">{m.members_pending_empty()}</CardContent>
         ))}
-      <LoadMore query={invitations} />
-    </PageSection>
+      <CardLoadMore query={invitations} />
+    </Card>
   )
 }

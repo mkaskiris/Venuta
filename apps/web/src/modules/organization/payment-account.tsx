@@ -4,10 +4,10 @@ import { type PaymentCountry, paymentCountries, paymentCountry } from '@venuta/c
 import { type ReactNode, useId, useState } from 'react'
 import { canManagePayments } from '#/auth/roles'
 import { ConfirmCancel } from '#/components/confirm-cancel'
-import { PageSection } from '#/components/page-section'
 import { Field } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { errorMessage } from '#/lib/orpc-errors'
 import { paymentAccountQuery } from '#/modules/organization/payment-account.queries'
@@ -47,8 +47,12 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
   const writeError = errorMessage(connect.error ?? connectNew.error)
 
   return (
-    <PageSection title={m.payments_title()} description={m.payments_description()}>
-      <div className="max-w-md space-y-4">
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.payments_title()}</CardTitle>
+        <CardDescription>{m.payments_description()}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
         {isPending ? (
           <p className="text-sm text-muted-foreground">{m.payments_checking()}</p>
         ) : null}
@@ -90,8 +94,8 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
         {status && !owner ? (
           <p className="text-sm text-muted-foreground">{m.payments_owner_only()}</p>
         ) : null}
-      </div>
-    </PageSection>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -249,6 +253,7 @@ function CountryForm({
         {(control) => (
           <NativeSelect
             {...control}
+            fullWidth
             value={country}
             onChange={(event) => setCountry(event.target.value)}
             required
