@@ -109,6 +109,36 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await shot('registered-again')
 })
 
+test('an owner who cancels a Registration sees its place free again in Tickets', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', capacity: 1 })
+  await publishEvent(owner, org, slug)
+  await register(await signedInPerson(request, 'Ada Attendee'), slug)
+  const shot = screenshots(page)
+  const sections = page.getByRole('navigation', { name: 'Event sections' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
+  await expect(page.getByText('1 of 1 taken')).toBeVisible()
+  await shot('tickets-full')
+
+  // Links, not page loads, which would drop the cached count.
+  await sections.getByRole('link', { name: 'Attendees' }).click()
+  await choose(page, 'Ada Attendee', 'Cancel registration')
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByRole('button', { name: 'Cancel registration' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Cancelled')
+
+  await sections.getByRole('link', { name: 'Tickets' }).click()
+  await expect(page.getByRole('heading', { name: 'Ticket types' })).toBeVisible()
+  await shot('tickets-after-cancel')
+  await expect(page.getByText('0 of 1 taken')).toBeVisible()
+})
+
 test('an owner cancels a Registration while the Event is running, but not once it has ended', async ({
   page,
   request,

@@ -44,6 +44,7 @@ import {
   invalidateEventSeats,
   livePolling,
   publishedEventQuery,
+  ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { checkInOpen, hasEnded } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
@@ -496,15 +497,16 @@ function AttendeeMenu({
 }) {
   const name = attendeeName(attendee)
   const queryClient = useQueryClient()
+  const refresh = useRefreshSeats(orgSlug, code)
   const [confirming, setConfirming] = useState(false)
   const cancel = useMutation(
     orpc.event.cancelAttendeeRegistration.mutationOptions({
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
       onSettled: () =>
         Promise.all([
-          invalidateEventSeats(queryClient, orgSlug, code),
-          queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
+          refresh(),
           queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
+          queryClient.invalidateQueries({ queryKey: ticketTypesQuery(orgSlug, code).queryKey }),
         ]),
     }),
   )
