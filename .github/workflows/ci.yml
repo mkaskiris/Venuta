@@ -144,6 +144,8 @@ jobs:
           path: ~/.cache/pnpm/lockfile-verified.jsonl
           key: lockfile-verified-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - run: pnpm install --frozen-lockfile
+      # The web tests import the messages, which `typecheck` and `build` generate elsewhere.
+      - run: pnpm --filter @venuta/web exec paraglide-js compile --project ./project.inlang --outdir ./src/paraglide
       - name: Package tests
         if: matrix.shard == '1/2'
         run: docker compose up -d --wait rustfs && pnpm test --filter='!@venuta/web'
