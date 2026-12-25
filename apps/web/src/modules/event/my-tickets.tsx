@@ -57,20 +57,28 @@ export function MyTickets({
   onClose: () => void
 }) {
   const upcoming = useSuspenseInfiniteQuery(personalEventsQuery('upcoming'))
-  const comingUp = upcoming.data.pages.flatMap((page) => page.items)
+  const fetched = upcoming.data.pages.flatMap((page) => page.items)
 
   const linkedCode = event === undefined ? undefined : shortCodeOf(event)
   const linked = useTickets(linkedCode, orderId)
   const hasNoTickets =
     event !== undefined &&
     (!linkedCode || isCode(linked.error, 'NOT_FOUND') || linked.data?.item === null)
+  // The list can still hold an Event whose Order has just expired.
+  const comingUp = hasNoTickets
+    ? fetched.filter(({ shortCode }) => shortCode !== linkedCode)
+    : fetched
   const soonest = tab === 'past' ? undefined : comingUp.find(isLive)
   const frontCode = hasNoTickets || !linkedCode ? soonest?.shortCode : linkedCode
   const frontOrderId = frontCode === linkedCode ? orderId : undefined
   const { data: details, isError } = useTickets(frontCode, frontOrderId)
   const listed = comingUp.find(({ shortCode }) => shortCode === frontCode)
   const front = details?.item ?? listed
-  useRefreshLists(listed, details)
+  useRefreshLists(
+    fetched.find(({ shortCode }) => shortCode === linkedCode),
+    linked.data,
+  )
+  useRefreshLists(frontCode === linkedCode ? undefined : listed, details)
 
   if (linked.data?.checkout?.status === 'cancelled') {
     return <Navigate to="/events/$slug" params={{ slug: linked.data.event.slug }} replace />
@@ -130,7 +138,7 @@ export function MyTickets({
   )
 }
 
-/** Refetches the lists once the Event in front says something newer, such as a payment that went through. */
+/** Refetches the lists once the Event's own tickets say something newer, such as a payment that went through. */
 function useRefreshLists(
   listed: PersonalEvent | undefined,
   details: { item: PersonalEvent | null } | undefined,

@@ -11,6 +11,7 @@ import {
   password,
   publishEvent,
   publishedEvent,
+  register,
   signedInPerson,
   signInPage,
   supportEmail,
@@ -20,7 +21,7 @@ import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
 import { choose } from './menu'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, holdRequest, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 import { deliverCheckoutCompleted, deliverEvent, refundInStripe } from './stripe'
 
@@ -792,5 +793,56 @@ for (const [outcome, direct] of [
       await expect(direct ? unfinished : confirming).toHaveCount(0)
       await shot('confirmed')
     }
+  })
+}
+
+for (const [answer, day] of [
+  ['is still loading', 'later'],
+  ['fails to load', 'sooner'],
+] as const) {
+  test(`an Event whose Checkout expired isn’t shown while the list ${answer}, and a ${day} Event is in front`, async ({
+    page,
+    request,
+  }) => {
+    const slug = await publishedEvent(request, {
+      title: 'Tech Summit',
+      startsAt: '2099-05-10T09:00',
+      endsAt: '2099-05-10T17:00',
+    })
+    const date = day === 'sooner' ? '2099-05-09' : '2099-05-11'
+    const other = await publishedEvent(request, {
+      title: 'Design Assembly',
+      startsAt: `${date}T09:00`,
+      endsAt: `${date}T17:00`,
+    })
+    const buyer = await signInPage(page, 'Ada King')
+    const { accountId, checkoutId } = await arrangePendingCheckout(buyer, slug, 12100)
+    await register(buyer, other)
+    const shot = screenshots(page)
+    const expired = page.getByRole('main').getByText('Tech Summit')
+    const failed = page.getByText('Something went wrong. Try again.')
+    await gotoHydrated(page, `/my-tickets?event=${slug}`)
+    await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+    await shot('unfinished')
+
+    const list = '**/api/rpc/event/listPersonal*'
+    const fails = answer === 'fails to load'
+    if (fails) await page.route(list, (route) => route.fulfill({ status: 500 }))
+    const release = fails ? null : await holdRequest(page, list)
+    const refetched = page.waitForRequest(list)
+    await deliverEvent(request, 'checkout.session.expired', accountId, { id: checkoutId })
+    await expect(page.getByText('This account has no tickets for this Event.')).toBeVisible()
+    await refetched
+    await expect(page.getByRole('heading', { name: 'Design Assembly' })).toBeVisible()
+    await expect(expired).toHaveCount(0)
+    await expect(failed).toHaveCount(fails ? 1 : 0)
+    await shot('expired')
+    if (!release) return
+
+    const answered = page.waitForResponse(list)
+    release()
+    await (await answered).finished()
+    await expect(expired).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Design Assembly' })).toBeVisible()
   })
 }
