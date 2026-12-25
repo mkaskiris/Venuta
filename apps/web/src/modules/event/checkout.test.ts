@@ -86,6 +86,11 @@ function viewOf(context: ORPCContext, code: string) {
   return call(event.getPublished, { code }, { context })
 }
 
+/** Where the money of each Order stands, as My tickets shows it to `context`. */
+async function paymentsSeenBy(context: ORPCContext, org: { code: string }) {
+  return (await call(event.getTickets, { code: org.code }, { context })).payments
+}
+
 describe('choosing a paid Ticket Type', () => {
   it('holds the place through a pending Order, Registration and payment, and answers a 30-minute Stripe Checkout on the Org’s account', async () => {
     const org = await orgWithPaidTicketType()
@@ -525,14 +530,15 @@ describe('a refund made in Stripe', () => {
   /** An Org's paid Registration for 121.00, its Stripe payment, and how to refund it there. */
   async function paid() {
     const org = await orgWithPaidTicketType()
-    const { checkoutId } = await buy(await signedInPerson('Buyer'), org)
+    const buyer = await signedInPerson('Buyer')
+    const { checkoutId } = await buy(buyer, org)
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
     const paymentId = `pi_${checkoutId}`
     const deliver = (refundId: string, type?: 'created' | 'updated' | 'failed') =>
       deliverStripeWebhook(refundChanged(org.accountId, refundId, type), new InMemoryMailer(), {
         payments: org.payments,
       })
-    return { org, paymentId, deliver }
+    return { org, buyer, paymentId, deliver }
   }
 
   async function attendeesOf(org: PaidOrg, context: ORPCContext = org.owner) {
@@ -553,11 +559,18 @@ describe('a refund made in Stripe', () => {
   }
 
   it.each([
-    ['no refund', 'paid', 0, []],
-    ['a pending refund', 'paid', 0, [[12100, 'pending']]],
-    ['a succeeded partial refund', 'partly_refunded', 5000, [[5000, 'succeeded']]],
+    ['no refund', 'paid', 'paid', 0, []],
+    ['a pending refund', 'paid', 'paid', 0, [[12100, 'pending']]],
+    [
+      'a succeeded partial refund',
+      'partly_refunded',
+      'partly_refunded',
+      5000,
+      [[5000, 'succeeded']],
+    ],
     [
       'succeeded refunds that cover the payment',
+      'refunded',
       'refunded',
       12100,
       [
@@ -568,15 +581,17 @@ describe('a refund made in Stripe', () => {
     [
       'a succeeded and a pending refund',
       'partly_refunded',
+      'partly_refunded',
       5000,
       [
         [5000, 'succeeded'],
         [7100, 'pending'],
       ],
     ],
-    ['a failed refund', 'refund_failed', 0, [[12100, 'failed']]],
+    ['a failed refund', 'refund_failed', 'paid', 0, [[12100, 'failed']]],
     [
       'a failed refund, then one that succeeded',
+      'refunded',
       'refunded',
       12100,
       [
@@ -584,8 +599,8 @@ describe('a refund made in Stripe', () => {
         [12100, 'succeeded'],
       ],
     ],
-  ] as const)('with %s shows the paid Order as %s, refunded %i, and keeps the Registration active', async (_, status, refundedCents, made) => {
-    const { org, paymentId, deliver } = await paid()
+  ] as const)('with %s shows the paid Order as %s, to its Buyer as %s, refunded %i, and keeps the Registration active', async (_, status, toBuyer, refundedCents, made) => {
+    const { org, buyer, paymentId, deliver } = await paid()
 
     for (const [amountCents, refundStatus] of made) {
       const refundId = org.payments.refund(org.accountId, paymentId, amountCents)
@@ -597,6 +612,7 @@ describe('a refund made in Stripe', () => {
     expect(await attendeesOf(org)).toEqual([
       { status: 'active', payment: { status, refundedCents } },
     ])
+    expect(await paymentsSeenBy(buyer, org)).toMatchObject([{ status: toBuyer, refundedCents }])
     expect(await refundsOf(org)).toHaveLength(made.length)
     expect(await salesOf(org)).toMatchObject({
       orders: [{ status: 'completed' }],
@@ -703,18 +719,61 @@ describe('a refund made in Stripe', () => {
   })
 })
 
+describe('the payments on My tickets', () => {
+  it('are of each paid Order the Person placed, never of the Order that gave them a ticket', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const [buyer, guest] = [await signedInPerson('Buyer'), await signedInPerson('Guest')]
+    const orderFor = async (ticketTypeId: string, email: string) => {
+      const attendees = [{ name: 'Guest', email }]
+      const bought = await buy(buyer, org, { tickets: [{ ticketTypeId, quantity: 1, attendees }] })
+      await deliverStripeWebhook(checkoutCompleted(org.accountId, bought.checkoutId), org.mailer)
+      return bought
+    }
+    const refunded = await orderFor(org.paidTicketTypeId, await emailOf(guest))
+    const refundId = org.payments.refund(org.accountId, `pi_${refunded.checkoutId}`, 12100)
+    org.payments.updateRefund(refundId, { status: 'succeeded' })
+    await deliverStripeWebhook(refundChanged(org.accountId, refundId), org.mailer, {
+      payments: org.payments,
+    })
+    const paid = await orderFor(org.paidTicketTypeId, newSignUp('Lin').email)
+    const free = { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [newSignUp('Free')] }
+    await call(
+      event.register,
+      { code: org.code, tickets: [free], acceptedTermsUrl: null, needsInvoice: false },
+      { context: buyer },
+    )
+
+    expect(await paymentsSeenBy(buyer, org)).toEqual([
+      { orderId: refunded.orderId, status: 'refunded', refundedCents: 12100 },
+      { orderId: paid.orderId, status: 'paid', refundedCents: 0 },
+    ])
+    expect(await call(event.getTickets, { code: org.code }, { context: guest })).toMatchObject({
+      tickets: [{ own: true, orderId: null }],
+      payments: [],
+    })
+  })
+})
+
 describe('a paid Order after a cancel', () => {
   function listed(org: { slug: string; code: string }, context: ORPCContext) {
     return call(event.listRegistrations, { orgSlug: org.slug, code: org.code }, { context })
   }
 
   it.each([
-    ['no refund', 'needs_refund', 0, 1, []],
-    ['a pending refund', 'needs_refund', 0, 1, [[12100, 'pending']]],
-    ['a succeeded partial refund', 'needs_refund', 5000, 1, [[5000, 'succeeded']]],
-    ['a failed refund', 'needs_refund', 0, 1, [[12100, 'failed']]],
+    ['no refund', 'needs_refund', 'paid', 0, 1, []],
+    ['a pending refund', 'needs_refund', 'paid', 0, 1, [[12100, 'pending']]],
+    [
+      'a succeeded partial refund',
+      'needs_refund',
+      'partly_refunded',
+      5000,
+      1,
+      [[5000, 'succeeded']],
+    ],
+    ['a failed refund', 'needs_refund', 'paid', 0, 1, [[12100, 'failed']]],
     [
       'succeeded refunds that cover the payment',
+      'refunded',
       'refunded',
       12100,
       0,
@@ -723,9 +782,10 @@ describe('a paid Order after a cancel', () => {
         [7100, 'succeeded'],
       ],
     ],
-  ] as const)('with %s, once the Event is cancelled, shows as %s, refunded %i, counting %i as needing a refund', async (_, status, refundedCents, needsRefundCount, made) => {
+  ] as const)('with %s, once the Event is cancelled, shows as %s, to its Buyer as %s, refunded %i, counting %i as needing a refund', async (_, status, toBuyer, refundedCents, needsRefundCount, made) => {
     const org = await orgWithPaidTicketType()
-    const { refund } = await buyAndPay(await signedInPerson('Buyer'), org)
+    const buyer = await signedInPerson('Buyer')
+    const { refund } = await buyAndPay(buyer, org)
     for (const [amountCents, refundStatus] of made) await refund(amountCents, refundStatus)
 
     await cancelEvent(org.owner, org, org.current.version)
@@ -734,6 +794,7 @@ describe('a paid Order after a cancel', () => {
       items: [{ status: 'cancelled', payment: { status, refundedCents } }],
       needsRefundCount,
     })
+    expect(await paymentsSeenBy(buyer, org)).toMatchObject([{ status: toBuyer, refundedCents }])
   })
 
   it('counts only a cancelled paid Registration, not an active paid one nor a cancelled free one', async () => {

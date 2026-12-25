@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { StatusText } from '#/components/ui/status-text'
+import { paymentLabel } from '#/modules/event/attendee-status'
 import { directionsUrl } from '#/modules/event/directions'
 import { ordersOf, type TicketsPage } from '#/modules/event/event-tickets'
 import { isLive, type PersonalEvent } from '#/modules/event/personal-events'
@@ -141,7 +142,7 @@ export function MyTicketDetails({
 /** The Orders the viewer placed with their invoices, whom to write to, and what happens to their money. */
 function OrderFacts({
   front,
-  details: { event, tickets, supportEmail, invoices },
+  details: { event, tickets, supportEmail, invoices, payments },
   ended,
 }: {
   front: PersonalEvent
@@ -158,6 +159,7 @@ function OrderFacts({
             .filter((ticket) => ticket.orderId === orderId)
             .reduce((total, ticket) => total + ticket.priceCents, 0)
           const invoice = invoices.find((each) => each.orderId === orderId)
+          const payment = payments.find((each) => each.orderId === orderId)
           return (
             <Fact
               key={orderId}
@@ -169,7 +171,7 @@ function OrderFacts({
             >
               <span className="block font-semibold">
                 {priceLabel(totalCents, event.currency)}
-                {totalCents ? ` · ${m.attendees_payment_paid()}` : null}
+                {payment ? <> · {paymentLabel(payment, event.currency)}</> : null}
               </span>
               {invoice ? (
                 <Link
