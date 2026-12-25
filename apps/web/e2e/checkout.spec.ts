@@ -149,10 +149,11 @@ test('a guest buys three paid tickets with an emailed code and one Stripe Checko
   await shot('three-paid-tickets')
 
   await tickets.getByRole('button', { name: 'Continue · €363.00' }).click()
+  await tickets.getByRole('button', { name: 'Continue as guest' }).click()
   await tickets.getByLabel('Email').fill(email)
   await tickets.getByRole('button', { name: 'Email me a code' }).click()
   await tickets.getByLabel('6-digit code').fill(await codeFor(email))
-  await tickets.getByRole('button', { name: 'Sign in' }).click()
+  await tickets.getByRole('button', { name: 'Continue', exact: true }).click()
   const buy = tickets.getByRole('button', { name: 'Pay €363.00' })
   await expect(buy).toBeEnabled()
   await expect(tickets.getByText('3 × VIP')).toBeVisible()

@@ -7,13 +7,12 @@ import { Button } from '#/components/ui/button'
 import { CardContent, CardPerforation } from '#/components/ui/card'
 import { Label } from '#/components/ui/label'
 import { StatusText } from '#/components/ui/status-text'
+import { BuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketAttendees } from '#/modules/event/ticket-attendees'
-import type { PublishedEventPage, TicketOrder } from '#/modules/event/ticket-order'
+import { hasHistory, type PublishedEventPage, type TicketOrder } from '#/modules/event/ticket-order'
 import type { Stack } from '#/modules/event/ticket-stack'
-import { useResetSession } from '#/modules/identity/auth-card'
-import { CodeSignIn } from '#/modules/identity/code-sign-in'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -34,23 +33,23 @@ export function BuyTickets({
 }) {
   const { event, viewer } = page
   const { step, isLast, count, pending } = order
-  const resetSession = useResetSession()
   const heading = useRef<HTMLHeadingElement>(null)
-  const focusedStep = useRef(step)
+  const screen = step === 'signIn' ? order.signIn.screen : step
+  const focusedScreen = useRef(screen)
   const total = priceLabel(order.totalCents, event.currency)
   const sellsPaid = event.ticketTypes.some(({ priceCents }) => priceCents > 0)
   const showsRefundPolicy = viewer?.registered ? viewer.paid : sellsPaid
 
   useEffect(() => {
-    if (focusedStep.current === step) return
-    focusedStep.current = step
+    if (focusedScreen.current === screen) return
+    focusedScreen.current = screen
     heading.current?.closest('dialog')?.scrollTo(0, 0)
     heading.current?.focus()
-  }, [step])
+  }, [screen])
 
   function title() {
     if (step === 'tickets') return m.events_public_tickets()
-    if (step === 'signIn') return m.registration_sign_in_to_register()
+    if (step === 'signIn') return order.signIn.title
     return event.namedTickets ? m.registration_who() : m.registration_almost_done()
   }
 
@@ -104,27 +103,19 @@ export function BuyTickets({
               .map(({ type, quantity }) => m.registration_line({ quantity, name: type.name }))
               .join(', ')}
           </span>
-          <span className="font-semibold">{total}</span>
+          <span className="shrink-0 font-semibold whitespace-nowrap">{total}</span>
         </p>
       ) : null}
-      {viewer || preview || event.soldOut ? null : (
-        // Hidden and not removed, so going back keeps the email and the code already sent.
-        <div hidden={step !== 'signIn'} className="grid gap-3 px-6 pt-1 pb-6">
-          <CodeSignIn
-            onSignedIn={async () => {
-              await resetSession()
-              const [first] = order.lines
-              if (first) stack.choose(first.type.id)
-            }}
-          />
-          <Button asChild variant="outline">
-            <Link to="/sign-in" search={{ redirect: `/events/${event.slug}` }}>
-              {m.auth_use_password()}
-            </Link>
-          </Button>
-        </div>
-      )}
-      {step === 'signIn' ? null : (
+      {step === 'signIn' ? (
+        <BuyerSignIn
+          signIn={order.signIn}
+          eventSlug={event.slug}
+          onDone={() => {
+            const [first] = order.lines
+            if (first) stack.choose(first.type.id)
+          }}
+        />
+      ) : (
         <form
           className="min-w-0"
           // Its rules are core's; the browser's would let `ada@example` through.
@@ -193,9 +184,8 @@ function Standing({
   page: PublishedEventPage
   order: TicketOrder
 }) {
-  if (!viewer) return null
+  if (!viewer || !hasHistory(viewer)) return null
   const { registered, paymentPending, canResumeCheckout, cancelled, hasTickets } = viewer
-  if (!registered && !paymentPending && !cancelled && !hasTickets) return null
   const canOnlyAddFree = event.ticketTypes.some((type) => !type.soldOut && type.priceCents > 0)
   return (
     <CardContent className="space-y-3 pb-4 text-sm">
