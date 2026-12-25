@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TicketAttendee } from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { useTicketAttendees } from '#/modules/event/ticket-attendees'
@@ -11,6 +12,13 @@ import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 export type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
+
+type Viewer = NonNullable<PublishedEventPage['viewer']>
+
+/** Whether the viewer has something at this Event to know about before buying more. */
+export function hasHistory({ registered, paymentPending, cancelled, hasTickets }: Viewer) {
+  return registered || paymentPending || cancelled || hasTickets
+}
 
 export type TicketOrder = ReturnType<typeof useTicketOrder>
 
@@ -25,7 +33,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
-  const [continued, setContinued] = useState(false)
+  const [continued, setContinued] = useState<'signedIn' | 'signedOut' | null>(null)
+  const signIn = useBuyerSignIn()
   const [checkedTerms, setCheckedTerms] = useState(false)
   // What the Buyer saw each Ticket Type cost when they sent the Order.
   const [sentPrices, setSentPrices] = useState<Record<string, number>>({})
@@ -46,7 +55,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
       onSuccess: (result) => {
         setSelected({})
         setDetails({})
-        setContinued(false)
+        setContinued(null)
         toCheckout(result)
       },
     }),
@@ -114,8 +123,17 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
     ['SOLD_OUT', 'EVENT_CONFLICT', 'ALREADY_REGISTERED'].some((code) =>
       isCode(register.error, code),
     )
-  const beyondTickets = continued && count > 0 && !refusedChoice
-  const step = !beyondTickets ? 'tickets' : viewer ? 'details' : 'signIn'
+  // Signing in can show that they already have a ticket or an unfinished payment.
+  const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
+  const beyondTickets = continued && count > 0 && !refusedChoice && !learnedHistory
+  const step =
+    continued && signIn.signingUp
+      ? 'signIn'
+      : !beyondTickets
+        ? 'tickets'
+        : viewer
+          ? 'details'
+          : 'signIn'
   const isLast = step === 'details' || (step === 'tickets' && !!viewer && !event.namedTickets)
 
   const registerError = errorMessage(register.error)
@@ -152,7 +170,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
     }
     startAgain.reset()
     // Sending clears a refusal, which may be all that keeps the Buyer at this step.
-    setContinued(step === 'details')
+    setContinued(step === 'details' ? 'signedIn' : null)
     setSentPrices(Object.fromEntries(lines.map(({ type }) => [type.id, type.priceCents])))
     register.mutate(
       {
@@ -186,6 +204,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
 
   return {
     step,
+    signIn,
     isLast,
     canChoose,
     available,
@@ -200,7 +219,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
     registering: register.isPending,
     setQuantity(id: string, quantity: number) {
       setSelected({ ...quantities, [id]: quantity })
-      setContinued(false)
+      setContinued(null)
       clearProblems()
       if (quantity > (quantities[id] ?? 0)) stack.add(id)
     },
@@ -209,13 +228,17 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
       if (pending || !count) return
       if (isLast) return send()
       clearProblems()
-      setContinued(true)
+      // Signing in can change the default quantity, so it becomes a choice.
+      setSelected(quantities)
+      setContinued(viewer ? 'signedIn' : 'signedOut')
       if (attendees.openTicket) stack.choose(attendees.openTicket.ticketTypeId)
     },
     back() {
-      keepAttendees()
+      if (step === 'signIn' && signIn.back()) return
+      // Names the Buyer hasn't seen can still change, as when they sign up.
+      if (step === 'details') keepAttendees()
       clearProblems()
-      setContinued(false)
+      setContinued(null)
     },
     attendees,
     /** The open ticket's Attendee, for its ticket in the stack. */

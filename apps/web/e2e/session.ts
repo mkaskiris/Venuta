@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import type { Page, Route } from '@playwright/test'
+import { expect, type Locator, type Page, type Route } from '@playwright/test'
 import { codeFor } from './mailpit'
 
 /** A client IP for `cf-connecting-ip` that no other test uses. */
@@ -32,6 +32,17 @@ export async function confirmEmail(page: Page, email: string) {
   await page.getByRole('button', { name: 'Email me a code' }).click()
   await page.getByLabel('6-digit code').fill(await codeFor(email))
   await page.getByRole('button', { name: 'Continue' }).click()
+}
+
+/** The new password in `scope` comes right after `email`, marked so a password manager saves both. */
+export async function savesWithPassword(scope: Locator, email: string) {
+  const username = scope.getByLabel('Email')
+  await expect(username).toHaveValue(email)
+  await expect(username).toHaveAttribute('readonly')
+  await expect(username).toHaveAttribute('autocomplete', 'username')
+  await expect(scope.getByLabel('Password')).toHaveAttribute('autocomplete', 'new-password')
+  const fields = await scope.locator('input').evaluateAll((inputs) => inputs.map(({ id }) => id))
+  expect(fields).toEqual(['name', 'email', 'password'])
 }
 
 /** Navigates and waits for React to hydrate, so the first click isn't lost on a server-rendered page. */

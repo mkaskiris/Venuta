@@ -1,17 +1,10 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { type AuthClientError, authClient } from '#/auth/auth-client'
 import { Button } from '#/components/ui/button'
 import { redirectSearch } from '#/lib/redirect'
-import {
-  AuthCard,
-  AuthForm,
-  EmailField,
-  PasswordField,
-  useAuthForm,
-  useFinishSignIn,
-} from '#/modules/identity/auth-card'
+import { AuthCard, useFinishSignIn } from '#/modules/identity/auth-card'
 import { CodeSignIn } from '#/modules/identity/code-sign-in'
+import { PasswordSignIn } from '#/modules/identity/password-sign-in'
 import { m } from '#/paraglide/messages'
 
 /** `redirect`: the same-site path to go back to once signed in, such as an Event's page. */
@@ -20,18 +13,6 @@ export const Route = createFileRoute('/sign-in')({
   validateSearch: redirectSearch,
   component: SignIn,
 })
-
-/** Sign-in errors, worded so they don't reveal whether an address has an account. */
-function signInError(error: AuthClientError) {
-  switch (error.status) {
-    case 401:
-      return m.auth_wrong_credentials()
-    case 429:
-      return m.auth_too_many_attempts()
-    default:
-      return m.auth_something_wrong()
-  }
-}
 
 function SignIn() {
   const search = Route.useSearch()
@@ -57,41 +38,12 @@ function SignIn() {
           </Button>
         </>
       ) : (
-        <PasswordSignIn onUseCode={() => setByCode(true)} />
+        <PasswordSignIn
+          redirect={search.redirect}
+          onUseCode={() => setByCode(true)}
+          onSignedIn={finishSignIn}
+        />
       )}
     </AuthCard>
-  )
-}
-
-function PasswordSignIn({ onUseCode }: { onUseCode: () => void }) {
-  const search = Route.useSearch()
-  const finishSignIn = useFinishSignIn(search.redirect)
-  const form = useAuthForm(async (data) => {
-    const { error } = await authClient.signIn.email({
-      email: String(data.get('email')),
-      password: String(data.get('password')),
-    })
-    if (error) return signInError(error)
-    await finishSignIn()
-    return null
-  })
-
-  return (
-    <>
-      <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
-        <EmailField />
-        <PasswordField />
-      </AuthForm>
-      <div className="flex flex-wrap justify-center">
-        <Button type="button" variant="link" disabled={form.pending} onClick={onUseCode}>
-          {m.auth_use_code()}
-        </Button>
-        <Button asChild variant="link">
-          <Link to="/forgot-password" search={search}>
-            {m.auth_forgot_password_link()}
-          </Link>
-        </Button>
-      </div>
-    </>
   )
 }

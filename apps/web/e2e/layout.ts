@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect } from './fixtures'
 import type { screenshots } from './shots'
 
@@ -16,6 +16,16 @@ export async function fitsViewport(page: Page) {
     }))
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
   }
+}
+
+/** The text of `element` isn't broken over two lines. */
+export async function isOnOneLine(element: Locator) {
+  const tops = await element.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return [...new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top)))]
+  })
+  expect(tops).toHaveLength(1)
 }
 
 /** Waits for running animations and transitions to end, or to be cut short by a newer one. */

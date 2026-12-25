@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { redirectSearch } from '#/lib/redirect'
 import { AuthCard, useFinishSignIn, useResetSession } from '#/modules/identity/auth-card'
 import { CodeSignIn } from '#/modules/identity/code-sign-in'
-import { NameAndPassword, nameToFinishWith } from '#/modules/identity/name-and-password'
+import { accountToFinish, NameAndPassword } from '#/modules/identity/name-and-password'
 import { m } from '#/paraglide/messages'
 
 /** `redirect`: the same-site path to go back to once verified and signed in. */
@@ -17,12 +17,12 @@ function SignUp() {
   const search = Route.useSearch()
   const finishSignIn = useFinishSignIn(search.redirect)
   const resetSession = useResetSession()
-  const [name, setName] = useState<string | null>(null)
+  const [account, setAccount] = useState<Awaited<ReturnType<typeof accountToFinish>>>(null)
 
-  if (name !== null) {
+  if (account) {
     return (
       <AuthCard title={m.auth_finish_title()} description={m.auth_finish_description()}>
-        <NameAndPassword name={name} onDone={finishSignIn} />
+        <NameAndPassword account={account} onDone={finishSignIn} />
       </AuthCard>
     )
   }
@@ -42,11 +42,11 @@ function SignUp() {
     >
       <CodeSignIn
         confirmLabel={m.auth_continue()}
-        onSignedIn={async () => {
-          const startWith = await nameToFinishWith()
-          if (startWith === null) return finishSignIn()
+        onSignedIn={async (email) => {
+          const unfinished = await accountToFinish(email)
+          if (!unfinished) return finishSignIn()
           await resetSession()
-          setName(startWith)
+          setAccount(unfinished)
         }}
       />
     </AuthCard>

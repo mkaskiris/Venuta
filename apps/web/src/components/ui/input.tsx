@@ -21,7 +21,7 @@ function Input({
     <input
       type={type}
       data-slot="input"
-      className={cn(fieldStyles, "py-1 file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-semibold file:text-foreground", sizes[size], className)}
+      className={cn(fieldStyles, "py-1 [&[readonly]]:bg-muted [&[readonly]]:text-muted-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-semibold file:text-foreground", sizes[size], className)}
       {...props}
     />
   )
