@@ -564,9 +564,9 @@ export async function findCheckoutOrder(
   shortCode: string,
   buyerId: string,
   orderId?: string,
-): Promise<Pick<typeof order.$inferSelect, 'id' | 'status'> | null> {
+): Promise<(Pick<typeof order.$inferSelect, 'id' | 'status'> & { orgId: string }) | null> {
   const [found] = await db
-    .select({ id: order.id, status: order.status })
+    .select({ id: order.id, status: order.status, orgId: order.organizationId })
     .from(registration)
     .innerJoin(order, joinItsOrder)
     .innerJoin(event, joinItsEvent)
