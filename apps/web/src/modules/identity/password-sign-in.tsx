@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { type AuthClientError, authClient } from '#/auth/auth-client'
 import { Button } from '#/components/ui/button'
 import { m } from '#/paraglide/messages'
-import { AuthForm, EmailField, PasswordField, useAuthForm } from './auth-card'
+import { AuthEmailField, AuthForm, PasswordField, useAuthForm } from './auth-card'
 
 /** Sign-in errors, worded so they don't reveal whether an address has an account. */
 function signInError(error: AuthClientError) {
@@ -46,7 +46,7 @@ export function PasswordSignIn({
   return (
     <div className="grid gap-4">
       <AuthForm form={form} submitLabel={m.auth_sign_in()} pendingLabel={m.auth_signing_in()}>
-        <EmailField
+        <AuthEmailField
           autoComplete="username"
           defaultValue={email}
           onChange={(change) => onType?.(change.target.value)}

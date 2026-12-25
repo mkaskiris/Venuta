@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { type ComponentProps, type ReactNode, type SubmitEvent, useState } from 'react'
 import { minPasswordLength } from '#/auth/password'
+import { EmailField } from '#/components/email-field'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -129,19 +130,18 @@ export function useFinishSignIn(redirect?: string | undefined) {
 }
 
 /** `autoComplete` is `username` where a password follows, so a password manager pairs the two. */
-export function EmailField({
+export function AuthEmailField({
   autoComplete = 'email',
   ...input
 }: Pick<
-  ComponentProps<typeof TextField>,
+  ComponentProps<typeof EmailField>,
   'autoComplete' | 'defaultValue' | 'onChange' | 'readOnly'
 >) {
   return (
-    <TextField
+    <EmailField
       name="email"
       label={m.auth_email()}
       size="lg"
-      type="email"
       autoComplete={autoComplete}
       required
       {...input}
