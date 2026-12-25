@@ -515,7 +515,7 @@ const listedFields = {
   shortCode: event.shortCode,
 } as const
 
-/** An Event as "Your Events" lists it, and as the email for a cancelled Registration names it. */
+/** An Event as My tickets lists it, and as the email for a cancelled Registration names it. */
 export type ListedEventRow = RowOf<typeof listedFields>
 
 /** Public page flags. A Buyer can have active tickets for others alongside a pending Order. */
@@ -590,34 +590,49 @@ type PersonalStatus =
   | 'cancelled'
   | 'checked_in'
 
+/** `home` has only live tickets of Published Events; one `shortCode` is that Event, ended or not. */
+type PersonalSection = 'home' | 'upcoming' | 'past' | { shortCode: string }
+
 export async function listOfPerson(
   db: Db,
   personId: string,
-  { section, cursor, limit }: PageRequest & { section: 'home' | 'upcoming' | 'past' },
+  { section, cursor, limit }: PageRequest & { section: PersonalSection },
 ): Promise<
   Page<
     ListedEventRow &
-      Pick<typeof event.$inferSelect, 'id' | 'coverKey' | 'venueName' | 'venueAddress'> & {
+      Pick<
+        typeof event.$inferSelect,
+        'id' | 'organizationId' | 'coverKey' | 'bannerKey' | 'venueName' | 'venueAddress'
+      > & {
         status: PersonalStatus
+        ticketType: string
+        look: typeof ticketType.$inferSelect.look
       }
   >
 > {
   const past = section === 'past'
+  const one = typeof section === 'object' ? section.shortCode : undefined
   const active = eq(registration.status, 'active')
   const held = eq(registration.personId, personId)
   const scope = and(
     section === 'home'
       ? eq(event.status, 'published')
       : inArray(event.status, ['published', 'cancelled']),
-    past ? lte(event.endsAt, sql`now()`) : gt(event.endsAt, sql`now()`),
+    one !== undefined
+      ? eq(event.shortCode, one)
+      : past
+        ? lte(event.endsAt, sql`now()`)
+        : gt(event.endsAt, sql`now()`),
     or(
       and(
         section === 'home' ? active : eq(order.status, 'completed'),
         or(held, eq(order.personId, personId)),
       ),
-      section === 'upcoming' ? pendingOrderOf(personId) : undefined,
+      section === 'upcoming' || one !== undefined ? pendingOrderOf(personId) : undefined,
     ),
   )
+  // The Person's own ticket, or else the first of their Orders, as `listVisibleTickets` orders them.
+  const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${ticketType.name}, ${registration.id}`
   const direction = past ? desc : asc
   const after = past ? lt : gt
   const at = cursor
@@ -633,12 +648,18 @@ export async function listOfPerson(
     .select({
       ...listedFields,
       id: event.id,
+      organizationId: event.organizationId,
       coverKey: event.coverKey,
+      bannerKey: event.bannerKey,
       venueName: event.venueName,
       venueAddress: event.venueAddress,
+      ticketType: sql<string>`(array_agg(${ticketType.name} order by ${inFront}))[1]`,
+      look: sql<
+        typeof ticketType.$inferSelect.look
+      >`(array_agg(${ticketType.look} order by ${inFront}))[1]`,
       status: sql<PersonalStatus>`case
       when ${event.status} = 'cancelled' then 'cancelled'
-      when ${past} and bool_or(${active} and ${held} and ${checkedIn}) then 'checked_in'
+      when ${event.endsAt} <= now() and bool_or(${active} and ${held} and ${checkedIn}) then 'checked_in'
       when bool_or(${active} and ${held}) then 'attending'
       when bool_or(${active}) then 'others'
       when bool_or(${registration.status} = 'pending') then 'pending'
@@ -647,6 +668,7 @@ export async function listOfPerson(
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
+    .innerJoin(ticketType, joinItsTicketType)
     .where(
       and(
         scope,

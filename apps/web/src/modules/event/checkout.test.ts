@@ -102,7 +102,7 @@ describe('choosing a paid Ticket Type', () => {
       currency: 'EUR',
       buyerEmail: email,
       cancelUrl: `http://localhost:3000/events/${org.eventSlug}`,
-      successUrl: `http://localhost:3000/your-events/${org.eventSlug}?orderId=${checkout.orderId}`,
+      successUrl: `http://localhost:3000/my-tickets?event=${org.eventSlug}&orderId=${checkout.orderId}`,
       termsAgreement: null,
       needsInvoice: false,
     })
@@ -1266,7 +1266,7 @@ describe('the Stripe webhook', () => {
 
     const upcoming = () => call(event.listPersonal, { section: 'upcoming' }, { context: buyer })
     expect((await upcoming()).items).toMatchObject([{ shortCode: org.code, status: 'pending' }])
-    expect(await call(event.listMine, undefined, { context: buyer })).toEqual([])
+    expect(await call(event.nextTicket, undefined, { context: buyer })).toBeNull()
     const first = await deliverStripeWebhook(delivery, mailer)
     const repeat = await deliverStripeWebhook(delivery, mailer)
 

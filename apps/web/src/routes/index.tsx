@@ -7,8 +7,9 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Headline } from '#/components/ui/headline'
-import { myEventsQuery } from '#/modules/event/event.queries'
-import { PersonalEvents } from '#/modules/event/personal-events'
+import { nextTicketQuery } from '#/modules/event/event.queries'
+import { Ticket } from '#/modules/event/ticket'
+import { countdown, formatInZone } from '#/modules/event/wall-clock'
 import {
   myInvitationsQuery,
   roleLabel,
@@ -85,7 +86,7 @@ function SignedIn({ person }: { person: Me }) {
         </div>
       </header>
       <MyInvitations />
-      <MyEvents />
+      <NextTicket />
       <MyOrgs />
     </div>
   )
@@ -103,17 +104,52 @@ function HomeCard({ title, children }: { title: ReactNode; children?: ReactNode 
   )
 }
 
-function MyEvents() {
-  const events = useQuery(myEventsQuery())
+/** The ticket the signed-in Person needs next. */
+function NextTicket() {
+  const { data: next } = useQuery(nextTicketQuery())
   return (
     <HomeCard
       title={
-        <Link className="inline-flex items-center gap-2" to="/your-events" preload={false}>
-          {m.home_your_events_title()} <ArrowRight className="size-4" aria-hidden />
+        <Link className="inline-flex items-center gap-2" to="/my-tickets" preload={false}>
+          {m.my_tickets_title()} <ArrowRight className="size-4" aria-hidden />
         </Link>
       }
     >
-      {events.data?.length ? <PersonalEvents items={events.data} /> : null}
+      {next ? (
+        <div className="relative flex items-center gap-5">
+          <div aria-hidden className="w-28 shrink-0 sm:w-36">
+            <Ticket
+              look={next.look}
+              orgName={next.orgName}
+              ticketType={next.ticketType}
+              startsAt={next.startsAt}
+              timeZone={next.timeZone}
+              bannerUrl={next.bannerUrl}
+            />
+          </div>
+          <div className="min-w-0 space-y-1 text-sm">
+            <p className="font-semibold text-accent-foreground">
+              {countdown(next.startsAt, next.timeZone)}
+            </p>
+            <p className="text-lg font-semibold">
+              {/* The link covers the ticket too. */}
+              <Link
+                className="after:absolute after:inset-0"
+                to="/my-tickets"
+                search={{ event: next.slug }}
+                preload={false}
+              >
+                {next.title}
+              </Link>
+            </p>
+            <p className="text-muted-foreground">{formatInZone(next.startsAt, next.timeZone)}</p>
+            <p className="whitespace-pre-line text-muted-foreground">
+              {next.venueName ?? m.events_location_online()}
+            </p>
+            {next.status === 'others' ? <p>{m.my_tickets_others()}</p> : null}
+          </div>
+        </div>
+      ) : null}
     </HomeCard>
   )
 }

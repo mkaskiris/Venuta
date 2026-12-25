@@ -1,0 +1,196 @@
+import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
+import { Headline } from '#/components/ui/headline'
+import { StatusText } from '#/components/ui/status-text'
+import { ordersOf, type TicketsPage } from '#/modules/event/event-tickets'
+import type { PersonalEvent } from '#/modules/event/personal-events'
+import { priceLabel } from '#/modules/event/price'
+import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
+import { m } from '#/paraglide/messages'
+
+/**
+ * What the holder needs to know about the Event in front: when, where, `children` for its tickets,
+ * their Orders and whom to ask. What the list already knows shows before `details` load.
+ */
+export function MyTicketDetails({
+  front,
+  details,
+  failed,
+  returning,
+  turnButton,
+  children,
+}: {
+  front: PersonalEvent
+  details: TicketsPage | undefined
+  failed: boolean
+  /** Whether Stripe just sent the Buyer back after paying. */
+  returning: boolean
+  turnButton: ReactNode
+  children: ReactNode
+}) {
+  const { startsAt, endsAt, timeZone } = front
+  const ended = hasPassed(endsAt)
+  const active = details?.tickets.filter((ticket) => !ticket.cancelled) ?? []
+  const [only] = active
+  const type = active.length === 1 && only ? only.ticketType : front.ticketType
+  const unpaid = details?.checkout?.status === 'pending'
+  return (
+    <>
+      <div className="grid justify-items-start gap-3">
+        <div className="flex flex-wrap gap-2">
+          {front.status === 'cancelled' ? (
+            <StatusText variant="cancelled" />
+          ) : ended ? null : (
+            <span className={`${badge} bg-accent text-accent-foreground`}>
+              {countdown(startsAt, timeZone)}
+            </span>
+          )}
+          {front.status === 'pending' ? <StatusText variant="paymentPending" /> : null}
+          <span className={`${badge} bg-secondary text-secondary-foreground`}>
+            {active.length > 1 ? m.registration_count({ count: active.length }) : type}
+          </span>
+        </div>
+        <Headline as="h2">{front.title}</Headline>
+        {unpaid ? (
+          // Only Stripe's return after paying names the Order; on any other visit it may be unpaid.
+          <output className="block">
+            {returning ? m.registration_confirming() : m.registration_payment_unfinished()}
+          </output>
+        ) : null}
+        {unpaid && !returning ? (
+          <Button asChild size="lg">
+            <Link to="/events/$slug" params={{ slug: front.slug }}>
+              {m.my_tickets_finish_paying()}
+            </Link>
+          </Button>
+        ) : null}
+        {turnButton}
+      </div>
+      <dl className={facts}>
+        <Fact label={m.events_public_when()}>
+          <span className="block font-semibold">{formatInZone(startsAt, timeZone)}</span>
+          <span className="block">
+            {m.events_public_until({ time: formatInZone(endsAt, timeZone) })}
+          </span>
+        </Fact>
+        <Fact label={m.events_public_where()}>
+          <span className="block font-semibold">
+            {front.venueName ?? m.events_location_online()}
+          </span>
+          {front.venueName === null ? (
+            details?.joinLink ? (
+              <a href={details.joinLink} target="_blank" rel="noreferrer">
+                {details.joinLink}
+              </a>
+            ) : null
+          ) : (
+            <span className="block whitespace-pre-line">{front.venueAddress}</span>
+          )}
+        </Fact>
+      </dl>
+      {details ? (
+        <>
+          {details.tickets.length ? (
+            <section aria-labelledby="tickets" className="grid gap-3 border-t pt-5">
+              <h3 id="tickets" className="text-sm font-semibold tracking-normal">
+                {m.events_public_tickets()}
+              </h3>
+              {children}
+            </section>
+          ) : null}
+          <OrderFacts front={front} details={details} ended={ended} />
+        </>
+      ) : failed ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+        </Alert>
+      ) : (
+        <output className="block border-t pt-5 text-sm text-muted-foreground">
+          {m.my_tickets_loading()}
+        </output>
+      )}
+    </>
+  )
+}
+
+/** The Orders the viewer placed with their invoices, whom to write to, and what happens to their money. */
+function OrderFacts({
+  front,
+  details: { event, tickets, supportEmail, invoices },
+  ended,
+}: {
+  front: PersonalEvent
+  details: TicketsPage
+  ended: boolean
+}) {
+  const orders = ordersOf(tickets)
+  const paid = tickets.some((ticket) => ticket.priceCents > 0 && !ticket.cancelled)
+  return (
+    <>
+      <dl className={facts}>
+        {orders.map((orderId, index) => {
+          const totalCents = tickets
+            .filter((ticket) => ticket.orderId === orderId)
+            .reduce((total, ticket) => total + ticket.priceCents, 0)
+          const invoice = invoices.find((each) => each.orderId === orderId)
+          return (
+            <Fact
+              key={orderId}
+              label={
+                orders.length > 1
+                  ? m.registration_order_invoice({ number: index + 1 })
+                  : m.my_tickets_order()
+              }
+            >
+              <span className="block font-semibold">
+                {priceLabel(totalCents, event.currency)}
+                {totalCents ? ` · ${m.attendees_payment_paid()}` : null}
+              </span>
+              {invoice ? (
+                <Link
+                  to="/registrations/$registrationId/invoice"
+                  params={{ registrationId: invoice.registrationId }}
+                  preload={false}
+                  target="_blank"
+                >
+                  {m.registration_invoice_view()}
+                </Link>
+              ) : null}
+            </Fact>
+          )
+        })}
+        <Fact label={m.my_tickets_questions()}>
+          {supportEmail ? (
+            <a className="block w-fit" href={`mailto:${supportEmail}`}>
+              {supportEmail}
+            </a>
+          ) : null}
+          <Link to="/events/$slug" params={{ slug: front.slug }}>
+            {m.registration_email_view()}
+          </Link>
+        </Fact>
+      </dl>
+      {paid ? (
+        <div className="grid gap-1 text-sm text-muted-foreground">
+          {ended ? null : <p>{m.registration_paid_cancel()}</p>}
+          <p>{m.registration_refund_policy()}</p>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+const badge = 'rounded-full px-2.5 py-0.5 text-xs font-semibold'
+
+const facts = 'grid gap-x-6 gap-y-4.5 border-t pt-5 text-[15px] sm:grid-cols-2'
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}

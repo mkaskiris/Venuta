@@ -36,7 +36,7 @@ describe('toSignIn', () => {
 describe('signInSearch', () => {
   it.each([
     ['nothing from home', '/', {}, {}],
-    ['a page with its query', '/your-events', { q: 1 }, { redirect: '/your-events?q=1' }],
+    ['a page with its query', '/my-tickets', { q: 1 }, { redirect: '/my-tickets?q=1' }],
     ['what sign-in leads back to', '/sign-in', { redirect: '/new' }, { redirect: '/new' }],
     ['what sign-up leads back to', '/sign-up', { redirect: '/new' }, { redirect: '/new' }],
     ['what forgot leads back to', '/forgot-password', { redirect: '/new' }, { redirect: '/new' }],

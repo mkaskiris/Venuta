@@ -1,8 +1,7 @@
 import { Button } from '#/components/ui/button'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
-import type { PublishedEventPage, TicketOrder } from '#/modules/event/ticket-order'
-import type { Stack } from '#/modules/event/ticket-stack'
+import type { EventStack, PublishedEventPage, TicketOrder } from '#/modules/event/ticket-order'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -18,7 +17,7 @@ export function TicketBar({
 }: {
   page: PublishedEventPage
   order: TicketOrder
-  stack: Stack
+  stack: EventStack
   closed: boolean
   onOpen: () => void
 }) {

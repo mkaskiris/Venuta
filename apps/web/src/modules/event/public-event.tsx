@@ -3,13 +3,15 @@ import { CalendarDays, MapPin, Video } from 'lucide-react'
 import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { BuyTickets, TicketsLink } from '#/modules/event/buy-tickets'
+import { priceLabel } from '#/modules/event/price'
 import { PublicAgenda } from '#/modules/event/public-agenda'
 import { PublicSpeakers } from '#/modules/event/public-speakers'
+import { Ticket } from '#/modules/event/ticket'
 import { TicketBar } from '#/modules/event/ticket-bar'
 import { type PublishedEventPage, useTicketOrder } from '#/modules/event/ticket-order'
 import { TicketSheet, useTicketSheet } from '#/modules/event/ticket-sheet'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
-import { formatInZone, toWallClock } from '#/modules/event/wall-clock'
+import { formatInZone, hasPassed, toWallClock } from '#/modules/event/wall-clock'
 import { OrgLogo } from '#/modules/organization/org-logo'
 import { m } from '#/paraglide/messages'
 
@@ -27,7 +29,8 @@ export function PublicEvent(props: PublicEventProps) {
 function EventPage({ page, preview = false }: PublicEventProps) {
   const { event, viewer } = page
   const { location } = event
-  const stack = useTicketStack(event.ticketTypes)
+  const onSale = event.ticketTypes.find((type) => !type.soldOut) ?? event.ticketTypes[0]
+  const stack = useTicketStack(event.ticketTypes, { first: onSale?.id })
   const order = useTicketOrder(page, stack)
   const sheet = useTicketSheet()
   const cancelled = event.status === 'cancelled'
@@ -35,6 +38,8 @@ function EventPage({ page, preview = false }: PublicEventProps) {
   const format =
     location.kind === 'in_person' ? m.events_location_in_person() : m.events_location_online()
   const sellsTickets = !cancelled && !ended
+  const quantities = sellsTickets ? order.quantities : {}
+  const attendee = order.shownAttendee
   const tickets = (
     <>
       {event.bannerUrl ? (
@@ -47,9 +52,29 @@ function EventPage({ page, preview = false }: PublicEventProps) {
       ) : null}
       <TicketStack
         stack={stack}
-        event={event}
-        quantities={sellsTickets ? order.quantities : {}}
-        attendee={order.shownAttendee}
+        label={m.ticket_types_title()}
+        nameOf={(type) =>
+          [
+            type.name,
+            priceLabel(type.priceCents, event.currency),
+            type.soldOut ? m.registration_sold_out() : null,
+          ]
+            .filter(Boolean)
+            .join(', ')
+        }
+        face={(type, front) => (
+          <Ticket
+            look={type.look}
+            orgName={event.org.name}
+            ticketType={type.name}
+            startsAt={event.startsAt}
+            timeZone={event.timeZone}
+            bannerUrl={event.bannerUrl}
+            stamp={type.soldOut ? m.registration_sold_out() : null}
+            attendeeName={attendee?.ticketTypeId === type.id ? attendee.name : ''}
+            quantity={front ? (quantities[type.id] ?? 0) : 0}
+          />
+        )}
       />
     </>
   )
@@ -227,10 +252,6 @@ function WhenAndWhere({
 }
 
 const iconTile = 'grid size-10.5 place-items-center rounded-md border bg-muted'
-
-function hasPassed(instant: Date) {
-  return new Date(instant).getTime() <= Date.now()
-}
 
 /**
  * The Event's times in the viewer's own time zone, when its clock differs there. Only the

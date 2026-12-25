@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { member, organization } from './organization.schema.ts'
 
@@ -32,6 +32,14 @@ export async function findById(
 ): Promise<OrgFields | undefined> {
   const [row] = await db.select(fields).from(organization).where(eq(organization.id, orgId))
   return row
+}
+
+/** The names of the Orgs `orgIds`, which every visitor may see. */
+export function listNames(db: Db, orgIds: string[]): Promise<Pick<OrgFields, 'id' | 'name'>[]> {
+  return db
+    .select({ id: organization.id, name: organization.name })
+    .from(organization)
+    .where(inArray(organization.id, orgIds))
 }
 
 /**

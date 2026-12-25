@@ -1,4 +1,5 @@
 import { Temporal } from 'temporal-polyfill'
+import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 // Events are entered and shown as wall-clock times in their own time zone and
@@ -42,6 +43,29 @@ export function formatInZone(instant: Date, timeZone: string) {
     timeZone,
     timeZoneName: 'short',
   })
+}
+
+/** How many midnights in `timeZone` are between `now` and `instant`: 0 today, 1 tomorrow. */
+export function daysUntil(instant: Date, timeZone: string, now = new Date()) {
+  const dayOf = (at: Date) =>
+    Temporal.Instant.fromEpochMilliseconds(new Date(at).getTime())
+      .toZonedDateTimeISO(timeZone)
+      .toPlainDate()
+  return dayOf(now).until(dayOf(instant), { largestUnit: 'day' }).days
+}
+
+export function hasPassed(instant: Date) {
+  return new Date(instant).getTime() <= Date.now()
+}
+
+/** How long until the day of `startsAt` in `timeZone`, such as "Tomorrow" or "In 28 days", in the page's locale. */
+export function countdown(startsAt: Date, timeZone: string) {
+  if (hasPassed(startsAt)) return m.my_tickets_now()
+  const text = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' }).format(
+    daysUntil(startsAt, timeZone),
+    'day',
+  )
+  return text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1)
 }
 
 /** The date `date` (`YYYY-MM-DD`) as "Friday 7 May", or "Fri 7 May" when `short`, in the page's locale. */

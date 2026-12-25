@@ -246,7 +246,7 @@ describe('the images of an Event', () => {
     expect(page.event).not.toHaveProperty('coverKey')
     const listed = await call(event.listOfOrg, { orgSlug: org.slug }, { context: org.owner })
     expect(listed.items).toMatchObject([card])
-    expect(await call(event.listMine, undefined, { context: attendee })).toMatchObject([card])
+    expect(await call(event.nextTicket, undefined, { context: attendee })).toMatchObject(card)
     const upcoming = await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })
     expect(upcoming.items).toMatchObject([card])
   })

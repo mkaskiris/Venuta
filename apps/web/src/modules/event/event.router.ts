@@ -187,10 +187,17 @@ export const event = {
       if (!published) throw new ORPCError('NOT_FOUND')
       // Someone may have bought them a ticket since they signed in.
       await claimWaitingTickets({ ...context, db }, context.person)
-      const { title, slug, shortCode, timeZone, startsAt, endsAt, location, status } = published
+      const page = await listVisibleTickets(db, input.code, context.person.id, input.orderId)
+      const listed = await listRegisteredEvents(db, context.person.id, {
+        section: { shortCode: input.code },
+        limit: 1,
+      })
+      const [item] = listed.items
       return {
-        event: { title, slug, shortCode, timeZone, startsAt, endsAt, location, status },
-        ...(await listVisibleTickets(db, input.code, context.person.id, input.orderId)),
+        event: { slug: published.slug, currency: published.currency },
+        /** The Event as `listPersonal` lists it, or null when the Person has no ticket for it. */
+        item: item ? withImageUrls(context, item, 'card') : null,
+        ...page,
       }
     }),
 
@@ -425,13 +432,14 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Home previews live tickets only. */
-  listMine: authed.handler(async ({ context }) => {
+  /** The soonest Event the Person has a live ticket for, as home shows it, or null. */
+  nextTicket: authed.handler(async ({ context }) => {
     const { items } = await listRegisteredEvents(context.getDb(), context.person.id, {
       section: 'home',
-      limit: 5,
+      limit: 1,
     })
-    return items.map((item) => withCoverUrl(context, item, 'card'))
+    const [next] = items
+    return next ? withImageUrls(context, next, 'card') : null
   }),
 
   listPersonal: authed
@@ -440,7 +448,7 @@ export const event = {
       const db = context.getDb()
       if (!input.cursor) await claimWaitingTickets({ ...context, db }, context.person)
       const { items, nextCursor } = await listRegisteredEvents(db, context.person.id, input)
-      return { items: items.map((item) => withCoverUrl(context, item, 'card')), nextCursor }
+      return { items: items.map((item) => withImageUrls(context, item, 'card')), nextCursor }
     }),
 
   /** Creates a Draft Event in the Org. */

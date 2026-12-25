@@ -165,17 +165,15 @@ export function draftPreviewQuery(orgSlug: string, code: string) {
   return orpc.event.preview.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Home previews upcoming Events with live tickets. */
-export function myEventsQuery() {
-  return orpc.event.listMine.queryOptions()
+/** The soonest Event the signed-in Person has a live ticket for, which home shows. */
+export function nextTicketQuery() {
+  return orpc.event.nextTicket.queryOptions()
 }
 
 export function personalEventsQuery(section: 'upcoming' | 'past') {
   return orpc.event.listPersonal.infiniteOptions({
     input: (cursor: string | undefined) => ({ section, cursor }),
     ...paging,
-    staleTime: 0,
-    refetchOnMount: false,
     retry: false,
   })
 }
@@ -191,14 +189,14 @@ export function ticketCodesQuery(code: string) {
 
 /**
  * Marks what a Registration change shows stale: the Event's public page, its tickets, codes for the
- * door and "Your Events".
+ * door and My tickets.
  */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
-    queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey }),
+    queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),
   ])
 }
@@ -209,7 +207,7 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   restartFetch(queryClient, eventQuery(orgSlug, event.shortCode).queryKey)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
   invalidatePublicPages(queryClient, orgSlug, event.shortCode)
-  void queryClient.invalidateQueries({ queryKey: myEventsQuery().queryKey })
+  void queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }
 

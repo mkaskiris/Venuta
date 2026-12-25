@@ -11,6 +11,12 @@ export function findOrg(db: Pick<Db, 'select'>, orgId: string) {
   return orgs.findById(db, orgId)
 }
 
+/** The name of each of the Orgs `orgIds`, by id. */
+export async function orgNamesOf(db: Db, orgIds: string[]) {
+  const found = orgIds.length ? await orgs.listNames(db, [...new Set(orgIds)]) : []
+  return new Map(found.map(({ id, name }) => [id, name]))
+}
+
 /**
  * The Org at `orgSlug` and the Person's role in it, or undefined when there is
  * no such Org or the Person isn't its Member. Callers answer both cases the

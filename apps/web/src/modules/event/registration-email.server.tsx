@@ -32,7 +32,7 @@ function eventUrl(slug: string, baseUrl: string) {
 }
 
 function ticketsUrl(slug: string, baseUrl: string) {
-  return new URL(`/your-events/${slug}`, baseUrl).toString()
+  return new URL(`/my-tickets?event=${slug}`, baseUrl).toString()
 }
 
 type Location = Event['location']

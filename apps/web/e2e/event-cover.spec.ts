@@ -4,6 +4,7 @@ import {
   addMember,
   createEvent,
   createOrg,
+  endEvent,
   publishEvent,
   register,
   renameEvent,
@@ -261,7 +262,10 @@ test('staff see the cover and the banner but cannot change them', async ({ page,
   await shot('read-only')
 })
 
-test('an attendee sees covers beside the titles in Your Events', async ({ page, request }) => {
+test('an attendee sees covers beside the titles of their past Events', async ({
+  page,
+  request,
+}) => {
   const attendee = await signInPage(page, 'Ada Attendee')
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -283,16 +287,17 @@ test('an attendee sees covers beside the titles in Your Events', async ({ page, 
   for (const slug of [covered, plain]) {
     await publishEvent(owner, org, slug)
     await register(attendee, slug)
+    await endEvent(slug)
   }
   const shot = screenshots(page)
 
-  await gotoHydrated(page, '/your-events')
+  await gotoHydrated(page, '/my-tickets?tab=past')
   const card = (title: string) => page.getByRole('listitem').filter({ hasText: title })
   await expect(card('Tech Summit').locator('img')).toBeVisible()
   await expect(card('Design Assembly')).toBeVisible()
   await expect(card('Design Assembly').locator('img')).toHaveCount(0)
   await imagesDrawn(page)
-  await layoutShots(page, shot, 'your-events')
+  await layoutShots(page, shot, 'past-events')
 })
 
 test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', async ({ page }) => {

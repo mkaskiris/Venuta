@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toInstant, toWallClock } from './wall-clock'
+import { daysUntil, toInstant, toWallClock } from './wall-clock'
 
 // Athens moves its clocks from 03:00 to 04:00 on 29 March 2026 (UTC+2 → UTC+3)
 // and from 04:00 back to 03:00 on 25 October 2026.
@@ -44,5 +44,23 @@ describe('toWallClock: an instant in a time zone', () => {
     ['2026-10-25T01:30:00Z', '2026-10-25T03:30'],
   ])('shows %s as %s', (instant, wallClock) => {
     expect(toWallClock(new Date(instant), zone)).toBe(wallClock)
+  })
+})
+
+describe('daysUntil: midnights between now and an instant, in a time zone', () => {
+  // 23:30 on 20 May in Athens, still the 20th in New York.
+  const now = new Date('2026-05-20T20:30:00Z')
+  it.each([
+    ['later the same day', '2026-05-20T20:45:00Z', zone, 0],
+    ['half an hour on, past midnight', '2026-05-20T21:30:00Z', zone, 1],
+    [
+      'the same instant where it is still the same day',
+      '2026-05-20T21:30:00Z',
+      'America/New_York',
+      0,
+    ],
+    ['over a change of the clocks', '2026-10-26T10:00:00Z', zone, 159],
+  ])('%s', (_, instant, timeZone, days) => {
+    expect(daysUntil(new Date(instant), timeZone, now)).toBe(days)
   })
 })

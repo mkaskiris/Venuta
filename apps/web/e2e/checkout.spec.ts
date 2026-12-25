@@ -79,11 +79,13 @@ async function payAndExpectRegistered(
   // Stripe sometimes drops the first Pay click on a form with billing address fields.
   await expect(async () => {
     await pay.click({ timeout: 5_000 })
-    await page.waitForURL(new RegExp(`/your-events/${slug}[?]orderId=`), { timeout: 15_000 })
+    await page.waitForURL(new RegExp(`/my-tickets[?]event=${slug}&orderId=`), { timeout: 15_000 })
   }).toPass({ timeout: 60_000 })
   await expect(page.getByText('Confirming your payment…')).toBeVisible()
   const paymentId = await deliverCheckoutCompleted(request, checkoutUrl, accountId)
-  await expect(page.getByText('Your ticket', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Tickets' }).getByText('Your ticket', { exact: true }),
+  ).toBeVisible()
   return paymentId
 }
 
@@ -166,9 +168,9 @@ test('a guest buys three paid tickets with an emailed code and one Stripe Checko
   await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '' })
 
   await expect(tickets.locator('ol li')).toHaveText([
-    /VIP.*Your ticket/,
-    /VIP.*Unnamed/,
-    /VIP.*Unnamed/,
+    /Your ticket.*VIP/,
+    /Unnamed.*VIP/,
+    /Unnamed.*VIP/,
   ])
   await tickets.locator('ol').scrollIntoViewIfNeeded()
   await shot('registered')
@@ -763,10 +765,7 @@ for (const [outcome, direct] of [
       invoice: `in_${crypto.randomUUID()}`,
     }
     const shot = screenshots(page)
-    await gotoHydrated(
-      page,
-      direct ? `/your-events/${slug}` : `/your-events/${slug}?orderId=${orderId}`,
-    )
+    await gotoHydrated(page, `/my-tickets?event=${slug}${direct ? '' : `&orderId=${orderId}`}`)
     const confirming = page.getByText('Confirming your payment…')
     const unfinished = page.getByText('You have a payment in progress for this Event.')
     await expect(direct ? unfinished : confirming).toBeVisible()
@@ -782,7 +781,7 @@ for (const [outcome, direct] of [
       await expect(page.getByRole('button', { name: 'Register' })).toBeEnabled()
       await shot('try-again')
     } else {
-      await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Show QR code', exact: true })).toBeVisible()
       await expect(page.getByRole('link', { name: 'View invoice' })).toBeVisible()
       await expect(direct ? unfinished : confirming).toHaveCount(0)
       await shot('confirmed')
