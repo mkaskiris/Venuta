@@ -67,7 +67,9 @@ When the clean path is blocked and you would need a workaround (a special-case U
 
 Run the checks for the size, per [gates.md](gates.md). At the retry cap, stop and ask.
 
-Before you fix a finding, ask whether the same bug could recur at another call site. If it could, the fix goes at the cause, or the cause becomes a ticket.
+Before you fix a finding, confirm it yourself; answer one that doesn't hold with your evidence in the re-review. When the fix would widen the PR beyond the ticket, ask the user, ➡️ a follow-up ticket.
+
+Then ask whether the same bug could recur at another call site. If it could, the fix goes at the cause, or the cause becomes a ticket.
 
 ## 4. Report
 
