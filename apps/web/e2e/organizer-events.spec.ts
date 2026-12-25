@@ -139,6 +139,10 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
 
   await gotoHydrated(page, `${events}/${slug}/details`)
   await expect(page.getByLabel('Title')).toHaveValue(title)
+  await expect(page.getByLabel('Currency')).toBeDisabled()
+  await expect(page.getByLabel('Currency')).toHaveAccessibleDescription(
+    'Fixed once the Event has orders.',
+  )
   await capture('details')
 
   await gotoHydrated(page, `${events}/${slug}/attendees`)
@@ -186,9 +190,11 @@ test('an owner can read Overview, a Draft and Ticket Types with long names at de
 
 test("an owner can read an Event's Media, Speakers and Agenda with long names at desktop and phone widths", async ({
   page,
-  request,
 }) => {
-  const { owner, org, slug } = await arrangeEvent(page, request)
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Collective' })
+  const slug = await createEvent(owner, org, { title })
+  await publishEvent(owner, org, slug)
   const speakerIds: string[] = []
   for (const speaker of [
     { name: 'Ada Lovelace', headline: 'Head of Pricing', company: 'Analytical Engines' },
