@@ -62,27 +62,29 @@ export function recoverLostFocus() {
     if (target instanceof Element) note(target)
   }
 
-  function onFocusOut() {
-    // Chromium sends this before it removes a control, so look after.
-    queueMicrotask(() => {
-      if (!control || control === document.activeElement) return
-      if (isGone(control)) recoverSoon()
-      else control = null
+  function onPress() {
+    // The press moves the focus after this. On the page's background, the person left the control.
+    setTimeout(() => {
+      if (document.activeElement === body && control && !isGone(control)) control = null
     })
   }
 
   if (document.activeElement && document.activeElement !== body) note(document.activeElement)
   const changes = new MutationObserver(recoverSoon)
-  document.addEventListener('focusin', onFocusIn)
-  document.addEventListener('focusout', onFocusOut)
   changes.observe(body, {
     subtree: true,
     childList: true,
     attributeFilter: ['disabled', 'inert'],
   })
+  const listening = new AbortController()
+  const { signal } = listening
+  document.addEventListener('focusin', onFocusIn, { signal })
+  document.addEventListener('mousedown', onPress, { signal, capture: true })
+  // A stylesheet can hide the control, at once or once it has slid out.
+  document.addEventListener('focusout', recoverSoon, { signal })
+  document.addEventListener('transitionend', recoverSoon, { signal })
   return () => {
-    document.removeEventListener('focusin', onFocusIn)
-    document.removeEventListener('focusout', onFocusOut)
+    listening.abort()
     changes.disconnect()
   }
 }

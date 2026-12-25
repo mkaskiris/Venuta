@@ -744,6 +744,20 @@ test('a phone Buyer who closes the tickets of an Event that sold out is on a hea
   await shot('closed')
 })
 
+test('a Person who zooms in while in the tickets, which hides them, is on a heading', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  await signInPage(page, 'Ada Attendee')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await button(page, 'Register').focus()
+  await page.setViewportSize({ width: 640, height: 400 })
+  await expect(button(page, 'Get ticket')).toBeVisible()
+  await expect(heading(page, 'Tech Summit')).toBeFocused()
+})
+
 test('a Person who pressed Tab before the page was ready keeps their place too', async ({
   page,
   request,
