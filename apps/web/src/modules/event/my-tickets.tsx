@@ -350,7 +350,7 @@ function FrontEvent({
           returning={orderId !== undefined}
           turnButton={
             atDoor && (codes.isPending || turn) ? (
-              <Button size="lg" disabled={!turn} onClick={turn}>
+              <Button size="lg" pending={!turn} onClick={turn}>
                 {turned
                   ? m.my_tickets_show_ticket()
                   : withCode.length > 1
@@ -366,7 +366,7 @@ function FrontEvent({
                 <p>{m.my_tickets_codes_failed()}</p>
                 <Button
                   variant="outline"
-                  disabled={codes.isFetching}
+                  pending={codes.isFetching}
                   onClick={() => void codes.refetch()}
                 >
                   {m.my_tickets_try_again()}

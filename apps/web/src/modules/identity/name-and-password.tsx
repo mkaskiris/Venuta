@@ -58,7 +58,7 @@ export function NameAndPassword({
           name="notNow"
           formNoValidate
           className="w-full"
-          disabled={form.pending}
+          pending={form.pending}
         >
           {m.auth_finish_not_now()}
         </Button>

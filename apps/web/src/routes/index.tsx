@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Headline } from '#/components/ui/headline'
+import { useKeepFocus } from '#/components/use-keep-focus'
 import { nextTicketQuery } from '#/modules/event/event.queries'
 import { Ticket } from '#/modules/event/ticket'
 import { countdown, formatInZone } from '#/modules/event/wall-clock'
@@ -70,11 +71,14 @@ function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
 }
 
 function SignedIn({ person }: { person: Me }) {
+  const { title, keepFocus } = useKeepFocus<HTMLHeadingElement>()
   return (
     <div className="grid gap-6">
       <header className="flex flex-col items-start justify-between gap-x-6 gap-y-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <Headline size="compact">Venuta</Headline>
+          <Headline size="compact" ref={title} tabIndex={-1} className="outline-none">
+            Venuta
+          </Headline>
           <p className="text-muted-foreground">
             {m.auth_signed_in_as({ name: person.name, email: person.email })}
           </p>
@@ -85,7 +89,7 @@ function SignedIn({ person }: { person: Me }) {
           </Button>
         </div>
       </header>
-      <MyInvitations />
+      <MyInvitations cardRef={keepFocus} />
       <NextTicket />
       <MyOrgs />
     </div>
@@ -93,11 +97,29 @@ function SignedIn({ person }: { person: Me }) {
 }
 
 /** One titled card on the home page. */
-function HomeCard({ title, children }: { title: ReactNode; children?: ReactNode }) {
+function HomeCard({
+  title,
+  titleRef,
+  cardRef,
+  children,
+}: {
+  title: ReactNode
+  /** For a title that takes the focus. */
+  titleRef?: Ref<HTMLDivElement>
+  cardRef?: Ref<HTMLDivElement>
+  children?: ReactNode
+}) {
   return (
-    <Card>
+    <Card ref={cardRef}>
       <CardHeader>
-        <CardTitle as="h2">{title}</CardTitle>
+        <CardTitle
+          as="h2"
+          ref={titleRef}
+          tabIndex={titleRef ? -1 : undefined}
+          className="outline-none"
+        >
+          {title}
+        </CardTitle>
       </CardHeader>
       {children ? <CardContent className="grid gap-4">{children}</CardContent> : null}
     </Card>
@@ -168,14 +190,15 @@ function MyOrgs() {
  * The signed-in Person's open invitations. A Person who signs up after being
  * invited finds theirs here.
  */
-function MyInvitations() {
+function MyInvitations({ cardRef }: { cardRef: Ref<HTMLDivElement> }) {
+  const { title, keepFocus } = useKeepFocus()
   const invitations = useInfiniteQuery(myInvitationsQuery())
   const accept = useAnswerInvitation()
   const items = invitations.data?.pages.flatMap((page) => page.items)
   if (!items?.length) return null
 
   return (
-    <HomeCard title={m.home_invitations_title()}>
+    <HomeCard title={m.home_invitations_title()} titleRef={title} cardRef={cardRef}>
       {accept.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
@@ -185,6 +208,7 @@ function MyInvitations() {
         {items.map((invitation) => (
           <li
             key={invitation.id}
+            ref={keepFocus}
             className="grid grid-cols-[1fr_auto] items-center gap-4 py-3 first:pt-0 last:pb-0"
           >
             {m.home_invitation_item({
@@ -193,7 +217,7 @@ function MyInvitations() {
             })}
             <Button
               variant="outline"
-              disabled={accept.isPending}
+              pending={accept.isPending}
               onClick={() => accept.mutate({ invitationId: invitation.id, answer: 'accept' })}
             >
               {m.invitation_accept()}

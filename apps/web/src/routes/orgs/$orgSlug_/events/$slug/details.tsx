@@ -48,7 +48,7 @@ function EditEvent({
         submitLabel={m.events_save()}
         pendingLabel={m.events_saving()}
         pending={update.isPending}
-        disabled={writing}
+        writing={writing}
         error={isConflict(update.error) ? null : errorMessage(update.error)}
         registeredCount={event.registeredCount}
         hasAgenda={Boolean(sessions?.length)}

@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { useKeepFocus } from '#/components/use-keep-focus'
 import { errorMessage } from '#/lib/orpc-errors'
 import { useSearchBox } from '#/lib/search-box'
 import {
@@ -177,6 +178,7 @@ export function AttendeeList({
       ]),
     [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn, ended],
   )
+  const { title, keepFocus } = useKeepFocus()
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
   function show(next: { search: string; attendance: AttendanceFilter | undefined }) {
@@ -192,7 +194,9 @@ export function AttendeeList({
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2">{m.attendees_title()}</CardTitle>
+        <CardTitle as="h2" ref={title} tabIndex={-1} className="outline-none">
+          {m.attendees_title()}
+        </CardTitle>
         <CardDescription>
           <div className="flex flex-wrap gap-x-4">
             <p>
@@ -298,7 +302,8 @@ export function AttendeeList({
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                // A Check-in takes its row away under the "Not checked in" filter.
+                <TableRow key={row.id} ref={keepFocus}>
                   {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id} className={columnLayout[cell.column.id]?.cell}>
                       <table.FlexRender cell={cell} />
@@ -442,10 +447,11 @@ function SeatActions({
         </div>
       ) : null}
       <div className="flex items-center gap-1">
-        {checkedInAt && active ? (
+        {/* One branch, so React keeps the same button, and with it the focus, when Undo takes over. */}
+        {!active ? null : checkedInAt ? (
           <Button
             variant="ghost"
-            disabled={pending}
+            pending={pending}
             aria-label={m.attendees_undo_check_in_label({ name })}
             onClick={() => {
               checkIn.reset()
@@ -454,11 +460,10 @@ function SeatActions({
           >
             {m.attendees_undo_check_in()}
           </Button>
-        ) : null}
-        {!checkedInAt && active && checkInOpen ? (
+        ) : checkInOpen ? (
           <Button
             variant="outline"
-            disabled={pending}
+            pending={pending}
             aria-label={m.attendees_check_in_label({ name })}
             onClick={() => {
               undo.reset()

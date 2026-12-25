@@ -38,15 +38,26 @@ const buttonVariants = cva(
   }
 )
 
+// Also stops a submit button from sending its form.
+const ignorePress = (event: React.MouseEvent) => event.preventDefault()
+
 function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
+  pending = false,
+  onClick,
+  "aria-disabled": ariaDisabled,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    /**
+     * Unavailable only while something is saved or loaded. It ignores presses and keeps the focus,
+     * which a browser takes away from a `disabled` button.
+     */
+    pending?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
 
@@ -55,7 +66,13 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        // A second click that fell through to the page would move the focus there.
+        pending && "aria-disabled:pointer-events-auto"
+      )}
+      aria-disabled={pending || ariaDisabled}
+      onClick={pending ? ignorePress : onClick}
       {...props}
     />
   )

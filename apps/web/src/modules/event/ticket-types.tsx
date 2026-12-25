@@ -226,7 +226,7 @@ function TicketTypeDialog({
           <Alert variant="destructive">
             <AlertDescription>
               <p>{reload.isError ? m.auth_something_wrong() : outdated}</p>
-              <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
+              <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
                 {m.events_reload()}
               </Button>
             </AlertDescription>
@@ -234,7 +234,7 @@ function TicketTypeDialog({
         ) : null}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost" disabled={busy}>
+            <Button variant="ghost" pending={busy}>
               {m.dialog_close()}
             </Button>
           </DialogClose>
@@ -437,7 +437,7 @@ function TicketTypeForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" pending={pending}>
         {pending ? m.events_saving() : m.ticket_types_save()}
       </Button>
     </form>

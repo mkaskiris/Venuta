@@ -77,7 +77,7 @@ export function BuyTickets({
             variant="secondary"
             size="icon-sm"
             aria-label={m.registration_back()}
-            disabled={pending}
+            pending={pending}
             onClick={order.back}
           >
             <ArrowLeft aria-hidden />
@@ -134,7 +134,8 @@ export function BuyTickets({
               event={event}
               order={order}
               stack={stack}
-              disabled={pending || preview}
+              pending={pending}
+              preview={preview}
             />
           ) : order.attendees.tickets.length ? (
             <div className="px-6">
@@ -155,7 +156,7 @@ export function BuyTickets({
               />
               <div className="grid gap-3 px-6 py-4 max-lg:sticky max-lg:bottom-0 max-lg:z-1 max-lg:border-t max-lg:bg-popover max-lg:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <OrderError order={order} slug={event.slug} />
-                <Button size="lg" type="submit" disabled={preview || pending || !count}>
+                <Button size="lg" type="submit" disabled={preview || !count} pending={pending}>
                   {mainLabel()}
                 </Button>
               </div>
@@ -201,7 +202,7 @@ function Standing({
             status={<StatusText variant="paymentPending" />}
             action={
               canResumeCheckout ? (
-                <Button disabled={pending} onClick={payAgain.start}>
+                <Button pending={pending} onClick={payAgain.start}>
                   {payAgain.isPending
                     ? m.registration_starting_again()
                     : m.registration_pay_again()}
@@ -291,12 +292,14 @@ function TicketTypeList({
   event,
   order: { quantities, count, setQuantity },
   stack,
-  disabled,
+  pending,
+  preview,
 }: {
   event: PublishedEventPage['event']
   order: TicketOrder
   stack: EventStack
-  disabled: boolean
+  pending: boolean
+  preview: boolean
 }) {
   const group = useId()
   return (
@@ -321,7 +324,8 @@ function TicketTypeList({
                   name={ticketType.name}
                   value={quantity}
                   max={Math.min(ticketType.maxQuantity, maxTicketsPerOrder - count + quantity)}
-                  disabled={disabled}
+                  pending={pending}
+                  disabled={preview}
                   onChange={(value) => setQuantity(ticketType.id, value)}
                 />
               )}
@@ -390,12 +394,14 @@ function QuantityStepper({
   name,
   value,
   max,
+  pending,
   disabled,
   onChange,
 }: {
   name: string
   value: number
   max: number
+  pending: boolean
   disabled: boolean
   onChange: (value: number) => void
 }) {
@@ -409,6 +415,7 @@ function QuantityStepper({
         size="icon"
         aria-label={label}
         disabled={disabled}
+        pending={pending}
         // Not `disabled`, which would drop the focus of whoever pressed it to get here.
         aria-disabled={reached}
         onClick={() => {

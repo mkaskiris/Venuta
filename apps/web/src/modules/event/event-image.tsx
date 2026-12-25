@@ -69,7 +69,7 @@ export function EventImagePicker({
       preview={<EventImage slot={slot} event={event} />}
       hasImage={event[`${slot}Url`] !== null}
       {...crops[slot]}
-      disabled={writing}
+      writing={writing}
       alert={
         isConflict(setImage.error) ? (
           <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />

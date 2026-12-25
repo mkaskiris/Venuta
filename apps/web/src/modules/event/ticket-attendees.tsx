@@ -201,7 +201,7 @@ export function TicketAttendees({
 }
 
 function Refusal({ message, fieldId }: { message: string; fieldId: string }) {
-  // The answer comes back to a form whose fields were disabled, so nothing in it has focus.
+  // Its field was disabled while the Order was sent, so the focus is elsewhere.
   useEffect(() => document.getElementById(fieldId)?.focus(), [fieldId])
   return (
     <Alert variant="destructive">

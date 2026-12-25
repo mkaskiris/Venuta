@@ -89,14 +89,14 @@ export function Speakers({
   const reorderError = errorMessage(reorder.error)
   const swapButton = (from: number, to: number) => {
     const [moved, other] = [speakers[from], speakers[to]]
-    const disabled = !moved || !other || reorder.isPending
     return {
       variant: 'outline',
       size: 'icon-sm',
+      pending: reorder.isPending,
       // `disabled` would drop the focus the moved Speaker keeps.
-      'aria-disabled': disabled,
+      'aria-disabled': !moved || !other,
       onClick: () => {
-        if (disabled) return
+        if (!moved || !other) return
         const swapped = speakers.map((each, at) => (at === from ? other : at === to ? moved : each))
         reorder.mutate({ orgSlug, code, speakerIds: swapped.map(({ id }) => id) })
       },
@@ -210,7 +210,7 @@ function OutdatedAlert({
     <Alert variant="destructive">
       <AlertDescription>
         <p>{reload.isError ? m.auth_something_wrong() : m.speakers_conflict()}</p>
-        <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
+        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
           {m.events_reload()}
         </Button>
       </AlertDescription>
@@ -320,7 +320,7 @@ function SpeakerDialog({
             hasImage={loaded.photoUrl !== null}
             ratio="1:1"
             outputWidth={1024}
-            disabled={writing}
+            writing={writing}
             alert={outdatedAlert(setPhoto.error) ?? undefined}
             save={async (file) => {
               const { id: speakerId, version } = loaded
@@ -334,7 +334,7 @@ function SpeakerDialog({
           key={`form-${reloads}`}
           speaker={loaded}
           saving={save.isPending}
-          disabled={writing}
+          writing={writing}
           error={saveOutdated ? null : errorMessage(save.error)}
           matches={(name) =>
             loaded ? null : (
@@ -342,7 +342,7 @@ function SpeakerDialog({
                 orgSlug={orgSlug}
                 event={event}
                 name={name}
-                disabled={writing}
+                writing={writing}
                 error={errorMessage(copy.error)}
                 onPick={(speakerId) => {
                   add.reset()
@@ -364,7 +364,7 @@ function SpeakerDialog({
         {saveOutdated}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost" disabled={writing}>
+            <Button variant="ghost" pending={writing}>
               {m.dialog_close()}
             </Button>
           </DialogClose>
@@ -378,12 +378,12 @@ function SpeakerMatches({
   orgSlug,
   event,
   name,
-  disabled,
+  writing,
   error,
   onPick,
 }: SpeakersProps & {
   name: string
-  disabled: boolean
+  writing: boolean
   error: string | null
   onPick: (speakerId: string) => void
 }) {
@@ -405,9 +405,12 @@ function SpeakerMatches({
             <li key={match.id}>
               <button
                 type="button"
-                disabled={disabled}
-                onClick={() => onPick(match.id)}
-                className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:-outline-offset-2 disabled:opacity-50"
+                // `disabled` would drop the focus.
+                aria-disabled={writing}
+                onClick={() => {
+                  if (!writing) onPick(match.id)
+                }}
+                className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:-outline-offset-2 aria-disabled:opacity-50"
               >
                 <PersonAvatar person={match} size="sm" />
                 <span className="min-w-0 wrap-anywhere">
@@ -447,14 +450,14 @@ const fieldAtPath = { name: 'name', headline: 'headline', company: 'company', bi
 function SpeakerForm({
   speaker,
   saving,
-  disabled,
+  writing,
   error,
   matches,
   onSave,
 }: {
   speaker: Speaker | undefined
   saving: boolean
-  disabled: boolean
+  writing: boolean
   error: string | null
   matches: (name: string) => ReactNode
   onSave: (input: SpeakerInput) => void
@@ -537,7 +540,7 @@ function SpeakerForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" disabled={disabled}>
+      <Button type="submit" pending={writing}>
         {saving ? m.events_saving() : m.speakers_save()}
       </Button>
     </form>

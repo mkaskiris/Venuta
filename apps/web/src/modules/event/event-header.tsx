@@ -11,7 +11,7 @@ import {
   Undo2,
   Video,
 } from 'lucide-react'
-import { useState } from 'react'
+import { type Ref, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -30,7 +30,11 @@ import { formatInZone, hasPassed } from './wall-clock'
  * The same on every section of an Event's workspace: which Event it is, its public page and, for
  * owners and admins, its status. A refused status change shows below it.
  */
-export function EventHeader({ manager, ...writer }: EventWriter & { manager: boolean }) {
+export function EventHeader({
+  manager,
+  titleRef,
+  ...writer
+}: EventWriter & { manager: boolean; titleRef: Ref<HTMLHeadingElement> }) {
   const { orgSlug, event, version, writing, onWritten, onReloaded } = writer
   const queryClient = useQueryClient()
   const change = useMutation(
@@ -58,7 +62,7 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
     <>
       <header className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:items-center lg:flex-nowrap">
         <DateTile size="lg" startsAt={event.startsAt} timeZone={event.timeZone} />
-        <EventIdentity orgSlug={orgSlug} event={event} note={draftNote} />
+        <EventIdentity orgSlug={orgSlug} event={event} titleRef={titleRef} note={draftNote} />
         <div className="flex w-full items-center gap-2 *:data-[slot=button]:not-data-[size=icon]:flex-1 lg:w-auto">
           {draft ? (
             <Button asChild variant="outline">
@@ -76,7 +80,7 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
             </Button>
           )}
           {manager && draft && !endedDraft ? (
-            <Button disabled={writing} onClick={() => changeTo('published')}>
+            <Button pending={writing} onClick={() => changeTo('published')}>
               {change.isPending ? m.events_publishing() : m.events_publish()}
             </Button>
           ) : null}
@@ -103,8 +107,12 @@ export function EventHeader({ manager, ...writer }: EventWriter & { manager: boo
 function EventIdentity({
   orgSlug,
   event,
+  titleRef,
   note,
-}: Pick<EventWriter, 'orgSlug' | 'event'> & { note: string | null }) {
+}: Pick<EventWriter, 'orgSlug' | 'event'> & {
+  titleRef: Ref<HTMLHeadingElement>
+  note: string | null
+}) {
   const { location } = event
   return (
     <div className="min-w-0 flex-1">
@@ -117,7 +125,9 @@ function EventIdentity({
         <ArrowLeft aria-hidden className="size-4" />
         {m.org_events_link()}
       </Link>
-      <Headline size="compact">{event.title}</Headline>
+      <Headline size="compact" ref={titleRef} tabIndex={-1} className="outline-none">
+        {event.title}
+      </Headline>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
         <StatusText variant={event.status} />
         <time className="flex items-center gap-1.5" dateTime={event.startsAt.toISOString()}>

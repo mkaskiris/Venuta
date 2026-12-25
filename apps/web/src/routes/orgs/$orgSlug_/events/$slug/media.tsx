@@ -53,11 +53,11 @@ function EventMedia() {
           </CardContent>
           {/* Held while a write is in flight, so its refusal is seen here. */}
           <CardFooter className="gap-2 border-t">
-            <Button disabled={writing} onClick={toOverview}>
+            <Button pending={writing} onClick={toOverview}>
               {m.events_media_done()}
             </Button>
             {event.coverUrl || event.bannerUrl ? null : (
-              <Button variant="outline" disabled={writing} onClick={toOverview}>
+              <Button variant="outline" pending={writing} onClick={toOverview}>
                 {m.events_media_skip()}
               </Button>
             )}

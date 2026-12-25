@@ -97,7 +97,7 @@ export function ConflictAlert({
       <AlertDescription>
         {intro ? <p>{intro}</p> : null}
         <p>{reload.isError ? m.auth_something_wrong() : m.events_conflict()}</p>
-        <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
+        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
           {m.events_reload()}
         </Button>
       </AlertDescription>

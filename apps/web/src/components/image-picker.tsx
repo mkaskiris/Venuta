@@ -33,14 +33,14 @@ interface Slot {
 
 /**
  * Fills one image slot: picks a file, crops it and calls `save` with the result, or with null to
- * remove the image. `preview` shows the saved image. `disabled` holds every save while something
+ * remove the image. `preview` shows the saved image. `writing` holds every save while something
  * else is writing. A failed save shows `alert` when given, else the error's message.
  */
 export function ImagePicker({
   label,
   preview,
   hasImage,
-  disabled = false,
+  writing = false,
   alert,
   save,
   ...slot
@@ -48,7 +48,7 @@ export function ImagePicker({
   label: string
   preview: ReactNode
   hasImage: boolean
-  disabled?: boolean
+  writing?: boolean
   alert?: ReactNode
   save: (file: File | null) => Promise<void>
 }) {
@@ -104,7 +104,7 @@ export function ImagePicker({
         <Button
           type="button"
           variant="outline"
-          disabled={disabled || removal.isPending}
+          pending={writing || removal.isPending}
           onClick={() => input.current?.click()}
         >
           {hasImage ? m.image_replace() : m.image_upload()}
@@ -113,7 +113,7 @@ export function ImagePicker({
           <Button
             type="button"
             variant="outline"
-            disabled={disabled || removal.isPending}
+            pending={writing || removal.isPending}
             onClick={() => {
               setRefusal(null)
               removal.mutate()
@@ -132,7 +132,7 @@ export function ImagePicker({
         <CropDialog
           {...slot}
           image={picked}
-          disabled={disabled}
+          writing={writing}
           alert={alert}
           save={save}
           close={close}
@@ -166,13 +166,13 @@ function CropDialog({
   quality = 0.9,
   round = false,
   blurredEdges = false,
-  disabled,
+  writing,
   alert,
   save,
   close,
 }: Slot & {
   image: HTMLImageElement
-  disabled: boolean
+  writing: boolean
   alert: ReactNode
   save: (file: File) => Promise<void>
   close: () => void
@@ -281,12 +281,13 @@ function CropDialog({
             </Alert>
           ) : null)}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={upload.isPending} onClick={close}>
+          <Button type="button" variant="outline" pending={upload.isPending} onClick={close}>
             {m.image_crop_cancel()}
           </Button>
           <Button
             type="button"
-            disabled={!area || disabled || upload.isPending}
+            disabled={!area}
+            pending={writing || upload.isPending}
             onClick={() =>
               area && upload.mutate(blurredEdges ? framedArea(image, frame, crop, zoom) : area)
             }

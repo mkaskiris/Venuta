@@ -171,11 +171,12 @@ function AlertDialogCancel({
   className,
   variant = "outline",
   size = "default",
+  pending = false,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  Pick<React.ComponentProps<typeof Button>, "variant" | "size" | "pending">) {
   return (
-    <Button variant={variant} size={size} asChild>
+    <Button variant={variant} size={size} pending={pending} asChild>
       <AlertDialogPrimitive.Cancel
         data-slot="alert-dialog-cancel"
         className={cn(className)}

@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, Outlet, redirect, useMatch } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
+import { useEffect, useRef } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { OrganizerPage } from '#/components/page-section'
 import { AppNotFound } from '#/components/route-fallbacks'
@@ -64,6 +65,11 @@ function ManageEvent() {
       details.reset(latest)
     },
   }
+  // A Reload takes away the button pressed for it, and remounts the header.
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (reloads) title.current?.focus({ preventScroll: true })
+  }, [reloads])
   const section = useEventSection()
   if (useMatch({ from: '/orgs/$orgSlug_/events/$slug/preview', shouldThrow: false })) {
     return <Outlet />
@@ -75,7 +81,7 @@ function ManageEvent() {
 
   return (
     <OrganizerPage>
-      <EventHeader key={`status-${reloads}`} {...writer} manager={manager} />
+      <EventHeader key={`status-${reloads}`} {...writer} manager={manager} titleRef={title} />
       <EventSections orgSlug={orgSlug} slug={event.slug} current={section} />
       {/* Details shows its own refusal, beside the form. */}
       {section === 'details' ? null : (

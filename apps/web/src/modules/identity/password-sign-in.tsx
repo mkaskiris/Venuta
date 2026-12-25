@@ -54,7 +54,7 @@ export function PasswordSignIn({
         <PasswordField />
       </AuthForm>
       <div className="flex flex-wrap justify-center">
-        <Button type="button" variant="link" disabled={form.pending} onClick={onUseCode}>
+        <Button type="button" variant="link" pending={form.pending} onClick={onUseCode}>
           {m.auth_use_code()}
         </Button>
         <Button asChild variant="link">
