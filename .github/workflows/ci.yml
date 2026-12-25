@@ -71,12 +71,12 @@ jobs:
           cache: ${{ needs.changes.outputs.code == 'true' && 'pnpm' || '' }}
       # pnpm's record that this lockfile passed the supply-chain rules, which it otherwise checks over
       # the network on every install. It names the lockfile's hash and the rules, so neither can change
-      # unchecked. A key per job: the e2e container's home is elsewhere, so it can't share the file.
+      # unchecked.
       - if: needs.changes.outputs.code == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/pnpm/lockfile-verified.jsonl
-          key: lockfile-verified-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: lockfile-verified-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - id: install
         if: needs.changes.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
@@ -140,19 +140,16 @@ jobs:
       matrix:
         # The parts of E2E_PART in apps/web/playwright.config.ts, sized to take about as long.
         include:
-          - { part: checkout, shard: 1/1 }
-          - { part: rest, shard: 1/3 }
-          - { part: rest, shard: 2/3 }
-          - { part: rest, shard: 3/3 }
+          - { part: checkout, shard: 1/2 }
+          - { part: checkout, shard: 2/2 }
+          - { part: design-system, shard: 1/1 }
+          - { part: rest, shard: 1/4 }
+          - { part: rest, shard: 2/4 }
+          - { part: rest, shard: 3/4 }
+          - { part: rest, shard: 4/4 }
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Browsers and their system libraries come preinstalled; keep the tag at
-    # @playwright/test's version (the factory's Dockerfile uses the same image).
-    container: mcr.microsoft.com/playwright:v1.65.1-noble
-    # Inside a container job, services are reached by name, not localhost.
     env:
-      DATABASE_URL: postgres://venuta:venuta@postgres:5432/venuta
-      MAILPIT_URL: http://mailpit:8025
       BETTER_AUTH_URL: http://localhost:3000
       E2E_PART: ${{ matrix.part }}
       # A throwaway app's signing key, not a secret.
@@ -164,11 +161,13 @@ jobs:
           POSTGRES_USER: venuta
           POSTGRES_PASSWORD: venuta
           POSTGRES_DB: venuta
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U venuta -d venuta"
           --health-interval 2s --health-timeout 3s --health-retries 20
       mailpit:
         image: axllent/mailpit:latest
+        ports: ['8025:8025']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -179,8 +178,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/pnpm/lockfile-verified.jsonl
-          key: lockfile-verified-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: lockfile-verified-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - run: pnpm install --frozen-lockfile
+      # Without --with-deps: the runner has Chromium's system libraries, and installing them again
+      # with apt-get has hung for minutes.
+      - run: pnpm --filter @venuta/web exec playwright install --only-shell chromium
       - run: pnpm db:migrate
       - run: pnpm --filter @venuta/web e2e --shard=${{ matrix.shard }}
       - if: failure()

@@ -30,12 +30,15 @@ const devPort = port + 2
 const devUrl = `http://localhost:${devPort}`
 const designSystemSpec = /design-system\.spec\.ts/
 
-// CI's split (.github/workflows/ci.yml). `checkout` waits on Stripe's pages and takes a quarter of
-// the suite's time, so it runs apart, with the spec that needs the dev server. Unset runs everything.
+// CI's split (.github/workflows/ci.yml); unset runs everything. Checkout runs apart because it waits
+// on Stripe's pages, so its few tests take a quarter of the suite's time.
+const checkoutSpec = /\/checkout\.spec\.ts$/
 const part = process.env.E2E_PART
-if (part && part !== 'checkout' && part !== 'rest') throw new Error(`Unknown E2E_PART "${part}"`)
-const checkoutSpec = /\/checkout\.spec\.ts/
-const runsDesignSystem = part !== 'rest'
+if (part && !['checkout', 'design-system', 'rest'].includes(part)) {
+  throw new Error(`Unknown E2E_PART "${part}"`)
+}
+const runsApp = part !== 'design-system'
+const runsDesignSystem = !part || part === 'design-system'
 
 // Set by e2e/webkit.mjs, which serves Safari's engine from Docker.
 const webkitServer = process.env.E2E_WEBKIT_SERVER
@@ -60,27 +63,27 @@ export default defineConfig({
       testIgnore: part === 'rest' ? [designSystemSpec, checkoutSpec] : designSystemSpec,
       use: { ...browser },
     },
-    ...(runsDesignSystem
-      ? [
-          {
-            name: 'design-system',
-            testMatch: designSystemSpec,
-            use: { ...browser, baseURL: devUrl },
-          },
-        ]
-      : []),
-  ],
+    {
+      name: 'design-system',
+      testMatch: designSystemSpec,
+      use: { ...browser, baseURL: devUrl },
+    },
+  ].filter(({ name }) => (name === 'design-system' ? runsDesignSystem : runsApp)),
   // The built app, not `vite dev`: dev compiles modules on first request, which
   // under parallel workers outlasts expect timeouts on client-fetched data.
   webServer: [
-    {
-      // Its own folder: `pnpm verify` rebuilds `dist`, which would break a run being served from it.
-      // strictPort: on a busy port, fail rather than serve on another one Playwright never polls.
-      command: `vite build --outDir dist-e2e && vite preview --outDir dist-e2e --port ${port} --strictPort`,
-      url: appUrl,
-      reuseExistingServer: !process.env.CI,
-      timeout: 300_000,
-    },
+    ...(runsApp
+      ? [
+          {
+            // Its own folder: `pnpm verify` rebuilds `dist`, which would break a run being served from it.
+            // strictPort: on a busy port, fail rather than serve on another one Playwright never polls.
+            command: `vite build --outDir dist-e2e && vite preview --outDir dist-e2e --port ${port} --strictPort`,
+            url: appUrl,
+            reuseExistingServer: !process.env.CI,
+            timeout: 300_000,
+          },
+        ]
+      : []),
     ...(runsDesignSystem
       ? [
           {
