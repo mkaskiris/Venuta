@@ -1824,6 +1824,7 @@ describe('event.listRegistrations', () => {
         name: 'Bob',
         email: bobEmail,
         ticketType: 'General admission',
+        look: 'aurora',
         registeredAt: expect.any(Date),
         status: 'active',
         priceCents: 0,
@@ -1847,7 +1848,7 @@ describe('event.listRegistrations', () => {
     expect(got).toMatchObject({ registeredCount: 2, capacity: 10 })
   })
 
-  it('names the Ticket Type of each pending, active and cancelled Registration', async () => {
+  it('names the Ticket Type of each pending, active and cancelled Registration, with its look', async () => {
     const org = await orgWithPaidTicketType()
     const [pia, ada, cas] = await Promise.all(['Pia', 'Ada', 'Cas'].map(signedInPerson))
     if (!pia || !ada || !cas) throw new Error('Not signed in')
@@ -1860,12 +1861,23 @@ describe('event.listRegistrations', () => {
 
     expect(items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: 'Pia', status: 'pending', ticketType: 'VIP' }),
-        expect.objectContaining({ name: 'Ada', status: 'active', ticketType: 'General admission' }),
+        expect.objectContaining({
+          name: 'Pia',
+          status: 'pending',
+          ticketType: 'VIP',
+          look: 'gold',
+        }),
+        expect.objectContaining({
+          name: 'Ada',
+          status: 'active',
+          ticketType: 'General admission',
+          look: 'aurora',
+        }),
         expect.objectContaining({
           name: 'Cas',
           status: 'cancelled',
           ticketType: 'General admission',
+          look: 'aurora',
         }),
       ]),
     )

@@ -11,15 +11,18 @@ import {
   newEmail,
   publishEvent,
   recordPayment,
+  recordRefund,
   register,
   registerAsSold,
   signedInPerson,
   signInPage,
   startEvent,
   testStripeAccount,
+  undoCheckIn,
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
+import { choose, menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
 
@@ -75,13 +78,19 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await showAttendees(page)
   await shot('attendee-list')
 
-  await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
+  await choose(page, 'Ada Attendee', 'Cancel registration')
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText("Cancel Ada Attendee's registration?")
   await expect(dialog).toContainText(`We'll email Ada Attendee at ${attendee.email}`)
   await expect(dialog).not.toContainText('Stripe')
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   await shot('confirm-cancel')
+  await dialog.getByRole('button', { name: 'Keep registration' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('Free')
+  await expect(menuOf(row, 'Ada Attendee')).toBeFocused()
+
+  await choose(page, 'Ada Attendee', 'Cancel registration')
   await dialog.getByRole('button', { name: 'Cancel registration' }).click()
 
   await expect(dialog).toBeHidden()
@@ -116,10 +125,11 @@ test('an owner cancels a Registration while the Event is running, but not once i
   const bo = page.getByRole('row', { name: /Bo Baker/ })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
-  await ada.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
+  await choose(page, 'Ada Attendee', 'Cancel registration')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel registration' }).click()
   await expect(ada).toContainText('Cancelled')
-  await expect(bo.getByRole('button', { name: /^Cancel/ })).toBeVisible()
+  await expect(menuOf(bo, 'Bo Baker')).toBeVisible()
+  await expect(menuOf(page, 'Ada Attendee')).toHaveCount(0)
   await showAttendees(page)
   await shot('cancelled-while-running')
 
@@ -153,7 +163,7 @@ test('an admin cancels a paid Registration, told to refund it in Stripe, and the
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)
-  await page.getByRole('button', { name: "Cancel Ada Attendee's registration" }).click()
+  await choose(page, 'Ada Attendee', 'Cancel registration')
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('Refunds are made in Stripe.')
   await expect(dialog.getByRole('link', { name: 'Open the payment in Stripe' })).toHaveAttribute(
@@ -190,7 +200,7 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
   await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Free')
   await expect(page.getByText('1 registered')).toBeVisible()
   await showAttendees(page)
-  await expect(page.getByRole('button', { name: /^Cancel/ })).toHaveCount(0)
+  await expect(menuOf(page, 'Ada Attendee')).toHaveCount(0)
   await shot('staff-attendee-list')
 })
 
@@ -207,14 +217,19 @@ test('a Member sees pending, active and cancelled Registrations, each with the p
       name: 'Pia Pending',
       status: 'pending',
       priceCents: 12100,
-      shown: ['Payment pending Claimed', '€121.00'],
+      shown: ['Payment pending Claimed', 'General admission Price €121.00'],
     },
-    { name: 'Ada Active', status: 'active', priceCents: 4950, shown: ['Paid Claimed', '€49.50'] },
+    {
+      name: 'Ada Active',
+      status: 'active',
+      priceCents: 4950,
+      shown: ['Paid Claimed', 'General admission Price €49.50'],
+    },
     {
       name: 'Cas Cancelled',
       status: 'cancelled',
       priceCents: 1005,
-      shown: ['Cancelled Claimed', '€10.05'],
+      shown: ['Cancelled Claimed', 'General admission Price €10.05'],
     },
   ] as const
   for (const { name, status, priceCents } of sales) {
@@ -247,13 +262,11 @@ test('the organizer sees the Buyer of each unnamed ticket', async ({ page, reque
   const unnamed = page.getByRole('row').filter({ hasText: 'Unassigned' })
   await expect(unnamed).toHaveCount(2)
   await showAttendees(page)
-  await expect(unnamed.first().getByRole('button', { name: /^Cancel/ })).toBeInViewport({
-    ratio: 1,
-  })
+  await expect(menuOf(unnamed.first(), 'Unassigned')).toBeInViewport({ ratio: 1 })
   await expect(unnamed.filter({ hasText: `Bought by Ada Buyer (${buyer.email})` })).toHaveCount(2)
   await expect(page.getByRole('row').filter({ hasText: 'Bought by' })).toHaveCount(2)
-  await expect(page.getByRole('columnheader', { name: 'Ticket type' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'General admission', exact: true })).toHaveCount(3)
+  await expect(page.getByRole('columnheader', { name: 'Ticket', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'General admission Price Free' })).toHaveCount(3)
   await shot('unnamed-tickets')
 })
 
@@ -275,10 +288,8 @@ test('an owner sees a checked-in Registration that can no longer be cancelled', 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   const grace = page.getByRole('row', { name: /Grace Hopper/ })
   await expect(grace).toContainText("It can't be cancelled while checked in.")
-  await expect(grace.getByRole('button', { name: /Cancel/ })).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: "Cancel Olive Owner's registration" }),
-  ).toBeVisible()
+  await expect(menuOf(page, 'Grace Hopper')).toHaveCount(0)
+  await expect(menuOf(page, 'Olive Owner')).toBeVisible()
   await showAttendees(page)
   await shot('checked-in-attendee')
 })
@@ -523,7 +534,7 @@ test('an owner keeps the old rows on screen, out of reach, until a search or fil
   expect(await usableActions(page)).toEqual(
     expect.arrayContaining([
       'Check in Ada Expected',
-      "Cancel Ada Expected's registration",
+      'More actions for Ada Expected',
       "Undo Bo Arrived's check-in",
       "Open Cas Refund's payment in Stripe",
     ]),
@@ -681,6 +692,41 @@ test('an owner sees the refusal when a seat was cancelled after the list loaded'
   await shot('check-in-refused')
 })
 
+test('on a phone staff see why an Undo was refused, with the attendee it is about', async ({
+  page,
+  request,
+}) => {
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then the attendee share `request`'s cookies, so the owner finishes first.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  const attendee = await signedInPerson(request, 'Ada Attendee')
+  await register(attendee, slug)
+  await checkIn(attendee.email)
+  await register(await signedInPerson(request, 'Bo Attendee'), slug)
+  const shot = screenshots(page)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  const row = page.getByRole('row', { name: /^Ada Attendee/ })
+  const undo = row.getByRole('button', { name: "Undo Ada Attendee's check-in" })
+  await expect(undo).toBeVisible()
+  await undoCheckIn(staff, org, slug, attendee.email)
+
+  await undo.click()
+
+  const refusal = row.getByRole('alert')
+  await expect(refusal).toContainText('This ticket changed since you opened it.')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(row.getByRole('button', { name: 'Check in Ada Attendee' })).toBeVisible()
+  await showAttendees(page)
+  await expect(refusal).toBeInViewport({ ratio: 1 })
+  await shot('undo-refused')
+})
+
 test('staff see how many have arrived and filter the seats still expected, together with the search', async ({
   page,
   request,
@@ -761,6 +807,66 @@ test('staff see how many have arrived and filter the seats still expected, toget
   await expect(seats.filter({ hasText: 'Pia Pending' })).toContainText('Payment pending')
   await expect(seats.filter({ hasText: 'Cas Cancelled' })).toContainText('Cancelled')
   await shot('all')
+})
+
+test('on a phone an owner and staff read all of an attendee, with payment links for the owner alone', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    timeZone: 'Asia/Tokyo',
+    look: 'ember',
+  })
+  await publishEvent(owner, org, slug)
+  const invoiceId = `in_${randomUUID()}`
+  const cas = await signedInPerson(request, 'Cas Refund')
+  await registerAsSold(cas, slug, { status: 'cancelled', priceCents: 12100 })
+  await recordPayment(cas, {
+    accountId: 'acct_e2e',
+    paymentId: `pi_${randomUUID()}`,
+    invoiceId,
+    amountCents: 12100,
+  })
+  await recordRefund(cas, slug, 5000)
+  await register(await signedInPerson(request, 'Ada Attendee'), slug)
+  const door = await browser.newPage()
+  const staff = await signInPage(door, 'Sam Staff')
+  await addMember(owner, org, staff, 'staff')
+  const shot = screenshots(page)
+  const url = `/orgs/${org.slug}/events/${slug}/attendees`
+  const links = ["Open Cas Refund's payment in Stripe", "Open Cas Refund's invoice in Stripe"]
+
+  for (const member of [page, door]) {
+    await member.setViewportSize({ width: 390, height: 844 })
+    await gotoHydrated(member, url)
+    for (const name of ['Attendee', 'Ticket', 'Status', 'Registered on', 'Actions'])
+      await expect(member.getByRole('columnheader', { name, exact: true })).toBeAttached()
+    const row = member.getByRole('row', { name: /^Cas Refund/ })
+    const [who, ticket, status, registered] = await row.getByRole('cell').all()
+    if (!who || !ticket || !status || !registered) throw new Error('A cell is missing')
+    await expect(who).toHaveAccessibleName(`Cas Refund Email ${cas.email}`)
+    await expect(ticket).toHaveAccessibleName('General admission Price €121.00')
+    await expect(ticket.locator('[data-slot="ticket-swatch"]')).toHaveAttribute(
+      'data-look',
+      'ember',
+    )
+    await expect(status).toContainText(/Cancelled.*Claimed.*Payment Needs refund/)
+    await expect(status).toContainText('Check that a credit note was issued')
+    await expect(registered).toHaveText(/^Registered on .*GMT\+9$/)
+    await expect(registered.getByText('Registered on')).toBeVisible()
+    for (const name of links)
+      await expect(row.getByRole('link', { name })).toHaveCount(member === page ? 1 : 0)
+    await expect(member.getByRole('button', { name: 'Check in Ada Attendee' })).toBeVisible()
+  }
+  await showAttendees(page)
+  await shot('owner-on-a-phone')
+  await showAttendees(door)
+  await shot('staff-on-a-phone', door)
+  await door.close()
 })
 
 test('an owner sees zero of zero checked in before anyone registers', async ({ page }) => {

@@ -47,6 +47,7 @@ import { Input, type InputSize } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { SearchInput } from '#/components/ui/search-input'
 import { StatusText } from '#/components/ui/status-text'
 import {
   Table,
@@ -276,6 +277,9 @@ export default function DesignSystem() {
             <Label htmlFor="ds-disabled">Disabled</Label>
             <Input id="ds-disabled" defaultValue="Locked after publish" disabled />
           </div>
+          <div className="self-end">
+            <SearchInput aria-label="SearchInput" placeholder="SearchInput" />
+          </div>
           {selectSizes.map((size) => (
             <div key={size} className="grid gap-2">
               <Label htmlFor={`ds-select-${size}`}>NativeSelect {size}</Label>
@@ -428,36 +432,41 @@ export default function DesignSystem() {
         </div>
       </PageSection>
 
-      <PageSection title="Table">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Attendee</TableHead>
-              <TableHead>Ticket</TableHead>
-              <TableHead className="text-right">Price</TableHead>
-              <TableHead>Payment</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow>
-              <TableCell>Ada Lovelace</TableCell>
-              <TableCell>General</TableCell>
-              <TableCell className="text-right">€40.00</TableCell>
-              <TableCell>
-                <StatusText variant="paid" />
-              </TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell>Alan Turing</TableCell>
-              <TableCell>Community</TableCell>
-              <TableCell className="text-right">€0.00</TableCell>
-              <TableCell>
-                <StatusText variant="free" />
-              </TableCell>
-            </TableRow>
-          </TableBody>
-          <TableCaption>TableCaption</TableCaption>
-        </Table>
+      <PageSection
+        title="Table"
+        description="Fills a Card. Below lg each row is a block, in which a cell places itself."
+      >
+        <Card size="compact">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Attendee</TableHead>
+                <TableHead>Ticket</TableHead>
+                <TableHead className="text-right">Price</TableHead>
+                <TableHead>Payment</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow>
+                <TableCell>Ada Lovelace</TableCell>
+                <TableCell>General</TableCell>
+                <TableCell className="text-right">€40.00</TableCell>
+                <TableCell>
+                  <StatusText variant="paid" />
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>Alan Turing</TableCell>
+                <TableCell>Community</TableCell>
+                <TableCell className="text-right">€0.00</TableCell>
+                <TableCell>
+                  <StatusText variant="free" />
+                </TableCell>
+              </TableRow>
+            </TableBody>
+            <TableCaption>TableCaption</TableCaption>
+          </Table>
+        </Card>
       </PageSection>
 
       <PageSection title="Dialog and AlertDialog" description="AlertDialog backs ConfirmCancel.">

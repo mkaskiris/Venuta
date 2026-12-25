@@ -371,6 +371,27 @@ export async function checkIn(attendeeEmail: string) {
   )
 }
 
+/** `member` undoes the Check-in of the live ticket naming `attendeeEmail` at the Org's Event at URL segment `slug`. */
+export async function undoCheckIn(
+  member: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  attendeeEmail: string,
+) {
+  const target = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  const { items } = await member.rpc<{ items: { id: string; email: string; version: number }[] }>(
+    'event/listRegistrations',
+    target,
+  )
+  const seat = items.find(({ email }) => email === attendeeEmail)
+  if (!seat) throw new Error(`No ticket of ${attendeeEmail}`)
+  await member.rpc('event/undoCheckIn', {
+    ...target,
+    registrationId: seat.id,
+    version: seat.version,
+  })
+}
+
 /** The developer's pre-onboarded Stripe test account, or undefined when this machine has none. */
 export function testStripeAccount() {
   return process.env.STRIPE_SECRET_KEY ? process.env.STRIPE_TEST_CONNECTED_ACCOUNT : undefined
