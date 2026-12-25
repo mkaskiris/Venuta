@@ -558,28 +558,26 @@ test('an owner sees refunds made in Stripe in the attendee list, partly refunded
   await buyerContext.close()
   const shot = screenshots(page)
   const row = page.getByRole('row', { name: /Ada Attendee/ })
-  // The attendee table is wider than the page column; scroll it to the payment.
-  // The Payment cell comes after the Status cell, which says Paid as well.
-  const payment = (label: string) => row.getByRole('cell', { name: label, exact: true }).last()
+  const status = (label: string) => row.getByRole('cell', { name: label, exact: true })
   const refund = (amountCents: number) =>
     refundInStripe(page.request, { accountId: accountId ?? '', paymentId, amountCents })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
   await expect(row).toContainText('€121.00')
-  await expect(payment('Paid')).toBeVisible()
-  await payment('Paid').scrollIntoViewIfNeeded()
+  await expect(status('Paid Claimed')).toBeVisible()
+  await status('Paid Claimed').scrollIntoViewIfNeeded()
   await shot('paid')
 
   await refund(5000)
   await page.reload()
-  await expect(payment('Partly refunded (€50.00)')).toBeVisible()
-  await payment('Partly refunded (€50.00)').scrollIntoViewIfNeeded()
+  await expect(status('Paid Claimed Payment Partly refunded (€50.00)')).toBeVisible()
+  await status('Paid Claimed Payment Partly refunded (€50.00)').scrollIntoViewIfNeeded()
   await shot('partly-refunded')
 
   await refund(7100)
   await page.reload()
-  await expect(payment('Refunded')).toBeVisible()
-  await payment('Refunded').scrollIntoViewIfNeeded()
+  await expect(status('Paid Claimed Payment Refunded')).toBeVisible()
+  await status('Paid Claimed Payment Refunded').scrollIntoViewIfNeeded()
   await shot('refunded')
 })
 
@@ -632,12 +630,11 @@ test('an owner who cancels an Event sees which paid Orders still need a refund',
   await expect(needsRefund).toContainText('Needs refund')
   const refundedCell = page
     .getByRole('row', { name: /Ada Attendee/ })
-    .getByRole('cell', { name: 'Refunded', exact: true })
+    .getByRole('cell', { name: 'Cancelled Claimed Payment Refunded', exact: true })
   await expect(refundedCell).toBeVisible()
   await expect(page.getByRole('cell', { name: /Needs refund/ })).toHaveCount(1)
   const stripeLink = needsRefund.getByRole('link', { name: "Open Bob Buyer's payment in Stripe" })
   await expect(stripeLink).toHaveAttribute('href', new RegExp(unrefunded.paymentId))
-  // The attendee table is wider than the page column; scroll it to the payments.
   await refundedCell.scrollIntoViewIfNeeded()
   await shot('needs-refund')
 
@@ -692,7 +689,6 @@ test('an owner who refunds an invoiced payment is reminded to check for a credit
   ).toHaveAttribute('href', /^https:\/\/dashboard\.stripe\.com\/acct_\w+\/test\/invoices\/in_\w+$/)
   await expect(plain).toContainText('Partly refunded (€50.00)')
   await expect(plain).not.toContainText(reminder)
-  // The attendee table is wider than the page column; scroll it to the payments.
   await invoiced.getByText(reminder).scrollIntoViewIfNeeded()
   await shot('credit-note-reminder')
 })

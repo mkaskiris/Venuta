@@ -1,11 +1,14 @@
-import type { APIRequestContext, Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import {
   addTicketType,
   arrangePendingCheckout,
   cancelEvent,
+  checkIn,
   createEvent,
   createOrg,
   publishEvent,
+  recordPayment,
   register,
   registerAsSold,
   signedInPerson,
@@ -32,12 +35,38 @@ async function arrangeEvent(page: Page, request: APIRequestContext) {
   return { owner, org, slug }
 }
 
-/** Captures a screen at both widths in both colour schemes, checking that it never overflows. */
+/** Whether each of `buttons` is inside the screen from edge to edge, without scrolling sideways to it. */
+function insideScreen(buttons: Locator) {
+  return buttons.evaluateAll((found) =>
+    found.map((button) => {
+      const { left, right, width } = button.getBoundingClientRect()
+      return width > 0 && left >= 0 && right <= document.documentElement.clientWidth
+    }),
+  )
+}
+
+/** The parts of the page whose content is wider than they are, so that it scrolls or is cut off. */
+function overflowing(page: Page) {
+  return page
+    .getByRole('main')
+    .locator('[data-slot="table-container"], tbody, tbody [role="row"], tbody [role="cell"]')
+    .evaluateAll((parts) =>
+      parts
+        .filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 1)
+        .map((part) => part.textContent),
+    )
+}
+
+/**
+ * Captures a screen at both widths in both colour schemes, checking that it never overflows, and
+ * whatever `check` adds at each width.
+ */
 function capturing(page: Page) {
   const shot = screenshots(page, { fullPage: true })
-  return async (screen: string) => {
+  return async (screen: string, check?: () => Promise<void>) => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
+      await check?.()
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         // Buttons transition their colours when the scheme flips; the still waits them out.
@@ -89,6 +118,19 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
   request,
 }) => {
   const { org, slug } = await arrangeEvent(page, request)
+  const bo = await signedInPerson(request, 'Bo Arrived')
+  await register(bo, slug)
+  await checkIn(bo.email)
+  const refunding = await signedInPerson(request, 'Cas Refund')
+  await registerAsSold(refunding, slug, { status: 'cancelled', priceCents: 2500 })
+  await recordPayment(refunding, {
+    accountId: 'acct_e2e',
+    paymentId: `pi_${randomUUID()}`,
+    amountCents: 2500,
+  })
+  const longName = `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(5)}`
+  const longEmail = `${'maximiliana'.repeat(3)}${randomUUID().slice(0, 8)}@${'long-company-name.'.repeat(4)}example.com`
+  await register(await signedInPerson(request, longName, undefined, longEmail), slug, 2)
   const capture = capturing(page)
   const events = `/orgs/${org.slug}/events`
 
@@ -99,7 +141,13 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
   await gotoHydrated(page, `${events}/${slug}/attendees`)
   await expect(page.getByRole('row', { name: /Sam Ellis/ })).toContainText('Paid')
   await expect(page.getByRole('row', { name: /Pia Martin/ })).toContainText('Payment pending')
-  await capture('attendees')
+  const checkIns = page.getByRole('main').getByRole('button', { name: /^Check in / })
+  await expect(page.getByRole('row').filter({ hasText: longEmail })).toHaveCount(2)
+  await capture('attendees', async () => {
+    await expect(checkIns).toHaveCount(4)
+    expect(await insideScreen(checkIns)).toEqual([true, true, true, true])
+    expect(await overflowing(page)).toEqual([])
+  })
 })
 
 test('an owner can read Overview, a Draft and Ticket Types with long names at desktop and phone widths', async ({

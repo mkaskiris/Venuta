@@ -2,14 +2,23 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee } from '@venuta/core'
 import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
+import { Check, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { ConfirmCancel } from '#/components/confirm-cancel'
+import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '#/components/ui/card'
+import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { SearchInput } from '#/components/ui/search-input'
 import { StatusText } from '#/components/ui/status-text'
 import {
   Table,
@@ -38,6 +47,7 @@ import {
 } from '#/modules/event/event.queries'
 import { checkInOpen, hasEnded } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
+import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketScanner } from '#/modules/event/ticket-scanner'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
@@ -46,6 +56,19 @@ import { m } from '#/paraglide/messages'
 const features = tableFeatures({})
 const column = createColumnHelper<typeof features, Attendee>()
 const noAttendees: Attendee[] = []
+
+/** Each column's width in the table, and its place in the row's block on a narrow page. */
+const columnLayout: Record<string, { head: string; cell: string }> = {
+  name: { head: 'w-[27%]', cell: '' },
+  ticketType: { head: 'w-[21%]', cell: 'max-lg:col-start-1' },
+  status: { head: 'w-[19%]', cell: 'max-lg:col-start-2 max-lg:row-start-1' },
+  registeredAt: { head: 'w-[14%]', cell: 'max-lg:col-start-1' },
+  actions: {
+    head: 'w-[19%]',
+    // A refusal takes the block's full width, below the rest.
+    cell: 'max-lg:col-start-2 max-lg:row-span-2 max-lg:row-start-2 max-lg:has-[[role=alert]]:col-span-full max-lg:has-[[role=alert]]:row-start-4',
+  },
+}
 
 const attendanceLabels = {
   checked_in: () => m.attendees_attendance_checked_in(),
@@ -104,85 +127,37 @@ export function AttendeeList({
     () =>
       column.columns([
         column.accessor('name', {
-          header: () => m.attendees_name(),
+          header: () => m.attendees_attendee(),
+          cell: ({ row: { original } }) => <Who attendee={original} />,
+        }),
+        column.accessor('ticketType', {
+          header: () => m.attendees_ticket(),
           cell: ({ row: { original } }) => (
-            <>
-              {attendeeName(original)}
-              {original.buyer ? (
-                <p className="max-w-52 text-sm whitespace-normal text-muted-foreground wrap-anywhere">
-                  {m.attendees_buyer(original.buyer)}
+            <div className="flex items-center gap-3">
+              <TicketSwatch look={original.look} />
+              <div className="min-w-0">
+                <p>{original.ticketType}</p>
+                <p className="text-muted-foreground">
+                  <span className="sr-only">{m.attendees_price()} </span>
+                  {priceLabel(original.priceCents, currency)}
                 </p>
-              ) : null}
-            </>
+              </div>
+            </div>
           ),
         }),
-        column.accessor('ticketType', { header: () => m.attendees_ticket_type() }),
-        column.accessor('email', { header: () => m.attendees_email() }),
-        column.display({
-          id: 'status',
+        column.accessor('status', {
           header: () => m.attendees_status(),
-          cell: ({ row: { original } }) => (
-            <>
-              <StatusText variant={attendeeStatus(original)} />
-              <p className="text-sm text-muted-foreground">
-                {'unclaimed' in original ? m.attendees_unclaimed() : m.attendees_claimed()}
-              </p>
-            </>
-          ),
-        }),
-        column.accessor('priceCents', {
-          header: () => m.attendees_price(),
-          cell: ({ getValue }) => priceLabel(getValue(), currency),
-        }),
-        column.display({
-          id: 'payment',
-          header: () => m.attendees_payment(),
-          cell: ({ row }) => {
-            const name = attendeeName(row.original)
-            const { payment, paymentUrl, invoiceUrl, checkCreditNote } = row.original
-            const label = paymentLabel(payment, currency)
-            // Only owners and admins get `paymentUrl` and `invoiceUrl`.
-            const refundLink = payment?.status === 'needs_refund' && paymentUrl
-            if (!refundLink && !checkCreditNote) return label
-            return (
-              <span className="flex flex-col gap-1">
-                <span className="flex gap-2">
-                  {label}
-                  {refundLink ? (
-                    <a
-                      href={paymentUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={m.attendees_payment_open_in_stripe_label({ name })}
-                      className="underline"
-                    >
-                      {m.attendees_payment_open_in_stripe()}
-                    </a>
-                  ) : null}
-                </span>
-                {checkCreditNote ? (
-                  <span className="flex gap-2">
-                    {m.attendees_payment_check_credit_note()}
-                    {invoiceUrl ? (
-                      <a
-                        href={invoiceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={m.attendees_payment_open_invoice_label({ name })}
-                        className="underline"
-                      >
-                        {m.attendees_payment_open_invoice()}
-                      </a>
-                    ) : null}
-                  </span>
-                ) : null}
-              </span>
-            )
-          },
+          cell: ({ row: { original } }) => <Standing attendee={original} currency={currency} />,
         }),
         column.accessor('registeredAt', {
           header: () => m.attendees_registered_at(),
-          cell: ({ getValue }) => formatInZone(getValue(), timeZone),
+          cell: ({ getValue }) => (
+            <p className="text-muted-foreground">
+              {/* Where each row is a block, no visible header names the date. */}
+              <span className="lg:hidden">{m.attendees_registered_at()} </span>
+              {formatInZone(getValue(), timeZone)}
+            </p>
+          ),
         }),
         column.display({
           id: 'actions',
@@ -214,88 +189,92 @@ export function AttendeeList({
   }
 
   return (
-    <section className="space-y-3">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-2xl">{m.attendees_title()}</h2>
-        <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
-          <p>
-            {event.capacity === null
-              ? m.attendees_count({ registered: event.registeredCount })
-              : m.attendees_count_of({
-                  registered: event.registeredCount,
-                  capacity: event.capacity,
-                })}
-          </p>
-          <output>{liveCount}</output>
-        </div>
-      </header>
-      {needsRefundCount > 0 ? (
-        <p className="text-sm font-medium">
-          {m.attendees_needs_refund_count({ count: needsRefundCount })}
-        </p>
-      ) : null}
-      {failed ? (
-        <Alert variant="destructive">
-          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
-        </Alert>
-      ) : null}
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="flex w-full max-w-sm flex-col gap-2">
-          <Label htmlFor="attendee-search">{m.attendees_search()}</Label>
-          <Input
-            ref={searchField}
-            id="attendee-search"
-            type="search"
-            placeholder={m.attendees_search_placeholder()}
-            maxLength={searchLimits.text}
-            value={searchBox.text}
-            onChange={(change) => searchBox.type(change.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="attendee-attendance">{m.attendees_attendance_filter()}</Label>
-          <NativeSelect
-            id="attendee-attendance"
-            value={attendance ?? 'all'}
-            onChange={(change) =>
-              show({
-                search: searchBox.takeText(),
-                attendance: attendanceFilters.find((filter) => filter === change.target.value),
-              })
-            }
-          >
-            <NativeSelectOption value="all">{m.attendees_attendance_all()}</NativeSelectOption>
-            {attendanceFilters.map((filter) => (
-              <NativeSelectOption key={filter} value={filter}>
-                {attendanceLabels[filter]()}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
+    <Card size="compact">
+      <CardHeader>
+        <CardTitle as="h2">{m.attendees_title()}</CardTitle>
+        <CardDescription>
+          <div className="flex flex-wrap gap-x-4">
+            <p>
+              {event.capacity === null
+                ? m.attendees_count({ registered: event.registeredCount })
+                : m.attendees_count_of({
+                    registered: event.registeredCount,
+                    capacity: event.capacity,
+                  })}
+            </p>
+            <output>{liveCount}</output>
+          </div>
+        </CardDescription>
         {canCheckIn ? (
-          <TicketScanner
-            key={event.id}
-            orgSlug={orgSlug}
-            code={shortCode}
-            timeZone={timeZone}
-            totals={liveCount}
-            onSearch={() => searchField.current?.focus()}
-          />
+          <CardAction>
+            <TicketScanner
+              key={event.id}
+              orgSlug={orgSlug}
+              code={shortCode}
+              timeZone={timeZone}
+              totals={liveCount}
+              onSearch={() => searchField.current?.focus()}
+            />
+          </CardAction>
         ) : null}
-      </div>
-      {registrations.isPending && !shown ? (
-        <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
-      ) : null}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {needsRefundCount > 0 ? (
+          <p className="text-sm font-medium">
+            {m.attendees_needs_refund_count({ count: needsRefundCount })}
+          </p>
+        ) : null}
+        {failed ? (
+          <Alert variant="destructive">
+            <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+          </Alert>
+        ) : null}
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="w-full sm:max-w-96">
+            <SearchInput
+              ref={searchField}
+              aria-label={m.attendees_search()}
+              placeholder={m.attendees_search_placeholder()}
+              maxLength={searchLimits.text}
+              value={searchBox.text}
+              onChange={(change) => searchBox.type(change.target.value)}
+            />
+          </div>
+          <div className="shrink-0">
+            <NativeSelect
+              aria-label={m.attendees_attendance_filter()}
+              value={attendance ?? 'all'}
+              onChange={(change) =>
+                show({
+                  search: searchBox.takeText(),
+                  attendance: attendanceFilters.find((filter) => filter === change.target.value),
+                })
+              }
+            >
+              <NativeSelectOption value="all">{m.attendees_attendance_all()}</NativeSelectOption>
+              {attendanceFilters.map((filter) => (
+                <NativeSelectOption key={filter} value={filter}>
+                  {attendanceLabels[filter]()}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        </div>
+        {registrations.isPending && !shown ? (
+          <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
+        ) : null}
+      </CardContent>
       {/* Outside the inert results, which assistive technology skips. */}
       <p aria-live="polite" className="sr-only">
         {outdated && !failed ? m.attendees_updating() : null}
       </p>
       <div
         inert={outdated}
-        className={outdated ? 'opacity-50 transition-opacity delay-200' : undefined}
+        // The last row ends at the Card's bottom edge.
+        className={`last:-mb-(--card-y) last:overflow-hidden last:rounded-b-lg ${outdated ? 'opacity-50 transition-opacity delay-200' : ''}`}
       >
         {shown && data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="px-(--card-x) pb-(--card-y) text-sm text-muted-foreground">
             {shown.search
               ? m.attendees_search_empty({ search: shown.search })
               : shown.attendance
@@ -304,12 +283,12 @@ export function AttendeeList({
           </p>
         ) : null}
         {data.length ? (
-          <Table>
+          <Table layout="card">
             <TableHeader>
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
                   {group.headers.map((header) => (
-                    <TableHead key={header.id}>
+                    <TableHead key={header.id} className={columnLayout[header.id]?.head}>
                       {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                     </TableHead>
                   ))}
@@ -320,7 +299,7 @@ export function AttendeeList({
               {table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getAllCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} className={columnLayout[cell.column.id]?.cell}>
                       <table.FlexRender cell={cell} />
                     </TableCell>
                   ))}
@@ -330,8 +309,82 @@ export function AttendeeList({
           </Table>
         ) : null}
       </div>
-      <LoadMore query={registrations} />
-    </section>
+      {registrations.hasNextPage ? (
+        <div className="flex justify-center">
+          <LoadMore query={registrations} />
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
+/** Who the seat is for, how to reach them, and its Buyer unless they hold it. */
+function Who({ attendee }: { attendee: Attendee }) {
+  const cancelled = attendee.status === 'cancelled'
+  return (
+    <>
+      <p className={`font-semibold ${cancelled ? 'text-muted-foreground line-through' : ''}`}>
+        {attendeeName(attendee)}
+      </p>
+      {attendee.email ? (
+        <p className="text-muted-foreground">
+          <span className="sr-only">{m.attendees_email()} </span>
+          {attendee.email}
+        </p>
+      ) : null}
+      {attendee.buyer ? (
+        <p className="text-muted-foreground">{m.attendees_buyer(attendee.buyer)}</p>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * A seat's status, whether its Attendee claimed it, and where its payment stands after refunds.
+ * Only owners and admins get `paymentUrl` and `invoiceUrl`, so only they see the links.
+ */
+function Standing({ attendee, currency }: { attendee: Attendee; currency: Event['currency'] }) {
+  const name = attendeeName(attendee)
+  const { payment, paymentUrl, invoiceUrl, checkCreditNote } = attendee
+  const status = attendeeStatus(attendee)
+  // The status says Paid already.
+  const standing =
+    status === 'paid' && payment?.status === 'paid' ? null : paymentLabel(payment, currency)
+
+  return (
+    <div className="flex flex-col items-start gap-1 text-muted-foreground max-lg:max-w-40 max-lg:items-end max-lg:text-right">
+      <StatusText variant={status} />
+      <p>{'unclaimed' in attendee ? m.attendees_unclaimed() : m.attendees_claimed()}</p>
+      {standing ? (
+        <p>
+          <span className="sr-only">{m.attendees_payment()} </span>
+          {standing}
+        </p>
+      ) : null}
+      {payment?.status === 'needs_refund' && paymentUrl ? (
+        <a
+          href={paymentUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={m.attendees_payment_open_in_stripe_label({ name })}
+          className="text-foreground underline"
+        >
+          {m.attendees_payment_open_in_stripe()}
+        </a>
+      ) : null}
+      {checkCreditNote ? <p>{m.attendees_payment_check_credit_note()}</p> : null}
+      {checkCreditNote && invoiceUrl ? (
+        <a
+          href={invoiceUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={m.attendees_payment_open_invoice_label({ name })}
+          className="text-foreground underline"
+        >
+          {m.attendees_payment_open_invoice()}
+        </a>
+      ) : null}
+    </div>
   )
 }
 
@@ -348,7 +401,7 @@ function useRefreshSeats(orgSlug: string, code: string) {
 /**
  * A seat's Check-in time in the Event's time zone with Undo while the seat is active, or Check
  * in while the Event admits Check-ins, with the refusal of the last attempt. Every Member checks
- * seats in; `canCancel` adds Cancel to an active seat not checked in.
+ * seats in; `canCancel` adds a menu with Cancel to an active seat not checked in.
  */
 function SeatActions({
   orgSlug,
@@ -376,10 +429,13 @@ function SeatActions({
   const failed = errorMessage(checkIn.error ?? undo.error)
 
   return (
-    <div className="flex max-w-48 flex-col items-start gap-2 text-sm whitespace-normal">
+    <div className="flex flex-col items-end gap-2">
       {checkedInAt ? (
-        <div>
-          <p>{m.attendees_checked_in_at({ time: formatInZone(checkedInAt, timeZone) })}</p>
+        <div className="text-right max-lg:max-w-40">
+          <p className="font-semibold text-success">
+            <Check aria-hidden className="mr-1 inline size-4" />
+            {m.attendees_checked_in_at({ time: formatInZone(checkedInAt, timeZone) })}
+          </p>
           {checkIn.data?.alreadyCheckedIn ? (
             <p className="text-muted-foreground">{m.attendees_already_checked_in()}</p>
           ) : null}
@@ -388,11 +444,10 @@ function SeatActions({
           ) : null}
         </div>
       ) : null}
-      <div className="flex flex-wrap gap-2 whitespace-nowrap">
+      <div className="flex items-center gap-1">
         {checkedInAt && active ? (
           <Button
-            variant="outline"
-            size="sm"
+            variant="ghost"
             disabled={pending}
             aria-label={m.attendees_undo_check_in_label({ name })}
             onClick={() => {
@@ -406,7 +461,6 @@ function SeatActions({
         {!checkedInAt && active && checkInOpen ? (
           <Button
             variant="outline"
-            size="sm"
             disabled={pending}
             aria-label={m.attendees_check_in_label({ name })}
             onClick={() => {
@@ -418,7 +472,7 @@ function SeatActions({
           </Button>
         ) : null}
         {canCancel && !checkedInAt && canCancelAttendee(status) ? (
-          <CancelAttendee orgSlug={orgSlug} code={code} attendee={attendee} />
+          <AttendeeMenu orgSlug={orgSlug} code={code} attendee={attendee} />
         ) : null}
       </div>
       {failed ? (
@@ -431,11 +485,11 @@ function SeatActions({
 }
 
 /**
- * Cancels one attendee's Registration once the organizer confirms, saying whom it emails:
- * the Attendee of a named ticket, else its Buyer. For a paid one the confirm says to refund
- * in Stripe and links to the payment there.
+ * An attendee's menu, which cancels their Registration once the organizer confirms, saying whom
+ * it emails: the Attendee of a named ticket, else its Buyer. For a paid one the confirm says to
+ * refund in Stripe and links to the payment there.
  */
-function CancelAttendee({
+function AttendeeMenu({
   orgSlug,
   code,
   attendee,
@@ -446,6 +500,7 @@ function CancelAttendee({
 }) {
   const name = attendeeName(attendee)
   const queryClient = useQueryClient()
+  const [confirming, setConfirming] = useState(false)
   const cancel = useMutation(
     orpc.event.cancelAttendeeRegistration.mutationOptions({
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
@@ -459,39 +514,44 @@ function CancelAttendee({
   )
 
   return (
-    <ConfirmCancel
-      trigger={
-        <Button variant="outline" size="sm" aria-label={m.attendees_cancel_label({ name })}>
-          {m.attendees_cancel()}
-        </Button>
-      }
-      title={m.attendees_cancel_title({ name })}
-      description={[
-        attendee.email
-          ? m.attendees_cancel_description({ name, email: attendee.email })
-          : attendee.buyer
-            ? m.attendees_cancel_buyer(attendee.buyer)
-            : null,
-        attendee.priceCents > 0 ? m.attendees_cancel_refund({ name }) : m.attendees_cancel_free(),
-      ].filter((paragraph) => paragraph !== null)}
-      keepLabel={m.attendees_cancel_keep()}
-      confirmLabel={m.attendees_cancel_confirm()}
-      pendingLabel={m.attendees_cancelling()}
-      mutation={cancel}
-      onConfirm={(close) =>
-        cancel.mutate({ orgSlug, code, registrationId: attendee.id }, { onSuccess: close })
-      }
-    >
-      {attendee.paymentUrl ? (
-        <a
-          href={attendee.paymentUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-sm underline"
-        >
-          {m.attendees_cancel_open_payment()}
-        </a>
-      ) : null}
-    </ConfirmCancel>
+    <>
+      <Menu label={m.menu_label({ name })}>
+        <MenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+          <X aria-hidden />
+          {m.attendees_cancel_confirm()}
+        </MenuItem>
+      </Menu>
+      <ConfirmCancelDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={m.attendees_cancel_title({ name })}
+        description={[
+          attendee.email
+            ? m.attendees_cancel_description({ name, email: attendee.email })
+            : attendee.buyer
+              ? m.attendees_cancel_buyer(attendee.buyer)
+              : null,
+          attendee.priceCents > 0 ? m.attendees_cancel_refund({ name }) : m.attendees_cancel_free(),
+        ].filter((paragraph) => paragraph !== null)}
+        keepLabel={m.attendees_cancel_keep()}
+        confirmLabel={m.attendees_cancel_confirm()}
+        pendingLabel={m.attendees_cancelling()}
+        mutation={cancel}
+        onConfirm={(close) =>
+          cancel.mutate({ orgSlug, code, registrationId: attendee.id }, { onSuccess: close })
+        }
+      >
+        {attendee.paymentUrl ? (
+          <a
+            href={attendee.paymentUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm underline"
+          >
+            {m.attendees_cancel_open_payment()}
+          </a>
+        ) : null}
+      </ConfirmCancelDialog>
+    </>
   )
 }
