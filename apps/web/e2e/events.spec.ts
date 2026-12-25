@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
   addMember,
@@ -7,7 +8,9 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { eventCard } from './event-card'
 import { expect, test } from './fixtures'
+import { fitsViewport } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -22,6 +25,12 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await shot('no-events')
 
   await page.getByRole('link', { name: 'New Event' }).click()
+  await expect(eventCard(page, 'About').getByRole('textbox')).toHaveCount(3)
+  await expect(eventCard(page, 'When').getByLabel(/^(Starts|Ends|Time zone)$/)).toHaveCount(3)
+  await expect(eventCard(page, 'Where').getByLabel(/^(Location|Venue|Address)$/)).toHaveCount(3)
+  await expect(eventCard(page, 'Tickets').getByLabel(/^(Currency|Name every ticket)$/)).toHaveCount(
+    2,
+  )
   await page.getByLabel('Title').fill('Tech Summit')
   await page.getByLabel('Category').fill('Conference')
   await page.getByLabel('Description').fill('Talks and workshops.')
@@ -54,6 +63,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
   await expect(page.getByLabel('Category')).toHaveValue('Conference')
   await expect(named).toBeChecked()
+  await expect(eventCard(page)).toHaveText([/^About/, /^When/, /^Where/, /^Tickets/])
   await shot('created')
   await named.uncheck()
   await page.getByLabel('Category').clear()
@@ -80,6 +90,84 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await shot('listed')
 })
 
+test('an owner creates an Event with a Speaker and a Session on a phone by keyboard alone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const { keyboard } = page
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  /** Tabs to the control labelled `name` in `scope`; a date and time field takes several Tabs. */
+  const tabTo = async (name: string, scope: Page | Locator = page) => {
+    const control = scope.getByLabel(name, { exact: true }).or(scope.getByRole('button', { name }))
+    for (let press = 0; press < 40; press++) {
+      if (await control.first().evaluate((el) => el === document.activeElement)) return
+      await keyboard.press('Tab')
+    }
+    await expect(control.first()).toBeFocused()
+  }
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
+  await tabTo('Title')
+  await keyboard.press('Enter')
+  await expect(page.getByLabel('Title')).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByLabel('Title')).toHaveAccessibleDescription(/title/i)
+  await fitsViewport(page)
+  await shot('refused')
+  await keyboard.type('Tech Summit')
+  await tabTo('Starts')
+  await keyboard.type('05202099')
+  await keyboard.press('Tab')
+  await keyboard.type('0900AM')
+  await tabTo('Ends')
+  await keyboard.type('05202099')
+  await keyboard.press('Tab')
+  await keyboard.type('0500PM')
+  await tabTo('Location')
+  await keyboard.type('Online')
+  await tabTo('Join link')
+  await keyboard.type('https://meet.example.com/summit')
+  await tabTo('Name every ticket')
+  await keyboard.press('Space')
+  await expect(page.getByLabel('Name every ticket')).toBeChecked()
+  await tabTo('Next')
+  await keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/media$/)
+  await fitsViewport(page)
+
+  await gotoHydrated(page, page.url().replace(/media$/, 'speakers'))
+  await tabTo('Add Speaker')
+  await keyboard.press('Enter')
+  await tabTo('Name', dialog)
+  await keyboard.type('Ada Lovelace')
+  await fitsViewport(page)
+  await tabTo('Save Speaker', dialog)
+  await keyboard.press('Enter')
+  await expect(page.getByRole('listitem')).toContainText('Ada Lovelace')
+  await fitsViewport(page)
+  await shot('speaker')
+
+  await gotoHydrated(page, page.url().replace(/speakers$/, 'agenda'))
+  await tabTo('Add Session')
+  await keyboard.press('Enter')
+  await tabTo('Title', dialog)
+  await keyboard.type('Opening keynote')
+  await tabTo('Starts', dialog)
+  await keyboard.type('1000AM')
+  await tabTo('Ends', dialog)
+  await keyboard.type('1100AM')
+  await tabTo('Ada Lovelace', dialog)
+  await keyboard.press('Space')
+  await fitsViewport(page)
+  await tabTo('Save Session', dialog)
+  await keyboard.press('Enter')
+  await expect(page.getByRole('listitem')).toContainText('Ada Lovelace')
+  await fitsViewport(page)
+  await shot('session')
+})
+
 test('staff see an Event but cannot change it', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -99,6 +187,10 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
+  await expect(eventCard(page, 'About')).toContainText('No description.')
+  await expect(eventCard(page, 'When')).toContainText('Europe/Athens')
+  await expect(eventCard(page, 'Where')).toContainText('Vasilissis Sofias, Athens')
+  await expect(eventCard(page, 'Tickets')).toContainText('EUR')
   await shot('read-only')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/an-old-title-${shortCodeOf(slug)}`)

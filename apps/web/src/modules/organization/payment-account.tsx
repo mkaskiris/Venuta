@@ -5,9 +5,9 @@ import { type ReactNode, useId, useState } from 'react'
 import { canManagePayments } from '#/auth/roles'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { PageSection } from '#/components/page-section'
+import { Field } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { errorMessage } from '#/lib/orpc-errors'
 import { paymentAccountQuery } from '#/modules/organization/payment-account.queries'
@@ -245,26 +245,25 @@ function CountryForm({
         if (picked.success) onSubmit(picked.data)
       }}
     >
-      <Label htmlFor={`${id}-country`}>{m.payments_country()}</Label>
-      <NativeSelect
-        id={`${id}-country`}
-        value={country}
-        onChange={(event) => setCountry(event.target.value)}
-        required
-        aria-describedby={`${id}-hint`}
-      >
-        <NativeSelectOption value="" disabled>
-          {m.payments_country_pick()}
-        </NativeSelectOption>
-        {options.map(({ code, name }) => (
-          <NativeSelectOption key={code} value={code}>
-            {name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-        {m.payments_country_hint()}
-      </p>
+      <Field name={`${id}-country`} label={m.payments_country()} hint={m.payments_country_hint()}>
+        {(control) => (
+          <NativeSelect
+            {...control}
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
+            required
+          >
+            <NativeSelectOption value="" disabled>
+              {m.payments_country_pick()}
+            </NativeSelectOption>
+            {options.map(({ code, name }) => (
+              <NativeSelectOption key={code} value={code}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </Field>
       <Button type="submit" variant={variant} disabled={busy}>
         {busy ? m.payments_opening() : label}
       </Button>

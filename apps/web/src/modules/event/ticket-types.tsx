@@ -16,6 +16,7 @@ import {
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
+import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { CapacityBar } from '#/components/ui/capacity-bar'
@@ -38,10 +39,10 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
+import { textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
-import { TextField } from '#/modules/event/event-form'
 import { priceLabel } from '#/modules/event/price'
 import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
 import { orpc } from '#/orpc/client'
@@ -343,7 +344,7 @@ function TicketTypeForm({
       <form.Field name="name">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.ticket_types_field_name()}
             maxLength={ticketTypeLimits.name}
             required
@@ -353,7 +354,7 @@ function TicketTypeForm({
       <form.Field name="ticketDescription">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.events_field_description()}
             maxLength={ticketTypeLimits.description}
           />
@@ -362,7 +363,7 @@ function TicketTypeForm({
       <form.Field name="price">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.ticket_types_field_price({ currency: event.currency })}
             hint={m.ticket_types_field_price_hint()}
             inputMode="decimal"
@@ -373,7 +374,7 @@ function TicketTypeForm({
       <form.Field name="vatRate">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.ticket_types_field_vat_rate()}
             hint={m.ticket_types_field_vat_rate_hint()}
             inputMode="decimal"
@@ -384,7 +385,7 @@ function TicketTypeForm({
       <form.Field name="capacity">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.events_field_capacity()}
             hint={m.events_field_capacity_hint()}
             type="number"

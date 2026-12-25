@@ -1,14 +1,15 @@
 import { useForm } from '@tanstack/react-form'
 import { type Currency, currencies, eventLimits } from '@venuta/core/rules'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { Textarea } from '#/components/ui/textarea'
+import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import type { Event } from '#/modules/event/event.queries'
+import { EventCard } from '#/modules/event/event-card'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
 import { toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -165,7 +166,7 @@ export function useEventForm({
   return { form, defaultValues, defaultCurrency }
 }
 
-/** Creates or edits an Event. */
+/** Creates or edits an Event, in the cards its read-only details use. */
 export function EventForm({
   draft: { form, defaultValues, defaultCurrency },
   submitLabel,
@@ -204,103 +205,117 @@ export function EventForm({
         void form.handleSubmit()
       }}
     >
-      <form.Field name="title">
-        {(field) => (
-          <TextField
-            field={field}
-            label={m.events_field_title()}
-            maxLength={eventLimits.title}
-            required
-          />
-        )}
-      </form.Field>
-      <form.Field name="category">
-        {(field) => (
-          <TextField
-            field={field}
-            label={m.events_field_category()}
-            maxLength={eventLimits.category}
-          />
-        )}
-      </form.Field>
-      <form.Field name="description">
-        {(field) => (
-          <TextAreaField
-            field={field}
-            label={m.events_field_description()}
-            maxLength={eventLimits.description}
-          />
-        )}
-      </form.Field>
-      <div className="grid gap-4 border-t pt-4 md:grid-cols-3">
-        <form.Field name="startsAt">
-          {(field) => (
-            <TextField
-              field={field}
-              label={m.events_field_starts_at()}
-              hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
-              type="datetime-local"
-              required
-            />
-          )}
-        </form.Field>
-        <form.Field name="endsAt">
-          {(field) => (
-            <TextField
-              field={field}
-              label={m.events_field_ends_at()}
-              type="datetime-local"
-              required
-            />
-          )}
-        </form.Field>
-        <form.Field name="timeZone">
-          {(field) => (
-            <Field field={field} label={m.events_field_time_zone()}>
-              {(control) => (
-                <NativeSelect
-                  {...control}
-                  value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                >
-                  {(timeZones.includes(field.state.value)
-                    ? timeZones
-                    : [field.state.value, ...timeZones]
-                  ).map((zone) => (
-                    <NativeSelectOption key={zone} value={zone}>
-                      {zone}
+      <EventCard title={m.events_group_about()}>
+        <EventFields>
+          <div className="md:col-span-full">
+            <form.Field name="title">
+              {(field) => (
+                <TextField
+                  {...textFieldProps(field)}
+                  label={m.events_field_title()}
+                  maxLength={eventLimits.title}
+                  required
+                />
+              )}
+            </form.Field>
+          </div>
+          <form.Field name="category">
+            {(field) => (
+              <TextField
+                {...textFieldProps(field)}
+                label={m.events_field_category()}
+                maxLength={eventLimits.category}
+              />
+            )}
+          </form.Field>
+          <div className="md:col-span-full">
+            <form.Field name="description">
+              {(field) => (
+                <TextAreaField
+                  {...textFieldProps(field)}
+                  label={m.events_field_description()}
+                  maxLength={eventLimits.description}
+                />
+              )}
+            </form.Field>
+          </div>
+        </EventFields>
+      </EventCard>
+      <EventCard title={m.events_group_when()}>
+        <EventFields>
+          <form.Field name="startsAt">
+            {(field) => (
+              <TextField
+                {...textFieldProps(field)}
+                label={m.events_field_starts_at()}
+                hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
+                type="datetime-local"
+                required
+              />
+            )}
+          </form.Field>
+          <form.Field name="endsAt">
+            {(field) => (
+              <TextField
+                {...textFieldProps(field)}
+                label={m.events_field_ends_at()}
+                type="datetime-local"
+                required
+              />
+            )}
+          </form.Field>
+          <form.Field name="timeZone">
+            {(field) => (
+              <Field {...fieldProps(field)} label={m.events_field_time_zone()}>
+                {(control) => (
+                  <NativeSelect
+                    fullWidth
+                    onBlur={field.handleBlur}
+                    {...control}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  >
+                    {(timeZones.includes(field.state.value)
+                      ? timeZones
+                      : [field.state.value, ...timeZones]
+                    ).map((zone) => (
+                      <NativeSelectOption key={zone} value={zone}>
+                        {zone}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+            )}
+          </form.Field>
+        </EventFields>
+      </EventCard>
+      <EventCard title={m.events_group_where()}>
+        <EventFields>
+          <form.Field name="locationKind">
+            {(field) => (
+              <Field {...fieldProps(field)} label={m.events_field_location()}>
+                {(control) => (
+                  <NativeSelect
+                    fullWidth
+                    onBlur={field.handleBlur}
+                    {...control}
+                    value={field.state.value}
+                    onChange={(e) =>
+                      field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
+                    }
+                  >
+                    <NativeSelectOption value="in_person">
+                      {m.events_location_in_person()}
                     </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-            </Field>
-          )}
-        </form.Field>
-      </div>
-      <div className="grid gap-4 border-t pt-4 sm:grid-cols-[auto_1fr]">
-        <form.Field name="locationKind">
-          {(field) => (
-            <Field field={field} label={m.events_field_location()}>
-              {(control) => (
-                <NativeSelect
-                  {...control}
-                  value={field.state.value}
-                  onChange={(e) =>
-                    field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
-                  }
-                >
-                  <NativeSelectOption value="in_person">
-                    {m.events_location_in_person()}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="online">
-                    {m.events_location_online()}
-                  </NativeSelectOption>
-                </NativeSelect>
-              )}
-            </Field>
-          )}
-        </form.Field>
-        <div className="min-w-0 space-y-4">
+                    <NativeSelectOption value="online">
+                      {m.events_location_online()}
+                    </NativeSelectOption>
+                  </NativeSelect>
+                )}
+              </Field>
+            )}
+          </form.Field>
           <form.Subscribe selector={(state) => state.values.locationKind}>
             {(locationKind) =>
               locationKind === 'in_person' ? (
@@ -308,95 +323,110 @@ export function EventForm({
                   <form.Field name="venueName">
                     {(field) => (
                       <TextField
-                        field={field}
+                        {...textFieldProps(field)}
                         label={m.events_field_venue_name()}
                         maxLength={eventLimits.venueName}
                         required
                       />
                     )}
                   </form.Field>
-                  <form.Field name="address">
+                  <div className="md:col-span-full">
+                    <form.Field name="address">
+                      {(field) => (
+                        <TextAreaField
+                          {...textFieldProps(field)}
+                          label={m.events_field_address()}
+                          maxLength={eventLimits.address}
+                          required
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                </>
+              ) : (
+                <div className="md:col-span-2">
+                  <form.Field name="url">
                     {(field) => (
-                      <TextAreaField
-                        field={field}
-                        label={m.events_field_address()}
-                        maxLength={eventLimits.address}
+                      <TextField
+                        {...textFieldProps(field)}
+                        label={m.events_field_url()}
+                        type="url"
+                        maxLength={eventLimits.url}
                         required
                       />
                     )}
                   </form.Field>
-                </>
-              ) : (
-                <form.Field name="url">
-                  {(field) => (
-                    <TextField
-                      field={field}
-                      label={m.events_field_url()}
-                      type="url"
-                      maxLength={eventLimits.url}
-                      required
-                    />
-                  )}
-                </form.Field>
+                </div>
               )
             }
           </form.Subscribe>
-        </div>
-      </div>
-      <div className="border-t pt-4">
-        <form.Field name="currency">
-          {(field) => (
-            <Field
-              field={field}
-              label={m.events_field_currency()}
-              hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
-            >
-              {(control) => (
-                <NativeSelect
-                  {...control}
-                  value={field.state.value || defaultCurrency}
-                  disabled={currencyLocked}
-                  onChange={(e) => {
-                    const chosen = currencies.find((code) => code === e.target.value)
-                    if (chosen) field.handleChange(chosen)
-                  }}
-                >
-                  {currencies.map((code) => (
-                    <NativeSelectOption key={code} value={code}>
-                      {code}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+        </EventFields>
+      </EventCard>
+      <EventCard title={m.events_section_tickets()}>
+        <EventFields>
+          <form.Field name="currency">
+            {(field) => (
+              <Field
+                {...fieldProps(field)}
+                label={m.events_field_currency()}
+                hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
+              >
+                {(control) => (
+                  <NativeSelect
+                    fullWidth
+                    onBlur={field.handleBlur}
+                    {...control}
+                    value={field.state.value || defaultCurrency}
+                    disabled={currencyLocked}
+                    onChange={(e) => {
+                      const chosen = currencies.find((code) => code === e.target.value)
+                      if (chosen) field.handleChange(chosen)
+                    }}
+                  >
+                    {currencies.map((code) => (
+                      <NativeSelectOption key={code} value={code}>
+                        {code}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+            )}
+          </form.Field>
+          {accountCurrency ? (
+            <form.Subscribe selector={(state) => state.values.currency || defaultCurrency}>
+              {(chosen) =>
+                chosen === accountCurrency ? null : (
+                  <div className="md:col-span-full">
+                    <Alert>
+                      <AlertDescription>
+                        {m.events_currency_fee_warning({
+                          account: accountCurrency,
+                          currency: chosen,
+                        })}
+                      </AlertDescription>
+                    </Alert>
+                  </div>
+                )
+              }
+            </form.Subscribe>
+          ) : null}
+          <div className="md:col-span-full">
+            <form.Field name="namedTickets">
+              {(field) => (
+                <Label>
+                  <input
+                    type="checkbox"
+                    checked={field.state.value}
+                    onChange={(change) => field.handleChange(change.target.checked)}
+                  />
+                  {m.events_named_tickets()}
+                </Label>
               )}
-            </Field>
-          )}
-        </form.Field>
-      </div>
-      {accountCurrency ? (
-        <form.Subscribe selector={(state) => state.values.currency || defaultCurrency}>
-          {(chosen) =>
-            chosen === accountCurrency ? null : (
-              <Alert>
-                <AlertDescription>
-                  {m.events_currency_fee_warning({ account: accountCurrency, currency: chosen })}
-                </AlertDescription>
-              </Alert>
-            )
-          }
-        </form.Subscribe>
-      ) : null}
-      <form.Field name="namedTickets">
-        {(field) => (
-          <Label>
-            <input
-              type="checkbox"
-              checked={field.state.value}
-              onChange={(change) => field.handleChange(change.target.checked)}
-            />
-            {m.events_named_tickets()}
-          </Label>
-        )}
-      </form.Field>
+            </form.Field>
+          </div>
+        </EventFields>
+      </EventCard>
       {registeredCount > 0 ? (
         <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
           {(changed) =>
@@ -420,108 +450,16 @@ export function EventForm({
           ) : null
         }}
       </form.Subscribe>
-      <Button type="submit" disabled={pending || disabled}>
-        {pending ? pendingLabel : submitLabel}
-      </Button>
+      <div className="grid sm:justify-start">
+        <Button type="submit" disabled={pending || disabled}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+      </div>
     </form>
   )
 }
 
-/** What the helpers below read of a TanStack Form field holding a `TValue`. */
-interface FormField<TValue> {
-  name: string
-  state: { value: TValue; meta: { errors: readonly unknown[] } }
-  handleChange: (value: TValue) => void
-  handleBlur: () => void
-}
-
-/** The props a control needs to belong to its label, hint and error. */
-type ControlProps = {
-  id: string
-  name: string
-  onBlur: () => void
-  'aria-invalid': true | undefined
-  'aria-describedby': string | undefined
-}
-
-/** A label, the control `children` renders, an optional hint and the field's first error. */
-export function Field({
-  field,
-  label,
-  hint,
-  children,
-}: {
-  field: Omit<FormField<unknown>, 'handleChange'>
-  label: string
-  hint?: string | undefined
-  children: (control: ControlProps) => ReactNode
-}) {
-  const [error] = field.state.meta.errors
-  const hintId = `${field.name}-hint`
-  const errorId = `${field.name}-error`
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ')
-  return (
-    <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={field.name}>{label}</Label>
-      {children({
-        id: field.name,
-        name: field.name,
-        onBlur: field.handleBlur,
-        'aria-invalid': error ? true : undefined,
-        'aria-describedby': describedBy || undefined,
-      })}
-      {hint ? (
-        <p id={hintId} className="text-sm text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={errorId} className="text-sm text-destructive">
-          {String(error)}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-type FieldLabels = { field: FormField<string>; label: string; hint?: string }
-
-export function TextField({
-  field,
-  label,
-  hint,
-  ...props
-}: FieldLabels & ComponentProps<typeof Input>) {
-  return (
-    <Field field={field} label={label} hint={hint}>
-      {(control) => (
-        <Input
-          {...control}
-          {...props}
-          value={field.state.value}
-          onChange={(e) => field.handleChange(e.target.value)}
-        />
-      )}
-    </Field>
-  )
-}
-
-export function TextAreaField({
-  field,
-  label,
-  hint,
-  ...props
-}: FieldLabels & ComponentProps<typeof Textarea>) {
-  return (
-    <Field field={field} label={label} hint={hint}>
-      {(control) => (
-        <Textarea
-          {...control}
-          {...props}
-          value={field.state.value}
-          onChange={(e) => field.handleChange(e.target.value)}
-        />
-      )}
-    </Field>
-  )
+/** A card's fields, three to a row on a wide screen. */
+function EventFields({ children }: { children: ReactNode }) {
+  return <div className="grid items-start gap-4 md:grid-cols-3">{children}</div>
 }

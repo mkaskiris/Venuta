@@ -2,10 +2,22 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { Session } from '@venuta/core'
 import { type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
+import { Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardRow,
+  CardRows,
+  CardTitle,
+} from '#/components/ui/card'
 import {
   Dialog,
   DialogClose,
@@ -17,6 +29,7 @@ import {
 } from '#/components/ui/dialog'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { byDay, dayLabel, daysToChoose, sessionTimes } from '#/modules/event/agenda-days'
@@ -29,7 +42,6 @@ import {
   sessionsQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'
-import { Field, TextAreaField, TextField } from '#/modules/event/event-form'
 import { ConflictAlert, type EventWriter, isConflict } from '#/modules/event/event-writer'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -63,35 +75,44 @@ export function Agenda({
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h2 className="text-2xl">{m.agenda_title()}</h2>
-          {readOnly ? <p className="text-sm text-muted-foreground">{readOnly}</p> : null}
-        </div>
-        {readOnly ? null : (
-          <SessionDialog
-            orgSlug={orgSlug}
-            event={event}
-            speakers={speakers}
-            trigger={<Button variant="outline">{m.agenda_add()}</Button>}
-          />
-        )}
-      </header>
-      {readOnly ? (
-        <p>{shownText}</p>
-      ) : (
-        <AgendaVisibility key={reloads} {...writer} text={shownText} />
-      )}
-      {sessions.length ? (
-        byDay(sessions).map(({ day, sessions }) => (
-          <section key={day} className="space-y-2">
-            <h3 className="font-semibold">{dayLabel(event, day, 'long')}</h3>
-            <ul className="divide-y border-y">
-              {sessions.map((session) => (
-                <li
-                  key={session.id}
-                  className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3 wrap-anywhere"
-                >
+      <Card size="compact">
+        <CardHeader>
+          <CardTitle as="h2">{m.agenda_title()}</CardTitle>
+          {readOnly ? <CardDescription>{readOnly}</CardDescription> : null}
+          {readOnly ? null : (
+            <CardAction>
+              <SessionDialog
+                orgSlug={orgSlug}
+                event={event}
+                speakers={speakers}
+                trigger={
+                  <Button>
+                    <Plus aria-hidden />
+                    {m.agenda_add()}
+                  </Button>
+                }
+              />
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {readOnly ? (
+            <p>{shownText}</p>
+          ) : (
+            <AgendaVisibility key={reloads} {...writer} text={shownText} />
+          )}
+          {sessions.length ? null : <p className="text-muted-foreground">{m.agenda_none()}</p>}
+        </CardContent>
+      </Card>
+      {byDay(sessions).map(({ day, sessions }) => (
+        <Card key={day} size="compact">
+          <CardHeader>
+            <CardTitle as="h3">{dayLabel(event, day, 'long')}</CardTitle>
+          </CardHeader>
+          <CardRows>
+            {sessions.map((session) => (
+              <li key={session.id}>
+                <CardRow className="flex-wrap wrap-anywhere">
                   <SessionSummary session={session} withDescription={readOnly !== null} />
                   {readOnly ? null : (
                     <div className="flex gap-2">
@@ -114,14 +135,12 @@ export function Agenda({
                       <DeleteSession orgSlug={orgSlug} event={event} session={session} />
                     </div>
                   )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      ) : (
-        <p className="border-y py-6 text-muted-foreground">{m.agenda_none()}</p>
-      )}
+                </CardRow>
+              </li>
+            ))}
+          </CardRows>
+        </Card>
+      ))}
     </section>
   )
 }
@@ -161,10 +180,10 @@ function AgendaVisibility({
   const error = errorMessage(change.error)
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p>{text}</p>
         <Button
-          variant={shown ? 'outline' : 'default'}
+          variant="outline"
           disabled={writing}
           onClick={() => change.mutate({ orgSlug, code, version, shown: !shown })}
         >
@@ -413,7 +432,7 @@ function SessionForm({
       <form.Field name="title">
         {(field) => (
           <TextField
-            field={field}
+            {...textFieldProps(field)}
             label={m.agenda_field_title()}
             maxLength={sessionLimits.title}
             required
@@ -422,10 +441,11 @@ function SessionForm({
       </form.Field>
       <form.Field name="day">
         {(field) => (
-          <Field field={field} label={m.agenda_field_day()}>
+          <Field {...fieldProps(field)} label={m.agenda_field_day()}>
             {(control) => (
               <NativeSelect
                 {...control}
+                onBlur={field.handleBlur}
                 value={field.state.value}
                 onChange={(e) => field.handleChange(Number(e.target.value))}
               >
@@ -442,13 +462,18 @@ function SessionForm({
       <div className="grid grid-cols-2 gap-4">
         <form.Field name="startsAt">
           {(field) => (
-            <TextField field={field} label={m.agenda_field_starts_at()} type="time" required />
+            <TextField
+              {...textFieldProps(field)}
+              label={m.agenda_field_starts_at()}
+              type="time"
+              required
+            />
           )}
         </form.Field>
         <form.Field name="endsAt">
           {(field) => (
             <TextField
-              field={field}
+              {...textFieldProps(field)}
               label={m.agenda_field_ends_at()}
               hint={m.agenda_field_ends_at_hint()}
               type="time"
@@ -459,7 +484,11 @@ function SessionForm({
       </div>
       <form.Field name="room">
         {(field) => (
-          <TextField field={field} label={m.agenda_field_room()} maxLength={sessionLimits.room} />
+          <TextField
+            {...textFieldProps(field)}
+            label={m.agenda_field_room()}
+            maxLength={sessionLimits.room}
+          />
         )}
       </form.Field>
       <form.Field name="speakers">
@@ -474,7 +503,7 @@ function SessionForm({
       <form.Field name="description">
         {(field) => (
           <TextAreaField
-            field={field}
+            {...textFieldProps(field)}
             label={m.agenda_field_description()}
             maxLength={sessionLimits.description}
           />

@@ -11,9 +11,9 @@ import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
 import { EmailField } from '#/components/email-field'
 import { LoadMore } from '#/components/load-more'
 import { PageHeader, PageSection } from '#/components/page-section'
+import { Field } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import {
@@ -206,16 +206,17 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
           pendingLabel={m.members_inviting()}
         >
           <EmailField name="email" label={m.members_email()} autoComplete="off" required />
-          <div className="space-y-2">
-            <Label htmlFor="role">{m.members_role()}</Label>
-            <NativeSelect id="role" name="role" defaultValue="staff">
-              {invitableRoles.map((role) => (
-                <NativeSelectOption key={role} value={role}>
-                  {roleLabel(role)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
+          <Field name="role" label={m.members_role()}>
+            {(control) => (
+              <NativeSelect {...control} defaultValue="staff">
+                {invitableRoles.map((role) => (
+                  <NativeSelectOption key={role} value={role}>
+                    {roleLabel(role)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
         </AuthForm>
         {invited ? (
           <output className="block text-sm text-muted-foreground">
