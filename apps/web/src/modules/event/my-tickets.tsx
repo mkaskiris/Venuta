@@ -234,6 +234,20 @@ function FrontEvent({
       : undefined
   const tickets = details?.tickets ?? []
   const withCode = tickets.filter(tokenOf)
+  const newTickets =
+    atDoor && codes.data
+      ? tickets
+          .filter(
+            (ticket) => !ticket.cancelled && (ticket.own || !ticket.claimed) && !tokenOf(ticket),
+          )
+          .map(({ id }) => id)
+          .join()
+      : ''
+  const { refetch } = codes
+  // Tickets can arrive after the codes did, such as when a payment is confirmed.
+  useEffect(() => {
+    if (newTickets) void refetch()
+  }, [newTickets, refetch])
   const viewed = view?.code === code ? view : null
   const shown =
     withCode.find(({ id }) => id === viewed?.ticketId) ??
@@ -339,7 +353,7 @@ function FrontEvent({
             ) : null
           }
         >
-          {codes.isError && !codes.data ? (
+          {codes.isError && (!codes.data || newTickets) ? (
             <Alert variant="destructive">
               <AlertDescription>
                 <p>{m.my_tickets_codes_failed()}</p>
