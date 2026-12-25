@@ -134,7 +134,9 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Sta
         : viewer
           ? 'details'
           : 'signIn'
-  const isLast = step === 'details' || (step === 'tickets' && !!viewer && !event.namedTickets)
+  const isLast =
+    step === 'details' ||
+    (step === 'tickets' && !!viewer && !event.namedTickets && !signIn.signingUp)
 
   const registerError = errorMessage(register.error)
   const error = repriced.length

@@ -199,12 +199,16 @@ test('a Person who forgot their password while buying can reset it, with the Eve
   await shot('reset-password')
 })
 
-for (const choice of ['a password', 'no password'] as const) {
-  test(`a visitor signs up with ${choice} while buying and is named on their ticket`, async ({
+for (const { choice, namedTickets } of [
+  { choice: 'a password', namedTickets: true },
+  { choice: 'no password', namedTickets: false },
+]) {
+  const tickets = namedTickets ? 'named' : 'unnamed'
+  test(`a visitor signs up with ${choice} while buying ${tickets} tickets and goes on`, async ({
     page,
     request,
   }) => {
-    const slug = await summit(request, { namedTickets: true })
+    const slug = await summit(request, { namedTickets })
     const address = newEmail()
     const shot = screenshots(page)
     if (choice === 'a password') await page.setViewportSize(phone)
@@ -237,12 +241,15 @@ for (const choice of ['a password', 'no password'] as const) {
       await button(page, 'Not now').click()
     }
 
-    await expect(heading(page, "Who's coming?")).toBeFocused()
-    const ticket = page.getByRole('group', { name: 'Ticket 1 · Standard' })
-    await expect(ticket.getByLabel('Name')).toHaveValue('Grace Hopper')
-    await expect(ticket.getByLabel('Email')).toHaveValue(address)
+    await expect(heading(page, namedTickets ? "Who's coming?" : 'Almost done')).toBeFocused()
+    if (namedTickets) {
+      const ticket = page.getByRole('group', { name: 'Ticket 1 · Standard' })
+      await expect(ticket.getByLabel('Name')).toHaveValue('Grace Hopper')
+      await expect(ticket.getByLabel('Email')).toHaveValue(address)
+    }
+    await expect(button(page, 'Pay €95.00')).toBeEnabled()
     await settled(page)
-    await shot('named-on-the-ticket')
+    await shot('after-signing-up')
     if (choice === 'a password') await page.keyboard.press('Escape')
     await expect(signedInAs(page, 'Grace Hopper')).toBeVisible()
   })
