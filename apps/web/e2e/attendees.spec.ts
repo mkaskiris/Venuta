@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
   arrangePendingCheckout,
+  cancelTicket,
   checkIn,
   createEvent,
   createOrg,
@@ -670,11 +670,7 @@ test('an owner sees the refusal when a seat was cancelled after the list loaded'
   const row = page.getByRole('row', { name: /Ada Attendee/ })
   const checkIn = row.getByRole('button', { name: 'Check in Ada Attendee' })
   await expect(checkIn).toBeVisible()
-  const code = shortCodeOf(slug)
-  const viewer = await attendee.rpc<{ tickets: { id: string }[] }>('event/getTickets', { code })
-  const [ticket] = viewer.tickets
-  if (!ticket) throw new Error('No ticket')
-  await attendee.rpc('event/cancelRegistration', { code, registrationId: ticket.id })
+  await cancelTicket(attendee, slug)
 
   await checkIn.click()
 

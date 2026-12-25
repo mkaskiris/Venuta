@@ -187,7 +187,6 @@ export const event = {
       if (!published) throw new ORPCError('NOT_FOUND')
       // Someone may have bought them a ticket since they signed in.
       await claimWaitingTickets({ ...context, db }, context.person)
-      const { title, slug, shortCode, timeZone, startsAt, endsAt, location, status } = published
       const page = await listVisibleTickets(db, input.code, context.person.id, input.orderId)
       const listed = await listRegisteredEvents(db, context.person.id, {
         section: { shortCode: input.code },
@@ -195,17 +194,7 @@ export const event = {
       })
       const [item] = listed.items
       return {
-        event: {
-          title,
-          slug,
-          shortCode,
-          timeZone,
-          startsAt,
-          endsAt,
-          location,
-          status,
-          currency: published.currency,
-        },
+        event: { slug: published.slug, currency: published.currency },
         /** The Event as `listPersonal` lists it, or null when the Person has no ticket for it. */
         item: item ? withImageUrls(context, item, 'card') : null,
         ...page,

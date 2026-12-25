@@ -18,7 +18,7 @@ import { fitsViewport, settled } from './layout'
 import { codeFor } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
-import { stack, swipe } from './stack'
+import { drag, stack, swipe } from './stack'
 
 const desktop = { width: 1280, height: 900 }
 const phone = { width: 390, height: 844 }
@@ -80,12 +80,7 @@ test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   await settled(page)
   await shot('pressed-behind')
 
-  const box = await boxOf(stack(page))
-  const middle = { x: box.x + box.width / 2, y: box.y + 200 }
-  await page.mouse.move(middle.x, middle.y)
-  await page.mouse.down()
-  await page.mouse.move(middle.x - 60, middle.y, { steps: 4 })
-  await page.mouse.up()
+  await drag(page, 'left')
   await settled(page)
   await expectChosen(page, 'VIP')
   await panel(page).getByText('Student', { exact: true }).click()

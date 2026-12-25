@@ -28,7 +28,7 @@ import { emailTo, messagesTo } from './mailpit'
 import { scan } from './scan'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
-import { qrCode, stack, swipe } from './stack'
+import { drag, qrCode, stack, swipe } from './stack'
 
 test('a visitor signs in and returns to empty My tickets', async ({ page, request }) => {
   const person = await signedInPerson(request, 'Ada King')
@@ -203,7 +203,7 @@ test('cancelled tickets and Cancelled Events are listed below the stack, without
   await shot('cancelled-event')
 })
 
-/** Three upcoming Events of one Org, soonest last registered, each with one ticket of `person`. */
+/** Three upcoming Events of one Org, not registered in date order, each with one ticket of `person`. */
 async function threeUpcoming(person: ApiPerson, request: APIRequestContext) {
   const owner = await signedInPerson(request, 'Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -252,12 +252,7 @@ test('the stack has upcoming tickets, soonest first, and every way to move betwe
   await expect(page.getByText('Megaron')).toBeVisible()
   await shot('soonest')
 
-  const middle = await boxOf(stack(page))
-  const at = { x: middle.x + middle.width / 2, y: middle.y + 200 }
-  await page.mouse.move(at.x, at.y)
-  await page.mouse.down()
-  await page.mouse.move(at.x - 60, at.y, { steps: 4 })
-  await page.mouse.up()
+  await drag(page, 'left')
   await expectFront(page, 'Design Assembly')
   await settled(page)
   await expect(qrCode(page)).toHaveCount(0)
@@ -389,11 +384,7 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
   const hers = await scan(qrCode(page))
   await shot('guest-code')
   // Turned over, a swipe goes through the codes and not the Events.
-  const box = await boxOf(stack(page))
-  await page.mouse.move(box.x + 200, box.y + 200)
-  await page.mouse.down()
-  await page.mouse.move(box.x + 100, box.y + 200, { steps: 4 })
-  await page.mouse.up()
+  await drag(page, 'left')
   await expect(qrCode(page)).toHaveAccessibleName(/General admission, Your ticket$/)
   expect(await scan(qrCode(page))).not.toBe(hers)
 })
@@ -442,21 +433,24 @@ test('Events past the first page can be loaded, and one linked from there is in 
   page,
   request,
 }) => {
-  test.slow()
   const person = await signInPage(page, 'Ada King')
   const owner = await signedInPerson(request, 'Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const last = { title: '', slug: '' }
-  for (let day = 1; day <= 21; day++) {
+  async function eventOn(day: number) {
     const date = `2099-05-${String(day).padStart(2, '0')}`
-    last.title = `Day ${day}`
-    last.slug = await createEvent(owner, org, {
-      title: last.title,
+    const slug = await createEvent(owner, org, {
+      title: `Day ${day}`,
       startsAt: `${date}T09:00`,
       endsAt: `${date}T17:00`,
     })
-    await publishEvent(owner, org, last.slug)
-    await register(person, last.slug)
+    await publishEvent(owner, org, slug)
+    await register(person, slug)
+    return slug
+  }
+  const slugs: string[] = []
+  // A few at a time, so the server keeps up with the other tests.
+  for (let day = 1; day <= 21; day += 7) {
+    slugs.push(...(await Promise.all([0, 1, 2, 3, 4, 5, 6].map((more) => eventOn(day + more)))))
   }
   const shot = screenshots(page)
   await gotoHydrated(page, '/my-tickets')
@@ -466,8 +460,8 @@ test('Events past the first page can be loaded, and one linked from there is in 
   await expect(page.getByText('1 of 21')).toBeVisible()
   await expect(page.getByRole('link', { name: /^Day 21/ })).toBeVisible()
   await shot('loaded')
-  await gotoHydrated(page, `/my-tickets?event=${last.slug}`)
-  await expectFront(page, last.title)
+  await gotoHydrated(page, `/my-tickets?event=${slugs.at(-1)}`)
+  await expectFront(page, 'Day 21')
 })
 
 test.describe('on a 390px phone', () => {

@@ -21,3 +21,14 @@ export async function swipe(page: Page, to: 'left' | 'right') {
   await touch('touchEnd')
   await cdp.detach()
 }
+
+/** Drags sideways across the stack with the mouse. */
+export async function drag(page: Page, to: 'left' | 'right') {
+  const box = await boxOf(stack(page))
+  const x = box.x + box.width / 2
+  const y = box.y + 200
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + (to === 'left' ? -60 : 60), y, { steps: 4 })
+  await page.mouse.up()
+}

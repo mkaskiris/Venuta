@@ -451,7 +451,9 @@ test('a Buyer sees a checked-in ticket locked, with the rest of the Order editab
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
 
   await expect(grace).toContainText("Checked in, so it can't be changed or cancelled")
-  await expect(grace.getByRole('button')).toHaveCount(0)
+  // Its QR code still shows, but nothing changes it.
+  await expect(grace.getByRole('button', { name: /Show QR code/ })).toBeVisible()
+  await expect(grace.getByRole('button')).toHaveCount(1)
   await expect(
     own.getByRole('button', { name: /Cancel this General admission ticket/ }),
   ).toBeVisible()

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { Link, Navigate } from '@tanstack/react-router'
-import { shortCodeOf } from '@venuta/core/rules'
+import { admitsCheckIns, shortCodeOf } from '@venuta/core/rules'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { LoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -30,7 +30,6 @@ function useTickets(code: string | undefined, orderId?: string) {
   return useQuery({
     ...ticketsQuery(code ?? '', orderId),
     enabled: code !== undefined,
-    staleTime: 0,
     retry: (failures, error) => !isCode(error, 'NOT_FOUND') && failures < 3,
     refetchInterval: (query) => (query.state.data?.checkout?.status === 'pending' ? 1500 : false),
   })
@@ -222,7 +221,13 @@ function FrontEvent({
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<{ code: string; ticketId: string; turned: boolean } | null>(null)
 
-  const atDoor = usable && front.status !== 'pending' && front.venueName !== null
+  const atDoor =
+    usable &&
+    front.status !== 'pending' &&
+    admitsCheckIns(
+      { status: 'published', endsAt: front.endsAt, inPerson: front.venueName !== null },
+      new Date(),
+    )
   const codes = useQuery({
     ...ticketCodesQuery(code),
     enabled: atDoor,
