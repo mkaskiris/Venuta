@@ -18,7 +18,6 @@ import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardRow, CardRows, CardTitle } from '#/components/ui/card'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { useKeepFocus } from '#/components/use-keep-focus'
 import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import {
@@ -97,14 +96,11 @@ function MemberList({
   const failed = changeRole.error ?? remove.error
   const disabled = changeRole.isPending || remove.isPending
   const items = members.data?.pages.flatMap((page) => page.items)
-  const { title, keepFocus } = useKeepFocus()
 
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2" ref={title} tabIndex={-1} className="outline-none">
-          {m.members_list_title()}
-        </CardTitle>
+        <CardTitle as="h2">{m.members_list_title()}</CardTitle>
       </CardHeader>
       {members.isError ? <CardAlert>{m.auth_something_wrong()}</CardAlert> : null}
       {failed ? <CardAlert>{memberError(failed)}</CardAlert> : null}
@@ -116,7 +112,7 @@ function MemberList({
             const roles =
               member.personId === viewerId ? [] : assignableRoles(viewerRole, member.role)
             return (
-              <li key={member.id} ref={keepFocus}>
+              <li key={member.id}>
                 <CardRow>
                   {/* The list has no photos. */}
                   <PersonAvatar person={{ name: member.name, photoUrl: null }} size="sm" />
@@ -217,9 +213,7 @@ function inviteError(error: AuthClientError) {
 function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSlug: string }) {
   const queryClient = useQueryClient()
   const [invited, setInvited] = useState<string | null>(null)
-  // A new key clears the form after each invitation.
-  const [formKey, setFormKey] = useState(0)
-  const form = useAuthForm(async (data) => {
+  const form = useAuthForm(async (data, fields) => {
     setInvited(null)
     const email = String(data.get('email'))
     const { error } = await authClient.organization.inviteMember({
@@ -230,7 +224,8 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
     if (error) return inviteError(error)
     void queryClient.invalidateQueries({ queryKey: orgInvitationsQuery(orgSlug).queryKey })
     setInvited(email)
-    setFormKey((key) => key + 1)
+    // Not by remounting the fields, which would drop the focus.
+    fields.reset()
     return null
   })
 
@@ -241,7 +236,6 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
       </CardHeader>
       <CardContent className="space-y-4">
         <AuthForm
-          key={formKey}
           form={form}
           size="default"
           submitLabel={m.members_invite()}
@@ -282,14 +276,11 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: query.queryKey }),
   })
   const items = invitations.data?.pages.flatMap((page) => page.items)
-  const { title, keepFocus } = useKeepFocus()
 
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2" ref={title} tabIndex={-1} className="outline-none">
-          {m.members_pending_title()}
-        </CardTitle>
+        <CardTitle as="h2">{m.members_pending_title()}</CardTitle>
       </CardHeader>
       {invitations.isError || revoke.isError ? (
         <CardAlert>{m.auth_something_wrong()}</CardAlert>
@@ -298,7 +289,7 @@ function PendingInvitations({ orgSlug }: { orgSlug: string }) {
         (items.length ? (
           <CardRows>
             {items.map((invitation) => (
-              <li key={invitation.id} ref={keepFocus}>
+              <li key={invitation.id}>
                 <CardRow>
                   <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground">
                     <Mail aria-hidden className="size-4" />

@@ -9,6 +9,7 @@ import {
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { type KeyboardEvent, useEffect } from 'react'
 import { AppHeader } from '#/components/app-header'
+import { recoverLostFocus } from '#/components/recover-focus'
 import { orpc } from '#/orpc/client'
 import { getLocale } from '#/paraglide/runtime'
 import PostHogProvider from '../integrations/posthog/provider'
@@ -79,6 +80,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.hydrated = ''
   }, [])
+  useEffect(recoverLostFocus, [])
 
   return (
     <html lang={getLocale()}>

@@ -136,7 +136,7 @@ export function BuyTickets({
               <TicketAttendees
                 form={order.attendees}
                 refusal={order.attendeeRefusal}
-                disabled={pending}
+                pending={pending}
                 onChange={order.changeAttendee}
               />
             </div>

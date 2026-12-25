@@ -51,15 +51,18 @@ export function AuthActions({ children }: { children: ReactNode }) {
  * Submit state shared by the auth forms. `submit` returns an error message or
  * null.
  */
-export function useAuthForm(submit: (form: FormData) => Promise<string | null>) {
+export function useAuthForm(
+  submit: (data: FormData, form: HTMLFormElement) => Promise<string | null>,
+) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
+    const form = event.currentTarget
     setPending(true)
     setError(null)
-    setError(await submit(new FormData(event.currentTarget, event.nativeEvent.submitter)))
+    setError(await submit(new FormData(form, event.nativeEvent.submitter), form))
     setPending(false)
   }
 

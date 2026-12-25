@@ -166,6 +166,11 @@
     @apply outline-2 outline-offset-2 outline-ring;
   }
 
+  /* Takes the focus only from code, to keep a person's place: it isn't a control. */
+  :is(h1, h2, h3, h4, h5, h6)[tabindex='-1'] {
+    @apply outline-none;
+  }
+
   /* The body's background paints the whole canvas, so a short page keeps its lower glow at the bottom. */
   html {
     min-height: 100%;

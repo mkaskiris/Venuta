@@ -90,12 +90,13 @@ export function useTicketAttendees(tickets: NamedTicket[], onOpen: (ticket: Name
 export function TicketAttendees({
   form: { tickets, checked, openTicket, refusedTicket, fieldId, open, next },
   refusal,
-  disabled,
+  pending,
   onChange,
 }: {
   form: ReturnType<typeof useTicketAttendees>
   refusal: string | null
-  disabled: boolean
+  /** The Order is being sent. */
+  pending: boolean
   onChange: (key: string, attendee: TicketAttendee) => void
 }) {
   const single = tickets.length === 1
@@ -103,7 +104,7 @@ export function TicketAttendees({
   function fields({ key, type, attendee }: NamedTicket, index: number) {
     const problems = checked ? unfinishedFields(attendee) : []
     return (
-      <fieldset disabled={disabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
+      <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
         <legend className={single ? 'pb-3 text-sm font-semibold wrap-anywhere' : 'sr-only'}>
           {m.registration_ticket_heading({ ticket: index + 1, type })}
         </legend>
@@ -114,6 +115,8 @@ export function TicketAttendees({
           required
           maxLength={100}
           autoComplete="off"
+          // `disabled` would drop the focus of whoever pressed Enter in it.
+          readOnly={pending}
           value={attendee.name}
           onChange={(change) => onChange(key, { ...attendee, name: change.target.value })}
         />
@@ -124,6 +127,7 @@ export function TicketAttendees({
           required
           maxLength={254}
           autoComplete="off"
+          readOnly={pending}
           value={attendee.email}
           onChange={(change) => onChange(key, { ...attendee, email: change.target.value })}
         />
@@ -201,7 +205,7 @@ export function TicketAttendees({
 }
 
 function Refusal({ message, fieldId }: { message: string; fieldId: string }) {
-  // Its field was disabled while the Order was sent, so the focus is elsewhere.
+  // The focus is on what sent the Order, or in another ticket's field.
   useEffect(() => document.getElementById(fieldId)?.focus(), [fieldId])
   return (
     <Alert variant="destructive">

@@ -2,7 +2,7 @@ import type { ORPCError } from '@orpc/client'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { type ProfileInput, profileLimits } from '@venuta/core/rules'
-import { type ComponentProps, type FormEvent, Fragment, useState } from 'react'
+import { type ComponentProps, type FormEvent, useState } from 'react'
 import { ImagePicker } from '#/components/image-picker'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -31,6 +31,7 @@ export const Route = createFileRoute('/profile')({
 })
 
 type Field = keyof ProfileInput
+const fieldNames = ['name', 'headline', 'company'] satisfies Field[]
 
 const fieldError: Record<Field, () => string> = {
   name: m.profile_name_invalid,
@@ -67,7 +68,8 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const data = new FormData(form)
     setPending(true)
     setInvalid([])
     setOutcome(null)
@@ -82,6 +84,13 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
       queryClient.setQueryData(profileKey, updated)
       restartFetch(queryClient, profileKey)
       setSaved(updated)
+      // Shows what was saved, such as a trimmed name. Not by remounting the fields, which would drop
+      // the focus and anything typed since.
+      for (const name of fieldNames) {
+        const input = form.elements.namedItem(name)
+        if (input instanceof HTMLInputElement && input.value === data.get(name))
+          input.value = updated[name] ?? ''
+      }
       // `me` and Member lists show the Profile's name, so they changed too.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.me.queryKey() }),
@@ -112,34 +121,30 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
         save={savePhoto}
       />
       <form method="post" onSubmit={onSubmit} className="grid gap-4" noValidate>
-        {/* Keyed by the values it saves, so the inputs show them after a save. Not the form, whose
-            Save button keeps the focus. */}
-        <Fragment key={JSON.stringify([saved.name, saved.headline, saved.company])}>
-          <ProfileField
-            name="name"
-            label={m.profile_name()}
-            defaultValue={saved.name}
-            invalid={invalid}
-            autoComplete="name"
-            maxLength={profileLimits.name}
-            required
-          />
-          <ProfileField
-            name="headline"
-            label={m.profile_headline()}
-            defaultValue={saved.headline}
-            invalid={invalid}
-            maxLength={profileLimits.headline}
-          />
-          <ProfileField
-            name="company"
-            label={m.profile_company()}
-            defaultValue={saved.company}
-            invalid={invalid}
-            autoComplete="organization"
-            maxLength={profileLimits.company}
-          />
-        </Fragment>
+        <ProfileField
+          name="name"
+          label={m.profile_name()}
+          defaultValue={saved.name}
+          invalid={invalid}
+          autoComplete="name"
+          maxLength={profileLimits.name}
+          required
+        />
+        <ProfileField
+          name="headline"
+          label={m.profile_headline()}
+          defaultValue={saved.headline}
+          invalid={invalid}
+          maxLength={profileLimits.headline}
+        />
+        <ProfileField
+          name="company"
+          label={m.profile_company()}
+          defaultValue={saved.company}
+          invalid={invalid}
+          autoComplete="organization"
+          maxLength={profileLimits.company}
+        />
         {outcome === 'failed' ? (
           <Alert variant="destructive">
             <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
