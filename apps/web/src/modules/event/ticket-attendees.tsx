@@ -114,7 +114,6 @@ export function TicketAttendees({
           required
           maxLength={100}
           autoComplete="off"
-          // `disabled` would drop the focus of whoever pressed Enter in it.
           readOnly={pending}
           value={attendee.name}
           onChange={(change) => onChange(key, { ...attendee, name: change.target.value })}

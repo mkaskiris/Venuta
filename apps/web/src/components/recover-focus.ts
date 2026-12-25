@@ -8,7 +8,6 @@ function partsAround(control: Element) {
   return parts
 }
 
-/** Returns whether `heading` took the focus: a hidden one can't. */
 function focusHeading(heading: HTMLElement) {
   if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
   heading.focus({ preventScroll: true })
@@ -21,7 +20,6 @@ function focusHeading(heading: HTMLElement) {
  */
 export function recoverLostFocus() {
   let control: Element | null = null
-  // Noted early: once removed, a control no longer says where it was.
   let around: Element[] = []
   let waiting = false
 
