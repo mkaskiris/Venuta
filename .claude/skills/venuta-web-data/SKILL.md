@@ -47,7 +47,7 @@ Each mutation shows its own inline destructive `Alert`: a business error's messa
 
 ## A control stays focusable while it saves
 
-While something saves or loads, give a `Button` `pending` and a field `readOnly`. `disabled` is for controls that are unavailable for another reason, such as sold out.
+While something saves or loads, give a `Button` `pending` and a field `readOnly`. A select has no `readOnly`: give it `aria-disabled` and ignore the pick in `onChange`, as the role on `apps/web/src/routes/orgs/$orgSlug_/members.tsx` does. `disabled` is for controls that are unavailable for another reason, such as sold out.
 
 **Why:** a browser takes the focus away from a disabled control, so someone on a keyboard or a screen reader loses their place on every save.
 
