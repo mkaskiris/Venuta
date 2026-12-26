@@ -15,6 +15,7 @@ import {
   checkInAttendee,
   checkInByCode,
   copySpeaker,
+  correctTicket,
   createEvent,
   deleteSession,
   deleteTicketType,
@@ -30,13 +31,13 @@ import {
   findPublishedSpeaker,
   findRegistration,
   findSpeakerMatches,
+  findTicketDetails,
   listEventsOfOrg,
   listQuestions,
   listRegisteredEvents,
   listRegistrationsOfEvent,
   listSessions,
   listSpeakers,
-  listTicketAnswers,
   listTicketCodes,
   listTicketTypes,
   listVisibleTickets,
@@ -419,15 +420,53 @@ export const event = {
     return found
   }),
 
-  /** What the ticket `registrationId`, a cancelled one too, answered to each question. Every Member reads it. */
-  ticketAnswers: orgScopedWith({ code, registrationId: z.string() }).handler(
+  /**
+   * The name, email and answers of the ticket `registrationId`, a cancelled one too, with the
+   * questions the Event asks. Every Member reads it.
+   */
+  ticketDetails: orgScopedWith({ code, registrationId: z.string() }).handler(
     async ({ context, input }) => {
       const { org, getDb } = context
-      const found = await listTicketAnswers(getDb(), org.id, input.code, input.registrationId)
+      const found = await findTicketDetails(getDb(), org.id, input.code, input.registrationId)
       if (!found) throw new ORPCError('NOT_FOUND')
       return found
     },
   ),
+
+  /**
+   * Corrects the name and answers of the ticket `registrationId` of the Org's Event with short code
+   * `code`, as an owner or admin, emailing nobody. `name` is only for a ticket that has one.
+   */
+  correctTicket: orgScopedWith({
+    code,
+    registrationId: z.string(),
+    version,
+    name: ticketAttendee.shape.name.optional(),
+    answers: ticketAnswers,
+  })
+    .errors(
+      errorsFor(
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+        'TICKET_CHECKED_IN',
+        'REGISTRATION_NOT_ACTIVE',
+        'REGISTRATION_CONFLICT',
+        'ANSWERS_OUTDATED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await correctTicket(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.registrationId,
+        input.version,
+        input,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
 
   /**
    * Cancels a ticket of the Org's Event with short code `code`, and emails its holder unless

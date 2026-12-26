@@ -13,10 +13,9 @@ import {
   registration,
   registrationAnswer,
   registrationQuestion,
-  registrationQuestionChoice,
 } from './event.schema.ts'
 import { questionFields } from './question.repository.ts'
-import { heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
+import { checkedIn, heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
 
 // No answer or count: anyone reads these on the public page.
 const askedFields = {
@@ -167,31 +166,32 @@ export async function findUnanswered(
   return unanswered
 }
 
-const answeredFields = {
-  id: registrationQuestion.id,
-  label: registrationQuestion.label,
-  /** The text, or the label of each choice picked in the question's order; none when unanswered. */
-  answers: sql<string[]>`coalesce(
-    json_agg(coalesce(${registrationAnswer.text}, ${registrationQuestionChoice.label})
-      order by ${registrationQuestionChoice.position}, ${registrationQuestionChoice.id})
-      filter (where ${registrationAnswer.id} is not null),
-    '[]')`,
+const detailFields = {
+  version: registration.version,
+  status: registration.status,
+  checkedIn,
+  name: registration.attendeeName,
+  email: registration.attendeeEmail,
 } as const
 
-type AnsweredQuestionRow = RowOf<typeof answeredFields>
+type TicketDetailsRow = RowOf<typeof detailFields> & {
+  questions: AskedQuestionRow[]
+  answers: Answer[]
+}
 
 /**
- * Every question of the Org's Event with `shortCode`, in order, with what its Registration
- * `registrationId`, active or not, answered, or undefined when the Event has no such one.
+ * The Registration `registrationId`, active or not, of the Org's Event with `shortCode`: its
+ * Attendee, every question of the Event in order and what it answered, or undefined when the Event
+ * has no such one.
  */
-export async function listOfTicket(
+export async function findTicketDetails(
   db: Db,
   orgId: string,
   shortCode: string,
   registrationId: string,
-): Promise<AnsweredQuestionRow[] | undefined> {
+): Promise<TicketDetailsRow | undefined> {
   const [ticket] = await db
-    .select({ eventId: registration.eventId })
+    .select({ ...detailFields, eventId: registration.eventId })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .where(
@@ -202,32 +202,29 @@ export async function listOfTicket(
       ),
     )
   if (!ticket) return undefined
-  return db
-    .select(answeredFields)
-    .from(registrationQuestion)
-    .leftJoin(
-      registrationAnswer,
-      and(
-        eq(registrationAnswer.organizationId, registrationQuestion.organizationId),
-        eq(registrationAnswer.questionId, registrationQuestion.id),
-        eq(registrationAnswer.registrationId, registrationId),
-      ),
-    )
-    .leftJoin(
-      registrationQuestionChoice,
-      and(
-        eq(registrationQuestionChoice.organizationId, registrationAnswer.organizationId),
-        eq(registrationQuestionChoice.id, registrationAnswer.choiceId),
-      ),
-    )
-    .where(
+  const { eventId, ...details } = ticket
+  // Read after the version: a save in between is then refused as stale, never overwritten.
+  const [questions, answers] = await Promise.all([
+    listShown(
+      db,
       and(
         eq(registrationQuestion.organizationId, orgId),
-        eq(registrationQuestion.eventId, ticket.eventId),
+        eq(registrationQuestion.eventId, eventId),
       ),
-    )
-    .groupBy(registrationQuestion.id)
-    .orderBy(...inOrder)
+    ),
+    db
+      .select(answerFields)
+      .from(registrationAnswer)
+      .where(
+        and(
+          eq(registrationAnswer.organizationId, orgId),
+          eq(registrationAnswer.eventId, eventId),
+          eq(registrationAnswer.registrationId, registrationId),
+        ),
+      )
+      .groupBy(...perQuestion),
+  ])
+  return { ...details, questions, answers: answers.map(toAnswer) }
 }
 
 /** Stores the answers of tickets of the locked Event, checked against its questions under the lock. */

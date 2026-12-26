@@ -29,6 +29,7 @@ import {
   inThreeDays,
   markCheckedIn,
   moveEvent,
+  orderNamedTickets,
   orgWithEvent,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
@@ -36,6 +37,7 @@ import {
   past,
   running,
   summit,
+  versionOf,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { profile } from '../identity/profile.router'
@@ -472,11 +474,33 @@ describe('what the public page shows of the questions', () => {
   })
 })
 
-describe('event.ticketAnswers', () => {
+const byQuestion = (answers: TicketAnswer[] | undefined) =>
+  Object.fromEntries(
+    (answers ?? []).map(({ questionId, ...answer }) => [
+      questionId,
+      'text' in answer ? answer.text : [...answer.choiceIds].sort(),
+    ]),
+  )
+
+describe("a ticket's details, for the organizers", () => {
   const read = (context: ORPCContext, org: Pick<AskingOrg, 'slug' | 'code'>, id: string) =>
     call(
-      event.ticketAnswers,
+      event.ticketDetails,
       { orgSlug: org.slug, code: org.code, registrationId: id },
+      { context },
+    )
+
+  type Correction = { version?: number; name?: string; answers?: TicketAnswer[] }
+
+  const correct = (
+    context: ORPCContext,
+    org: Pick<AskingOrg, 'slug' | 'code'>,
+    id: string,
+    { version = 0, answers = [], ...named }: Correction = {},
+  ) =>
+    call(
+      event.correctTicket,
+      { orgSlug: org.slug, code: org.code, registrationId: id, version, answers, ...named },
       { context },
     )
 
@@ -485,83 +509,215 @@ describe('event.ticketAnswers', () => {
     return (await call(event.listRegistrations, input, { context: org.owner })).items
   }
 
+  async function rowOf(org: AskingOrg, id: string) {
+    const { registration } = schema
+    const [row] = await org.owner.getDb().select().from(registration).where(eq(registration.id, id))
+    return row
+  }
+
   /** Ada's Order of her own ticket, with every answer, and an unnamed one with only the required. */
   async function withTickets() {
     const org = await orgWithPublishedEvent()
     const questions = await ask(org)
-    const buyer = await signedInPerson('Ada')
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
     const answers = [questions.all('Umbrella'), questions.required('Globex')]
     await order(buyer, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 2, answers }])
+    mailer.clear()
     const tickets = await ticketsOf(org)
     const own = tickets.find(({ name }) => name === 'Ada')
     const unnamed = tickets.find(({ name }) => name === null)
     if (!own || !unnamed) throw new Error('No tickets')
-    const { company, track, dietary } = questions
-    const answered = (...answers: string[][]) =>
-      [company, track, dietary].map(({ id, label }, index) => ({
-        id,
-        label,
-        answers: answers[index] ?? [],
-      }))
-    return { org, buyer, own, unnamed, answered }
+    return { org, questions, buyer, mailer, own, unnamed }
   }
 
-  it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
-    const { org, own, answered } = await withTickets()
+  it.each(refusals(null))('read as %s: refused with %s', async (caller, refusal) => {
+    const { org, questions, own } = await withTickets()
 
-    const answers = read(await contextOf(caller, org), org, own.id)
+    const details = read(await contextOf(caller, org), org, own.id)
 
-    if (refusal) await expect(answers).rejects.toMatchObject({ code: refusal })
-    else
-      await expect(answers).resolves.toEqual(
-        answered(['Umbrella'], ['Code'], ['Vegetarian', 'Vegan']),
+    if (refusal) await expect(details).rejects.toMatchObject({ code: refusal })
+    else {
+      const { answers, questions: asked, ...ticket } = await details
+      expect(ticket).toEqual({
+        version: 0,
+        status: 'active',
+        checkedIn: false,
+        name: 'Ada',
+        email: own.email,
+      })
+      expect(asked.map(({ id }) => id)).toEqual(
+        [questions.company, questions.track, questions.dietary].map(({ id }) => id),
       )
-  })
-
-  it("lists an unnamed ticket's questions in their order now, the skipped one without an answer", async () => {
-    const { org, unnamed, answered } = await withTickets()
-    const expected = answered(['Globex'], ['Design']).reverse()
-    const questionIds = expected.map(({ id }) => id)
-    await call(
-      event.reorderQuestions,
-      { orgSlug: org.slug, code: org.code, questionIds },
-      { context: org.owner },
-    )
-
-    expect(await read(org.owner, org, unnamed.id)).toEqual(expected)
+      expect(byQuestion(answers)).toEqual(byQuestion(questions.all('Umbrella')))
+    }
   })
 
   it('still reads a cancelled ticket', async () => {
-    const { org, buyer, own, answered } = await withTickets()
+    const { org, questions, buyer, own } = await withTickets()
     await cancelOwnTicket(buyer, org.code)
 
-    expect(await read(org.owner, org, own.id)).toEqual(
-      answered(['Umbrella'], ['Code'], ['Vegetarian', 'Vegan']),
-    )
+    const { status, answers } = await read(org.owner, org, own.id)
+
+    expect(status).toBe('cancelled')
+    expect(byQuestion(answers)).toEqual(byQuestion(questions.all('Umbrella')))
   })
 
-  it("finds no ticket of another Org's Event, or of another Event", async () => {
+  it.each([
+    ['read', read],
+    ['corrected', correct],
+  ] as const)("a ticket of another Org's Event, or of another Event, can't be %s", async (_, act) => {
     const { org, own } = await withTickets()
     const other = await orgWithPublishedEvent()
-
-    await expect(read(other.owner, other, own.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    await expect(
-      read(other.owner, { slug: other.slug, code: org.code }, own.id),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     const sibling = await call(
       event.create,
       { orgSlug: org.slug, event: summit },
       { context: org.owner },
     )
-    await expect(
-      read(org.owner, { slug: org.slug, code: sibling.shortCode }, own.id),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    for (const [context, at] of [
+      [other.owner, other],
+      [other.owner, { slug: other.slug, code: org.code }],
+      [org.owner, { slug: org.slug, code: sibling.shortCode }],
+    ] as const)
+      await expect(act(context, at, own.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(await answersOf(org)).toHaveLength(2)
+    expect(await rowOf(org, own.id)).toMatchObject({ version: 0 })
   })
 
-  it('is the only read that has them: the attendee list has no answer', async () => {
+  it('has answers the attendee list never carries', async () => {
     const { org } = await withTickets()
 
     expect(JSON.stringify(await ticketsOf(org))).not.toMatch(/Umbrella|Globex|Vegan|answer/i)
+  })
+
+  it.each(refusals('FORBIDDEN'))('corrected as %s: refused with %s', async (caller, refusal) => {
+    const { org, questions, own } = await withTickets()
+    const before = await rowOf(org, own.id)
+
+    const saved = correct(await contextOf(caller, org), org, own.id, {
+      name: 'Ada Lovelace',
+      answers: questions.required('Acme'),
+    })
+
+    if (refusal) {
+      await expect(saved).rejects.toMatchObject({ code: refusal })
+      expect(await rowOf(org, own.id)).toEqual(before)
+      expect(await answersOf(org)).toContainEqual(['Code', 'Umbrella', 'Vegan', 'Vegetarian'])
+    } else {
+      expect(await saved).toEqual({ version: 1 })
+      expect(await answersOf(org)).toEqual([
+        ['Acme', 'Design'],
+        ['Design', 'Globex'],
+      ])
+    }
+  })
+
+  it('correcting a claimed ticket keeps its email, holder, QR code and Profile, and emails nobody', async () => {
+    const { org, questions, buyer, mailer, own } = await withTickets()
+    const before = await rowOf(org, own.id)
+    await closeDetails(org, 90)
+    await moveEvent(org.owner, org.id, running)
+    const owner = { ...org.owner, mailer }
+
+    // A client that sends an email too has it ignored.
+    const extra = { email: 'max@example.com' }
+    const details = { name: 'Ada Lovelace', answers: questions.required('Umbrella'), ...extra }
+    await correct(owner, org, own.id, details)
+
+    expect(await rowOf(org, own.id)).toEqual({
+      ...before,
+      attendeeName: 'Ada Lovelace',
+      version: 1,
+      updatedAt: expect.any(Date),
+    })
+    expect((await ticketsOf(org)).find(({ id }) => id === own.id)?.name).toBe('Ada Lovelace')
+    const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
+    expect(tickets.find(({ id }) => id === own.id)?.attendeeName).toBe('Ada Lovelace')
+    expect(await call(profile.get, undefined, { context: buyer })).toMatchObject({ name: 'Ada' })
+    expect(mailer.sent).toEqual([])
+  })
+
+  it('corrects the name of an unclaimed ticket, of an Event without questions too', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [guest])
+    const [ticket] = await ticketsOf(org)
+    if (!ticket) throw new Error('No ticket')
+
+    await correct(org.owner, org, ticket.id, { name: ' Grace Hopper ' })
+
+    expect(await ticketsOf(org)).toMatchObject([
+      { name: 'Grace Hopper', email: guest.email, unclaimed: true, version: 1 },
+    ])
+  })
+
+  it('may clear a required answer, and leave the name out', async () => {
+    const { org, own } = await withTickets()
+
+    await correct(org.owner, org, own.id)
+
+    expect(await answersOf(org)).toContainEqual([])
+    expect(await rowOf(org, own.id)).toMatchObject({ attendeeName: 'Ada', version: 1 })
+  })
+
+  it('changes the answers of an unnamed ticket, but never names it', async () => {
+    const { org, questions, unnamed } = await withTickets()
+    const answers = questions.all('Initech')
+
+    await expect(
+      correct(org.owner, org, unnamed.id, { name: 'Grace', answers }),
+    ).rejects.toMatchObject({ code: 'REGISTRATION_CONFLICT', defined: true })
+    await correct(org.owner, org, unnamed.id, { answers })
+
+    expect(await answersOf(org)).toContainEqual(['Code', 'Initech', 'Vegan', 'Vegetarian'])
+    expect(await rowOf(org, unnamed.id)).toMatchObject({ attendeeName: null, version: 1 })
+  })
+
+  it('refuses a checked-in ticket until its Check-in is undone, and a cancelled one', async () => {
+    const { org, buyer, own } = await withTickets()
+    await markCheckedIn(org.owner, own.id)
+    await expect(correct(org.owner, org, own.id)).rejects.toMatchObject({
+      code: 'TICKET_CHECKED_IN',
+      defined: true,
+    })
+    await markCheckedIn(org.owner, own.id, null)
+    await correct(org.owner, org, own.id)
+
+    await cancelOwnTicket(buyer, org.code)
+
+    await expect(correct(org.owner, org, own.id, { version: 1 })).rejects.toMatchObject({
+      code: 'REGISTRATION_NOT_ACTIVE',
+      defined: true,
+    })
+  })
+
+  it('refuses as Cancelled, then ended, then from an outdated copy, then an outdated answer', async () => {
+    const { org, questions, own } = await withTickets()
+    await correct(org.owner, org, own.id, { answers: questions.all('Acme') })
+    const refusedWith = (code: string, version = 0) =>
+      expect(
+        correct(org.owner, org, own.id, {
+          version,
+          answers: [{ questionId: 'removed', text: 'Mine' }],
+        }),
+      ).rejects.toMatchObject({ code, defined: true })
+
+    await refusedWith('ANSWERS_OUTDATED', 1)
+    await refusedWith('REGISTRATION_CONFLICT')
+    await moveEvent(org.owner, org.id, past)
+    await refusedWith('EVENT_ENDED')
+    await moveEvent(org.owner, org.id, inThreeDays())
+    await cancelEvent(org.owner, org, await versionOf(org))
+    await moveEvent(org.owner, org.id, past)
+    await refusedWith('EVENT_CANCELLED')
+
+    expect((await read(org.owner, org, own.id)).version).toBe(1)
+    expect(await answersOf(org, 'cancelled')).toContainEqual([
+      'Acme',
+      'Code',
+      'Vegan',
+      'Vegetarian',
+    ])
   })
 })
 
@@ -654,14 +810,6 @@ describe('answering after registering', () => {
       .where(eq(schema.registration.id, id))
     return row
   }
-
-  const byQuestion = (answers: TicketAnswer[] | undefined) =>
-    Object.fromEntries(
-      (answers ?? []).map(({ questionId, ...answer }) => [
-        questionId,
-        'text' in answer ? answer.text : [...answer.choiceIds].sort(),
-      ]),
-    )
 
   it('lets the Buyer change an unclaimed ticket, without an email or a new QR code', async () => {
     const { org, questions, buyer, mailer, lin } = await adasOrder()

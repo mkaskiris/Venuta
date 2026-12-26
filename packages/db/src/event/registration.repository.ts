@@ -73,7 +73,7 @@ export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<Ticke
 }
 
 /** Whether the Registration has been marked as attended. */
-const checkedIn: SQL<boolean> = sql<boolean>`${registration.checkedInAt} is not null`
+export const checkedIn: SQL<boolean> = sql<boolean>`${registration.checkedInAt} is not null`
 
 /** Whether any of the Event's active tickets has been checked in. */
 export async function hasCheckIns(tx: EventTx, of: LockedEvent): Promise<boolean> {
@@ -115,11 +115,12 @@ const checkInFields = {
   status: registration.status,
   version: registration.version,
   checkedInAt: registration.checkedInAt,
+  attendeeName: registration.attendeeName,
 } as const
 
 export type CheckInRow = RowOf<typeof checkInFields>
 
-/** The Event's Registration `id`, active or not, with its Check-in time, or undefined. */
+/** The Event's Registration `id`, active or not, with its Check-in time and Attendee's name, or undefined. */
 export async function findCheckIn(
   tx: EventTx,
   of: LockedEvent,
@@ -142,7 +143,6 @@ export async function findCheckInByToken(
   token: string,
 ): Promise<
   | (CheckInRow & {
-      attendeeName: string | null
       buyerId: string
       ticketType: string
     })
@@ -151,7 +151,6 @@ export async function findCheckInByToken(
   const [found] = await tx
     .select({
       ...checkInFields,
-      attendeeName: registration.attendeeName,
       buyerId: order.personId,
       ticketType: ticketType.name,
     })
@@ -317,25 +316,30 @@ export function findLiveOthers(
 
 /**
  * Moves the Registration on from its `version` for an edit of its details. `attendee`, unless left
- * out, becomes its Attendee, linked to `personId` when set; `emailChanged` counts an email change
- * and gives the ticket a new code. Throws when the version moved under the lock.
+ * out, renames its Attendee. Its `holder`, unless left out, says whose the ticket now is: linked to
+ * `personId` when set, and `emailChanged` counts an email change and gives the ticket a new code.
+ * Throws when the version moved under the lock.
  */
 export async function edit(
   tx: EventTx,
   of: LockedEvent,
   which: { id: string; version: number },
-  attendee?: { name: string; email: string; personId: string | null; emailChanged: boolean },
+  attendee?: {
+    name: string
+    holder?: { email: string; personId: string | null; emailChanged: boolean }
+  },
 ): Promise<Pick<typeof registration.$inferSelect, 'version' | 'checkInToken'>> {
+  const holder = attendee?.holder
   const [edited] = await tx
     .update(registration)
     .set({
       attendeeName: attendee?.name,
-      attendeeEmail: attendee?.email,
-      personId: attendee?.personId,
-      attendeeEmailChanges: attendee?.emailChanged
+      attendeeEmail: holder?.email,
+      personId: holder?.personId,
+      attendeeEmailChanges: holder?.emailChanged
         ? sql`${registration.attendeeEmailChanges} + 1`
         : undefined,
-      checkInToken: attendee?.emailChanged ? newCheckInToken : undefined,
+      checkInToken: holder?.emailChanged ? newCheckInToken : undefined,
       version: sql`${registration.version} + 1`,
     })
     .where(

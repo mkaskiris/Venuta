@@ -13,14 +13,17 @@ import {
   type AnswerIssue,
   answerEditIssue,
   answerIssue,
+  answersFit,
   type TicketAnswer,
 } from './answer-input.ts'
 import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
 import { detailsLastDay } from './details-close.ts'
 import {
+  closedToEdits,
   closedToRegistration,
   detailsClosed,
+  type EventClosed,
   type findPublishedEvent,
   hasEnded,
   recipientOf,
@@ -405,7 +408,10 @@ export async function editTicket(
       tx,
       event,
       found,
-      attendee && { ...attendee, personId, emailChanged },
+      attendee && {
+        name: attendee.name,
+        holder: { email: attendee.email, personId, emailChanged },
+      },
     )
     await answers.replace(tx, event, { registrationId: found.id, answers: details.answers })
     return ok({
@@ -423,6 +429,65 @@ export async function editTicket(
           }
         : null,
     })
+  })
+}
+
+/**
+ * The details of the ticket `registrationId`, active or not, of the Org's Event with `shortCode`,
+ * with the Event's questions, or undefined when it has no such ticket. Callers check the reader is
+ * a Member: answers can be about health or religion.
+ */
+export function findTicketDetails(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+) {
+  return answers.findTicketDetails(db, orgId, shortCode, registrationId)
+}
+
+/**
+ * Corrects the details of the active ticket `registrationId` of the Org's Event with `shortCode`,
+ * from its `version`, until the Event ends, also once details have closed: its whole `answers`,
+ * where a required one may be missing, and the name of a named ticket, unless left out. Undefined
+ * when the Event has no such ticket. Callers check the Member may.
+ */
+export function correctTicket(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+  version: number,
+  details: { name?: TicketAttendee['name'] | undefined; answers: TicketAnswer[] },
+): Promise<
+  | Result<
+      { version: number },
+      | EventClosed
+      | 'TICKET_CHECKED_IN'
+      | 'REGISTRATION_NOT_ACTIVE'
+      | 'REGISTRATION_CONFLICT'
+      | 'ANSWERS_OUTDATED'
+    >
+  | undefined
+> {
+  const now = new Date()
+  const { name } = details
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const found = await registrations.findCheckIn(tx, event, registrationId)
+    if (!found) return undefined
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    if (found.checkedInAt) return fail('TICKET_CHECKED_IN')
+    if (found.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+    // Only its Buyer names an unnamed ticket, so a name for one comes from an outdated copy.
+    const named = found.attendeeName !== null
+    if (found.version !== version || (name !== undefined && !named))
+      return fail('REGISTRATION_CONFLICT')
+    if (!answersFit(await answers.listAsked(tx, event), details.answers))
+      return fail('ANSWERS_OUTDATED')
+    const saved = await registrations.edit(tx, event, found, name === undefined ? name : { name })
+    await answers.replace(tx, event, { registrationId: found.id, answers: details.answers })
+    return ok({ version: saved.version })
   })
 }
 
