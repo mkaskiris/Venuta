@@ -331,7 +331,6 @@
   "registration_details_closed": "Details closed at the end of {day}, so they can't be changed.",
   "registration_details_closed_end": "Details closed when the Event ended, so they can't be changed.",
   "registration_details_final": "Details are already closed for this Event, so what you fill in here can't be changed afterwards.",
-  "registration_details_no_answer": "No answer",
   "registration_details_closed_error": "Details are closed for this Event, so this ticket can't be changed any more.",
   "registration_unnamed_hint": "The first is yours. The rest stay unnamed.",
   "registration_additional_hint": "You already have a ticket. All additional tickets will be unnamed.",

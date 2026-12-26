@@ -34,15 +34,13 @@ import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { byDay, dayLabel, daysToChoose, sessionTimes } from '#/modules/event/agenda-days'
 import {
-  cacheEvent,
   cacheSessions,
   type Event,
-  eventQuery,
   type Speaker,
   sessionsQuery,
   speakersQuery,
 } from '#/modules/event/event.queries'
-import { ConflictAlert, type EventWriter, isConflict } from '#/modules/event/event-writer'
+import { type EventWriter, useSettingHandlers, WriteRefusal } from '#/modules/event/event-writer'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -151,33 +149,10 @@ function visibility({ agendaPublishedAt, status }: Event, hasSessions: boolean) 
   return status === 'draft' ? m.agenda_shown_draft() : m.agenda_shown()
 }
 
-function AgendaVisibility({
-  orgSlug,
-  event,
-  version,
-  writing,
-  onWritten,
-  onReloaded,
-  text,
-}: EventWriter & { text: string }) {
-  const queryClient = useQueryClient()
-  const code = event.shortCode
-  const change = useMutation(
-    orpc.event.setAgendaShown.mutationOptions({
-      onSuccess: (changed) => {
-        onWritten(changed.version)
-        cacheEvent(queryClient, orgSlug, changed)
-      },
-      onError: (error) => {
-        // Refused for good, so the refetched Event swaps the section for the read-only view.
-        if (isCode(error, 'EVENT_CANCELLED') || isCode(error, 'EVENT_ENDED')) {
-          void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
-        }
-      },
-    }),
-  )
+function AgendaVisibility({ text, ...writer }: EventWriter & { text: string }) {
+  const { orgSlug, event, version, writing } = writer
+  const change = useMutation(orpc.event.setAgendaShown.mutationOptions(useSettingHandlers(writer)))
   const shown = event.agendaPublishedAt !== null
-  const error = errorMessage(change.error)
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -185,18 +160,12 @@ function AgendaVisibility({
         <Button
           variant="outline"
           pending={writing}
-          onClick={() => change.mutate({ orgSlug, code, version, shown: !shown })}
+          onClick={() => change.mutate({ orgSlug, code: event.shortCode, version, shown: !shown })}
         >
           {shown ? m.agenda_hide() : m.agenda_show()}
         </Button>
       </div>
-      {isConflict(change.error) ? (
-        <ConflictAlert orgSlug={orgSlug} code={code} onReloaded={onReloaded} />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <WriteRefusal writer={writer} error={change.error} />
     </div>
   )
 }

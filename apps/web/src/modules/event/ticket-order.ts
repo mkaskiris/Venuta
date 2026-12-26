@@ -319,10 +319,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     },
     answer(key: string, answered: AnswerDrafts) {
       const own = tickets.some((ticket) => ticket.key === key && ticket.own)
-      const optional = new Set(event.questions.flatMap((each) => (each.required ? [] : each.id)))
+      const isRequired = (id: string) =>
+        event.questions.some((question) => question.id === id && question.required)
       // The Buyer's own optional answers leave with them, so they are never sent for someone else.
       const ofTicket = own
-        ? Object.fromEntries(Object.entries(answered).filter(([id]) => !optional.has(id)))
+        ? Object.fromEntries(Object.entries(answered).filter(([id]) => isRequired(id)))
         : answered
       setDrafts((all) => ({
         ...all,

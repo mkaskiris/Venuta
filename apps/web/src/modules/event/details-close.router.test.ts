@@ -244,14 +244,16 @@ describe('once details close', () => {
     expect((await ticketsOf(late, org)).other).toMatchObject({ cancelled: true, closed: null })
   })
 
-  it('a Person reads the name and email of their own ticket on an Event without questions', async () => {
-    const org = await orgWithPublishedEvent({ namedTickets: true })
+  it.each([
+    true,
+    false,
+  ])('a Person reads the name and email of their own ticket without questions, named tickets %s', async (namedTickets) => {
+    const org = await orgWithPublishedEvent({ namedTickets })
     await moveEvent(org.owner, org.id, inThreeDays())
     const buyer = await signedInPerson('Ada')
     const email = await emailOf(buyer)
-    const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [{ name: 'Ada', email }] },
-    ]
+    const attendees = namedTickets ? [{ name: 'Ada', email }] : undefined
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     expect((await ticketsOf(buyer, org)).own).toMatchObject({ edit: null, closed: null })
 

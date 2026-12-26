@@ -195,7 +195,7 @@ function ClosedDetails({
     ...questions.map((question) => ({
       id: question.id,
       label: question.label,
-      value: answerText(question, answers) ?? m.registration_details_no_answer(),
+      value: answerText(question, answers) ?? m.attendees_answers_none(),
     })),
   ]
   if (!details.length) return null

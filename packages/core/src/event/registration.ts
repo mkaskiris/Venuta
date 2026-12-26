@@ -738,7 +738,7 @@ export async function listVisibleTickets(
   const rows = await registrations.listVisibleTickets(db, shortCode, personId)
   // Read after the versions: a save in between is then refused as stale, never overwritten.
   const given =
-    questions.length && rows.some((row) => row.details)
+    questions.length && rows.some((row) => row.details && (closed || !row.checkedIn))
       ? await answers.listOfPerson(db, shortCode, personId)
       : undefined
   const checkout = found && { id: found.id, status: found.status }
@@ -756,11 +756,11 @@ export async function listVisibleTickets(
         payments.set(ticket.orderId, refundedOrderOf({ amountCents: paidCents, refundedCents }))
       const details = held && { ...held, answers: given?.get(ticket.id) ?? [] }
       // Its Attendee changes nothing but answers.
-      const editable = !closed && !ticket.checkedIn && (!ticket.own || questions.length > 0)
+      const editable = !ticket.own || questions.length > 0
       return {
         ...ticket,
-        edit: editable ? details : null,
-        closed: closed && details ? { email: details.email, answers: details.answers } : null,
+        edit: editable && !closed && !ticket.checkedIn ? details : null,
+        closed: closed ? details : null,
       }
     },
   )

@@ -1,18 +1,26 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { detailsCloseDays, detailsDayPassed, detailsLastDay } from '@venuta/core/rules'
 import { useState } from 'react'
 import { TextField } from '#/components/text-field'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
-import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { cacheEvent, type Event, eventQuery } from '#/modules/event/event.queries'
-import { ConflictAlert, type EventWriter, hasEnded, isConflict } from '#/modules/event/event-writer'
+import { type Event, questionsQuery } from '#/modules/event/event.queries'
+import {
+  type EventWriter,
+  hasEnded,
+  useSettingHandlers,
+  WriteRefusal,
+} from '#/modules/event/event-writer'
 import { formatDay } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
+/** When attendee details close, on an Event that asks for any. */
 export function DetailsClose({ writer, readOnly }: { writer: EventWriter; readOnly: boolean }) {
+  const { orgSlug, event } = writer
+  const { data: questions } = useSuspenseQuery(questionsQuery(orgSlug, event.shortCode))
+  // One already set shows alone too, or nobody could clear it.
+  if (!event.namedTickets && !questions.length && event.detailsCloseDaysBefore === null) return null
   return (
     <Card size="compact">
       <CardHeader>
@@ -21,7 +29,7 @@ export function DetailsClose({ writer, readOnly }: { writer: EventWriter; readOn
       </CardHeader>
       <CardContent className="text-sm">
         {readOnly ? (
-          <p>{closing(writer.event, writer.event.detailsCloseDaysBefore)}</p>
+          <p>{closing(event, event.detailsCloseDaysBefore)}</p>
         ) : (
           <DaysForm {...writer} />
         )}
@@ -49,26 +57,12 @@ function parseDays(typed: string) {
   return detailsCloseDays.safeParse(text ? Number(text) : null).data
 }
 
-function DaysForm({ orgSlug, event, version, writing, onWritten, onReloaded }: EventWriter) {
-  const queryClient = useQueryClient()
-  const code = event.shortCode
+function DaysForm(writer: EventWriter) {
+  const { orgSlug, event, version, writing } = writer
   const [typed, setTyped] = useState(String(event.detailsCloseDaysBefore ?? ''))
   const [checked, setChecked] = useState(false)
-  const save = useMutation(
-    orpc.event.setDetailsClose.mutationOptions({
-      onSuccess: (saved) => {
-        onWritten(saved.version)
-        cacheEvent(queryClient, orgSlug, saved)
-      },
-      onError: (error) => {
-        // Refused for good, so the refetched Event swaps the form for the read-only view.
-        if (isCode(error, 'EVENT_CANCELLED') || isCode(error, 'EVENT_ENDED'))
-          void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
-      },
-    }),
-  )
+  const save = useMutation(orpc.event.setDetailsClose.mutationOptions(useSettingHandlers(writer)))
   const days = parseDays(typed)
-  const error = errorMessage(save.error)
   return (
     <form
       noValidate
@@ -77,7 +71,8 @@ function DaysForm({ orgSlug, event, version, writing, onWritten, onReloaded }: E
         submit.preventDefault()
         if (writing) return
         setChecked(true)
-        if (days !== undefined) save.mutate({ orgSlug, code, version, daysBefore: days })
+        if (days !== undefined)
+          save.mutate({ orgSlug, code: event.shortCode, version, daysBefore: days })
       }}
     >
       <TextField
@@ -95,13 +90,7 @@ function DaysForm({ orgSlug, event, version, writing, onWritten, onReloaded }: E
           save.reset()
         }}
       />
-      {isConflict(save.error) ? (
-        <ConflictAlert orgSlug={orgSlug} code={code} onReloaded={onReloaded} />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <WriteRefusal writer={writer} error={save.error} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" pending={writing}>
           {save.isPending ? m.events_saving() : m.events_save()}
