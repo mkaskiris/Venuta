@@ -41,11 +41,13 @@ import {
   type Mailer,
   orderTickets,
   pageInput,
+  questionEdit,
   questionInput,
   questionPresets,
   registerForEvent,
   removeQuestion,
   removeSpeaker,
+  reorderQuestions,
   reorderSpeakers,
   searchInput,
   sessionInput,
@@ -59,6 +61,7 @@ import {
   ticketTypeInput,
   undoCheckIn,
   updateEvent,
+  updateQuestion,
   updateSession,
   updateSpeaker,
   updateTicketType,
@@ -714,6 +717,50 @@ export const event = {
       const result = await addQuestion(context.getDb(), context.org.id, input.code, input.question)
       if (!result) throw new ORPCError('NOT_FOUND')
       return orThrow(result, errors)
+    }),
+
+  /**
+   * Changes the question `questionId` of the Org's Event with short code `code`, keeping its
+   * answers. Answered, it keeps its type and the choices that were picked.
+   */
+  updateQuestion: orgScopedWith({ code, questionId, version, question: questionEdit })
+    .errors({
+      ...errorsFor('QUESTION_CONFLICT', 'QUESTION_ANSWERED', 'EVENT_CANCELLED', 'EVENT_ENDED'),
+      QUESTION_CHOICE_PICKED: {
+        ...businessErrors.QUESTION_CHOICE_PICKED,
+        data: z.object({ choiceId: z.string() }),
+      },
+    })
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updateQuestion(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.questionId,
+        input.version,
+        input.question,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'QUESTION_CHOICE_PICKED') {
+        const { id: choiceId, label } = result.choice
+        throw errors.QUESTION_CHOICE_PICKED({
+          message: m.questions_choice_picked({ label }),
+          data: { choiceId },
+        })
+      }
+      return orThrow(result, errors)
+    }),
+
+  /** Puts the questions of the Org's Event with short code `code` in the order of `questionIds`. */
+  reorderQuestions: orgScopedWith({ code, questionIds: z.array(questionId) })
+    .errors(errorsFor('QUESTIONS_CHANGED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const result = await reorderQuestions(getDb(), org.id, input.code, input.questionIds)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
     }),
 
   /** Deletes the question `questionId` of the Org's Event with short code `code`, and its answers. */

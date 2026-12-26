@@ -1,5 +1,6 @@
 import { call } from '@orpc/server'
 import type { QuestionInput, QuestionPreset } from '@venuta/core'
+import type { QuestionEdit } from '@venuta/core/rules'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -45,6 +46,27 @@ function addPreset(context: ORPCContext, org: Org, preset: QuestionPreset) {
   return call(event.addPresetQuestion, { orgSlug: org.slug, code: org.code, preset }, { context })
 }
 
+function update(
+  context: ORPCContext,
+  org: Org,
+  { id, version }: Versioned,
+  question: QuestionEdit,
+) {
+  return call(
+    event.updateQuestion,
+    { orgSlug: org.slug, code: org.code, questionId: id, version, question },
+    { context },
+  )
+}
+
+function reorder(context: ORPCContext, org: Org, questionIds: string[]) {
+  return call(
+    event.reorderQuestions,
+    { orgSlug: org.slug, code: org.code, questionIds },
+    { context },
+  )
+}
+
 function remove(context: ORPCContext, org: Org, { id, version }: Versioned) {
   return call(
     event.removeQuestion,
@@ -53,11 +75,13 @@ function remove(context: ORPCContext, org: Org, { id, version }: Versioned) {
   )
 }
 
-/** What each of the three changes was refused with; false for one that landed. */
+/** What each of the five changes was refused with; false for one that landed. */
 async function changesRefusedWith(context: ORPCContext, org: Org, question: Versioned) {
   const results = await Promise.allSettled([
     addPreset(context, org, 'company'),
     add(context, org, nickname),
+    update(context, org, question, nickname),
+    reorder(context, org, [question.id, 'since-removed']),
     remove(context, org, question),
   ])
   return results.map((result) => result.status === 'rejected' && result.reason.code)
@@ -227,6 +251,207 @@ describe('event.addQuestion', () => {
   })
 })
 
+/** A pick one with the choices Design and Code, and what an edit that changes nothing sends. */
+async function withTrack() {
+  const org = await orgWithPublishedEvent()
+  const added = await add(org.owner, org, track)
+  const [design, code] = added.choices
+  if (!design || !code) throw new Error('No choices')
+  const unchanged = { ...track, choices: [design, code] }
+  return { org, added, design, code, unchanged }
+}
+
+/** The stored answers of the Org's Event. */
+function answersOf(org: Org) {
+  const { questionId, choiceId, text } = schema.registrationAnswer
+  return org.owner
+    .getDb()
+    .select({ questionId, choiceId, text })
+    .from(schema.registrationAnswer)
+    .where(eq(schema.registrationAnswer.eventId, org.id))
+}
+
+describe('event.updateQuestion', () => {
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, added, unchanged } = await withTrack()
+
+    const updated = update(await contextOf(caller, org), org, added, {
+      ...unchanged,
+      label: 'Changed',
+    })
+
+    if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
+    else await expect(updated).resolves.toMatchObject({ label: 'Changed' })
+    expect(await list(org.owner, org)).toMatchObject([
+      { label: refusal ? track.label : 'Changed', version: refusal ? 0 : 1 },
+    ])
+  })
+
+  it('adds, renames, moves and removes choices, and bumps the version for those alone', async () => {
+    const { org, added, code, unchanged } = await withTrack()
+
+    const updated = await update(org.owner, org, added, {
+      ...unchanged,
+      choices: [{ label: 'Data' }, { ...code, label: 'Coding' }],
+    })
+
+    expect(updated).toEqual({
+      ...added,
+      version: 1,
+      choices: [
+        { id: expect.any(String), label: 'Data' },
+        { id: code.id, label: 'Coding' },
+      ],
+    })
+    expect(await list(org.owner, org)).toEqual([updated])
+  })
+
+  it('changes the type and every choice while no ticket has answered', async () => {
+    const { org, added } = await withTrack()
+
+    const text = await update(org.owner, org, added, nickname)
+    expect(text).toMatchObject({ type: 'short_text', requiredSince: null, choices: [] })
+    const several = await update(org.owner, org, text, {
+      ...track,
+      type: 'pick_several',
+      choices: [{ label: 'Morning' }, { label: 'Evening' }],
+    })
+
+    expect(several).toMatchObject({
+      type: 'pick_several',
+      choices: [{ label: 'Morning' }, { label: 'Evening' }],
+    })
+  })
+
+  it('refuses another type once a ticket has answered, cancelled or not', async () => {
+    const { org, added, design, unchanged } = await withTrack()
+    const { person, id } = await ticketOf(org, 'Ada')
+    await storeAnswers(org, id, [{ questionId: added.id, choiceId: design.id }])
+    await cancelOwnTicket(person, org.code)
+
+    for (const type of [{ ...unchanged, type: 'pick_several' as const }, nickname]) {
+      await expect(update(org.owner, org, added, type)).rejects.toMatchObject({
+        code: 'QUESTION_ANSWERED',
+        defined: true,
+      })
+    }
+    expect(await list(org.owner, org)).toEqual([{ ...added, answeredCount: 1 }])
+  })
+
+  it('renames a picked choice but refuses to remove it, naming it', async () => {
+    const { org, added, design, code, unchanged } = await withTrack()
+    const { id } = await ticketOf(org, 'Ada')
+    const answer = { questionId: added.id, choiceId: design.id }
+    await storeAnswers(org, id, [answer])
+
+    await expect(
+      update(org.owner, org, added, { ...unchanged, choices: [code, { label: 'Design' }] }),
+    ).rejects.toMatchObject({
+      code: 'QUESTION_CHOICE_PICKED',
+      defined: true,
+      message: expect.stringContaining('Design'),
+      data: { choiceId: design.id },
+    })
+    expect(await list(org.owner, org)).toEqual([{ ...added, answeredCount: 1 }])
+
+    // The other one, which nobody picked, may go.
+    const choices = [{ ...design, label: 'Product design' }, { label: 'Data' }]
+    const renamed = await update(org.owner, org, added, { ...unchanged, choices })
+
+    expect(renamed.choices).toEqual([
+      { id: design.id, label: 'Product design' },
+      { id: expect.any(String), label: 'Data' },
+    ])
+    expect(await answersOf(org)).toEqual([{ ...answer, text: null }])
+  })
+
+  it('becomes optional and required again with every answer, and keeps since when it is required', async () => {
+    const { org, added, design, unchanged } = await withTrack()
+    const { id } = await ticketOf(org, 'Ada')
+    await storeAnswers(org, id, [{ questionId: added.id, choiceId: design.id }])
+    const answers = await answersOf(org)
+
+    const stays = await update(org.owner, org, added, { ...unchanged, label: 'Your track?' })
+    expect(stays.requiredSince).toEqual(added.requiredSince)
+    const optional = await update(org.owner, org, stays, { ...unchanged, required: false })
+    expect(optional.requiredSince).toBeNull()
+    const again = await update(org.owner, org, optional, unchanged)
+
+    expect(again.requiredSince?.getTime()).toBeGreaterThan(added.requiredSince?.getTime() ?? 0)
+    expect(again.answeredCount).toBe(1)
+    expect(await answersOf(org)).toEqual(answers)
+  })
+
+  it('refuses a question over the limits', async () => {
+    const { org, added, design, unchanged } = await withTrack()
+
+    await expect(
+      update(org.owner, org, added, { ...unchanged, choices: [design] }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    expect(await list(org.owner, org)).toEqual([added])
+  })
+
+  it("can't take over a choice of another question", async () => {
+    const { org, added, design, unchanged } = await withTrack()
+    const other = await withTrack()
+
+    for (const taken of [other.design, (await add(org.owner, org, track)).choices[0]]) {
+      if (!taken) throw new Error('No choice')
+      await expect(
+        update(org.owner, org, added, { ...unchanged, choices: [design, taken] }),
+      ).rejects.toMatchObject({ code: 'QUESTION_CONFLICT' })
+    }
+    expect(await list(other.org.owner, other.org)).toEqual([other.added])
+  })
+})
+
+describe('event.reorderQuestions', () => {
+  async function withThree() {
+    const org = await orgWithPublishedEvent()
+    const company = await addPreset(org.owner, org, 'company')
+    const dietary = await addPreset(org.owner, org, 'dietary')
+    const own = await add(org.owner, org, track)
+    return { org, company, dietary, own }
+  }
+
+  it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
+    const { org, company, dietary, own } = await withThree()
+
+    const reordered = reorder(await contextOf(caller, org), org, [own.id, company.id, dietary.id])
+
+    if (refusal) await expect(reordered).rejects.toMatchObject({ code: refusal })
+    else await expect(reordered).resolves.toBeUndefined()
+    // Whole rows, so each question's version is as it was.
+    expect(await list(org.owner, org)).toEqual(
+      refusal ? [company, dietary, own] : [own, company, dietary],
+    )
+  })
+
+  it.each<[string, (ids: string[]) => string[]]>([
+    ['misses one added since', (ids) => ids.slice(1)],
+    ['has one removed since', (ids) => [...ids, 'since-removed']],
+    ['has one removed and misses one added since', (ids) => ['since-removed', ...ids.slice(1)]],
+    ['repeats one', ([first = '', second = '']) => [first, second, second]],
+  ])('refuses an order that %s with QUESTIONS_CHANGED', async (_, outdated) => {
+    const { org, company, dietary, own } = await withThree()
+
+    const reordered = reorder(org.owner, org, outdated([own.id, dietary.id, company.id]))
+
+    await expect(reordered).rejects.toMatchObject({ code: 'QUESTIONS_CHANGED', defined: true })
+    expect(await list(org.owner, org)).toEqual([company, dietary, own])
+  })
+
+  it('still adds last afterwards, and leaves an open edit its version', async () => {
+    const { org, company, dietary, own } = await withThree()
+    await reorder(org.owner, org, [own.id, dietary.id, company.id])
+
+    const last = await add(org.owner, org, nickname)
+    const edited = await update(org.owner, org, company, nickname)
+
+    expect(await list(org.owner, org)).toEqual([own, dietary, edited, last])
+  })
+})
+
 describe('event.removeQuestion', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent()
@@ -254,14 +479,10 @@ describe('event.removeQuestion', () => {
     await remove(org.owner, org, removed)
 
     expect(await list(org.owner, org)).toEqual([{ ...kept, answeredCount: 1 }])
-    const { registrationAnswer, registrationQuestionChoice } = schema
-    const db = org.owner.getDb()
-    const answers = await db
-      .select({ text: registrationAnswer.text })
-      .from(registrationAnswer)
-      .where(eq(registrationAnswer.eventId, org.id))
-    expect(answers).toEqual([{ text: 'Acme' }])
-    const choices = await db
+    expect(await answersOf(org)).toMatchObject([{ text: 'Acme' }])
+    const { registrationQuestionChoice } = schema
+    const choices = await org.owner
+      .getDb()
       .select()
       .from(registrationQuestionChoice)
       .where(eq(registrationQuestionChoice.eventId, org.id))
@@ -270,14 +491,16 @@ describe('event.removeQuestion', () => {
 })
 
 describe('a change that is refused', () => {
-  it('leaves a question at another version, with QUESTION_CONFLICT', async () => {
-    const org = await orgWithPublishedEvent()
-    const added = await add(org.owner, org, track)
+  it('leaves a question that changed since it was loaded, with QUESTION_CONFLICT', async () => {
+    const { org, added, unchanged } = await withTrack()
+    const latest = await update(org.owner, org, added, { ...unchanged, label: 'First save' })
 
+    const refused = { code: 'QUESTION_CONFLICT', defined: true }
     await expect(
-      remove(org.owner, org, { ...added, version: added.version + 1 }),
-    ).rejects.toMatchObject({ code: 'QUESTION_CONFLICT', defined: true })
-    expect(await list(org.owner, org)).toEqual([added])
+      update(org.owner, org, added, { ...unchanged, label: 'Second save' }),
+    ).rejects.toMatchObject(refused)
+    await expect(remove(org.owner, org, added)).rejects.toMatchObject(refused)
+    expect(await list(org.owner, org)).toEqual([latest])
   })
 
   it('names Cancelled before ended, and either before an outdated or repeated question', async () => {
@@ -286,7 +509,7 @@ describe('a change that is refused', () => {
     const outdated = { ...added, version: added.version + 1 }
 
     await moveEvent(org.owner, org.id, past)
-    expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(Array(3).fill('EVENT_ENDED'))
+    expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(Array(5).fill('EVENT_ENDED'))
 
     // Only an Event that hasn't started can be cancelled.
     await moveEvent(org.owner, org.id, {
@@ -296,7 +519,7 @@ describe('a change that is refused', () => {
     await cancelEvent(org.owner, org, await versionOf(org))
     await moveEvent(org.owner, org.id, past)
     expect(await changesRefusedWith(org.owner, org, outdated)).toEqual(
-      Array(3).fill('EVENT_CANCELLED'),
+      Array(5).fill('EVENT_CANCELLED'),
     )
     expect(await list(org.owner, org)).toEqual([added])
   })
@@ -309,12 +532,12 @@ describe('a change that is refused', () => {
 
     await expect(list(other.owner, asOther)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(await changesRefusedWith(other.owner, asOther, added)).toEqual(
-      Array(3).fill('NOT_FOUND'),
+      Array(5).fill('NOT_FOUND'),
     )
     expect(await list(org.owner, org)).toEqual([added])
   })
 
-  it("can't remove a question of another Org, or of the same Org's other Event, through its own", async () => {
+  it("can't change a question of another Org, or of the same Org's other Event, through its own", async () => {
     const org = await orgWithPublishedEvent()
     const added = await add(org.owner, org, track)
     const mine = await orgWithPublishedEvent()
@@ -324,11 +547,11 @@ describe('a change that is refused', () => {
       { context: org.owner },
     )
 
-    const refused = { code: 'NOT_FOUND' }
-    await expect(remove(mine.owner, mine, added)).rejects.toMatchObject(refused)
-    await expect(
-      remove(org.owner, { ...org, code: sibling.shortCode }, added),
-    ).rejects.toMatchObject(refused)
+    const refused = [false, false, 'NOT_FOUND', 'QUESTIONS_CHANGED', 'NOT_FOUND']
+    expect(await changesRefusedWith(mine.owner, mine, added)).toEqual(refused)
+    expect(await changesRefusedWith(org.owner, { ...org, code: sibling.shortCode }, added)).toEqual(
+      refused,
+    )
     expect(await list(org.owner, org)).toEqual([added])
   })
 })
@@ -337,7 +560,10 @@ it("leaves the Event's version as it was", async () => {
   const org = await orgWithPublishedEvent()
   const before = await versionOf(org)
 
-  await remove(org.owner, org, await addPreset(org.owner, org, 'dietary'))
+  const added = await addPreset(org.owner, org, 'dietary')
+  const edited = await update(org.owner, org, added, nickname)
+  await reorder(org.owner, org, [edited.id])
+  await remove(org.owner, org, edited)
 
   expect(await versionOf(org)).toBe(before)
 })

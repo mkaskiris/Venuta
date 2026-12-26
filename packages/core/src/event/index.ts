@@ -24,6 +24,8 @@ export {
   listQuestions,
   type Question,
   removeQuestion,
+  reorderQuestions,
+  updateQuestion,
 } from './question.ts'
 export { recordRefund } from './refund.ts'
 export {
