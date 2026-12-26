@@ -18,7 +18,7 @@ import {
   createEvent,
   deleteSession,
   deleteTicketType,
-  editAttendee,
+  editTicket,
   eventImageSlots,
   findDraftPreview,
   findEvent,
@@ -57,6 +57,7 @@ import {
   speakerInput,
   startCheckoutAgain,
   statusTargets,
+  ticketAnswers,
   ticketAttendee,
   ticketTypeInput,
   undoCheckIn,
@@ -204,14 +205,18 @@ export const event = {
       if (!published) throw new ORPCError('NOT_FOUND')
       // Someone may have bought them a ticket since they signed in.
       await claimWaitingTickets({ ...context, db }, context.person)
-      const page = await listVisibleTickets(db, input.code, context.person.id, input.orderId)
+      const page = await listVisibleTickets(db, published, context.person.id, input.orderId)
       const listed = await listRegisteredEvents(db, context.person.id, {
         section: { shortCode: input.code },
         limit: 1,
       })
       const [item] = listed.items
       return {
-        event: { slug: published.slug, currency: published.currency },
+        event: {
+          slug: published.slug,
+          currency: published.currency,
+          questions: published.questions,
+        },
         /** The Event as `listPersonal` lists it, or null when the Person has no ticket for it. */
         item: item ? withImageUrls(context, item, 'card') : null,
         ...page,
@@ -293,31 +298,52 @@ export const event = {
     }),
 
   /**
-   * Names or renames the Attendee of the signed-in Buyer's unclaimed ticket `registrationId`
-   * for the Event with short code `code`, and emails a new address that isn't the Buyer's.
+   * Saves the details of the ticket `registrationId` for the Event with short code `code`: all its
+   * answers and, for the Buyer of an unclaimed one, its Attendee, whose new address is emailed.
    */
-  editAttendee: authed
-    .input(z.object({ code, registrationId: z.string(), version, attendee: ticketAttendee }))
-    .errors(
-      errorsFor(
+  editTicket: authed
+    .input(
+      z.object({
+        code,
+        registrationId: z.string(),
+        version,
+        /** Left out, the ticket keeps the one it has, if any. */
+        attendee: ticketAttendee.optional(),
+        answers: ticketAnswers,
+      }),
+    )
+    .errors({
+      ...errorsFor(
         'TICKET_CHECKED_IN',
         'TICKET_NOT_EDITABLE',
         'REGISTRATION_CLOSED',
         'REGISTRATION_CONFLICT',
         'ATTENDEE_EMAIL_LIMIT',
         'ATTENDEE_DUPLICATE',
+        'ANSWERS_OUTDATED',
       ),
-    )
+      ANSWER_REQUIRED: {
+        ...businessErrors.ANSWER_REQUIRED,
+        data: z.object({ questionId: z.string() }),
+      },
+    })
     .handler(async ({ context, input, errors }) => {
-      const result = await editAttendee(
+      const result = await editTicket(
         context.getDb(),
         input.code,
         input.registrationId,
         context.person,
         input.version,
-        input.attendee,
+        input,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'ANSWER_REQUIRED') {
+        const { question } = result
+        throw errors.ANSWER_REQUIRED({
+          message: m.registration_answer_kept({ question: question.label }),
+          data: { questionId: question.id },
+        })
+      }
       const { version, change } = orThrow(result, errors)
       if (change) await sendChangedTicket({ ...context, db: context.getDb() }, change)
       return { version }

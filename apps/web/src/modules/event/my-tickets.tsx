@@ -377,6 +377,7 @@ function FrontEvent({
           <EventTickets
             key={code}
             tickets={tickets}
+            questions={details?.event.questions ?? []}
             code={code}
             orderId={orderId}
             canEdit

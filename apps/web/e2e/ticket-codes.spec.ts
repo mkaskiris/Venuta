@@ -47,7 +47,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await shot('codes')
 
   const unnamed = tickets.getByRole('listitem').filter({ hasText: 'Unnamed' }).first()
-  await unnamed.getByRole('button', { name: /Edit the attendee/ }).click()
+  await unnamed.getByRole('button', { name: /Edit the details/ }).click()
   const guest = newEmail()
   await unnamed.getByLabel('Name').fill('Grace Hopper')
   await unnamed.getByLabel('Email').fill(guest)

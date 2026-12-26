@@ -41,13 +41,15 @@ const fieldsOf = ({ attendee, questions }: OrderedTicket): string[] => [
   ...questions.map(({ id }) => id),
 ]
 
+export function invalidAttendeeFields(attendee: TicketAttendee) {
+  return attendeeFields.filter(
+    (field) => !ticketAttendee.shape[field].safeParse(attendee[field]).success,
+  )
+}
+
 function unfinishedFields({ attendee, questions, drafts }: OrderedTicket): string[] {
   return [
-    ...(attendee
-      ? attendeeFields.filter(
-          (field) => !ticketAttendee.shape[field].safeParse(attendee[field]).success,
-        )
-      : []),
+    ...(attendee ? invalidAttendeeFields(attendee) : []),
     ...missingAnswers(questions, toAnswers(questions, drafts)).map(({ id }) => id),
   ]
 }
@@ -113,6 +115,73 @@ export function useTicketAttendees(
 }
 
 /**
+ * The fields of one ticket: its Attendee's, unless null, then a question each. `problems` names those
+ * to correct, a question by its id. `nameLater` lets the Attendee stay blank.
+ */
+export function TicketFields({
+  attendee,
+  questions,
+  drafts,
+  problems,
+  checked,
+  nameLater = false,
+  pending,
+  fieldId,
+  onChange,
+  onAnswer,
+}: Pick<OrderedTicket, 'attendee' | 'questions' | 'drafts'> & {
+  problems: string[]
+  checked: boolean
+  nameLater?: boolean
+  pending: boolean
+  fieldId: (field: string) => string
+  onChange: (attendee: TicketAttendee) => void
+  onAnswer: (answered: AnswerDrafts) => void
+}) {
+  return (
+    <>
+      {attendee ? (
+        <>
+          <TextField
+            name={fieldId('name')}
+            label={m.attendees_name()}
+            error={problems.includes('name') ? m.profile_name_invalid() : null}
+            required={!nameLater}
+            maxLength={100}
+            autoComplete="off"
+            readOnly={pending}
+            value={attendee.name}
+            onChange={(change) => onChange({ ...attendee, name: change.target.value })}
+          />
+          <EmailField
+            name={fieldId('email')}
+            label={m.attendees_email()}
+            checked={checked && !nameLater}
+            required={!nameLater}
+            maxLength={254}
+            autoComplete="off"
+            readOnly={pending}
+            value={attendee.email}
+            onChange={(change) => onChange({ ...attendee, email: change.target.value })}
+          />
+        </>
+      ) : null}
+      {questions.map((question) => (
+        <AnswerField
+          key={question.id}
+          id={fieldId(question.id)}
+          question={question}
+          draft={drafts[question.id]}
+          missing={problems.includes(question.id)}
+          pending={pending}
+          onChange={(draft) => onAnswer({ [question.id]: draft })}
+        />
+      ))}
+    </>
+  )
+}
+
+/**
  * Asks for each ticket's Attendee and answers: a row per ticket with one open at a time, or only the
  * fields when there is one ticket. `refusal` is what the server said about the refused one.
  */
@@ -132,50 +201,22 @@ export function TicketAttendees({
   const single = tickets.length === 1
 
   function fields(ticket: OrderedTicket, index: number) {
-    const { key, type, attendee, questions, drafts } = ticket
+    const { key, type } = ticket
     const problems = checked ? unfinishedFields(ticket) : []
     return (
       <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
         <legend className={single ? 'pb-3 text-sm font-semibold wrap-anywhere' : 'sr-only'}>
           {m.registration_ticket_heading({ ticket: index + 1, type })}
         </legend>
-        {attendee ? (
-          <>
-            <TextField
-              name={fieldId(key, 'name')}
-              label={m.attendees_name()}
-              error={problems.includes('name') ? m.profile_name_invalid() : null}
-              required
-              maxLength={100}
-              autoComplete="off"
-              readOnly={pending}
-              value={attendee.name}
-              onChange={(change) => onChange(key, { ...attendee, name: change.target.value })}
-            />
-            <EmailField
-              name={fieldId(key, 'email')}
-              label={m.attendees_email()}
-              checked={checked}
-              required
-              maxLength={254}
-              autoComplete="off"
-              readOnly={pending}
-              value={attendee.email}
-              onChange={(change) => onChange(key, { ...attendee, email: change.target.value })}
-            />
-          </>
-        ) : null}
-        {questions.map((question) => (
-          <AnswerField
-            key={question.id}
-            id={fieldId(key, question.id)}
-            question={question}
-            draft={drafts[question.id]}
-            missing={problems.includes(question.id)}
-            pending={pending}
-            onChange={(draft) => onAnswer(key, { [question.id]: draft })}
-          />
-        ))}
+        <TicketFields
+          {...ticket}
+          problems={problems}
+          checked={checked}
+          pending={pending}
+          fieldId={(field) => fieldId(key, field)}
+          onChange={(attendee) => onChange(key, attendee)}
+          onAnswer={(answered) => onAnswer(key, answered)}
+        />
       </fieldset>
     )
   }

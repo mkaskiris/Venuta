@@ -1,5 +1,5 @@
 import { call } from '@orpc/server'
-import { claimTickets, completeCheckout, type EmailMessage, editAttendee } from '@venuta/core'
+import { claimTickets, completeCheckout, type EmailMessage, editTicket } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -174,8 +174,8 @@ describe('ticket codes in Order emails', () => {
         let version = seat.edit.version
         for (const attendee of replacements) {
           const saved = await call(
-            event.editAttendee,
-            { code: org.code, registrationId: seat.id, version, attendee },
+            event.editTicket,
+            { code: org.code, registrationId: seat.id, version, attendee, answers: [] },
             { context: { ...buyer, mailer: this } },
           )
           version = saved.version
@@ -202,7 +202,10 @@ describe('ticket codes in Order emails', () => {
       .from(schema.registration)
       .where(eq(schema.registration.eventId, org.id))
     if (!buyer || !guest || !seat) throw new Error('Missing ticket or Person')
-    const edit = await editAttendee(db, org.code, seat.id, buyer, seat.version, guest)
+    const edit = await editTicket(db, org.code, seat.id, buyer, seat.version, {
+      attendee: guest,
+      answers: [],
+    })
     if (!edit?.ok || !edit.value.change) throw new Error('Missing assignment')
     const [claim] = await claimTickets(db, guest.id, guest.email)
     if (!claim) throw new Error('Missing claim')
