@@ -11,17 +11,28 @@ const sizes = {
 
 export type InputSize = keyof typeof sizes
 
+/** Two inputs side by side that read as one field. */
+const joins = {
+  left: "relative rounded-r-none focus-visible:z-10",
+  right: "relative -ml-px rounded-l-none text-center focus-visible:z-10",
+}
+
 function Input({
   className,
   type,
   size = "default",
+  joined,
   ...props
-}: Omit<React.ComponentProps<"input">, "size"> & { size?: InputSize }) {
+}: Omit<React.ComponentProps<"input">, "size"> & {
+  size?: InputSize
+  /** Which half of a joined pair this is. */
+  joined?: keyof typeof joins
+}) {
   return (
     <input
       type={type}
       data-slot="input"
-      className={cn(fieldStyles, "py-1 [&[readonly]]:bg-muted [&[readonly]]:text-muted-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-semibold file:text-foreground", sizes[size], className)}
+      className={cn(fieldStyles, "py-1 [&[readonly]]:bg-muted [&[readonly]]:text-muted-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-semibold file:text-foreground", sizes[size], joined && joins[joined], className)}
       {...props}
     />
   )

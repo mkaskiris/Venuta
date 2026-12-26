@@ -1,10 +1,13 @@
 import { ticketLooks } from '@venuta/core/rules'
 import type { VariantProps } from 'class-variance-authority'
 import { Plus } from 'lucide-react'
-import type { ComponentProps, ReactNode } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
+import { Temporal } from 'temporal-polyfill'
+import { DateTimeField } from '#/components/date-time-field'
 import { EmailField } from '#/components/email-field'
 import { PageHeader } from '#/components/page-section'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
+import { TimeZoneField } from '#/components/time-zone-field'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import {
   AlertDialog,
@@ -186,6 +189,31 @@ function PageSection({
   )
 }
 
+function DateAndZone() {
+  const [date, setDate] = useState('2027-01-21')
+  const [time, setTime] = useState('18:00')
+  const [zone, setZone] = useState('Europe/Athens')
+  return (
+    <>
+      <DateTimeField
+        label="DateTimeField"
+        timeLabel="DateTimeField time"
+        date={{ name: 'ds-date', error: null, value: date, onChange: setDate }}
+        time={{ name: 'ds-time', error: null, value: time, onChange: setTime }}
+        range={{ start: date, end: '2027-01-23' }}
+        today={Temporal.PlainDate.from('2027-01-13')}
+      />
+      <TimeZoneField
+        name="ds-zone"
+        label="TimeZoneField"
+        value={zone}
+        wallClock={`${date}T${time}`}
+        onChange={setZone}
+      />
+    </>
+  )
+}
+
 export default function DesignSystem() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-8">
@@ -320,6 +348,7 @@ export default function DesignSystem() {
               </NativeSelect>
             )}
           </Field>
+          <DateAndZone />
           <div className="sm:col-span-2">
             <TextAreaField
               name="ds-textarea"

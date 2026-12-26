@@ -29,3 +29,19 @@ export function textFieldProps(
     onChange: (change: { target: { value: string } }) => field.handleChange(change.target.value),
   }
 }
+
+/** A TanStack Form field holding text, as the props of a control that reports its value. */
+export function pickerProps(
+  field: FormField & {
+    state: { value: string }
+    handleChange: (value: string) => void
+    handleBlur: () => void
+  },
+) {
+  return {
+    ...fieldProps(field),
+    value: field.state.value,
+    onSettled: field.handleBlur,
+    onChange: field.handleChange,
+  }
+}

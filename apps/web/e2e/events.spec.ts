@@ -9,6 +9,7 @@ import {
   signInPage,
 } from './arrange'
 import { eventCard } from './event-card'
+import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { gotoHydrated } from './session'
@@ -27,6 +28,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByRole('link', { name: 'New Event' }).click()
   await expect(eventCard(page, 'About').getByRole('textbox')).toHaveCount(3)
   await expect(eventCard(page, 'When').getByLabel(/^(Starts|Ends|Time zone)$/)).toHaveCount(3)
+  await expect(eventCard(page, 'When').getByLabel(/^(Start|End) time$/)).toHaveCount(2)
   await expect(eventCard(page, 'Where').getByLabel(/^(Location|Venue|Address)$/)).toHaveCount(3)
   await expect(eventCard(page, 'Tickets').getByLabel(/^(Currency|Name every ticket)$/)).toHaveCount(
     2,
@@ -34,9 +36,10 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Title').fill('Tech Summit')
   await page.getByLabel('Category').fill('Conference')
   await page.getByLabel('Description').fill('Talks and workshops.')
-  await page.getByLabel('Starts').fill('2099-05-20T09:00')
-  await page.getByLabel('Ends').fill('2099-05-20T08:00')
-  await page.getByLabel('Time zone').selectOption('Europe/Athens')
+  await fillEventTimes(page, { starts: '2099-05-20T09:00', ends: '2099-05-20T08:00' })
+  await page.getByLabel('Time zone').click()
+  await page.getByPlaceholder('Search a city, region or offset').fill('athens')
+  await page.keyboard.press('Enter')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await expect(page.getByLabel('Currency')).toHaveValue('EUR')
@@ -48,15 +51,16 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(named).not.toBeChecked()
   await named.check()
   await shot('name-every-ticket')
-  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await fillEventTimes(page, { ends: '2099-05-20T17:00' })
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Skip' }).click()
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.slug}/events/tech-summit-[a-z2-9]{8}$`))
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Event', exact: true }).click()
-  await expect(page.getByLabel('Starts')).toHaveValue('2099-05-20T09:00')
-  await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Athens')
+  await expect(page.getByLabel('Starts')).toHaveValue('Wed, 20 May 2099')
+  await expect(page.getByLabel('Start time')).toHaveValue('09:00')
+  await expect(page.getByLabel('Time zone')).toHaveText('Athens GMT+3')
   await expect(page.getByLabel('Category')).toHaveValue('Conference')
   await expect(named).toBeChecked()
   await expect(eventCard(page)).toHaveText([/^About/, /^When/, /^Where/, /^Tickets/])
@@ -95,7 +99,7 @@ test('an owner creates an Event with a Speaker and a Session on a phone by keybo
   const { keyboard } = page
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
-  /** Tabs to the control labelled `name` in `scope`; a date and time field takes several Tabs. */
+  /** Tabs to the control labelled `name` in `scope`; a browser's own time field takes several Tabs. */
   const tabTo = async (name: string, scope: Page | Locator = page) => {
     const control = scope.getByLabel(name, { exact: true }).or(scope.getByRole('button', { name }))
     for (let press = 0; press < 40; press++) {
@@ -114,13 +118,13 @@ test('an owner creates an Event with a Speaker and a Session on a phone by keybo
   await shot('refused')
   await keyboard.type('Tech Summit')
   await tabTo('Starts')
-  await keyboard.type('05202099')
-  await keyboard.press('Tab')
-  await keyboard.type('0900AM')
-  await tabTo('Ends')
-  await keyboard.type('05202099')
-  await keyboard.press('Tab')
-  await keyboard.type('0500PM')
+  await keyboard.type('20 may 2099')
+  await fitsViewport(page)
+  await tabTo('Start time')
+  await keyboard.type('9')
+  await fitsViewport(page)
+  await tabTo('End time')
+  await keyboard.type('5pm')
   await tabTo('Location')
   await keyboard.type('Online')
   await tabTo('Join link')
@@ -255,8 +259,7 @@ test('a new Event is saved in the currency its form shows', async ({ page }) => 
   await expect(page.getByLabel('Currency')).toHaveValue('GBP')
   await shot('currency-from-stripe')
   await page.getByLabel('Title').fill('Tech Summit')
-  await page.getByLabel('Starts').fill('2099-05-20T09:00')
-  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await fillEventTimes(page, { starts: '2099-05-20T09:00', ends: '2099-05-20T17:00' })
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await page.getByRole('button', { name: 'Next' }).click()

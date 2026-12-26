@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { defaultCurrencyOf } from '@venuta/core/rules'
+import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { OrganizerPage, PageHeader } from '#/components/page-section'
 import { cacheEvent } from '#/modules/event/event.queries'
@@ -40,8 +41,12 @@ function NewEvent() {
       },
     }),
   )
+  // Once, because the form follows its default values and these move with the clock.
+  const [defaultValues] = useState(() =>
+    newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone),
+  )
   const draft = useEventForm({
-    defaultValues: newEventValues(Intl.DateTimeFormat().resolvedOptions().timeZone),
+    defaultValues,
     defaultCurrency: defaultCurrencyOf(accountCurrency),
     onSave: (event) => create.mutate({ orgSlug, event }),
   })
