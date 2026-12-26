@@ -12,6 +12,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { gotoHydrated, holdRequest, refocus } from './session'
@@ -115,8 +116,7 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
   )
   await page.getByText('the agenda moves with it').scrollIntoViewIfNeeded()
   await shot('details-hint')
-  await start.fill('2099-06-01T09:00')
-  await page.getByLabel('Ends').fill('2099-06-03T17:00')
+  await fillEventTimes(page, { starts: '2099-06-01T09:00', ends: '2099-06-03T17:00' })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await sections.getByRole('link', { name: 'Agenda' }).click()
@@ -355,8 +355,7 @@ test('an owner builds the agenda of a Published Event unseen, shows it, moves th
   await addSession(owner, org, slug, { ...keynote, title: 'Welcome dinner', day: 0 })
   // Right after the switch, without a reload.
   await sections.getByRole('link', { name: 'Details' }).click()
-  await page.getByLabel('Starts').fill('2099-06-01T09:00')
-  await page.getByLabel('Ends').fill('2099-06-01T17:00')
+  await fillEventTimes(page, { starts: '2099-06-01T09:00', ends: '2099-06-01T17:00' })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await gotoHydrated(visitor, `/events/${slug}`)

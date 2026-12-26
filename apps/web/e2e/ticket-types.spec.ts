@@ -16,6 +16,7 @@ import {
   testStripeAccount,
 } from './arrange'
 import { chooseTickets, quantityOf } from './buying'
+import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { choose, menuOf } from './menu'
@@ -298,8 +299,7 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   await currency.selectOption(accountCurrency)
   await expect(warning).toHaveCount(0)
   await page.getByLabel('Title').fill('Tech Summit')
-  await page.getByLabel('Starts').fill('2099-05-20T09:00')
-  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await fillEventTimes(page, { starts: '2099-05-20T09:00', ends: '2099-05-20T17:00' })
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await page.getByRole('button', { name: 'Next' }).click()

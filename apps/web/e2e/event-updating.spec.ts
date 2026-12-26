@@ -9,6 +9,7 @@ import {
   signInPage,
 } from './arrange'
 import { eventCard } from './event-card'
+import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
 import { gotoHydrated } from './session'
@@ -35,11 +36,11 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   await expect(note).toHaveCount(0)
   await shot('title-changed-no-note')
 
-  await page.getByLabel('Starts').fill('2099-05-20T10:00')
+  await fillEventTimes(page, { starts: '2099-05-20T10:00' })
   await expect(note).toBeVisible()
   await shot('start-changed-note')
 
-  await page.getByLabel('Starts').fill('2099-05-20T09:00')
+  await fillEventTimes(page, { starts: '2099-05-20T09:00' })
   await expect(note).toHaveCount(0)
   await page.getByLabel('Venue').fill('Onassis Stegi')
   await expect(note).toBeVisible()

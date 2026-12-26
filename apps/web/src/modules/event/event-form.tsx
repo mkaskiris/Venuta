@@ -1,14 +1,18 @@
 import { useForm } from '@tanstack/react-form'
 import { type Currency, currencies, eventLimits } from '@venuta/core/rules'
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
+import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
+import { DateTimeField, dateMistake, timeMistake } from '#/components/date-time-field'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
+import { TimeZoneField } from '#/components/time-zone-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
-import { fieldProps, textFieldProps } from '#/lib/form-field'
+import { fieldProps, pickerProps, textFieldProps } from '#/lib/form-field'
 import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
+import { heldDate, movedEnd } from '#/lib/typed-date'
 import type { Event } from '#/modules/event/event.queries'
 import { EventCard } from '#/modules/event/event-card'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
@@ -20,8 +24,11 @@ const blankValues = {
   title: '',
   category: '',
   description: '',
-  startsAt: '',
-  endsAt: '',
+  /** Dates are `YYYY-MM-DD` and times `HH:mm`, or what was typed while it can't be read. */
+  startDate: '',
+  startTime: '',
+  endDate: '',
+  endTime: '',
   timeZone: '',
   locationKind: 'in_person' as Event['location']['kind'],
   venueName: '',
@@ -35,22 +42,43 @@ const blankValues = {
 export type EventFormValues = typeof blankValues
 
 type FieldName = keyof EventFormValues
+type TimeField = 'startDate' | 'startTime' | 'endDate' | 'endTime'
 
-/** A blank form for a new Event in `timeZone`. */
-export function newEventValues(timeZone: string): EventFormValues {
-  return { ...blankValues, timeZone }
+/** `wallClock` (`YYYY-MM-DDTHH:mm`) as the form's date and time. */
+function dateAndTime(wallClock: string): [date: string, time: string] {
+  const at = wallClock.indexOf('T')
+  return [wallClock.slice(0, at), wallClock.slice(at + 1)]
+}
+
+/** The form for a new Event in `timeZone`, for two hours from the next full hour. */
+export function newEventValues(timeZone: string, now = new Date()): EventFormValues {
+  const start = Temporal.Instant.fromEpochMilliseconds(now.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .round({ smallestUnit: 'hour', roundingMode: 'floor' })
+    .add({ hours: 1 })
+  const [startDate, startTime] = dateAndTime(
+    toWallClock(new Date(start.epochMilliseconds), timeZone),
+  )
+  const [endDate, endTime] = dateAndTime(
+    toWallClock(new Date(start.add({ hours: 2 }).epochMilliseconds), timeZone),
+  )
+  return { ...blankValues, startDate, startTime, endDate, endTime, timeZone }
 }
 
 /** The form for `event`, its times as wall-clock times in its own time zone. */
 export function eventValues(event: Event): EventFormValues {
   const { location } = event
+  const [startDate, startTime] = dateAndTime(toWallClock(event.startsAt, event.timeZone))
+  const [endDate, endTime] = dateAndTime(toWallClock(event.endsAt, event.timeZone))
   return {
     namedTickets: event.namedTickets,
     title: event.title,
     category: event.category,
     description: event.description,
-    startsAt: toWallClock(event.startsAt, event.timeZone),
-    endsAt: toWallClock(event.endsAt, event.timeZone),
+    startDate,
+    startTime,
+    endDate,
+    endTime,
     timeZone: event.timeZone,
     locationKind: location.kind,
     venueName: location.kind === 'in_person' ? location.venueName : '',
@@ -60,9 +88,22 @@ export function eventValues(event: Event): EventFormValues {
   }
 }
 
-function toInput({ locationKind, venueName, address, url, currency, ...rest }: EventFormValues) {
+function toInput({
+  startDate,
+  startTime,
+  endDate,
+  endTime,
+  locationKind,
+  venueName,
+  address,
+  url,
+  currency,
+  ...rest
+}: EventFormValues) {
   return {
     ...rest,
+    startsAt: `${startDate}T${startTime}`,
+    endsAt: `${endDate}T${endTime}`,
     location:
       locationKind === 'in_person'
         ? { kind: locationKind, venueName: venueName.trim(), address: address.trim() }
@@ -106,8 +147,6 @@ const invalidMessage = {
   title: m.events_title_invalid,
   category: m.events_category_invalid,
   description: m.events_description_invalid,
-  startsAt: blankOr(m.events_starts_at_missing, m.events_time_out_of_range),
-  endsAt: blankOr(m.events_ends_at_missing, m.events_time_out_of_range),
   timeZone: m.events_time_zone_invalid,
   locationKind: m.events_location_invalid,
   venueName: m.events_venue_name_invalid,
@@ -115,15 +154,13 @@ const invalidMessage = {
   url: blankOr(m.events_url_missing, m.events_url_invalid),
   currency: m.events_invalid,
   namedTickets: m.events_invalid,
-} satisfies { [Field in FieldName]: (value: EventFormValues[Field]) => string }
+} satisfies { [Field in Exclude<FieldName, TimeField>]: (value: EventFormValues[Field]) => string }
 
 /** The field that shows an issue at each path of the server's input. */
-const fieldAtPath: Partial<Record<string, FieldName>> = {
+const fieldAtPath: Partial<Record<string, Exclude<FieldName, TimeField>>> = {
   title: 'title',
   category: 'category',
   description: 'description',
-  startsAt: 'startsAt',
-  endsAt: 'endsAt',
   timeZone: 'timeZone',
   location: 'locationKind',
   'location.kind': 'locationKind',
@@ -134,20 +171,37 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   namedTickets: 'namedTickets',
 }
 
+/** What is wrong with the start and end. An error about a time as a whole marks its date too. */
+function timeErrors(values: EventFormValues) {
+  const { startDate, startTime, endDate, endTime } = values
+  const { startsAt, endsAt } = timeProblems(toInput(values))
+  const errors: Partial<Record<TimeField, string | null>> = {
+    startDate: startDate.trim() ? dateMistake(startDate) : m.events_starts_at_missing(),
+    startTime: startTime.trim() ? timeMistake(startTime) : m.time_missing(),
+    endDate: endDate.trim() ? dateMistake(endDate) : m.events_ends_at_missing(),
+    endTime: endTime.trim() ? timeMistake(endTime) : m.time_missing(),
+  }
+  if (startsAt) errors.startDate = errors.startTime = startsAt
+  if (endsAt) errors.endDate = errors.endTime = endsAt
+  return errors
+}
+
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
 function checkEvent(values: EventFormValues, defaultCurrency: Currency) {
   const { error } = eventFormInput.safeParse(toEventInput(values, defaultCurrency))
   if (!error) return undefined
-  const { fields, unplaced } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+  const { fields, unplaced } = issuesByField(
+    // timeErrors says these, and compares the times even while another field is invalid.
+    error.issues.filter(({ path: [field] }) => field !== 'startsAt' && field !== 'endsAt'),
+    fieldAtPath,
+    invalidMessage,
+    values,
+  )
   return {
     form: unplaced ? m.events_invalid() : undefined,
-    // The schema reads the times, but compares them only once every other field is valid.
-    fields: { ...fields, ...timeProblems(values) },
+    fields: { ...fields, ...timeErrors(values) },
   }
 }
-
-// Zones this runtime knows; an Event's zone is added when it isn't among them.
-const timeZones = Intl.supportedValuesOf('timeZone')
 
 /**
  * What an `EventForm` holds. The caller keeps it, so it can outlive the form on screen. `onSave`
@@ -168,12 +222,22 @@ export function useEventForm({
     ...checkedBy((values: EventFormValues) => checkEvent(values, defaultCurrency)),
     onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
   })
-  return { form, defaultValues, defaultCurrency }
+  const lastStart = useRef('')
+
+  /** Moves the end along with the start, by as many days since the last date the start held. */
+  function changeStartDate(startDate: string) {
+    const { startDate: before, endDate } = form.state.values
+    if (heldDate(before)) lastStart.current = before
+    form.setFieldValue('startDate', startDate)
+    const moved = movedEnd(endDate, lastStart.current, startDate)
+    if (moved !== endDate) form.setFieldValue('endDate', moved)
+  }
+  return { form, defaultValues, defaultCurrency, changeStartDate }
 }
 
 /** Creates or edits an Event, in the cards its read-only details use. */
 export function EventForm({
-  draft: { form, defaultValues, defaultCurrency },
+  draft: { form, defaultValues, defaultCurrency, changeStartDate },
   submitLabel,
   pendingLabel,
   pending,
@@ -239,53 +303,73 @@ export function EventForm({
         </EventFields>
       </EventCard>
       <EventCard title={m.events_group_when()}>
-        <EventFields>
-          <form.Field name="startsAt">
-            {(field) => (
-              <TextField
-                {...textFieldProps(field)}
-                label={m.events_field_starts_at()}
-                hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
-                type="datetime-local"
-                required
-              />
-            )}
-          </form.Field>
-          <form.Field name="endsAt">
-            {(field) => (
-              <TextField
-                {...textFieldProps(field)}
-                label={m.events_field_ends_at()}
-                type="datetime-local"
-                required
-              />
-            )}
-          </form.Field>
-          <form.Field name="timeZone">
-            {(field) => (
-              <Field {...fieldProps(field)} label={m.events_field_time_zone()} required>
-                {(control) => (
-                  <NativeSelect
-                    fullWidth
-                    onBlur={field.handleBlur}
-                    {...control}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                  >
-                    {(timeZones.includes(field.state.value)
-                      ? timeZones
-                      : [field.state.value, ...timeZones]
-                    ).map((zone) => (
-                      <NativeSelectOption key={zone} value={zone}>
-                        {zone}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                )}
-              </Field>
-            )}
-          </form.Field>
-        </EventFields>
+        <form.Subscribe
+          selector={({ values: { startDate, startTime, endDate, timeZone } }) => ({
+            startDate,
+            startsAt: `${startDate}T${startTime}`,
+            endDate,
+            timeZone,
+          })}
+        >
+          {({ startDate, startsAt, endDate, timeZone }) => {
+            const days = {
+              range: { start: startDate, end: endDate },
+              today: Temporal.Now.plainDateISO(timeZone),
+            }
+            return (
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <form.Field name="startDate">
+                  {(date) => (
+                    <form.Field name="startTime">
+                      {(time) => (
+                        <DateTimeField
+                          {...days}
+                          label={m.events_field_starts_at()}
+                          timeLabel={m.events_field_start_time()}
+                          hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
+                          date={{ ...pickerProps(date), onChange: changeStartDate }}
+                          time={pickerProps(time)}
+                          required
+                        />
+                      )}
+                    </form.Field>
+                  )}
+                </form.Field>
+                <form.Field name="endDate">
+                  {(date) => (
+                    <form.Field name="endTime">
+                      {(time) => (
+                        <DateTimeField
+                          {...days}
+                          label={m.events_field_ends_at()}
+                          timeLabel={m.events_field_end_time()}
+                          date={pickerProps(date)}
+                          time={pickerProps(time)}
+                          min={startDate}
+                          required
+                        />
+                      )}
+                    </form.Field>
+                  )}
+                </form.Field>
+                <div className="md:col-span-full">
+                  <form.Field name="timeZone">
+                    {(field) => (
+                      <TimeZoneField
+                        {...fieldProps(field)}
+                        label={m.events_field_time_zone()}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        wallClock={startsAt}
+                        required
+                      />
+                    )}
+                  </form.Field>
+                </div>
+              </div>
+            )
+          }}
+        </form.Subscribe>
       </EventCard>
       <EventCard title={m.events_group_where()}>
         <EventFields>

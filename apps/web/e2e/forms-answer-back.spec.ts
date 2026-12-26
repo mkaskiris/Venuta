@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { addSpeaker, createEvent, createOrg, signInPage } from './arrange'
+import { closePicker, fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, settled } from './layout'
@@ -40,7 +41,9 @@ test('an owner who presses Next on an incomplete Event sees what is missing, and
   await expect(title).toHaveAccessibleName('Title')
   await expect(page.getByLabel('Category')).not.toHaveAttribute('required')
   for (const label of ['Title', 'Starts', 'Ends', 'Time zone', 'Venue', 'Address'])
-    await expect(page.getByRole('main').getByLabel(label)).toHaveAttribute('required')
+    await expect(page.getByRole('main').getByLabel(label)).toHaveAttribute(
+      label === 'Time zone' ? 'aria-required' : 'required',
+    )
   await expect(page.locator('[data-slot=required-mark]')).toHaveCount(6)
   await title.fill('T')
   await title.fill('')
@@ -48,13 +51,7 @@ test('an owner who presses Next on an incomplete Event sees what is missing, and
   await shot('required')
 
   await next.click()
-  await expect(errors(page)).toHaveText([
-    'Add a title',
-    'Add a start',
-    'Add an end',
-    'Add a venue',
-    'Add an address',
-  ])
+  await expect(errors(page)).toHaveText(['Add a title', 'Add a venue', 'Add an address'])
   await expect(title).toBeFocused()
   await expect(title).toHaveAccessibleDescription('Add a title')
   await shot('first-press')
@@ -64,27 +61,34 @@ test('an owner who presses Next on an incomplete Event sees what is missing, and
   await next.click()
   await expect.poll(() => animating(title)).toBeGreaterThan(0)
   await expect.poll(() => animating(errors(page).first())).toBeGreaterThan(0)
-  await expect(errors(page)).toHaveCount(5)
+  await expect(errors(page)).toHaveCount(3)
 
   await title.fill('Tech Summit')
   await expect(title).not.toHaveAttribute('aria-invalid')
-  await expect(errors(page)).toHaveCount(4)
+  await expect(errors(page)).toHaveCount(2)
   await title.fill('')
   await expect(title).toHaveAccessibleDescription('Add a title')
   await title.fill('Tech Summit')
 
+  await page.getByLabel('Starts').fill('')
+  await page.getByLabel('End time').fill('')
+  await expect(page.getByLabel('Starts')).toHaveAccessibleDescription(/Add a start$/)
+  await expect(page.getByRole('combobox', { name: 'End time' })).toHaveAccessibleDescription(
+    'Add a time',
+  )
+
   const ends = page.getByLabel('Ends')
-  await page.getByLabel('Starts').fill('2020-05-20T09:00')
-  await ends.fill('2020-05-20T08:00')
+  await fillEventTimes(page, { starts: '2020-05-20T09:00', ends: '2020-05-20T08:00' })
   await expect(ends).toHaveAccessibleDescription('Must be after the start')
-  await ends.fill('2020-05-20T10:00')
+  await fillEventTimes(page, { ends: '2020-05-20T10:00' })
   await expect(ends).toHaveAccessibleDescription('This is in the past')
   await shot('end-in-the-past')
   for (const year of ['0202', '20266', '202610']) {
-    await ends.fill(`${year}-05-20T10:00`)
+    await ends.fill(`20 May ${year}`)
     await expect(ends).toHaveAccessibleDescription('Use a year from 1900 to 9000')
   }
-  await ends.fill('2020-05-20T10:00')
+  await ends.fill('20 May 2020')
+  await closePicker(page)
   await next.click()
   await expect(ends).toBeFocused()
 

@@ -12,6 +12,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
+import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import {
   blue,
@@ -74,8 +75,7 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   await gotoHydrated(page, `/orgs/${org.slug}/events`)
   await page.getByRole('link', { name: 'New Event' }).click()
   await page.getByLabel('Title').fill('Tech Summit')
-  await page.getByLabel('Starts').fill('2099-05-20T09:00')
-  await page.getByLabel('Ends').fill('2099-05-20T17:00')
+  await fillEventTimes(page, { starts: '2099-05-20T09:00', ends: '2099-05-20T17:00' })
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await shot('details')
