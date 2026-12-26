@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerIssue, ticketAnswer } from './answer-input.ts'
+import { answerEditIssue, answerIssue, ticketAnswer } from './answer-input.ts'
 
 const company = {
   id: 'company',
@@ -79,5 +79,33 @@ describe('the answers of an Order', () => {
         [both, code, acme],
       ]),
     ).toBeUndefined()
+  })
+})
+
+describe("a change of a ticket's answers", () => {
+  const diets = { questionId: 'diet', choiceIds: ['vegan'] }
+
+  it('is outdated when an answer no longer fits, before one that is cleared', () => {
+    const gone = { questionId: 'gone', text: 'x' }
+    expect(answerEditIssue(questions, [acme], [gone])).toEqual({
+      ok: false,
+      reason: 'ANSWERS_OUTDATED',
+    })
+  })
+
+  it('points to the required answer it clears, not to one that was blank already', () => {
+    expect(answerEditIssue(questions, [code, diets], [])).toEqual({
+      ok: false,
+      reason: 'ANSWER_REQUIRED',
+      label: 'Which track?',
+    })
+  })
+
+  it.each([
+    ['leave a required question blank that was', [acme], [acme, diets]],
+    ['clear an optional answer', [acme, code, diets], [acme, code]],
+    ['replace a required answer', [acme], [{ ...acme, text: 'Globex' }]],
+  ])('may %s', (_, before, after) => {
+    expect(answerEditIssue(questions, before, after)).toBeUndefined()
   })
 })

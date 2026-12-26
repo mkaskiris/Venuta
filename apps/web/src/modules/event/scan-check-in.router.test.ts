@@ -171,8 +171,8 @@ describe('event.checkInByCode', () => {
       const stale = await seatOf(org.owner, org.id, 'Lin')
       const attendee = { name: 'Max', email: 'max@example.com' }
       await call(
-        event.editAttendee,
-        { code: org.code, registrationId: stale.id, version: stale.version, attendee },
+        event.editTicket,
+        { code: org.code, registrationId: stale.id, version: stale.version, attendee, answers: [] },
         { context: org.owner },
       )
       return { org, token: stale.token, events: [org.id] }
@@ -287,8 +287,8 @@ describe('event.checkInByCode', () => {
     const [scanned, edited] = await Promise.allSettled([
       scan(onOwnConnection(org.owner), org, seat.token),
       call(
-        event.editAttendee,
-        { code: org.code, registrationId: seat.id, version: seat.version, attendee },
+        event.editTicket,
+        { code: org.code, registrationId: seat.id, version: seat.version, attendee, answers: [] },
         { context: org.owner },
       ),
     ])

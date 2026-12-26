@@ -6,17 +6,32 @@ import { schema } from '@venuta/db'
 import { and, asc, eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { contextOf, emailOf, refusals, signedInPerson } from '#/testing/auth'
+import {
+  contextOf,
+  createTestAuth,
+  emailOf,
+  newSignUp,
+  refusals,
+  signedInPerson,
+  signUpVerifiedAndSignIn,
+  testContext,
+} from '#/testing/auth'
 import {
   addFreeTicketType,
   addPresetQuestion,
   addQuestion,
   buy,
+  cancelEvent,
   cancelOwnTicket,
+  cancelTicket,
+  markCheckedIn,
+  moveEvent,
   orgWithEvent,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedOrg,
+  past,
+  running,
   summit,
 } from '#/testing/event'
 import { profile } from '../identity/profile.router'
@@ -428,8 +443,7 @@ describe('what the public page shows of the questions', () => {
         choices: dietary.choices,
       },
     ])
-    const tickets = await call(event.getTickets, { code: org.code }, { context: ada })
-    expect(JSON.stringify([page, tickets])).not.toContain('Umbrella')
+    expect(JSON.stringify(page)).not.toContain('Umbrella')
     expect(mailer.sent).toHaveLength(1)
     expect(JSON.stringify(mailer.sent)).not.toMatch(/Umbrella|Vegan/)
   })
@@ -563,4 +577,334 @@ it('stores neither the ticket nor its answers when storing them fails, and logs 
   const [message, error] = log.mock.lastCall ?? []
   expect(`${message} ${error?.stack} ${error?.cause}`).not.toContain('Wheelchair')
   log.mockRestore()
+})
+
+describe('answering after registering', () => {
+  /**
+   * Ada's Order: her own ticket, one for Grace, who has yet to sign up, and one for Lin, each
+   * answering only what is required.
+   */
+  async function adasOrder() {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const questions = await ask(org)
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const graceSignUp = newSignUp('Grace')
+    await order(buyer, org.code, [
+      {
+        ticketTypeId: org.ticketTypeId,
+        quantity: 3,
+        attendees: [
+          { name: 'Ada', email: await emailOf(buyer) },
+          { name: 'Grace', email: graceSignUp.email },
+          { name: 'Lin', email: 'lin@example.com' },
+        ],
+        answers: ['Acme', 'Globex', 'Initech'].map(questions.required),
+      },
+    ])
+    mailer.clear()
+    const [ada, grace, lin] = await Promise.all(
+      ['Ada', 'Grace', 'Lin'].map((name) => ticketNamed(buyer, org, name)),
+    )
+    if (!ada || !grace || !lin) throw new Error('No tickets')
+    async function graceClaims() {
+      const services = createTestAuth()
+      const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, graceSignUp)
+      services.mailer.clear()
+      return testContext(services, headers)
+    }
+    return { org, questions, buyer, mailer, ada, grace, lin, graceClaims }
+  }
+
+  async function ticketsOf(context: ORPCContext, org: AskingOrg) {
+    return (await call(event.getTickets, { code: org.code }, { context })).tickets
+  }
+
+  async function ticketNamed(context: ORPCContext, org: AskingOrg, name: string | null) {
+    const found = (await ticketsOf(context, org)).find((ticket) => ticket.attendeeName === name)
+    if (!found) throw new Error(`No ticket of ${name}`)
+    return found
+  }
+
+  type Ticket = Awaited<ReturnType<typeof ticketNamed>>
+
+  function save(
+    context: ORPCContext,
+    org: AskingOrg,
+    { id, edit }: Pick<Ticket, 'id' | 'edit'>,
+    answers: TicketAnswer[],
+    attendee?: { name: string; email: string },
+  ) {
+    return call(
+      event.editTicket,
+      { code: org.code, registrationId: id, version: edit?.version ?? 0, answers, attendee },
+      { context },
+    )
+  }
+
+  async function rowOf(org: AskingOrg, id: string) {
+    const [row] = await org.owner
+      .getDb()
+      .select()
+      .from(schema.registration)
+      .where(eq(schema.registration.id, id))
+    return row
+  }
+
+  const byQuestion = (answers: TicketAnswer[] | undefined) =>
+    Object.fromEntries(
+      (answers ?? []).map(({ questionId, ...answer }) => [
+        questionId,
+        'text' in answer ? answer.text : [...answer.choiceIds].sort(),
+      ]),
+    )
+
+  it('lets the Buyer change an unclaimed ticket, without an email or a new QR code', async () => {
+    const { org, questions, buyer, mailer, lin } = await adasOrder()
+    expect(byQuestion(lin.edit?.answers)).toEqual(byQuestion(questions.required('Initech')))
+    const before = await rowOf(org, lin.id)
+
+    expect(await save(buyer, org, lin, questions.all('Umbrella'))).toEqual({ version: 1 })
+
+    const saved = await ticketNamed(buyer, org, 'Lin')
+    expect(saved.edit).toMatchObject({ version: 1, email: 'lin@example.com' })
+    expect(byQuestion(saved.edit?.answers)).toEqual(byQuestion(questions.all('Umbrella')))
+    expect(await rowOf(org, lin.id)).toEqual({ ...before, version: 1, updatedAt: expect.any(Date) })
+    expect(mailer.sent).toEqual([])
+    expect(await answersOf(org)).toEqual([
+      ['Acme', 'Design'],
+      ['Code', 'Umbrella', 'Vegan', 'Vegetarian'],
+      ['Design', 'Globex'],
+    ])
+
+    await save(buyer, org, saved, questions.required('Umbrella'))
+    expect(await answersOf(org)).toContainEqual(['Design', 'Umbrella'])
+  })
+
+  it('lets the Buyer answer for an unnamed ticket without naming it', async () => {
+    const org = await orgWithPublishedEvent()
+    const questions = await ask(org)
+    const buyer = await signedInPerson('Ada')
+    const answers = [questions.required('Acme'), questions.required('Globex')]
+    await order(buyer, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 2, answers }])
+    const unnamed = await ticketNamed(buyer, org, null)
+
+    await save(buyer, org, unnamed, questions.all('Umbrella'))
+
+    expect(await ticketNamed(buyer, org, null)).toMatchObject({
+      id: unnamed.id,
+      edit: { version: 1, email: null },
+    })
+    expect(await answersOf(org)).toContainEqual(['Code', 'Umbrella', 'Vegan', 'Vegetarian'])
+  })
+
+  it('keeps the answers of a ticket whose email changes, for its Buyer to see', async () => {
+    const { org, buyer, mailer, lin } = await adasOrder()
+
+    await save(buyer, org, lin, lin.edit?.answers ?? [], { name: 'Max', email: 'max@example.com' })
+
+    const { edit } = await ticketNamed(buyer, org, 'Max')
+    expect(edit).toMatchObject({ version: 1, email: 'max@example.com' })
+    expect(byQuestion(edit?.answers)).toEqual(byQuestion(lin.edit?.answers))
+    expect(mailer.sent.map(({ to }) => to)).toEqual([[{ email: 'max@example.com' }]])
+    expect(JSON.stringify(mailer.sent)).not.toContain('Initech')
+  })
+
+  it('is for only the Attendee once they claim the ticket, and never for its Buyer', async () => {
+    const { org, questions, buyer, mailer, grace, graceClaims } = await adasOrder()
+    const attendee = await graceClaims()
+    const claimed = await ticketNamed(attendee, org, 'Grace')
+    expect(byQuestion(claimed.edit?.answers)).toEqual(byQuestion(questions.required('Globex')))
+
+    await save({ ...attendee, mailer }, org, claimed, questions.all('Wayne'))
+
+    const own = await ticketNamed(attendee, org, 'Grace')
+    expect(byQuestion(own.edit?.answers)).toEqual(byQuestion(questions.all('Wayne')))
+    const renamed = { name: 'Max', email: 'max@example.com' }
+    await expect(save(attendee, org, own, [], renamed)).rejects.toMatchObject({
+      code: 'TICKET_NOT_EDITABLE',
+      defined: true,
+    })
+    const seen = await call(event.getTickets, { code: org.code }, { context: buyer })
+    expect(seen.tickets.find(({ id }) => id === grace.id)).toMatchObject({ edit: null })
+    expect(JSON.stringify(seen)).not.toMatch(/Globex|Wayne/)
+    for (const version of [grace, own]) {
+      await expect(save(buyer, org, version, questions.required('Mine'))).rejects.toMatchObject({
+        code: 'TICKET_NOT_EDITABLE',
+        defined: true,
+      })
+    }
+    expect(await answersOf(org)).toContainEqual(['Code', 'Vegan', 'Vegetarian', 'Wayne'])
+    expect(mailer.sent).toEqual([])
+  })
+
+  it('lets a Buyer who holds a ticket change its answers, but not its name', async () => {
+    const { org, questions, buyer, ada } = await adasOrder()
+
+    await expect(
+      save(buyer, org, ada, questions.all('Umbrella'), { name: 'Max', email: 'max@example.com' }),
+    ).rejects.toMatchObject({ code: 'TICKET_NOT_EDITABLE' })
+    await save(buyer, org, ada, questions.all('Umbrella'))
+
+    expect(await answersOf(org)).toContainEqual(['Code', 'Umbrella', 'Vegan', 'Vegetarian'])
+  })
+
+  it('gives anyone else nothing, and changes nothing for them', async () => {
+    const { org, questions, lin } = await adasOrder()
+    const signedOut = testContext(createTestAuth(), new Headers())
+    const before = await answersOf(org)
+
+    for (const [context, code] of [
+      [await signedInPerson('Stranger'), 'NOT_FOUND'],
+      [org.owner, 'NOT_FOUND'],
+      [signedOut, 'UNAUTHORIZED'],
+    ] as const) {
+      await expect(save(context, org, lin, questions.required('Mine'))).rejects.toMatchObject({
+        code,
+      })
+      if (context === signedOut) await expect(ticketsOf(context, org)).rejects.toThrow()
+      else expect(await ticketsOf(context, org)).toEqual([])
+    }
+    expect(await answersOf(org)).toEqual(before)
+  })
+
+  it('refuses a ticket asked for at another Event', async () => {
+    const { questions, buyer, lin } = await adasOrder()
+    const other = await orgWithPublishedEvent()
+
+    await expect(save(buyer, other, lin, questions.required('Mine'))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+  })
+
+  it('keeps a required answer that is there, and lets one asked for since stay blank', async () => {
+    const { org, questions, buyer, lin } = await adasOrder()
+    await addPresetQuestion(org.owner, org, 'job_title')
+
+    await expect(
+      save(buyer, org, lin, questions.required('Umbrella').slice(0, 1)),
+    ).rejects.toMatchObject({
+      code: 'ANSWER_REQUIRED',
+      defined: true,
+      message: 'You can change your answer to “Which track?”, but not clear it.',
+    })
+    expect(await answersOf(org)).toContainEqual(['Design', 'Initech'])
+
+    await save(buyer, org, lin, questions.required('Umbrella'))
+    expect(await answersOf(org)).toContainEqual(['Design', 'Umbrella'])
+  })
+
+  it.each<[string, (org: AskingOrg, asked: Awaited<ReturnType<typeof ask>>) => Promise<unknown>]>([
+    [
+      'whose question was removed',
+      (org, { dietary: { id, version } }) =>
+        call(
+          event.removeQuestion,
+          { orgSlug: org.slug, code: org.code, questionId: id, version },
+          { context: org.owner },
+        ),
+    ],
+    [
+      'whose choice was removed',
+      (org, { dietary }) =>
+        edit(org, dietary, {
+          label: dietary.label,
+          type: 'pick_several',
+          required: false,
+          choices: dietary.choices.slice(0, 2),
+        }),
+    ],
+    [
+      'that no longer fits its question',
+      (org, { dietary }) =>
+        edit(org, dietary, { label: dietary.label, type: 'short_text', required: false }),
+    ],
+  ])('refuses an answer %s', async (_, change) => {
+    const { org, questions, buyer, lin } = await adasOrder()
+    await change(org, questions)
+
+    await expect(save(buyer, org, lin, questions.all('Umbrella'))).rejects.toMatchObject({
+      code: 'ANSWERS_OUTDATED',
+      defined: true,
+    })
+    expect(await answersOf(org)).toContainEqual(['Design', 'Initech'])
+  })
+
+  it('saves name, email and answers while the Event runs, also on a ticket bought since', async () => {
+    const { org, questions, buyer, lin } = await adasOrder()
+    await moveEvent(org.owner, org.id, running)
+    const late = await signedInPerson('Late')
+    const zoe = { name: 'Zoe', email: 'zoe@example.com' }
+    const answers = [questions.required('Hooli')]
+    await order(late, org.code, [
+      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [zoe], answers },
+    ])
+
+    await save(buyer, org, lin, questions.all('Umbrella'), {
+      name: 'Max',
+      email: 'max@example.com',
+    })
+    await save(late, org, await ticketNamed(late, org, 'Zoe'), questions.all('Stark'), {
+      name: 'Yan',
+      email: 'yan@example.com',
+    })
+
+    await ticketNamed(buyer, org, 'Max')
+    await ticketNamed(late, org, 'Yan')
+    expect(await answersOf(org)).toEqual([
+      ['Acme', 'Design'],
+      ['Code', 'Stark', 'Vegan', 'Vegetarian'],
+      ['Code', 'Umbrella', 'Vegan', 'Vegetarian'],
+      ['Design', 'Globex'],
+    ])
+  })
+
+  it.each<[string, string, (org: PublishedOrg, buyer: ORPCContext, id: string) => unknown]>([
+    [
+      'REGISTRATION_CLOSED',
+      'the Event is Cancelled, even with the ticket checked in',
+      async (org, _, id) => {
+        await markCheckedIn(org.owner, id)
+        await cancelEvent(org.owner, org, org.current.version)
+      },
+    ],
+    [
+      'REGISTRATION_CLOSED',
+      'the Event has ended, even with the ticket cancelled',
+      async (org, buyer, id) => {
+        await cancelTicket(buyer, org.code, id)
+        await moveEvent(org.owner, org.id, past)
+      },
+    ],
+    ['TICKET_CHECKED_IN', 'it is checked in', (org, _, id) => markCheckedIn(org.owner, id)],
+    [
+      'TICKET_NOT_EDITABLE',
+      'it is cancelled',
+      (org, buyer, id) => cancelTicket(buyer, org.code, id),
+    ],
+  ])('is refused with %s when %s, before a stale version, and shows no answers', async (code, _, arrange) => {
+    const { org, questions, buyer, lin } = await adasOrder()
+    await save(buyer, org, lin, questions.required('Umbrella'))
+    await arrange(org, buyer, lin.id)
+
+    await expect(save(buyer, org, lin, questions.required('Mine'))).rejects.toMatchObject({
+      code,
+      defined: true,
+    })
+
+    const found = (await ticketsOf(buyer, org)).find(({ id }) => id === lin.id)
+    expect(found).toMatchObject({ edit: null })
+    expect((await rowOf(org, lin.id))?.version).toBe(1)
+  })
+
+  it('is refused for a stale version, before anything about the answers', async () => {
+    const { org, questions, buyer, lin } = await adasOrder()
+    await save(buyer, org, lin, questions.required('Umbrella'))
+
+    await expect(save(buyer, org, lin, [])).rejects.toMatchObject({
+      code: 'REGISTRATION_CONFLICT',
+      defined: true,
+    })
+    expect(await answersOf(org)).toContainEqual(['Design', 'Umbrella'])
+  })
 })

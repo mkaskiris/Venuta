@@ -355,30 +355,31 @@ test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads af
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
   await unnamed.scrollIntoViewIfNeeded()
   await shot('unnamed-ticket')
-  await unnamed.getByRole('button', { name: /Edit the attendee/ }).click()
+  await unnamed.getByRole('button', { name: /Edit the details/ }).click()
   const guest = newEmail()
   await unnamed.getByLabel('Name').fill('Grace Hopper')
   await unnamed.getByLabel('Email').fill(guest)
   await shot('naming')
   await unnamed.getByRole('button', { name: 'Save' }).click()
   const named = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
-  await expect(named.getByRole('button', { name: /Edit the attendee/ })).toBeVisible()
+  await expect(named.getByRole('button', { name: /Edit the details/ })).toBeVisible()
   await shot('named')
   const email = await emailTo(guest, 'You have a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
 
-  await named.getByRole('button', { name: /Edit the attendee/ }).click()
+  await named.getByRole('button', { name: /Edit the details/ }).click()
   const code = shortCodeOf(slug)
   const viewer = await buyer.rpc<{
     tickets: { id: string; edit: { version: number; email: string } | null }[]
   }>('event/getTickets', { code })
   const ticket = viewer.tickets.find((each) => each.edit)
   if (!ticket?.edit) throw new Error('No editable ticket')
-  await buyer.rpc('event/editAttendee', {
+  await buyer.rpc('event/editTicket', {
     code,
     registrationId: ticket.id,
     version: ticket.edit.version,
     attendee: { name: 'Grace B. Hopper', email: ticket.edit.email },
+    answers: [],
   })
   await named.getByLabel('Name').fill('Grace M. Hopper')
   await named.getByRole('button', { name: 'Save' }).click()
@@ -505,7 +506,7 @@ test('a Buyer registers, names one ticket and cancels another while the Event is
   const unnamed = seats.filter({ hasText: 'Unnamed' })
   await unnamed
     .first()
-    .getByRole('button', { name: /Edit the attendee/ })
+    .getByRole('button', { name: /Edit the details/ })
     .click()
   const guest = newEmail()
   await seats.getByRole('textbox', { name: 'Name' }).fill('Grace Hopper')

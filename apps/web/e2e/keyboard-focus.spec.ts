@@ -640,7 +640,7 @@ test('a Buyer who edits, then cancels, a ticket on My tickets keeps their place'
     { name: 'Grace Hopper', email: newEmail() },
   ])
   const shot = screenshots(page)
-  const edit = button(page, 'Edit the attendee of this General admission ticket')
+  const edit = button(page, 'Edit the details of this General admission ticket')
   const cancel = page.getByRole('button', { name: /^Cancel this .*\(Grace/ })
   const name = page.getByLabel('Name')
   const dialog = page.getByRole('alertdialog')
@@ -650,7 +650,7 @@ test('a Buyer who edits, then cancels, a ticket on My tickets keeps their place'
   await edit.press('Enter')
   await expect(title).toBeFocused()
   await name.fill('Grace B. Hopper')
-  const fail = await holdFailure(page, 'event/editAttendee')
+  const fail = await holdFailure(page, 'event/editTicket')
   await name.press('Enter')
   await expect(name).toHaveAttribute('readonly')
   await expect(name).toBeFocused()

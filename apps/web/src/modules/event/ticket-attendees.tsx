@@ -4,7 +4,7 @@ import {
   type TicketLook,
   ticketAttendee,
 } from '@venuta/core/rules'
-import { useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { EmailField } from '#/components/email-field'
 import { TextField } from '#/components/text-field'
@@ -45,13 +45,15 @@ const fieldsOf = ({ attendee, questions }: OrderedTicket): string[] => [
   ...questions.map(({ id }) => id),
 ]
 
+export function invalidAttendeeFields(attendee: TicketAttendee) {
+  return attendeeFields.filter(
+    (field) => !ticketAttendee.shape[field].safeParse(attendee[field]).success,
+  )
+}
+
 function unfinishedFields({ attendee, questions, drafts }: OrderedTicket): string[] {
   return [
-    ...(attendee
-      ? attendeeFields.filter(
-          (field) => !ticketAttendee.shape[field].safeParse(attendee[field]).success,
-        )
-      : []),
+    ...(attendee ? invalidAttendeeFields(attendee) : []),
     ...missingAnswers(questions, toAnswers(questions, drafts)).map(({ id }) => id),
   ]
 }
@@ -117,6 +119,82 @@ export function useTicketAttendees(
 }
 
 /**
+ * One ticket's fields. `problems` names those to correct; `nameLater` lets the Attendee stay blank;
+ * `below` goes under the question with its id.
+ */
+export function TicketFields({
+  attendee,
+  questions,
+  drafts,
+  problems,
+  nameLater = false,
+  below,
+  pending,
+  fieldId,
+  onChange,
+  onAnswer,
+}: Pick<OrderedTicket, 'attendee' | 'questions' | 'drafts'> & {
+  problems: string[]
+  nameLater?: boolean
+  below?: { questionId: string; content: ReactNode } | undefined
+  pending: boolean
+  fieldId: (field: string) => string
+  onChange: (attendee: TicketAttendee) => void
+  onAnswer: (answered: AnswerDrafts) => void
+}) {
+  return (
+    <>
+      {attendee ? (
+        <>
+          <TextField
+            name={fieldId('name')}
+            label={m.attendees_name()}
+            error={problems.includes('name') ? m.profile_name_invalid() : null}
+            required={!nameLater}
+            maxLength={100}
+            autoComplete="off"
+            readOnly={pending}
+            value={attendee.name}
+            onChange={(change) => onChange({ ...attendee, name: change.target.value })}
+          />
+          <EmailField
+            name={fieldId('email')}
+            label={m.attendees_email()}
+            checked={problems.includes('email')}
+            required={!nameLater}
+            maxLength={254}
+            autoComplete="off"
+            readOnly={pending}
+            value={attendee.email}
+            onChange={(change) => onChange({ ...attendee, email: change.target.value })}
+          />
+        </>
+      ) : null}
+      {questions.map((question) => {
+        const field = (
+          <AnswerField
+            key={question.id}
+            id={fieldId(question.id)}
+            question={question}
+            draft={drafts[question.id]}
+            missing={problems.includes(question.id)}
+            pending={pending}
+            onChange={(draft) => onAnswer({ [question.id]: draft })}
+          />
+        )
+        if (question.id !== below?.questionId) return field
+        return (
+          <div key={question.id} className="grid min-w-0 content-start justify-items-start gap-2">
+            <div className="w-full">{field}</div>
+            {below.content}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+/**
  * Asks for each ticket's Attendee and answers: a row per ticket with one open at a time, or only the
  * fields when there is one ticket. `refusal` is what the server said about the refused one.
  */
@@ -135,79 +213,51 @@ export function TicketAttendees({
 }) {
   const single = tickets.length === 1
   const [first, ...others] = tickets
-  const canCopyCompany = others.some(({ questions }) => companyOf(questions))
 
-  function copyCompany(questionId: string, company: string) {
-    for (const { key, questions } of tickets) {
-      if (companyOf(questions)) onAnswer(key, { [questionId]: { text: company, choiceIds: [] } })
+  /** The button that copies the first ticket's company, when other tickets ask for it too. */
+  function copyCompany(ticket: OrderedTicket) {
+    const asked = ticket === first ? companyOf(ticket.questions) : undefined
+    if (!asked || !others.some(({ questions }) => companyOf(questions))) return undefined
+    const company = ticket.drafts[asked.id]?.text ?? ''
+    return {
+      questionId: asked.id,
+      content: (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!company.trim()}
+          pending={pending}
+          onClick={() => {
+            for (const { key, questions } of tickets) {
+              if (companyOf(questions))
+                onAnswer(key, { [asked.id]: { text: company, choiceIds: [] } })
+            }
+          }}
+        >
+          {m.registration_company_for_all()}
+        </Button>
+      ),
     }
   }
 
   function fields(ticket: OrderedTicket, index: number) {
-    const { key, type, attendee, questions, drafts } = ticket
+    const { key, type } = ticket
     const problems = checked ? unfinishedFields(ticket) : []
-    const copied = ticket === first && canCopyCompany ? companyOf(questions) : undefined
-    const company = copied ? (drafts[copied.id]?.text ?? '') : ''
     return (
       <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
         <legend className={single ? 'pb-3 text-sm font-semibold wrap-anywhere' : 'sr-only'}>
           {m.registration_ticket_heading({ ticket: index + 1, type })}
         </legend>
-        {attendee ? (
-          <>
-            <TextField
-              name={fieldId(key, 'name')}
-              label={m.attendees_name()}
-              error={problems.includes('name') ? m.profile_name_invalid() : null}
-              required
-              maxLength={100}
-              autoComplete="off"
-              readOnly={pending}
-              value={attendee.name}
-              onChange={(change) => onChange(key, { ...attendee, name: change.target.value })}
-            />
-            <EmailField
-              name={fieldId(key, 'email')}
-              label={m.attendees_email()}
-              checked={checked}
-              required
-              maxLength={254}
-              autoComplete="off"
-              readOnly={pending}
-              value={attendee.email}
-              onChange={(change) => onChange(key, { ...attendee, email: change.target.value })}
-            />
-          </>
-        ) : null}
-        {questions.map((question) => {
-          const field = (
-            <AnswerField
-              key={question.id}
-              id={fieldId(key, question.id)}
-              question={question}
-              draft={drafts[question.id]}
-              missing={problems.includes(question.id)}
-              pending={pending}
-              onChange={(draft) => onAnswer(key, { [question.id]: draft })}
-            />
-          )
-          if (question !== copied) return field
-          return (
-            <div key={question.id} className="grid min-w-0 content-start justify-items-start gap-2">
-              <div className="w-full">{field}</div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!company.trim()}
-                pending={pending}
-                onClick={() => copyCompany(question.id, company)}
-              >
-                {m.registration_company_for_all()}
-              </Button>
-            </div>
-          )
-        })}
+        <TicketFields
+          {...ticket}
+          problems={problems}
+          below={copyCompany(ticket)}
+          pending={pending}
+          fieldId={(field) => fieldId(key, field)}
+          onChange={(attendee) => onChange(key, attendee)}
+          onAnswer={(answered) => onAnswer(key, answered)}
+        />
       </fieldset>
     )
   }

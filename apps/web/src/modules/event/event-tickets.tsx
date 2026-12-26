@@ -1,15 +1,15 @@
-import { isDefinedError } from '@orpc/client'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { clearedAnswers, type TicketAnswer } from '@venuta/core/rules'
 import { QrCode } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
-import { EmailField } from '#/components/email-field'
-import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { errorMessage } from '#/lib/orpc-errors'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { type AskedQuestion, toAnswers, toDrafts } from '#/modules/event/answer-fields'
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
+import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -19,13 +19,15 @@ export type TicketsPage = Awaited<ReturnType<typeof client.event.getTickets>>
 export type YourTicket = TicketsPage['tickets'][number]
 
 /**
- * The viewer's tickets for one Event, a row each. Until the Event ends, the Buyer names or renames
- * an unclaimed one, and cancels any free one; an attendee cancels their own free one. A checked-in
+ * The viewer's tickets for one Event, a row each, with which of `questions` each leaves blank.
+ * Until the Event ends, the Buyer changes the Attendee and answers of an unclaimed one and cancels
+ * any free one; an attendee changes the answers of their own and cancels a free one. A checked-in
  * one is locked. Pressing one of `withCode` shows its QR code. `atDoor` is whether the Event has
  * codes at all, for the ones only their holder can show.
  */
 export function EventTickets({
   tickets,
+  questions,
   code,
   orderId,
   canEdit,
@@ -35,6 +37,7 @@ export function EventTickets({
   onShow,
 }: {
   tickets: YourTicket[]
+  questions: AskedQuestion[]
   code: string
   orderId: string | undefined
   canEdit: boolean
@@ -77,6 +80,9 @@ export function EventTickets({
                 <span className="block text-muted-foreground">
                   {m.my_tickets_holder_has_code({ name: holderOf(ticket) })}
                 </span>
+              ) : null}{' '}
+              {canEdit && ticket.edit ? (
+                <Unanswered questions={questions} answers={ticket.edit.answers} />
               ) : null}
             </span>
           </>
@@ -128,10 +134,11 @@ export function EventTickets({
               </div>
               {isEditing && ticket.edit ? (
                 <div className="border-t px-3 py-2">
-                  <AttendeeForm
+                  <DetailsForm
                     key={loads}
                     code={code}
                     orderId={orderId}
+                    questions={questions}
                     ticket={ticket}
                     edit={ticket.edit}
                     onReload={() => setLoads(loads + 1)}
@@ -195,10 +202,42 @@ function CancelTicket({ code, ticket }: { code: string; ticket: YourTicket }) {
   )
 }
 
-/** Names or renames the Attendee of an unclaimed ticket, from the version it opened with. */
-function AttendeeForm({
+function Unanswered({
+  questions,
+  answers,
+}: {
+  questions: AskedQuestion[]
+  answers: TicketAnswer[]
+}) {
+  const blank = questions.filter(({ id }) => !answers.some(({ questionId }) => questionId === id))
+  const labels = (required: boolean) =>
+    blank
+      .filter((question) => question.required === required)
+      .map(({ label }) => label)
+      .join(', ')
+  const needed = labels(true)
+  const optional = labels(false)
+  return (
+    <>
+      {needed ? (
+        <span className="block font-medium text-warning">
+          {m.registration_ticket_needed({ questions: needed })}
+        </span>
+      ) : null}{' '}
+      {optional ? (
+        <span className="block text-muted-foreground">
+          {m.registration_ticket_can_add({ questions: optional })}
+        </span>
+      ) : null}
+    </>
+  )
+}
+
+/** Changes a ticket's answers and, while it is unclaimed, its Attendee, from the version it opened with. */
+function DetailsForm({
   code,
   orderId,
+  questions,
   ticket,
   edit,
   onReload,
@@ -206,6 +245,7 @@ function AttendeeForm({
 }: {
   code: string
   orderId: string | undefined
+  questions: AskedQuestion[]
   ticket: YourTicket
   edit: NonNullable<YourTicket['edit']>
   onReload: () => void
@@ -214,57 +254,81 @@ function AttendeeForm({
   const queryClient = useQueryClient()
   const id = useId()
   // A background refetch must not change the version this edit started from (ADR 0005).
-  const [version] = useState(edit.version)
-  const [attendee, setAttendee] = useState({
-    name: ticket.attendeeName ?? '',
-    email: edit.email ?? '',
-  })
+  const [{ version, answers: before }] = useState(edit)
+  const [attendee, setAttendee] = useState(
+    ticket.own ? null : { name: ticket.attendeeName ?? '', email: edit.email ?? '' },
+  )
+  const [drafts, setDrafts] = useState(() => toDrafts(edit.answers))
+  const [checked, setChecked] = useState(false)
+  const fieldId = (field: string) => `${id}-${field}`
   const save = useMutation(
-    orpc.event.editAttendee.mutationOptions({
+    orpc.event.editTicket.mutationOptions({
       onSuccess: async () => {
         await invalidateRegistration(queryClient, code)
         onClose()
       },
+      // The questions here are out of date, so the message waits for the current ones.
+      onError: (refused) =>
+        isCode(refused, 'ANSWERS_OUTDATED') || isCode(refused, 'ANSWER_REQUIRED')
+          ? invalidateRegistration(queryClient, code)
+          : undefined,
     }),
   )
-  const conflict = isDefinedError(save.error) && save.error.code === 'REGISTRATION_CONFLICT'
+  const conflict = isCode(save.error, 'REGISTRATION_CONFLICT')
   const reload = useMutation({
     mutationFn: () => queryClient.fetchQuery({ ...ticketsQuery(code, orderId), staleTime: 0 }),
     onSuccess: onReload,
   })
   const error = conflict ? null : errorMessage(save.error)
+  const answers = toAnswers(questions, drafts)
+  const nameLater =
+    questions.length > 0 &&
+    edit.email === null &&
+    !!attendee &&
+    !attendee.name.trim() &&
+    !attendee.email.trim()
+  const named = nameLater ? null : attendee
+  const problems = [
+    ...(named ? invalidAttendeeFields(named) : []),
+    ...clearedAnswers(questions, before, answers).map((question) => question.id),
+  ]
   return (
     <form
+      noValidate
       className="grid gap-2 py-2"
       onSubmit={(submit) => {
         submit.preventDefault()
-        save.mutate({ code, registrationId: ticket.id, version, attendee })
+        if (save.isPending || conflict) return
+        setChecked(true)
+        const [problem] = problems
+        if (problem) {
+          document.getElementById(fieldId(problem))?.focus()
+          return
+        }
+        save.mutate({
+          code,
+          registrationId: ticket.id,
+          version,
+          answers,
+          ...(named ? { attendee: named } : {}),
+        })
       }}
     >
-      <div className="grid min-w-0 gap-4">
-        <TextField
-          name={`${id}-name`}
-          label={m.attendees_name()}
-          required
-          pattern=".*\S.*"
-          maxLength={100}
-          autoComplete="off"
-          // `disabled` would drop the focus of whoever pressed Enter in it.
-          readOnly={save.isPending}
-          value={attendee.name}
-          onChange={(change) => setAttendee({ ...attendee, name: change.target.value })}
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <TicketFields
+          attendee={attendee}
+          questions={questions}
+          drafts={drafts}
+          problems={checked ? problems : []}
+          nameLater={nameLater}
+          pending={save.isPending}
+          fieldId={fieldId}
+          onChange={setAttendee}
+          onAnswer={(answered) => setDrafts({ ...drafts, ...answered })}
         />
-        <EmailField
-          name={`${id}-email`}
-          label={m.attendees_email()}
-          required
-          maxLength={254}
-          autoComplete="off"
-          readOnly={save.isPending}
-          value={attendee.email}
-          onChange={(change) => setAttendee({ ...attendee, email: change.target.value })}
-        />
-        <p className="text-muted-foreground">{m.registration_ticket_edit_hint()}</p>
+        {attendee ? (
+          <p className="text-muted-foreground sm:col-span-2">{m.registration_ticket_edit_hint()}</p>
+        ) : null}
       </div>
       {error ? (
         <Alert variant="destructive">

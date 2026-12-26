@@ -1,0 +1,164 @@
+import type { APIRequestContext, Page } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core/rules'
+import {
+  addPresetQuestion,
+  createEvent,
+  createOrg,
+  newEmail,
+  publishEvent,
+  register,
+  signedInPerson,
+  signInPage,
+} from './arrange'
+import { expect, test } from './fixtures'
+import { fitsViewport } from './layout'
+import { gotoHydrated } from './session'
+import { screenshots } from './shots'
+
+/** A Published Tech Summit that asks for a company (required) and dietary needs (optional). */
+async function summit(request: APIRequestContext, { namedTickets = false } = {}) {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', namedTickets })
+  const company = await addPresetQuestion(owner, org, slug, 'company')
+  const dietary = await addPresetQuestion(owner, org, slug, 'dietary')
+  await publishEvent(owner, org, slug)
+  return { owner, org, slug, dietary, answers: [{ questionId: company.id, text: 'Acme' }] }
+}
+
+const ticketOf = (page: Page, holder: string) =>
+  page.getByRole('region', { name: 'Tickets' }).getByRole('listitem').filter({ hasText: holder })
+
+test('a Buyer answers for an unnamed ticket later, without naming it', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, answers } = await summit(request)
+  const buyer = await signInPage(page, 'Ada King')
+  await register(buyer, slug, 2, answers)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const shot = screenshots(page)
+  const ticket = ticketOf(page, 'Unnamed')
+  const edit = ticket.getByRole('button', { name: /^Edit the details/ })
+  const save = ticket.getByRole('button', { name: 'Save' })
+  const optional = ticket.getByText('You can still add: Dietary needs')
+  const needed = ticket.getByText('The organizer needs: Job title')
+  // The row is drawn again once its QR code has loaded.
+  const loaded = () => expect(ticket.getByRole('button', { name: /Show QR code/ })).toBeVisible()
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await loaded()
+  await expect(optional).toBeVisible()
+  await expect(ticket).not.toContainText('The organizer needs')
+  await optional.scrollIntoViewIfNeeded()
+  await shot('can-still-add')
+
+  await addPresetQuestion(owner, org, slug, 'job_title')
+  await page.reload()
+  await loaded()
+  await expect(needed).toBeVisible()
+  const colour = (text: typeof needed) => text.evaluate((el) => getComputedStyle(el).color)
+  expect(await colour(needed)).not.toBe(await colour(optional))
+  await needed.scrollIntoViewIfNeeded()
+  await shot('organizer-needs')
+
+  await edit.click()
+  await ticket.getByLabel('Company').fill('')
+  await ticket.getByLabel('Vegan').check()
+  await save.click()
+  await expect(ticket.getByLabel('Company')).toBeFocused()
+  await expect(ticket.getByLabel('Company')).toHaveAccessibleDescription(
+    'This one needs an answer.',
+  )
+  await expect(ticket.getByLabel('Job title')).not.toHaveAttribute('aria-invalid')
+  await fitsViewport(page)
+  await shot('cannot-clear')
+
+  await ticket.getByLabel('Company').fill('Globex')
+  await save.click()
+  await expect(save).toHaveCount(0)
+  await expect(optional).toHaveCount(0)
+  await expect(needed).toBeVisible()
+  await expect(ticket).toContainText('Unnamed')
+  await shot('saved')
+
+  await edit.click()
+  await expect(ticket.getByLabel('Company')).toHaveValue('Globex')
+  await expect(ticket.getByLabel('Vegan')).toBeChecked()
+  await ticket.getByLabel('Name').fill('Grace Hopper')
+  await save.click()
+  await expect(ticket.getByLabel('Email')).toBeFocused()
+})
+
+test('a guest who claimed their ticket answers for themselves, out of the Buyer’s sight', async ({
+  page,
+  request,
+}) => {
+  const { slug, answers } = await summit(request, { namedTickets: true })
+  const buyer = await signedInPerson(request, 'Ada King')
+  const guest = newEmail()
+  await register(
+    buyer,
+    slug,
+    [
+      { name: 'Ada King', email: buyer.email },
+      { name: 'Grace Hopper', email: guest },
+    ],
+    answers,
+  )
+  await signInPage(page, 'Grace Hopper', guest)
+  const shot = screenshots(page)
+  const ticket = ticketOf(page, 'Your ticket')
+  const edit = ticket.getByRole('button', { name: /^Edit the details/ })
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await expect(ticket).toContainText('You can still add: Dietary needs')
+
+  await edit.click()
+  await expect(ticket.getByLabel('Company')).toHaveValue('Acme')
+  await expect(ticket.getByLabel('Name')).toHaveCount(0)
+  await expect(ticket.getByLabel('Email')).toHaveCount(0)
+  await ticket.getByLabel('Halal').check()
+  await ticket.getByLabel('Halal').scrollIntoViewIfNeeded()
+  await shot('answers-only')
+  await ticket.getByRole('button', { name: 'Save' }).click()
+  await expect(ticket).not.toContainText('You can still add')
+  await expect(edit).toBeVisible()
+  await shot('answered')
+
+  const seen = await buyer.rpc<{ tickets: { own: boolean; edit: unknown }[] }>('event/getTickets', {
+    code: shortCodeOf(slug),
+  })
+  expect(seen.tickets.map(({ own, edit }) => [own, edit === null])).toEqual([
+    [true, false],
+    [false, true],
+  ])
+})
+
+test('a Buyer whose question was removed meanwhile keeps what they typed', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, dietary, answers } = await summit(request)
+  const buyer = await signInPage(page, 'Ada King')
+  await register(buyer, slug, 1, answers)
+  const shot = screenshots(page)
+  const ticket = ticketOf(page, 'Your ticket')
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await ticket.getByRole('button', { name: /^Edit the details/ }).click()
+  await ticket.getByLabel('Company').fill('Globex')
+  await ticket.getByLabel('Vegan').check()
+  await owner.rpc('event/removeQuestion', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    questionId: dietary.id,
+    version: dietary.version,
+  })
+
+  await ticket.getByRole('button', { name: 'Save' }).click()
+  await expect(ticket.getByRole('alert')).toContainText('The organizer changed the questions.')
+  await expect(ticket.getByLabel('Vegan')).toHaveCount(0)
+  await expect(ticket.getByLabel('Company')).toHaveValue('Globex')
+  await ticket.getByRole('alert').scrollIntoViewIfNeeded()
+  await shot('question-removed')
+  await ticket.getByRole('button', { name: 'Save' }).click()
+  await expect(ticket.getByRole('button', { name: 'Save' })).toHaveCount(0)
+})
