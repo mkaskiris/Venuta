@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import {
   addMember,
+  addPresetQuestion,
+  addQuestion,
   arrangePendingCheckout,
   cancelTicket,
   checkIn,
@@ -21,6 +23,7 @@ import {
   undoCheckIn,
 } from './arrange'
 import { expect, test } from './fixtures'
+import { fitsViewport, settled } from './layout'
 import { emailTo } from './mailpit'
 import { choose, menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
@@ -75,6 +78,8 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await expect(row).toContainText(attendee.email)
   await expect(row).toContainText('Free')
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
+  // The Event asks nothing.
+  await expect(row.getByText('Answers')).toHaveCount(0)
   await showAttendees(page)
   await shot('attendee-list')
 
@@ -232,6 +237,61 @@ test('staff see the attendee list but cannot cancel a Registration', async ({ pa
   await showAttendees(page)
   await expect(menuOf(page, 'Ada Attendee')).toHaveCount(0)
   await shot('staff-attendee-list')
+})
+
+test('staff on a phone open what each ticket answered, and Escape returns them to its link', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const staff = await signInPage(page, 'Sam Staff')
+  // The owner and then the attendee share `request`'s cookies, so the owner finishes first.
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const dietary = await addPresetQuestion(owner, org, slug, 'dietary')
+  const accessibility = await addPresetQuestion(owner, org, slug, 'accessibility')
+  await addQuestion(owner, org, slug, {
+    label: 'What do you hope to learn?',
+    type: 'short_text',
+    required: false,
+  })
+  await publishEvent(owner, org, slug)
+  await addMember(owner, org, staff, 'staff')
+  const picked = dietary.choices.filter(({ label }) => label === 'Vegan' || label === 'Gluten-free')
+  await register(await signedInPerson(request, 'Ada Attendee'), slug, 2, [
+    { questionId: dietary.id, choiceIds: picked.map(({ id }) => id) },
+    // The longest answer, without a space to break at.
+    { questionId: accessibility.id, text: 'Wheelchair'.repeat(50) },
+  ])
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
+  await expect(page.getByRole('button', { name: 'Answers from Unassigned' })).toBeVisible()
+  const link = page.getByRole('button', { name: 'Answers from Ada Attendee' })
+  await showAttendees(page)
+  await shot('answers-links')
+
+  await link.click()
+  const dialog = page.getByRole('dialog', { name: 'Ada Attendee' })
+  await expect(dialog.getByRole('term')).toHaveText([
+    'Dietary needs',
+    'Accessibility needs',
+    'What do you hope to learn?',
+  ])
+  await expect(dialog.getByRole('definition')).toHaveText([
+    'Vegan Gluten-free',
+    /^(Wheelchair){50}$/,
+    'No answer',
+  ])
+  await settled(page)
+  await expect(dialog).toBeInViewport({ ratio: 1 })
+  await fitsViewport(page)
+  await shot('answers')
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(link).toBeFocused()
 })
 
 test('a Member sees pending, active and cancelled Registrations, each with the price it was sold at', async ({

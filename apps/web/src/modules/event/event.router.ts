@@ -35,6 +35,7 @@ import {
   listRegistrationsOfEvent,
   listSessions,
   listSpeakers,
+  listTicketAnswers,
   listTicketCodes,
   listTicketTypes,
   listVisibleTickets,
@@ -393,6 +394,16 @@ export const event = {
     if (!found) throw new ORPCError('NOT_FOUND')
     return found
   }),
+
+  /** What the ticket `registrationId`, a cancelled one too, answered to each question. Every Member reads it. */
+  ticketAnswers: orgScopedWith({ code, registrationId: z.string() }).handler(
+    async ({ context, input }) => {
+      const { org, getDb } = context
+      const found = await listTicketAnswers(getDb(), org.id, input.code, input.registrationId)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return found
+    },
+  ),
 
   /**
    * Cancels a ticket of the Org's Event with short code `code`, and emails its holder unless
