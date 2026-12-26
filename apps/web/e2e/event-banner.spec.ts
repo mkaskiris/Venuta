@@ -229,7 +229,6 @@ for (const { uploaded, cover, framed } of [
     }
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
-      await settled(page)
       await shot(colorScheme)
     }
   })

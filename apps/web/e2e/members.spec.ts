@@ -10,7 +10,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
-import { layoutShots, settled } from './layout'
+import { layoutShots } from './layout'
 import { choose, menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
@@ -52,7 +52,6 @@ test("an owner changes a Member's role and removes them", async ({ page, request
   await menuOf(page, 'Stacy Staff').focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeFocused()
-  await settled(page)
   await shot('remove-in-menu')
   await page.keyboard.press('Enter')
   await expect(memberRow(page, staff.email)).toHaveCount(0)

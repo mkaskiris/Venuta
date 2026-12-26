@@ -96,7 +96,6 @@ test('a Buyer mixes Ticket Types up to ten tickets, and never more than are left
   await expect(oneMore(page, 'General admission')).toBeDisabled()
   await expect(button(page, 'Pay €400.00')).toBeEnabled()
   await expect(panel(page).getByRole('status')).toHaveText('10 tickets, €400.00')
-  await settled(page)
   await shot('ten-tickets')
   // Whoever pressed plus until it stopped can still go on by keyboard.
   await expect(oneMore(page, 'Standard')).toBeFocused()
@@ -187,7 +186,6 @@ test('a Buyer names mixed tickets, goes back for another and keeps what they typ
   // The open ticket is Standard's, though Gold was added last.
   await expect(front(page).getByRole('radio', { name: /^Standard/ })).toBeChecked()
   await expect(front(page)).toContainText('Ada King')
-  await settled(page)
   await shot('who-is-coming')
 
   await button(page, /^Ticket 2/).click()
@@ -197,7 +195,6 @@ test('a Buyer names mixed tickets, goes back for another and keeps what they typ
   await expect(front(page)).toContainText('Grace')
   const guest = newEmail()
   await fields(page, 2, 'Gold').getByLabel('Email').fill(guest)
-  await settled(page)
   await shot('name-on-the-ticket')
 
   await button(page, 'Pay €95.00').click()
@@ -258,7 +255,6 @@ test('a Buyer is taken back to the Ticket Type that sold out, and keeps the rest
   await expect(row).toContainText('Sold out')
   await expect(oneMore(page, 'General admission')).toHaveCount(0)
   await expect(quantityOf(page, 'VIP')).toHaveText('1')
-  await settled(page)
   await shot('sold-out-meanwhile')
 
   await button(page, 'Continue · Free').click()
@@ -311,7 +307,6 @@ test('a sold-out Ticket Type can be looked at but not added, and a sold-out Even
   await expect(oneMore(page, 'General admission')).toHaveCount(0)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
-    await settled(page)
     await shot(`one-sold-out-${colorScheme}`)
   }
 
@@ -321,7 +316,6 @@ test('a sold-out Ticket Type can be looked at but not added, and a sold-out Even
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await expect(button(page, 'Sold out')).toBeDisabled()
-    await settled(page)
     await shot(`all-sold-out-${colorScheme}`)
   }
   await page.setViewportSize(phone)
@@ -379,7 +373,6 @@ test.describe('on a 390px phone', () => {
     const named = front(page).getByText('Ada King')
     expect(await named.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     await fitsViewport(page)
-    await settled(page)
     await shot('who-is-coming')
 
     // Playwright has no on-screen keyboard. A phone's covers the page and shrinks only this.
@@ -422,7 +415,6 @@ test.describe('on a 390px phone', () => {
     for (const name of ['General admission', 'Standard', 'Gold']) await chooseTickets(page, name, 1)
     await button(page, 'Continue · €190.00').click()
     await isOnOneLine(panel(page).getByText('€190.00', { exact: true }))
-    await settled(page)
     await shot('who-is-coming')
   })
 

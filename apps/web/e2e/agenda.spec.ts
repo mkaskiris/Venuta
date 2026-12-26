@@ -29,9 +29,6 @@ const keynote = {
 const main = (page: Page) => page.getByRole('main')
 const sessions = (page: Page) => main(page).getByRole('listitem')
 const days = (page: Page) => main(page).getByRole('heading', { level: 3 })
-/** Waits for a dialog to finish fading in, so a still shows it whole. */
-const settled = (dialog: Locator) =>
-  dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 const save = (dialog: Locator) => dialog.getByRole('button', { name: 'Save Session' })
 
 test('an owner builds the agenda of a Draft by day, and it moves with the start date', async ({
@@ -76,7 +73,6 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
     'Day 1 · Wed 20 May',
     'Thu 21 May',
   ])
-  await settled(dialog)
   await shot('adding')
   await save(dialog).click()
   await expect(sessions(page)).toHaveText([
@@ -108,7 +104,6 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
 
   await page.getByRole('button', { name: 'Delete Lunch' }).click()
   const confirm = page.getByRole('alertdialog', { name: 'Delete Lunch?' })
-  await settled(confirm)
   await shot('confirm-delete')
   await confirm.getByRole('button', { name: 'Delete' }).click()
   await expect(sessions(page)).toHaveText([/Welcome dinner/, /Opening keynote/])
@@ -132,7 +127,6 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
   await fitsViewport(page)
   await page.getByRole('button', { name: 'Edit Opening keynote' }).click()
   await fitsViewport(page)
-  await settled(dialog)
   await shot('phone')
 })
 
@@ -451,7 +445,6 @@ test('a Draft’s preview has the agenda once it is shown and has a Session, wit
   await expect(
     confirm.getByText('These Sessions stay on the agenda without them: Panel.'),
   ).toBeVisible()
-  await settled(confirm)
   await shot('confirm-remove-speaker')
 })
 

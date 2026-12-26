@@ -232,7 +232,6 @@ test('a Buyer fills in named tickets one at a time', async ({ page, request }) =
   await expect(row(/Ready|to fill in/)).toHaveCount(0)
   await expect(row(/^Next ticket$/)).toHaveCount(0)
   await fields(1).scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('one-ticket')
 
   await back.click()

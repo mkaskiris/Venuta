@@ -10,7 +10,7 @@ import {
 } from './arrange'
 import { chooseTickets, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
-import { fitsViewport, isOnOneLine, mainButtonIs, settled } from './layout'
+import { fitsViewport, isOnOneLine, mainButtonIs } from './layout'
 import { codeFor } from './mailpit'
 import { confirmEmail, gotoHydrated, savesWithPassword, setOwnClientIp } from './session'
 import { screenshots } from './shots'
@@ -70,7 +70,6 @@ test('a visitor continues as a guest on a phone, goes back a step at a time and 
   await chooseSignedOut(page, slug, ['General admission', 'Standard', 'Gold'], '€190.00')
   await mainButtonIs(page, 'Continue as guest', panel(page))
   await fitsViewport(page)
-  await settled(page)
   await shot('how-to-continue')
 
   await button(page, 'Continue as guest').click()
@@ -109,7 +108,6 @@ test('a visitor continues as a guest on a phone, goes back a step at a time and 
   await isOnOneLine(panel(page).getByText('€190.00', { exact: true }))
   await expect(button(page, 'Pay €190.00')).toBeEnabled()
   await fitsViewport(page)
-  await settled(page)
   await shot('almost-done')
   await page.keyboard.press('Escape')
   await expect(signedInAs(page, guest.slice(0, guest.indexOf('@')))).toBeVisible()
@@ -134,7 +132,6 @@ test('a Person signs in with their password while buying, after a wrong one', as
   await button(page, 'Sign in').click()
   await expect(alert(page)).toContainText('Incorrect email or password.')
   await fitsViewport(page)
-  await settled(page)
   await shot('wrong-password')
 
   await button(page, 'Email me a code instead').click()
@@ -150,7 +147,6 @@ test('a Person signs in with their password while buying, after a wrong one', as
   await expect(panel(page).getByText('1 × Standard')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(signedInAs(page, 'Ada King')).toBeVisible()
-  await settled(page)
   await shot('signed-in')
 })
 
@@ -171,7 +167,6 @@ test('a Person signs in with a code instead of their password while buying', asy
   await expect(panel(page).getByText('1 × Gold')).toBeVisible()
   await expect(signedInAs(page, 'Ada King')).toBeVisible()
   await panel(page).scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('signed-in')
 })
 
@@ -206,7 +201,6 @@ for (const { choice, namedTickets } of [
     await button(page, 'Sign up').click()
     await expect(heading(page, 'Create your account')).toBeFocused()
     await email(page).fill(address)
-    await settled(page)
     await shot('sign-up')
     await button(page, 'Email me a code').click()
     await correctCode(page, address, shot)
@@ -215,7 +209,6 @@ for (const { choice, namedTickets } of [
     await savesWithPassword(panel(page), address)
     await fitsViewport(page)
     await panel(page).scrollIntoViewIfNeeded()
-    await settled(page)
     await shot('name-and-password')
     // Already signed in, so back is the tickets, and the account still waits after them.
     await button(page, 'Back').click()
@@ -238,7 +231,6 @@ for (const { choice, namedTickets } of [
       await expect(ticket.getByLabel('Email')).toHaveValue(address)
     }
     await expect(button(page, 'Pay €95.00')).toBeEnabled()
-    await settled(page)
     await shot('after-signing-up')
     if (choice === 'a password') await page.keyboard.press('Escape')
     await expect(signedInAs(page, 'Grace Hopper')).toBeVisible()
@@ -265,7 +257,6 @@ test('a Person who turns out to be registered sees it, and keeps the free ticket
   await expect(quantityOf(panel(page), 'Gold')).toHaveCount(0)
   await expect(button(page, 'Get more tickets')).toBeEnabled()
   await panel(page).scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('already-registered')
 })
 
@@ -286,6 +277,5 @@ test('a Person who turns out to have an unfinished payment sees it, also when th
   await expect(panel(page).getByText('Payment in progress')).toBeVisible()
   await expect(button(page, 'Pay again')).toBeVisible()
   await panel(page).scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('unfinished-payment')
 })
