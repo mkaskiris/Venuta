@@ -16,6 +16,7 @@ import {
   checkInByCode,
   copySpeaker,
   correctTicket,
+  countAnswers,
   createEvent,
   deleteSession,
   deleteTicketType,
@@ -392,13 +393,15 @@ export const event = {
   /**
    * The Registrations for the Org's Event with short code `code`, newest first,
    * a page at a time, only those whose Attendee or Buyer matches `search` when it
-   * isn't blank, and with `attendance` only the active seats checked in or not. Only
+   * isn't blank, with `attendance` only the active seats checked in or not, and with
+   * `unanswered` only the active seats without an answer to that question of the Event. Only
    * owners and admins get the links to payments in Stripe.
    */
   listRegistrations: orgScopedWith({
     code,
     search: searchInput.optional(),
     attendance: z.enum(attendanceFilters).optional(),
+    unanswered: questionId.optional(),
     ...pageInput.shape,
   }).handler(({ context, input }) =>
     listRegistrationsOfEvent(
@@ -775,6 +778,12 @@ export const event = {
     const listed = await listQuestions(context.getDb(), context.org.id, input.code)
     if (!listed) throw new ORPCError('NOT_FOUND')
     return listed
+  }),
+
+  answerCounts: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const counted = await countAnswers(context.getDb(), context.org.id, input.code)
+    if (!counted) throw new ORPCError('NOT_FOUND')
+    return counted
   }),
 
   /** Adds the ready-made question `preset` to the Org's Event with short code `code`. */

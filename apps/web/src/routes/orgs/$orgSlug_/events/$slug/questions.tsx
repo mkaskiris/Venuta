@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { DetailsClose } from '#/modules/event/details-close'
-import { questionsQuery } from '#/modules/event/event.queries'
+import { answerCountsQuery, questionsQuery } from '#/modules/event/event.queries'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { Questions } from '#/modules/event/questions'
 
@@ -11,7 +11,11 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/questions')({
   loader: async ({ context, params: { orgSlug, slug } }) => {
     const code = shortCodeOf(slug)
     // Never throws: the workspace's loader answers for a missing Event or a signed-out visitor.
-    if (code) await context.queryClient.prefetchQuery(questionsQuery(orgSlug, code))
+    if (code)
+      await Promise.all([
+        context.queryClient.prefetchQuery(questionsQuery(orgSlug, code)),
+        context.queryClient.prefetchQuery(answerCountsQuery(orgSlug, code)),
+      ])
   },
   component: QuestionsSection,
 })

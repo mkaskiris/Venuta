@@ -1,4 +1,5 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
+import * as answers from '@venuta/db/event/answer.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as questions from '@venuta/db/event/question.repository'
 import { closedToEdits, type EventClosed } from './event.ts'
@@ -20,6 +21,29 @@ export type Question = questions.QuestionRow
 export function listQuestions(db: Db, orgId: string, shortCode: string) {
   return questions.listOfEvent(db, orgId, shortCode)
 }
+
+/** Each choice most picked first. Callers check the reader may. */
+export async function countAnswers(db: Db, orgId: string, shortCode: string) {
+  const [asked, counts] = await Promise.all([
+    questions.listOfEvent(db, orgId, shortCode),
+    answers.countActive(db, orgId, shortCode),
+  ])
+  if (!asked) return undefined
+  const countOf = (questionId: string | null, choiceId: string | null) =>
+    counts.find((row) => row.questionId === questionId && row.choiceId === choiceId)?.count ?? 0
+  return {
+    active: countOf(null, null),
+    questions: asked.map(({ id, choices }) => ({
+      id,
+      answered: countOf(id, null),
+      choices: choices
+        .map((choice) => ({ ...choice, count: countOf(id, choice.id) }))
+        .sort((a, b) => b.count - a.count),
+    })),
+  }
+}
+
+export type AnswerCounts = NonNullable<Awaited<ReturnType<typeof countAnswers>>>
 
 /**
  * Adds a question of the organizer's own after the others on the Org's Event with

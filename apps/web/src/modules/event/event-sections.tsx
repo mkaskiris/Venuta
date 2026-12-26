@@ -118,11 +118,11 @@ export function SectionLink({
   'aria-current' | 'className' | 'children' | 'onClick'
 >) {
   return (
-    // Exact, or Overview would be current on every section.
+    // Exact, or Overview would be current on every section, but whatever a section filters by.
     <Link
       to={sections[id].to}
       params={{ orgSlug, slug }}
-      activeOptions={{ exact: true }}
+      activeOptions={{ exact: true, includeSearch: false }}
       {...props}
     />
   )

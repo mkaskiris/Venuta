@@ -15,6 +15,11 @@ export type QuestionValues = Pick<
   'label' | 'type' | 'preset' | 'requiredSince'
 >
 
+export const joinEventOfQuestion: SQL | undefined = and(
+  eq(event.id, registrationQuestion.eventId),
+  eq(event.organizationId, registrationQuestion.organizationId),
+)
+
 const questionColumn = (column: Column): SQL => qualified(registrationQuestion, column)
 const choiceColumn = (column: Column): SQL => qualified(registrationQuestionChoice, column)
 const answerColumn = (column: Column): SQL => qualified(registrationAnswer, column)
@@ -67,6 +72,26 @@ export async function listOfEvent(
       ),
     )
     .orderBy(asc(registrationQuestion.position), asc(registrationQuestion.id))
+}
+
+export async function findOfEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  id: string,
+): Promise<{ id: string; label: string } | undefined> {
+  const [found] = await db
+    .select({ id: registrationQuestion.id, label: registrationQuestion.label })
+    .from(registrationQuestion)
+    .innerJoin(event, joinEventOfQuestion)
+    .where(
+      and(
+        eq(registrationQuestion.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        eq(registrationQuestion.id, id),
+      ),
+    )
+  return found
 }
 
 /** The place and preset of each of the Event's questions, in no order. */

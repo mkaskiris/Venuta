@@ -2,6 +2,7 @@ import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/
 import * as answers from '@venuta/db/event/answer.repository'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
+import * as questions from '@venuta/db/event/question.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { z } from 'zod'
 import { findPersonsAsShown } from '../identity/index.ts'
@@ -936,7 +937,8 @@ export async function listRegisteredEvents(
  * Buyer, and how many paid Orders of the Event still need a refund. A non-blank
  * `search` keeps the seats whose Attendee or Buyer has it, trimmed and taken
  * literally, in their name or email, ignoring case. `attendance` keeps only the
- * active seats checked in, or not. `payments` links each payment and invoice in the
+ * active seats checked in, or not, and `unanswered` only those without an answer to that
+ * `question`, unless the Event has none with that id. `payments` links each payment and invoice in the
  * provider's dashboard; null for a reader who may not refund it. Callers check that
  * the reader may see the Registrations.
  */
@@ -948,10 +950,18 @@ export async function listRegistrationsOfEvent(
   {
     search = '',
     attendance,
+    unanswered,
     ...page
-  }: PageInput & { search?: string | undefined; attendance?: AttendanceFilter | undefined },
+  }: PageInput & {
+    search?: string | undefined
+    attendance?: AttendanceFilter | undefined
+    unanswered?: string | undefined
+  },
 ) {
   const text = search.trim()
+  const question = unanswered
+    ? await questions.findOfEvent(db, orgId, shortCode, unanswered)
+    : undefined
   const { items, nextCursor, needsRefundCount } = await registrations.listOfEvent(
     db,
     orgId,
@@ -962,6 +972,7 @@ export async function listRegistrationsOfEvent(
         ? { text, buyerIds: await buyersMatching(db, orgId, shortCode, text) }
         : undefined,
       attendance,
+      unanswered: question?.id,
     },
   )
   const persons = await findPersonsAsShown(
@@ -996,6 +1007,7 @@ export async function listRegistrationsOfEvent(
     }),
     nextCursor,
     needsRefundCount,
+    question,
   }
 }
 
