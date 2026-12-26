@@ -9,7 +9,6 @@ import {
   checkIn as checkInTicket,
   createEvent,
   createOrg,
-  endEvent,
   invite,
   newEmail,
   publishEvent,
@@ -693,37 +692,6 @@ test('a Person who pressed the page’s background isn’t moved when the last c
   await expect(page.locator('body')).toBeFocused()
 })
 
-test('a Person who loads the last of their collection isn’t moved past it', async ({
-  page,
-  request,
-}) => {
-  const person = await signInPage(page, 'Ada King')
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slugs = await Promise.all(
-    Array.from({ length: 22 }, (_, index) =>
-      createEvent(owner, org, { title: `Meetup ${index + 1}` }),
-    ),
-  )
-  await Promise.all(
-    slugs.map(async (slug) => {
-      await publishEvent(owner, org, slug)
-      await register(person, slug)
-    }),
-  )
-  await cancelTicket(person, slugs[0] ?? '')
-  await Promise.all(slugs.map((slug) => endEvent(slug)))
-  const shot = screenshots(page)
-  const loadMore = button(page, 'Load more')
-
-  await gotoHydrated(page, '/my-tickets?tab=past')
-  await expect(heading(page, 'Other past Orders')).toBeVisible()
-  await loadMore.press('Enter')
-  await expect(loadMore).toHaveCount(0)
-  await expect(heading(page, 'My tickets')).toBeFocused()
-  await shot('all-loaded')
-})
-
 test('a phone Buyer who closes the tickets of an Event that sold out is on a heading', async ({
   page,
   request,
@@ -764,14 +732,7 @@ test('a Person who pressed Tab before the page was ready keeps their place too',
 }) => {
   const slug = await publishedEvent(request, { title: 'Tech Summit' })
   await signInPage(page, 'Ada Attendee')
-  let load = () => {}
-  const ready = new Promise<void>((resolve) => {
-    load = resolve
-  })
-  await page.route('**/*.js', async (route) => {
-    await ready
-    await route.fallback()
-  })
+  const load = await holdRequest(page, '**/*.js', Number.POSITIVE_INFINITY)
 
   await page.goto(`/events/${slug}`, { waitUntil: 'commit' })
   await button(page, 'Register').focus()

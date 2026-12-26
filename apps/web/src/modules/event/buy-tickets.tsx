@@ -83,7 +83,7 @@ export function BuyTickets({
             <ArrowLeft aria-hidden />
           </Button>
         )}
-        <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl outline-none">
+        <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl">
           {title()}
         </h2>
         {step === 'tickets' && order.canChoose && order.available.length ? (

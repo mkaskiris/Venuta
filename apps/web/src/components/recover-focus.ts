@@ -1,10 +1,7 @@
 const headings = 'h1, h2, h3, h4, h5, h6'
 
 const isGone = (control: Element) =>
-  !control.isConnected ||
-  control.matches(':disabled') ||
-  control.closest('[inert]') !== null ||
-  !control.checkVisibility()
+  control.matches(':disabled') || control.closest('[inert]') !== null || !control.checkVisibility()
 
 function focusHeading(heading: HTMLElement) {
   if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
@@ -13,20 +10,19 @@ function focusHeading(heading: HTMLElement) {
 }
 
 /**
- * When the control with the focus leaves the page, is hidden or becomes disabled, and nothing else
- * takes the focus, moves it to the first visible heading in the closest part of the page that is
- * left. A heading that came after the control counts only when there is no other.
+ * When the control with the focus goes away and nothing else takes the focus, moves it to the first
+ * visible heading in the closest part of the page left, one after the control only as a last resort.
  */
 export function recoverLostFocus() {
   const { body } = document
   let control: Element | null = null
-  let below = new Set<Element>()
-  let around = new Map<Element, Set<Element>>()
+  let below = new WeakSet<Element>()
+  let around = new Map<Element, WeakSet<Element>>()
   let waiting = false
 
   function note(focused: Element) {
     control = focused
-    below = new Set(
+    below = new WeakSet(
       [...body.querySelectorAll(headings)].filter(
         (heading) => focused.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
@@ -45,10 +41,15 @@ export function recoverLostFocus() {
     if (!control || !isGone(control)) return
     const { activeElement } = document
     if (activeElement && activeElement !== body && activeElement !== control) return
-    for (const skipsBelow of [true, false])
-      for (const [part, after] of [...around, [body, below] as const])
-        for (const heading of part.isConnected ? part.querySelectorAll<HTMLElement>(headings) : [])
-          if (!(skipsBelow && after.has(heading)) && focusHeading(heading)) return
+    const found = [...around, [body, below] as const].flatMap(([part, after]) =>
+      [...part.querySelectorAll<HTMLElement>(headings)].map((heading) => ({
+        heading,
+        isBelow: after.has(heading),
+      })),
+    )
+    const focusFirst = (isBelow: boolean) =>
+      found.some((each) => each.isBelow === isBelow && focusHeading(each.heading))
+    if (!focusFirst(false)) focusFirst(true)
   }
 
   function recoverSoon() {

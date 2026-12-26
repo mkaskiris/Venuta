@@ -299,15 +299,22 @@ test('a collection longer than a page loads more on request', async ({ page, req
       }),
     )
   }
+  const cancelled = await publishedEvent(request, { title: 'Cancelled Meetup' })
+  await register(person, cancelled)
+  await cancelTicket(person, cancelled)
+  await endEvent(cancelled)
   const shot = screenshots(page)
   await gotoHydrated(page, '/my-tickets?tab=past')
+  await expect(page.getByRole('heading', { name: 'Other past Orders' })).toBeVisible()
   const tickets = collection(page).getByRole('listitem')
   await expect(tickets).toHaveCount(20)
   await expect(tickets.first()).toContainText('Day 21')
-  await page.getByRole('button', { name: 'Load more' }).click()
+  await page.getByRole('button', { name: 'Load more' }).press('Enter')
   await expect(tickets).toHaveCount(21)
   await expect(tickets.last()).toContainText('Day 1')
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+  // Not the heading of the next section.
+  await expect(page.getByRole('heading', { name: 'My tickets' })).toBeFocused()
   await tickets.last().scrollIntoViewIfNeeded()
   await shot('loaded')
 })
