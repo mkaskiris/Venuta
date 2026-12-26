@@ -320,7 +320,6 @@ function DetailsForm({
           questions={questions}
           drafts={drafts}
           problems={checked ? problems : []}
-          checked={checked}
           nameLater={nameLater}
           pending={save.isPending}
           fieldId={fieldId}

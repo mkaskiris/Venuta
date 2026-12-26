@@ -97,7 +97,7 @@ describe("a change of a ticket's answers", () => {
     expect(answerEditIssue(questions, [code, diets], [])).toEqual({
       ok: false,
       reason: 'ANSWER_REQUIRED',
-      question: { id: 'track', label: 'Which track?' },
+      label: 'Which track?',
     })
   })
 

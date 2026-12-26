@@ -120,7 +120,6 @@ export function TicketFields({
   questions,
   drafts,
   problems,
-  checked,
   nameLater = false,
   pending,
   fieldId,
@@ -128,7 +127,6 @@ export function TicketFields({
   onAnswer,
 }: Pick<OrderedTicket, 'attendee' | 'questions' | 'drafts'> & {
   problems: string[]
-  checked: boolean
   nameLater?: boolean
   pending: boolean
   fieldId: (field: string) => string
@@ -153,7 +151,7 @@ export function TicketFields({
           <EmailField
             name={fieldId('email')}
             label={m.attendees_email()}
-            checked={checked && !nameLater}
+            checked={problems.includes('email')}
             required={!nameLater}
             maxLength={254}
             autoComplete="off"
@@ -208,7 +206,6 @@ export function TicketAttendees({
         <TicketFields
           {...ticket}
           problems={problems}
-          checked={checked}
           pending={pending}
           fieldId={(field) => fieldId(key, field)}
           onChange={(attendee) => onChange(key, attendee)}

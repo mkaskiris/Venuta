@@ -694,8 +694,8 @@ export async function listOfPerson(
   return toPage(rows, limit)
 }
 
-/** A Registration's details belong to whoever claimed it, or else to its Order's Buyer. */
-export const theirsToEdit = (personId: string): SQL =>
+/** Whoever claimed a Registration holds it, or else its Order's Buyer: its QR code, details and answers. */
+export const heldBy = (personId: string): SQL =>
   sql`coalesce(${registration.personId}, ${order.personId}) = ${personId}`
 
 const ticketFields = {
@@ -751,7 +751,7 @@ export async function listVisibleTickets(
       >`case when ${bought} then ${succeededRefundCents(payment)} end`.mapWith(Number),
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
-      editable: sql<boolean>`${active} and ${theirsToEdit(personId)} and ${registration.checkedInAt} is null`,
+      editable: sql<boolean>`${active} and ${heldBy(personId)} and ${registration.checkedInAt} is null`,
       attendeeEmail: registration.attendeeEmail,
       version: registration.version,
     })
@@ -804,16 +804,7 @@ export function listTicketCodes(
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
-    .where(
-      and(
-        eq(event.shortCode, shortCode),
-        eq(registration.status, 'active'),
-        or(
-          eq(registration.personId, personId),
-          and(eq(order.personId, personId), isNull(registration.personId)),
-        ),
-      ),
-    )
+    .where(and(eq(event.shortCode, shortCode), eq(registration.status, 'active'), heldBy(personId)))
 }
 
 const heldEventFields = {

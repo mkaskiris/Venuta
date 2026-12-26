@@ -104,7 +104,7 @@ export function clearedAnswers<TQuestion extends AskedQuestion>(
 
 export type AnswerEditIssue =
   | { ok: false; reason: 'ANSWERS_OUTDATED' }
-  | { ok: false; reason: 'ANSWER_REQUIRED'; question: { id: string; label: string } }
+  | { ok: false; reason: 'ANSWER_REQUIRED'; label: string }
 
 /**
  * Why changing a ticket's answers from `before` to `after` is refused. A required question left
@@ -117,7 +117,5 @@ export function answerEditIssue(
 ): AnswerEditIssue | undefined {
   if (!answersFit(questions, after)) return { ok: false, reason: 'ANSWERS_OUTDATED' }
   const [question] = clearedAnswers(questions, before, after)
-  if (!question) return undefined
-  const { id, label } = question
-  return { ok: false, reason: 'ANSWER_REQUIRED', question: { id, label } }
+  return question && { ok: false, reason: 'ANSWER_REQUIRED', label: question.label }
 }

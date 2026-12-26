@@ -311,8 +311,8 @@ export const event = {
         answers: ticketAnswers,
       }),
     )
-    .errors({
-      ...errorsFor(
+    .errors(
+      errorsFor(
         'TICKET_CHECKED_IN',
         'TICKET_NOT_EDITABLE',
         'REGISTRATION_CLOSED',
@@ -320,12 +320,9 @@ export const event = {
         'ATTENDEE_EMAIL_LIMIT',
         'ATTENDEE_DUPLICATE',
         'ANSWERS_OUTDATED',
+        'ANSWER_REQUIRED',
       ),
-      ANSWER_REQUIRED: {
-        ...businessErrors.ANSWER_REQUIRED,
-        data: z.object({ questionId: z.string() }),
-      },
-    })
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await editTicket(
         context.getDb(),
@@ -337,10 +334,8 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       if (!result.ok && result.reason === 'ANSWER_REQUIRED') {
-        const { question } = result
         throw errors.ANSWER_REQUIRED({
-          message: m.registration_answer_kept({ question: question.label }),
-          data: { questionId: question.id },
+          message: m.registration_answer_kept({ question: result.label }),
         })
       }
       const { version, change } = orThrow(result, errors)

@@ -734,7 +734,9 @@ export async function listVisibleTickets(
   const open = !detailsClosed(event, new Date())
   // Read after the versions: a save in between is then refused as stale, never overwritten.
   const given =
-    open && questions.length ? await answers.listOfPerson(db, shortCode, personId) : undefined
+    open && questions.length && rows.some((row) => row.edit)
+      ? await answers.listOfPerson(db, shortCode, personId)
+      : undefined
   const checkout = found && { id: found.id, status: found.status }
   // A pending Order has no tickets here yet, but its Buyer may need to ask about the payment.
   const orgId = rows[0]?.orgId ?? (found?.status === 'pending' ? found.orgId : undefined)

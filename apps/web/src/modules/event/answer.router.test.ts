@@ -660,7 +660,6 @@ describe('answering after registering', () => {
       code: 'ANSWER_REQUIRED',
       defined: true,
       message: 'You can change your answer to “Which track?”, but not clear it.',
-      data: { questionId: questions.track.id },
     })
     expect(await answersOf(org)).toContainEqual(['Design', 'Initech'])
 

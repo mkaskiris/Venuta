@@ -15,7 +15,7 @@ import {
   registrationQuestion,
 } from './event.schema.ts'
 import { questionFields } from './question.repository.ts'
-import { joinItsEvent, joinItsOrder, theirsToEdit } from './registration.repository.ts'
+import { heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
 
 // No answer or count: anyone reads these on the public page.
 const askedFields = {
@@ -100,7 +100,7 @@ export async function listOfTicket(
   return rows.map(toAnswer)
 }
 
-/** The answers `personId` may read, by ticket: of the active ones theirs to edit at the Event with `shortCode`. */
+/** The answers `personId` may read, by ticket: of the active ones they hold at the Event with `shortCode`. */
 export async function listOfPerson(
   db: Db,
   shortCode: string,
@@ -119,13 +119,7 @@ export async function listOfPerson(
     )
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
-    .where(
-      and(
-        eq(event.shortCode, shortCode),
-        eq(registration.status, 'active'),
-        theirsToEdit(personId),
-      ),
-    )
+    .where(and(eq(event.shortCode, shortCode), eq(registration.status, 'active'), heldBy(personId)))
     .groupBy(...perQuestion)
   const byTicket = new Map<string, Answer[]>()
   for (const row of rows) {
