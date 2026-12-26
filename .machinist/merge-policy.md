@@ -19,9 +19,9 @@ Require human review (`decision: "human_review"`, `risk: "medium"` or `"high"`):
 - **Schema:** migrations, table or column definitions, or anything in `packages/db/drizzle/`
 - **Tenancy:** a query that adds, removes or loosens an `org_id` or signed-in-Person condition,
   or a new query on a tenant-owned table without one
-- **Auth and roles:** sign-in, sessions, invitations, Member roles, a changed permission check, or
-  more people able to read someone's personal data. A new action behind a permission check that
-  already exists, unchanged, is a feature
+- **Auth and roles:** sign-in, sessions, invitations, Member roles, a new or changed permission
+  check, an action without one, or more people able to read someone's personal data. A new action
+  behind a permission check that already exists, unchanged, is a feature
 - **Money:** Stripe, the Payments port, Orders, prices, VAT or refunds
 - **Email to people:** a new email, or a change to who receives one
 - **Rules agents work by:** CI, `.agents/`, `AGENTS.md`, `.claude/`, `CLAUDE.md`, `.codex/`,

@@ -120,6 +120,12 @@ describe('a push is judged by the folder its command has moved to', () => {
     ['/tree', 'git -C "$DIR" push origin HEAD', 'deny'],
     ['/tree', 'cd "$DIR" && git push origin chore/retro', 'allow'],
     ['/tree', 'cd "$(git rev-parse --show-toplevel)" && git push', 'allow'],
+    ['/tree', 'cd $(git rev-parse --show-toplevel) && git push', 'allow'],
+    ['/main', 'cd `git rev-parse --show-toplevel` && git push', 'deny'],
+    ['/tree', 'cd /main && git status && cd - && git push', 'allow'],
+    ['/main', 'cd /tree && git status && cd - && git push', 'deny'],
+    ['/tree', 'cd "$DIR" && gh pr create --title "feat: x"', 'deny'],
+    ['/tree', 'cd "$DIR" && gh pr create --title "feat: x" --head chore/retro', 'allow'],
   ])
     test(`in ${cwd}: ${JSON.stringify(command)} is ${expected}`, () =>
       assert.equal(from(cwd, command), expected))
