@@ -34,6 +34,7 @@ test('an owner types the dates and times of a new Event, which starts today', as
   await expect(startTime(page)).toHaveValue('15:00')
   await expect(ends(page)).toHaveValue('Sat, 26 Dec 2026')
   await expect(endTime(page)).toHaveValue('17:00')
+  await zone(page).scrollIntoViewIfNeeded()
   await shot('today')
 
   await starts(page).click()
@@ -124,6 +125,7 @@ test('a date that does not exist stays as typed, with a hint, and leaves the end
   await expect(starts(page)).toHaveAccessibleDescription(hint)
   await expect(starts(page)).toHaveAttribute('aria-invalid', 'true')
   await expect(ends(page)).toHaveValue('Sat, 26 Dec 2026')
+  await zone(page).scrollIntoViewIfNeeded()
   await shot('not-a-date')
 
   await starts(page).fill('')
@@ -305,6 +307,7 @@ test("an Event's saved dates and unlisted time zone show, and saving sends the s
   await expect(ends(page)).toHaveValue('Thu, 21 May 2099')
   await expect(endTime(page)).toHaveValue('01:10')
   await expect(zone(page)).toHaveText('Kolkata GMT+5:30')
+  await zone(page).scrollIntoViewIfNeeded()
   await screenshots(page)('details')
 
   // Opened and left, which writes the same date back.
