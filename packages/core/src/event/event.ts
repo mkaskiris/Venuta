@@ -67,8 +67,8 @@ export function closedToRegistration(
 export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
 
 /**
- * Why the Event takes no edits, to it, its Ticket Types, Speakers or Sessions, at `now`: it is
- * Cancelled, or Published and ended. Undefined when it takes them.
+ * Why the Event takes no edits, to it, its Ticket Types, questions, Speakers or Sessions, at
+ * `now`: it is Cancelled, or Published and ended. Undefined when it takes them.
  */
 export function closedToEdits(
   event: Pick<events.EventDetails, 'status' | 'endsAt'>,

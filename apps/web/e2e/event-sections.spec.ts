@@ -44,7 +44,18 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
     { name: 'Media', path: '/media', current: ['Event', 'Media'], shows: 'Media' },
     { name: 'Speakers', path: '/speakers', current: ['Event', 'Speakers'], shows: 'Speakers' },
     { name: 'Agenda', path: '/agenda', current: ['Event', 'Agenda'], shows: 'Agenda' },
-    { name: 'Tickets', path: '/tickets', current: ['Tickets'], shows: 'Ticket types' },
+    {
+      name: 'Tickets',
+      path: '/tickets',
+      current: ['Tickets', 'Ticket types'],
+      shows: 'Ticket types',
+    },
+    {
+      name: 'Questions',
+      path: '/questions',
+      current: ['Tickets', 'Questions'],
+      shows: 'Questions',
+    },
     { name: 'Attendees', path: '/attendees', current: ['Attendees'], shows: 'Attendees' },
     { name: 'Overview', path: '', current: ['Overview'], shows: 'Check-in is open' },
   ]) {
@@ -90,11 +101,18 @@ test('an owner of a Draft can preview and publish it from every section, and see
   const refusal = page.locator('main > header + [role=alert]')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
-  for (const name of ['Overview', 'Event', 'Media', 'Speakers', 'Agenda', 'Tickets', 'Attendees']) {
+  for (const [name, section = name] of [
+    ['Overview'],
+    ['Event', 'Details'],
+    ['Media'],
+    ['Speakers'],
+    ['Agenda'],
+    ['Tickets', 'Ticket types'],
+    ['Questions'],
+    ['Attendees'],
+  ] as const) {
     await tab(page, name).click()
-    await expect(sections(page).locator('a[aria-current]').last()).toHaveText(
-      name === 'Event' ? 'Details' : name,
-    )
+    await expect(sections(page).locator('a[aria-current]').last()).toHaveText(section)
     await expect(publish).toHaveCount(1)
     await expect(header(page).getByRole('link', { name: 'Preview', exact: true })).toBeVisible()
     await expect(header(page)).toContainText('Only Members can see a Draft.')
@@ -189,7 +207,8 @@ test.describe('on a phone', () => {
       'Media',
       'Speakers',
       'Agenda',
-      'Tickets',
+      'Ticket types',
+      'Questions',
       'Attendees',
     ])
     await expect(sheet.getByText('Event', { exact: true })).toBeVisible()
@@ -209,10 +228,10 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(`${url}/details`)
 
     await trigger.click()
-    await sheet.getByRole('link', { name: 'Tickets' }).click()
+    await sheet.getByRole('link', { name: 'Ticket types' }).click()
     await expect(page).toHaveURL(`${url}/tickets`)
     await expect(sheet).toHaveCount(0)
-    await expect(trigger).toContainText('Tickets')
+    await expect(trigger).toContainText('Ticket types')
     await shot('tickets')
 
     await trigger.click()
@@ -228,6 +247,7 @@ test.describe('on a phone', () => {
       '/speakers',
       '/agenda',
       '/tickets',
+      '/questions',
       '/attendees',
     ]) {
       await gotoHydrated(page, `${url}${path}`)

@@ -1,5 +1,7 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
+  addPresetQuestion,
+  addQuestion,
   addSession,
   addSpeaker,
   addTicketType,
@@ -28,6 +30,7 @@ import {
   findRegistration,
   findSpeakerMatches,
   listEventsOfOrg,
+  listQuestions,
   listRegisteredEvents,
   listRegistrationsOfEvent,
   listSessions,
@@ -38,7 +41,10 @@ import {
   type Mailer,
   orderTickets,
   pageInput,
+  questionInput,
+  questionPresets,
   registerForEvent,
+  removeQuestion,
   removeSpeaker,
   reorderSpeakers,
   searchInput,
@@ -75,12 +81,13 @@ import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
 
 const code = z.string()
-/** The `version` of the Event, Ticket Type, Speaker or Session the change was made from; an outdated one is refused. */
+/** The `version` of the Event, Ticket Type, question, Speaker or Session the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
 /** The Speaker's `id` on its Event, never the one its copies on other Events share. */
 const speakerId = z.string()
 const sessionId = z.string()
+const questionId = z.string()
 /** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
 const needsInvoice = z.boolean().default(false)
 
@@ -676,6 +683,50 @@ export const event = {
         context.org.id,
         input.code,
         input.ticketTypeId,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
+    }),
+
+  /** The questions the Org's Event with short code `code` asks, in order; an Event has at most 20. */
+  questions: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const listed = await listQuestions(context.getDb(), context.org.id, input.code)
+    if (!listed) throw new ORPCError('NOT_FOUND')
+    return listed
+  }),
+
+  /** Adds the ready-made question `preset` to the Org's Event with short code `code`. */
+  addPresetQuestion: orgScopedWith({ code, preset: z.enum(questionPresets) })
+    .errors(errorsFor('QUESTION_LIMIT', 'QUESTION_ALREADY_ADDED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const result = await addPresetQuestion(getDb(), org.id, input.code, input.preset)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Adds a question of the organizer's own to the Org's Event with short code `code`. */
+  addQuestion: orgScopedWith({ code, question: questionInput })
+    .errors(errorsFor('QUESTION_LIMIT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await addQuestion(context.getDb(), context.org.id, input.code, input.question)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Deletes the question `questionId` of the Org's Event with short code `code`, and its answers. */
+  removeQuestion: orgScopedWith({ code, questionId, version })
+    .errors(errorsFor('QUESTION_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await removeQuestion(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.questionId,
+        input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)

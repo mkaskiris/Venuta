@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   ListOrdered,
   Menu,
+  MessageCircleQuestionMark,
   Mic,
   Text,
   Ticket,
@@ -48,8 +49,14 @@ export const sections = {
   tickets: {
     routeId: '/orgs/$orgSlug_/events/$slug/tickets',
     to: '/orgs/$orgSlug/events/$slug/tickets',
-    label: m.events_section_tickets,
+    label: m.ticket_types_title,
     icon: Ticket,
+  },
+  questions: {
+    routeId: '/orgs/$orgSlug_/events/$slug/questions',
+    to: '/orgs/$orgSlug/events/$slug/questions',
+    label: m.questions_title,
+    icon: MessageCircleQuestionMark,
   },
   attendees: {
     routeId: '/orgs/$orgSlug_/events/$slug/attendees',
@@ -70,7 +77,7 @@ const groups: { label: () => string; icon: typeof Ticket; items: [Section, ...Se
     icon: CalendarDays,
     items: ['details', 'media', 'speakers', 'agenda'],
   },
-  { ...sections.tickets, items: ['tickets'] },
+  { label: m.events_section_tickets, icon: Ticket, items: ['tickets', 'questions'] },
   { ...sections.attendees, items: ['attendees'] },
 ]
 

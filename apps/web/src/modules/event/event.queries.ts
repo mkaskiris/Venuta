@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Session, TicketType } from '@venuta/core'
+import type { Question, Session, TicketType } from '@venuta/core'
 import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
 import { restartFetch } from '#/lib/restart-fetch'
@@ -46,6 +46,24 @@ export function cacheTicketTypes(
   void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
   void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
+}
+
+/** The questions the Org's Event with short code `code` asks, in order. */
+export function questionsQuery(orgSlug: string, code: string) {
+  return orpc.event.questions.queryOptions({ input: { orgSlug, code } })
+}
+
+/** Caches the Event's questions after a write to one. */
+export function cacheQuestions(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  update: (questions: Question[]) => Question[],
+) {
+  queryClient.setQueryData(questionsQuery(orgSlug, code).queryKey, (cached) =>
+    cached ? update(cached) : cached,
+  )
+  restartFetch(queryClient, questionsQuery(orgSlug, code).queryKey)
 }
 
 /** The Speakers of the Org's Event with short code `code`, in the order its public page lists them. */

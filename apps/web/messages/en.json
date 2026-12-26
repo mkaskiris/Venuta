@@ -599,6 +599,67 @@
   "ticket_types_has_registrations": "This ticket type has registrations, so it can't be deleted.",
   "ticket_types_capacity_below_registered": "Capacity can't be lower than the number already registered.",
   "ticket_types_last": "An Event needs at least one ticket type.",
+  "questions_title": "Questions",
+  "questions_description": "What you ask about each ticket, in this order.",
+  "questions_none": "No questions yet.",
+  "questions_ready_made": "Ready-made questions",
+  "questions_preset_company": "Company",
+  "questions_preset_job_title": "Job title",
+  "questions_preset_dietary": "Dietary needs",
+  "questions_preset_accessibility": "Accessibility needs",
+  "questions_already_added": "This question is already on the Event.",
+  "questions_limit": "An Event can have up to 20 questions. Remove one to add another.",
+  "questions_add": "Write your own",
+  "questions_add_title": "Write a question",
+  "questions_type_short_text": "Short text",
+  "questions_type_pick_one": "Pick one",
+  "questions_type_pick_several": "Pick several",
+  "questions_required": "Required",
+  "questions_optional": "Optional",
+  "questions_required_cost": [
+    {
+      "declarations": [
+        "input count",
+        "input tickets",
+        "input fields",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "With {count} required question, a Buyer of {tickets} tickets fills in {fields} fields.",
+        "countPlural=other": "With {count} required questions, a Buyer of {tickets} tickets fills in {fields} fields."
+      }
+    }
+  ],
+  "questions_required_none": "No question is required, so a Buyer can skip them all.",
+  "questions_field_label": "Question",
+  "questions_field_type": "Answer",
+  "questions_field_choices": "Choices",
+  "questions_field_choice": "Choice {number}",
+  "questions_field_required": "Required to register",
+  "questions_choice_add": "Add choice",
+  "questions_choice_remove": "Remove choice {number}",
+  "questions_label_invalid": "Enter a question of up to 200 characters.",
+  "questions_choices_invalid": "Enter 2 to 30 choices of up to 100 characters each.",
+  "questions_save": "Save question",
+  "questions_remove": "Remove",
+  "questions_remove_named": "Remove {label}",
+  "questions_remove_title": "Remove {label}?",
+  "questions_remove_unanswered": "No ticket has answered it.",
+  "questions_remove_answered": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} ticket answered it. That answer is deleted too.",
+        "countPlural=other": "{count} tickets answered it. Their answers are deleted too."
+      }
+    }
+  ],
+  "questions_remove_final": "This can't be undone.",
+  "questions_remove_keep": "Keep it",
+  "questions_removing": "Removing…",
+  "questions_conflict": "This question changed since you opened it. Reload to see the latest version.",
   "speakers_title": "Speakers",
   "speakers_public_other_events": "Other events by {org}",
   "speakers_public_sessions": "Sessions",
