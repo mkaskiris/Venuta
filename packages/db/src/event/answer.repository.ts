@@ -7,8 +7,15 @@ import {
   type RowOf,
   underEvent,
 } from './event.repository.ts'
-import { event, registrationAnswer, registrationQuestion } from './event.schema.ts'
+import {
+  event,
+  order,
+  registration,
+  registrationAnswer,
+  registrationQuestion,
+} from './event.schema.ts'
 import { questionFields } from './question.repository.ts'
+import { joinItsEvent, joinItsOrder, theirsToEdit } from './registration.repository.ts'
 
 // No answer or count: anyone reads these on the public page.
 const askedFields = {
@@ -63,13 +70,79 @@ export function listAsked(tx: EventTx, of: LockedEvent): Promise<AskedQuestionRo
     .orderBy(...inOrder)
 }
 
+type Answer = { questionId: string } & ({ text: string } | { choiceIds: string[] })
+
+const answerFields = {
+  registrationId: registrationAnswer.registrationId,
+  questionId: registrationAnswer.questionId,
+  text: sql<string | null>`min(${registrationAnswer.text})`,
+  choiceIds: sql<
+    string[]
+  >`coalesce(array_agg(${registrationAnswer.choiceId}) filter (where ${registrationAnswer.choiceId} is not null), '{}')`,
+} as const
+
+const perQuestion = [registrationAnswer.registrationId, registrationAnswer.questionId] as const
+
+function toAnswer({ questionId, text, choiceIds }: RowOf<typeof answerFields>): Answer {
+  return text === null ? { questionId, choiceIds } : { questionId, text }
+}
+
+/** The answers of one ticket of the locked Event, in no order. */
+export async function listOfTicket(
+  tx: EventTx,
+  of: LockedEvent,
+  registrationId: string,
+): Promise<Answer[]> {
+  const rows = await tx
+    .select(answerFields)
+    .from(registrationAnswer)
+    .where(ofTicket(of, registrationId))
+    .groupBy(...perQuestion)
+  return rows.map(toAnswer)
+}
+
+/** The answers `personId` may read, by ticket: of the active ones theirs to edit at the Event with `shortCode`. */
+export async function listOfPerson(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<Map<string, Answer[]>> {
+  const rows = await db
+    .select(answerFields)
+    .from(registrationAnswer)
+    .innerJoin(
+      registration,
+      and(
+        eq(registration.organizationId, registrationAnswer.organizationId),
+        eq(registration.eventId, registrationAnswer.eventId),
+        eq(registration.id, registrationAnswer.registrationId),
+      ),
+    )
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(registration.status, 'active'),
+        theirsToEdit(personId),
+      ),
+    )
+    .groupBy(...perQuestion)
+  const byTicket = new Map<string, Answer[]>()
+  for (const row of rows) {
+    const { registrationId } = row
+    byTicket.set(registrationId, [...(byTicket.get(registrationId) ?? []), toAnswer(row)])
+  }
+  return byTicket
+}
+
 /** Stores the answers of tickets of the locked Event, checked against its questions under the lock. */
 export async function insert(
   tx: EventTx,
   of: LockedEvent,
   tickets: {
     registrationId: string
-    answers: ({ questionId: string } & ({ text: string } | { choiceIds: string[] }))[]
+    answers: Answer[]
   }[],
 ): Promise<void> {
   const rows = tickets.flatMap(({ registrationId, answers }) =>
@@ -95,14 +168,24 @@ export async function insert(
   }
 }
 
+const ofTicket = (of: LockedEvent, registrationId: string): SQL | undefined =>
+  and(underEvent(of, registrationAnswer), eq(registrationAnswer.registrationId, registrationId))
+
+/** Stores `answers`, checked as for `insert`, in place of all the ticket of the locked Event had. */
+export async function replace(
+  tx: EventTx,
+  of: LockedEvent,
+  ticket: { registrationId: string; answers: Answer[] },
+): Promise<void> {
+  await tx.delete(registrationAnswer).where(ofTicket(of, ticket.registrationId))
+  await insert(tx, of, [ticket])
+}
+
 /** Moves every answer of one ticket of the locked Event to another. */
 export async function move(
   tx: EventTx,
   of: LockedEvent,
   { from, to }: { from: string; to: string },
 ): Promise<void> {
-  await tx
-    .update(registrationAnswer)
-    .set({ registrationId: to })
-    .where(and(underEvent(of, registrationAnswer), eq(registrationAnswer.registrationId, from)))
+  await tx.update(registrationAnswer).set({ registrationId: to }).where(ofTicket(of, from))
 }

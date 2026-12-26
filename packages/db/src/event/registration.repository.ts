@@ -26,12 +26,12 @@ import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.
 import { event, order, payment, refund, registration, ticketType } from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
-const joinItsEvent: SQL | undefined = and(
+export const joinItsEvent: SQL | undefined = and(
   eq(event.id, registration.eventId),
   eq(event.organizationId, registration.organizationId),
 )
 
-const joinItsOrder: SQL | undefined = and(
+export const joinItsOrder: SQL | undefined = and(
   eq(order.organizationId, registration.organizationId),
   eq(order.eventId, registration.eventId),
   eq(order.id, registration.orderId),
@@ -263,7 +263,7 @@ export async function claim(
   return claimed
 }
 
-const attendeeEditFields = {
+const editFields = {
   id: registration.id,
   personId: registration.personId,
   status: registration.status,
@@ -273,18 +273,24 @@ const attendeeEditFields = {
   checkedIn,
 } as const
 
-/** The Event's Registration `id` from an Order `buyerId` placed, or undefined. */
-export async function findOfBuyer(
+/** The Event's Registration `id` that `personId` bought or claimed, or undefined. */
+export async function findOfPerson(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-  buyerId: string,
-): Promise<RowOf<typeof attendeeEditFields> | undefined> {
+  personId: string,
+): Promise<RowOf<typeof editFields> | undefined> {
   const [found] = await tx
-    .select(attendeeEditFields)
+    .select(editFields)
     .from(registration)
     .innerJoin(order, joinItsOrder)
-    .where(and(underEvent(of, registration), eq(registration.id, id), eq(order.personId, buyerId)))
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.id, id),
+        or(eq(order.personId, personId), eq(registration.personId, personId)),
+      ),
+    )
   return found
 }
 
@@ -310,26 +316,26 @@ export function findLiveOthers(
 }
 
 /**
- * Names the Registration's Attendee from its `version`, linking it to `personId` when set.
- * `emailChanged` counts an email change and gives the ticket a new code. Throws when the
- * version moved under the lock.
+ * Moves the Registration on from its `version` for an edit of its details. `attendee`, unless left
+ * out, becomes its Attendee, linked to `personId` when set; `emailChanged` counts an email change
+ * and gives the ticket a new code. Throws when the version moved under the lock.
  */
-export async function editAttendee(
+export async function edit(
   tx: EventTx,
   of: LockedEvent,
   which: { id: string; version: number },
-  attendee: { name: string; email: string; personId: string | null; emailChanged: boolean },
+  attendee?: { name: string; email: string; personId: string | null; emailChanged: boolean },
 ): Promise<Pick<typeof registration.$inferSelect, 'version' | 'checkInToken'>> {
   const [edited] = await tx
     .update(registration)
     .set({
-      attendeeName: attendee.name,
-      attendeeEmail: attendee.email,
-      personId: attendee.personId,
-      attendeeEmailChanges: attendee.emailChanged
+      attendeeName: attendee?.name,
+      attendeeEmail: attendee?.email,
+      personId: attendee?.personId,
+      attendeeEmailChanges: attendee?.emailChanged
         ? sql`${registration.attendeeEmailChanges} + 1`
         : undefined,
-      checkInToken: attendee.emailChanged ? newCheckInToken : undefined,
+      checkInToken: attendee?.emailChanged ? newCheckInToken : undefined,
       version: sql`${registration.version} + 1`,
     })
     .where(
@@ -688,6 +694,10 @@ export async function listOfPerson(
   return toPage(rows, limit)
 }
 
+/** A Registration's details belong to whoever claimed it, or else to its Order's Buyer. */
+export const theirsToEdit = (personId: string): SQL =>
+  sql`coalesce(${registration.personId}, ${order.personId}) = ${personId}`
+
 const ticketFields = {
   cancelled: sql<boolean>`${registration.status} = 'cancelled'`,
   attendeeName: registration.attendeeName,
@@ -701,7 +711,8 @@ const ticketFields = {
 
 /**
  * Buyers see their whole Orders. Other Attendees see only their own ticket.
- * `edit` is set on a Buyer's unclaimed ticket not checked in, with the email they typed for it.
+ * `edit`, with its email, is set on an active ticket not checked in that they claimed, or that they
+ * bought and nobody has claimed.
  * `paidCents` and `refundedCents` are its Order's, for the Buyer only.
  */
 export async function listVisibleTickets(
@@ -740,7 +751,7 @@ export async function listVisibleTickets(
       >`case when ${bought} then ${succeededRefundCents(payment)} end`.mapWith(Number),
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
-      editable: sql<boolean>`${active} and ${bought} and ${registration.personId} is null and ${registration.checkedInAt} is null`,
+      editable: sql<boolean>`${active} and ${theirsToEdit(personId)} and ${registration.checkedInAt} is null`,
       attendeeEmail: registration.attendeeEmail,
       version: registration.version,
     })

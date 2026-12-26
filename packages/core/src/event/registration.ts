@@ -8,10 +8,24 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
-import { type AnswerIssue, answerIssue } from './answer-input.ts'
+import {
+  type AnswerEditIssue,
+  type AnswerIssue,
+  answerEditIssue,
+  answerIssue,
+  type TicketAnswer,
+} from './answer-input.ts'
 import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
-import { closedToRegistration, hasEnded, recipientOf, supportEmailOf, toEvent } from './event.ts'
+import {
+  closedToRegistration,
+  detailsClosed,
+  type findPublishedEvent,
+  hasEnded,
+  recipientOf,
+  supportEmailOf,
+  toEvent,
+} from './event.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -323,18 +337,19 @@ export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
 const maxAttendeeEmailChanges = 5
 
 /**
- * Names the Attendee of the active, unclaimed ticket `registrationId` from the Order of
- * `buyer`, until the Event ends, from the ticket's `version`. Naming the Buyer's own email
- * links the ticket to them unless they hold a live ticket for the Event already.
- * Undefined when the Event has no such ticket from the Buyer's Order.
+ * Saves the details of the active ticket `registrationId`, from its `version`, until they close:
+ * its whole `answers` and, unless left out, its Attendee. `person` is who claimed it, for the
+ * answers alone, or its Buyer while it is unclaimed. Naming the Buyer's own email links the ticket
+ * to them unless they hold a live ticket for the Event already.
+ * Undefined when the Event has no such ticket of theirs.
  */
-export async function editAttendee(
+export async function editTicket(
   db: Db,
   shortCode: string,
   registrationId: string,
-  buyer: { id: string; email: string },
+  person: { id: string; email: string },
   version: number,
-  attendee: TicketAttendee,
+  details: { attendee?: TicketAttendee | undefined; answers: TicketAnswer[] },
 ): Promise<
   | Result<
       { version: number; change: TicketChange | null },
@@ -345,18 +360,29 @@ export async function editAttendee(
       | 'ATTENDEE_EMAIL_LIMIT'
       | 'ATTENDEE_DUPLICATE'
     >
+  | AnswerEditIssue
   | undefined
 > {
   const now = new Date()
-  const buyerEmail = buyer.email.toLowerCase()
+  const { attendee } = details
+  const ownEmail = person.email.toLowerCase()
   return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
-    const found = await registrations.findOfBuyer(tx, event, registrationId, buyer.id)
+    const found = await registrations.findOfPerson(tx, event, registrationId, person.id)
     if (!found) return undefined
+    if (detailsClosed(event, now)) return fail('REGISTRATION_CLOSED')
     if (found.checkedIn) return fail('TICKET_CHECKED_IN')
-    if (found.status !== 'active' || found.personId !== null) return fail('TICKET_NOT_EDITABLE')
-    if (hasEnded(event, now)) return fail('REGISTRATION_CLOSED')
+    const editable = attendee
+      ? found.personId === null
+      : found.personId === null || found.personId === person.id
+    if (found.status !== 'active' || !editable) return fail('TICKET_NOT_EDITABLE')
     if (found.version !== version) return fail('REGISTRATION_CONFLICT')
-    const emailChanged = attendee.email !== found.attendeeEmail
+    const issue = answerEditIssue(
+      await answers.listAsked(tx, event),
+      await answers.listOfTicket(tx, event, found.id),
+      details.answers,
+    )
+    if (issue) return issue
+    const emailChanged = attendee !== undefined && attendee.email !== found.attendeeEmail
     let personId: string | null = null
     if (emailChanged) {
       if (found.attendeeEmailChanges >= maxAttendeeEmailChanges) return fail('ATTENDEE_EMAIL_LIMIT')
@@ -365,18 +391,20 @@ export async function editAttendee(
         event,
         found.id,
         attendee.email,
-        buyer.id,
+        person.id,
       )
       if (others.some((other) => other.attendeeEmail === attendee.email))
         return fail('ATTENDEE_DUPLICATE')
-      const holdsOne = others.some((other) => other.personId === buyer.id)
-      if (attendee.email === buyerEmail && !holdsOne) personId = buyer.id
+      const holdsOne = others.some((other) => other.personId === person.id)
+      if (attendee.email === ownEmail && !holdsOne) personId = person.id
     }
-    const saved = await registrations.editAttendee(tx, event, found, {
-      ...attendee,
-      personId,
-      emailChanged,
-    })
+    const saved = await registrations.edit(
+      tx,
+      event,
+      found,
+      attendee && { ...attendee, personId, emailChanged },
+    )
+    await answers.replace(tx, event, { registrationId: found.id, answers: details.answers })
     return ok({
       version: saved.version,
       change: emailChanged
@@ -386,9 +414,9 @@ export async function editAttendee(
             id: found.id,
             checkInToken: saved.checkInToken,
             email: attendee.email,
-            ...(attendee.email === buyerEmail
-              ? { recipientId: buyer.id }
-              : { invitedBy: buyer.id }),
+            ...(attendee.email === ownEmail
+              ? { recipientId: person.id }
+              : { invitedBy: person.id }),
           }
         : null,
     })
@@ -690,15 +718,23 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
   }
 }
 
+type PublicEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
+
+/** The Person's tickets for `event`, each with what they may `edit` of it, answers included, or null. */
 export async function listVisibleTickets(
   db: Db,
-  shortCode: string,
+  event: Pick<PublicEvent, 'shortCode' | 'status' | 'endsAt' | 'questions'>,
   personId: string,
   orderId?: string,
 ) {
+  const { shortCode, questions } = event
   // Read the Order first so a completed Checkout always includes the newly activated tickets.
   const found = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
   const rows = await registrations.listVisibleTickets(db, shortCode, personId)
+  const open = !detailsClosed(event, new Date())
+  // Read after the versions: a save in between is then refused as stale, never overwritten.
+  const given =
+    open && questions.length ? await answers.listOfPerson(db, shortCode, personId) : undefined
   const checkout = found && { id: found.id, status: found.status }
   // A pending Order has no tickets here yet, but its Buyer may need to ask about the payment.
   const orgId = rows[0]?.orgId ?? (found?.status === 'pending' ? found.orgId : undefined)
@@ -707,12 +743,17 @@ export async function listVisibleTickets(
   const invoices = new Map<string, string>()
   const payments = new Map<string, ReturnType<typeof refundedOrderOf>>()
   const tickets = rows.map(
-    ({ orgId: _, joinLink: __, invoiced, paidCents, refundedCents, ...ticket }) => {
+    ({ orgId: _, joinLink: __, invoiced, paidCents, refundedCents, edit, ...ticket }) => {
       if (invoiced && ticket.orderId && !invoices.has(ticket.orderId))
         invoices.set(ticket.orderId, ticket.id)
       if (paidCents !== null && ticket.orderId)
         payments.set(ticket.orderId, refundedOrderOf({ amountCents: paidCents, refundedCents }))
-      return ticket
+      // Its Attendee changes nothing but answers.
+      const editable = open && edit !== null && (!ticket.own || questions.length > 0)
+      return {
+        ...ticket,
+        edit: editable ? { ...edit, answers: given?.get(ticket.id) ?? [] } : null,
+      }
     },
   )
   return {

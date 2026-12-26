@@ -90,3 +90,34 @@ export function answerIssue(
   }
   return undefined
 }
+
+/** The required ones of `questions` that the answers `before` had and those `after` leave out. */
+export function clearedAnswers<TQuestion extends AskedQuestion>(
+  questions: readonly TQuestion[],
+  before: readonly TicketAnswer[],
+  after: readonly TicketAnswer[],
+) {
+  return missingAnswers(questions, after).filter(({ id }) =>
+    before.some((answer) => answer.questionId === id),
+  )
+}
+
+export type AnswerEditIssue =
+  | { ok: false; reason: 'ANSWERS_OUTDATED' }
+  | { ok: false; reason: 'ANSWER_REQUIRED'; question: { id: string; label: string } }
+
+/**
+ * Why changing a ticket's answers from `before` to `after` is refused. A required question left
+ * blank before may stay so: it was added, or made required, after the ticket was sold.
+ */
+export function answerEditIssue(
+  questions: readonly AskedQuestion[],
+  before: readonly TicketAnswer[],
+  after: readonly TicketAnswer[],
+): AnswerEditIssue | undefined {
+  if (!answersFit(questions, after)) return { ok: false, reason: 'ANSWERS_OUTDATED' }
+  const [question] = clearedAnswers(questions, before, after)
+  if (!question) return undefined
+  const { id, label } = question
+  return { ok: false, reason: 'ANSWER_REQUIRED', question: { id, label } }
+}
