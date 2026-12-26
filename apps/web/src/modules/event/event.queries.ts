@@ -229,12 +229,15 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
   ])
 }
 
-/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public pages, preview and the lists it is on stale. */
+/** Caches a just-saved Event, so its manage page shows it without a refetch, and marks its public pages, preview, tickets and the lists it is on stale. */
 export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Event) {
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   restartFetch(queryClient, eventQuery(orgSlug, event.shortCode).queryKey)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
   invalidatePublicPages(queryClient, orgSlug, event.shortCode)
+  void queryClient.invalidateQueries({
+    queryKey: orpc.event.getTickets.key({ input: { code: event.shortCode } }),
+  })
   void queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }

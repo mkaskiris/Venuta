@@ -6,10 +6,11 @@ import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { type AskedQuestion, toAnswers, toDrafts } from '#/modules/event/answer-fields'
+import { type AskedQuestion, answerText, toAnswers, toDrafts } from '#/modules/event/answer-fields'
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
+import { formatDay } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -19,15 +20,15 @@ export type TicketsPage = Awaited<ReturnType<typeof client.event.getTickets>>
 export type YourTicket = TicketsPage['tickets'][number]
 
 /**
- * The viewer's tickets for one Event, a row each, with which of `questions` each leaves blank.
- * Until the Event ends, the Buyer changes the Attendee and answers of an unclaimed one and cancels
- * any free one; an attendee changes the answers of their own and cancels a free one. A checked-in
- * one is locked. Pressing one of `withCode` shows its QR code. `atDoor` is whether the Event has
- * codes at all, for the ones only their holder can show.
+ * The viewer's tickets for one Event, a row each, with which of its questions each leaves blank.
+ * Until details close, the Buyer changes the Attendee and answers of an unclaimed one, and an
+ * attendee the answers of their own; then both only read them. Either cancels a free one until the
+ * Event ends. A checked-in one is locked. Pressing one of `withCode` shows its QR code. `atDoor` is
+ * whether the Event has codes at all, for the ones only their holder can show.
  */
 export function EventTickets({
   tickets,
-  questions,
+  event,
   code,
   orderId,
   canEdit,
@@ -37,7 +38,8 @@ export function EventTickets({
   onShow,
 }: {
   tickets: YourTicket[]
-  questions: AskedQuestion[]
+  /** Undefined until it loads, when there are no `tickets` either. */
+  event: TicketsPage['event'] | undefined
   code: string
   orderId: string | undefined
   canEdit: boolean
@@ -51,106 +53,160 @@ export function EventTickets({
   // A Reload remounts the form with the refetched ticket and its version.
   const [loads, setLoads] = useState(0)
   const orders = ordersOf(tickets)
+  const questions = event?.questions ?? []
+  const until = event && detailsUntil(event, tickets)
   return (
-    <ol className="grid gap-2 text-sm">
-      {tickets.map((ticket, index) => {
-        const isEditing = canEdit && ticket.edit !== null && editing === ticket.id
-        const text = (
-          <>
-            <TicketSwatch look={ticket.look} soldOut={ticket.cancelled} />
-            <span className="min-w-0 flex-1 wrap-anywhere">
-              <span className="block text-[15px] font-semibold">{holderOf(ticket)}</span>{' '}
-              <span className="block text-muted-foreground">
-                <span>{ticket.ticketType}</span>
-                {!ticket.own && ticket.attendeeName !== null ? (
-                  <>
-                    {' · '}
-                    <span>{ticket.claimed ? m.attendees_claimed() : m.attendees_unclaimed()}</span>
-                  </>
+    <>
+      {until ? <p className="text-sm text-muted-foreground">{until}</p> : null}
+      <ol className="grid gap-2 text-sm">
+        {tickets.map((ticket, index) => {
+          const isEditing = canEdit && ticket.edit !== null && editing === ticket.id
+          const text = (
+            <>
+              <TicketSwatch look={ticket.look} soldOut={ticket.cancelled} />
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="block text-[15px] font-semibold">{holderOf(ticket)}</span>{' '}
+                <span className="block text-muted-foreground">
+                  <span>{ticket.ticketType}</span>
+                  {!ticket.own && ticket.attendeeName !== null ? (
+                    <>
+                      {' · '}
+                      <span>
+                        {ticket.claimed ? m.attendees_claimed() : m.attendees_unclaimed()}
+                      </span>
+                    </>
+                  ) : null}
+                </span>{' '}
+                {ticket.cancelled ? (
+                  <span className="block font-medium">{m.registration_ticket_cancelled()}</span>
+                ) : ticket.checkedIn ? (
+                  <span className="block text-muted-foreground">
+                    {m.registration_ticket_checked_in()}
+                  </span>
+                ) : null}{' '}
+                {atDoor && !ticket.cancelled && !ticket.own && ticket.claimed ? (
+                  <span className="block text-muted-foreground">
+                    {m.my_tickets_holder_has_code({ name: holderOf(ticket) })}
+                  </span>
+                ) : null}{' '}
+                {canEdit && ticket.edit ? (
+                  <Unanswered questions={questions} answers={ticket.edit.answers} />
                 ) : null}
-              </span>{' '}
-              {ticket.cancelled ? (
-                <span className="block font-medium">{m.registration_ticket_cancelled()}</span>
-              ) : ticket.checkedIn ? (
-                <span className="block text-muted-foreground">
-                  {m.registration_ticket_checked_in()}
-                </span>
-              ) : null}{' '}
-              {atDoor && !ticket.cancelled && !ticket.own && ticket.claimed ? (
-                <span className="block text-muted-foreground">
-                  {m.my_tickets_holder_has_code({ name: holderOf(ticket) })}
-                </span>
-              ) : null}{' '}
-              {canEdit && ticket.edit ? (
-                <Unanswered questions={questions} answers={ticket.edit.answers} />
+              </span>
+            </>
+          )
+          return (
+            <li key={ticket.id}>
+              {orders.length > 1 &&
+              ticket.orderId &&
+              tickets[index - 1]?.orderId !== ticket.orderId ? (
+                <p className="pt-2 pb-1 font-semibold">
+                  {m.registration_order_invoice({ number: orders.indexOf(ticket.orderId) + 1 })}
+                </p>
               ) : null}
-            </span>
-          </>
-        )
-        return (
-          <li key={ticket.id}>
-            {orders.length > 1 &&
-            ticket.orderId &&
-            tickets[index - 1]?.orderId !== ticket.orderId ? (
-              <p className="pt-2 pb-1 font-semibold">
-                {m.registration_order_invoice({ number: orders.indexOf(ticket.orderId) + 1 })}
-              </p>
-            ) : null}
-            <div
-              className={`rounded-md border ${shown === ticket ? 'border-primary bg-accent' : 'bg-card'}`}
-            >
-              <div className="flex flex-wrap items-center gap-x-2">
-                {withCode.includes(ticket) ? (
-                  <button
-                    type="button"
-                    aria-pressed={shown === ticket}
-                    onClick={() => onShow(ticket)}
-                    className="flex min-w-48 flex-1 cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-left"
-                  >
-                    {text}
-                    <QrCode aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-                    <span className="sr-only">{m.my_tickets_show_code()}</span>
-                  </button>
-                ) : (
-                  <div className="flex min-w-48 flex-1 items-center gap-3 px-3 py-2.5">{text}</div>
-                )}
-                {isEditing || !canEdit ? null : (
-                  <div className="ml-auto flex gap-2 not-empty:px-3 not-empty:py-2.5 sm:not-empty:pl-0">
-                    {ticket.edit ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={m.registration_ticket_edit_label({ type: ticket.ticketType })}
-                        onClick={() => setEditing(ticket.id)}
-                      >
-                        {m.registration_ticket_edit()}
-                      </Button>
-                    ) : null}
-                    {!ticket.cancelled && ticket.priceCents === 0 && !ticket.checkedIn ? (
-                      <CancelTicket code={code} ticket={ticket} />
-                    ) : null}
-                  </div>
-                )}
-              </div>
-              {isEditing && ticket.edit ? (
-                <div className="border-t px-3 py-2">
-                  <DetailsForm
-                    key={loads}
-                    code={code}
-                    orderId={orderId}
-                    questions={questions}
-                    ticket={ticket}
-                    edit={ticket.edit}
-                    onReload={() => setLoads(loads + 1)}
-                    onClose={() => setEditing(null)}
-                  />
+              <div
+                className={`rounded-md border ${shown === ticket ? 'border-primary bg-accent' : 'bg-card'}`}
+              >
+                <div className="flex flex-wrap items-center gap-x-2">
+                  {withCode.includes(ticket) ? (
+                    <button
+                      type="button"
+                      aria-pressed={shown === ticket}
+                      onClick={() => onShow(ticket)}
+                      className="flex min-w-48 flex-1 cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-left"
+                    >
+                      {text}
+                      <QrCode aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                      <span className="sr-only">{m.my_tickets_show_code()}</span>
+                    </button>
+                  ) : (
+                    <div className="flex min-w-48 flex-1 items-center gap-3 px-3 py-2.5">
+                      {text}
+                    </div>
+                  )}
+                  {isEditing || !canEdit ? null : (
+                    <div className="ml-auto flex gap-2 not-empty:px-3 not-empty:py-2.5 sm:not-empty:pl-0">
+                      {ticket.edit ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={m.registration_ticket_edit_label({ type: ticket.ticketType })}
+                          onClick={() => setEditing(ticket.id)}
+                        >
+                          {m.registration_ticket_edit()}
+                        </Button>
+                      ) : null}
+                      {!ticket.cancelled && ticket.priceCents === 0 && !ticket.checkedIn ? (
+                        <CancelTicket code={code} ticket={ticket} />
+                      ) : null}
+                    </div>
+                  )}
                 </div>
-              ) : null}
-            </div>
-          </li>
-        )
-      })}
-    </ol>
+                {ticket.closed ? (
+                  <ClosedDetails questions={questions} ticket={ticket} closed={ticket.closed} />
+                ) : null}
+                {isEditing && ticket.edit ? (
+                  <div className="border-t px-3 py-2">
+                    <DetailsForm
+                      key={loads}
+                      code={code}
+                      orderId={orderId}
+                      questions={questions}
+                      ticket={ticket}
+                      edit={ticket.edit}
+                      onReload={() => setLoads(loads + 1)}
+                      onClose={() => setEditing(null)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </>
+  )
+}
+
+function detailsUntil({ detailsLastDay }: TicketsPage['event'], tickets: YourTicket[]) {
+  const day = detailsLastDay && formatDay(detailsLastDay, 'long')
+  if (tickets.some(({ edit }) => edit))
+    return day ? m.registration_details_until({ day }) : m.registration_details_until_end()
+  if (tickets.some(({ closed }) => closed))
+    return day ? m.registration_details_closed({ day }) : m.registration_details_closed_end()
+  return null
+}
+
+function ClosedDetails({
+  questions,
+  ticket,
+  closed: { email, answers },
+}: {
+  questions: AskedQuestion[]
+  ticket: YourTicket
+  closed: NonNullable<YourTicket['closed']>
+}) {
+  const details = [
+    ...(ticket.attendeeName === null
+      ? []
+      : [{ id: 'name', label: m.attendees_name(), value: ticket.attendeeName }]),
+    ...(email === null ? [] : [{ id: 'email', label: m.attendees_email(), value: email }]),
+    ...questions.map((question) => ({
+      id: question.id,
+      label: question.label,
+      value: answerText(question, answers) ?? m.attendees_answers_none(),
+    })),
+  ]
+  if (!details.length) return null
+  return (
+    <dl className="grid gap-x-6 gap-y-2 border-t px-3 py-2.5 wrap-anywhere sm:grid-cols-2">
+      {details.map(({ id, label, value }) => (
+        <div key={id} className="min-w-0">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

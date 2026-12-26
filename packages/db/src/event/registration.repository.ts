@@ -711,8 +711,8 @@ const ticketFields = {
 
 /**
  * Buyers see their whole Orders. Other Attendees see only their own ticket.
- * `edit`, with its email, is set on an active ticket not checked in that they claimed, or that they
- * bought and nobody has claimed.
+ * `details`, with its email, is set on an active ticket that they claimed, or that they bought and
+ * nobody has claimed.
  * `paidCents` and `refundedCents` are its Order's, for the Buyer only.
  */
 export async function listVisibleTickets(
@@ -728,7 +728,7 @@ export async function listVisibleTickets(
     paidCents: number | null
     refundedCents: number | null
     own: boolean
-    edit: { version: number; email: string | null } | null
+    details: { version: number; email: string | null } | null
   })[]
 > {
   const bought = eq(order.personId, personId)
@@ -751,7 +751,7 @@ export async function listVisibleTickets(
       >`case when ${bought} then ${succeededRefundCents(payment)} end`.mapWith(Number),
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
       own,
-      editable: sql<boolean>`${active} and ${heldBy(personId)} and ${registration.checkedInAt} is null`,
+      held: sql<boolean>`${active} and ${heldBy(personId)}`,
       attendeeEmail: registration.attendeeEmail,
       version: registration.version,
     })
@@ -774,9 +774,9 @@ export async function listVisibleTickets(
       asc(ticketType.name),
       asc(registration.id),
     )
-  return rows.map(({ editable, attendeeEmail, version, ...ticket }) => ({
+  return rows.map(({ held, attendeeEmail, version, ...ticket }) => ({
     ...ticket,
-    edit: editable ? { version, email: attendeeEmail } : null,
+    details: held ? { version, email: attendeeEmail } : null,
   }))
 }
 

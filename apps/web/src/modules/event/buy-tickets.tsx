@@ -17,6 +17,7 @@ import {
   type PublishedEventPage,
   type TicketOrder,
 } from '#/modules/event/ticket-order'
+import { formatDay } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -146,11 +147,7 @@ export function BuyTickets({
           ) : null}
           {order.canChoose && (order.available.length || event.soldOut) ? (
             <>
-              <BuyingOptions
-                order={order}
-                namedTickets={event.namedTickets}
-                registered={!!viewer?.registered}
-              />
+              <BuyingOptions order={order} event={event} registered={!!viewer?.registered} />
               <div className="grid gap-3 px-6 py-4 max-lg:sticky max-lg:bottom-0 max-lg:z-1 max-lg:border-t max-lg:bg-popover max-lg:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <OrderError order={order} slug={event.slug} />
                 <Button size="lg" type="submit" disabled={preview || !count} pending={pending}>
@@ -249,12 +246,12 @@ export function TicketsLink({ slug, registered }: { slug: string; registered: bo
 
 /** What the last step asks before paying, and whom each ticket goes to. */
 function BuyingOptions({
-  order: { isLast, count, paid, terms, needsInvoice, setNeedsInvoice, asksRestLater },
-  namedTickets,
+  order: { isLast, count, paid, terms, needsInvoice, setNeedsInvoice, asksDetails, asksRestLater },
+  event: { namedTickets, detailsLastDay, detailsClosed },
   registered,
 }: {
   order: TicketOrder
-  namedTickets: boolean
+  event: PublishedEventPage['event']
   registered: boolean
 }) {
   if (!isLast) return null
@@ -263,11 +260,20 @@ function BuyingOptions({
     : count > 1 && !registered
       ? m.registration_unnamed_hint()
       : null
-  if (!hint && !paid && !asksRestLater) return null
+  const day = detailsLastDay && formatDay(detailsLastDay, 'long')
+  const later = detailsClosed
+    ? m.registration_details_final()
+    : day
+      ? m.registration_details_until({ day })
+      : m.registration_details_until_end()
+  if (!hint && !paid && !asksDetails) return null
   return (
     <div className="grid gap-3 px-6 pt-4">
-      {asksRestLater ? (
-        <p className="text-sm text-muted-foreground">{m.registration_answers_later()}</p>
+      {asksDetails ? (
+        <p className="text-sm text-muted-foreground">
+          {asksRestLater ? `${m.registration_answers_later()} ` : null}
+          {later}
+        </p>
       ) : null}
       {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
       {terms ? <TermsOption terms={terms} /> : null}

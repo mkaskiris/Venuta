@@ -3,7 +3,7 @@ import { Temporal } from 'temporal-polyfill'
 /** When an Event happens, which its Sessions' day numbers count from. */
 type EventDates = { startsAt: Date; endsAt: Date; timeZone: string }
 
-function dateIn(timeZone: string, epochMilliseconds: number) {
+export function dateIn(timeZone: string, epochMilliseconds: number) {
   return Temporal.Instant.fromEpochMilliseconds(epochMilliseconds)
     .toZonedDateTimeISO(timeZone)
     .toPlainDate()

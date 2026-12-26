@@ -352,3 +352,18 @@ export function lockProbingImageStore(org: { owner: ORPCContext; id: string }) {
   }
   return { imageStore: new ProbingImageStore(), calls }
 }
+
+/** Closes the Event's details `daysBefore` days before it starts, or with null when it ends, from its current version. */
+export async function closeDetails(
+  org: { owner: ORPCContext; slug: string; code: string },
+  daysBefore: number | null,
+) {
+  const input = { orgSlug: org.slug, code: org.code, version: await versionOf(org), daysBefore }
+  return call(event.setDetailsClose, input, { context: org.owner })
+}
+
+/** Times that start in 3 days, for `moveEvent`: a closing 7 days before is over, one 1 day before isn't. */
+export function inThreeDays() {
+  const startsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+  return { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) }
+}

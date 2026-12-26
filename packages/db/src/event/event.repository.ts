@@ -86,6 +86,7 @@ const eventDetailFields = {
   currency: event.currency,
   namedTickets: event.namedTickets,
   agendaPublishedAt: event.agendaPublishedAt,
+  detailsCloseDaysBefore: event.detailsCloseDaysBefore,
   version: event.version,
   /** Its Ticket Types' pending and active Registrations. */
   registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
@@ -138,6 +139,7 @@ const publishedFields = {
   status: event.status,
   currency: event.currency,
   namedTickets: event.namedTickets,
+  detailsCloseDaysBefore: event.detailsCloseDaysBefore,
   organizationId: event.organizationId,
   soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes} and ${hasRoom})`,
 } as const
@@ -222,6 +224,10 @@ export async function findDraftByShortCode(
 export type EventTx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export type EventRow = typeof event.$inferSelect
+
+export type EventSetting =
+  | Pick<EventRow, 'agendaPublishedAt'>
+  | Pick<EventRow, 'detailsCloseDaysBefore'>
 
 declare const locked: unique symbol
 
@@ -327,7 +333,7 @@ export async function update(
   tx: EventTx,
   of: LockedEvent,
   version: number,
-  values: EventValues | Pick<EventRow, 'agendaPublishedAt'>,
+  values: EventValues | EventSetting,
 ): Promise<EventDetails | undefined> {
   const [updated] = await tx
     .update(event)

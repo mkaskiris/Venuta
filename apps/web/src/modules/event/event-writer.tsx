@@ -4,9 +4,10 @@ import { admitsCheckIns } from '@venuta/core/rules'
 import { useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
-import { type Event, eventQuery } from './event.queries'
+import { cacheEvent, type Event, eventQuery } from './event.queries'
 
 /** What each control that writes an Event needs, so a page's writes take turns. */
 export interface EventWriter {
@@ -68,6 +69,40 @@ export function closedNotice(event: Event) {
   if (event.status === 'cancelled') return m.events_cancelled_error()
   if (event.status === 'published' && hasEnded(event)) return m.events_ended_error()
   return null
+}
+
+export function useSettingHandlers({ orgSlug, event, onWritten }: EventWriter) {
+  const queryClient = useQueryClient()
+  return {
+    onSuccess: (saved: Event) => {
+      onWritten(saved.version)
+      cacheEvent(queryClient, orgSlug, saved)
+    },
+    onError: (error: unknown) => {
+      // Refused for good, so the refetched Event swaps the control for the read-only view.
+      if (isCode(error, 'EVENT_CANCELLED') || isCode(error, 'EVENT_ENDED'))
+        void queryClient.invalidateQueries({
+          queryKey: eventQuery(orgSlug, event.shortCode).queryKey,
+        })
+    },
+  }
+}
+
+export function WriteRefusal<E>({
+  writer: { orgSlug, event, onReloaded },
+  error,
+}: {
+  writer: EventWriter
+  error: E
+}) {
+  if (isConflict(error))
+    return <ConflictAlert orgSlug={orgSlug} code={event.shortCode} onReloaded={onReloaded} />
+  const message = errorMessage(error)
+  return message ? (
+    <Alert variant="destructive">
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  ) : null
 }
 
 /** Whether a write was refused because the Event changed since the page loaded it. */

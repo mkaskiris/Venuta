@@ -12,6 +12,7 @@ export {
   findPublishedEvent,
   listEventsOfOrg,
   setAgendaShown,
+  setDetailsClose,
   updateEvent,
 } from './event.ts'
 export type { EventChange } from './event-change.ts'

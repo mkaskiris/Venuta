@@ -356,6 +356,7 @@ export async function editTicket(
       | 'TICKET_CHECKED_IN'
       | 'TICKET_NOT_EDITABLE'
       | 'REGISTRATION_CLOSED'
+      | 'DETAILS_CLOSED'
       | 'REGISTRATION_CONFLICT'
       | 'ATTENDEE_EMAIL_LIMIT'
       | 'ATTENDEE_DUPLICATE'
@@ -369,7 +370,8 @@ export async function editTicket(
   return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
     const found = await registrations.findOfPerson(tx, event, registrationId, person.id)
     if (!found) return undefined
-    if (detailsClosed(event, now)) return fail('REGISTRATION_CLOSED')
+    if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
+    if (detailsClosed(event, now)) return fail('DETAILS_CLOSED')
     if (found.checkedIn) return fail('TICKET_CHECKED_IN')
     const editable = attendee
       ? found.personId === null
@@ -720,21 +722,23 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
 
 type PublicEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
-/** The Person's tickets for `event`, each with what they may `edit` of it, answers included, or null. */
+/**
+ * The Person's tickets for `event`. What they may change of one, answers included, is its `edit`.
+ * Once details close, `closed` is what they may read of it. Null for what isn't theirs to see.
+ */
 export async function listVisibleTickets(
   db: Db,
-  event: Pick<PublicEvent, 'shortCode' | 'status' | 'endsAt' | 'questions'>,
+  event: Pick<PublicEvent, 'shortCode' | 'detailsClosed' | 'questions'>,
   personId: string,
   orderId?: string,
 ) {
-  const { shortCode, questions } = event
+  const { shortCode, questions, detailsClosed: closed } = event
   // Read the Order first so a completed Checkout always includes the newly activated tickets.
   const found = await registrations.findCheckoutOrder(db, shortCode, personId, orderId)
   const rows = await registrations.listVisibleTickets(db, shortCode, personId)
-  const open = !detailsClosed(event, new Date())
   // Read after the versions: a save in between is then refused as stale, never overwritten.
   const given =
-    open && questions.length && rows.some((row) => row.edit)
+    questions.length && rows.some((row) => row.details && (closed || !row.checkedIn))
       ? await answers.listOfPerson(db, shortCode, personId)
       : undefined
   const checkout = found && { id: found.id, status: found.status }
@@ -745,16 +749,18 @@ export async function listVisibleTickets(
   const invoices = new Map<string, string>()
   const payments = new Map<string, ReturnType<typeof refundedOrderOf>>()
   const tickets = rows.map(
-    ({ orgId: _, joinLink: __, invoiced, paidCents, refundedCents, edit, ...ticket }) => {
+    ({ orgId: _, joinLink: __, invoiced, paidCents, refundedCents, details: held, ...ticket }) => {
       if (invoiced && ticket.orderId && !invoices.has(ticket.orderId))
         invoices.set(ticket.orderId, ticket.id)
       if (paidCents !== null && ticket.orderId)
         payments.set(ticket.orderId, refundedOrderOf({ amountCents: paidCents, refundedCents }))
+      const details = held && { ...held, answers: given?.get(ticket.id) ?? [] }
       // Its Attendee changes nothing but answers.
-      const editable = open && edit !== null && (!ticket.own || questions.length > 0)
+      const editable = !ticket.own || questions.length > 0
       return {
         ...ticket,
-        edit: editable ? { ...edit, answers: given?.get(ticket.id) ?? [] } : null,
+        edit: editable && !closed && !ticket.checkedIn ? details : null,
+        closed: closed ? details : null,
       }
     },
   )

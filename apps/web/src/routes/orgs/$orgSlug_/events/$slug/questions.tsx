@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
+import { DetailsClose } from '#/modules/event/details-close'
 import { questionsQuery } from '#/modules/event/event.queries'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { Questions } from '#/modules/event/questions'
@@ -16,6 +17,11 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/questions')({
 })
 
 function QuestionsSection() {
-  const { writer, readOnly } = useEventWorkspace()
-  return <Questions orgSlug={writer.orgSlug} event={writer.event} readOnly={readOnly} />
+  const { writer, reloads, readOnly } = useEventWorkspace()
+  return (
+    <>
+      <Questions orgSlug={writer.orgSlug} event={writer.event} readOnly={readOnly} />
+      <DetailsClose key={reloads} writer={writer} readOnly={readOnly !== null} />
+    </>
+  )
 }
