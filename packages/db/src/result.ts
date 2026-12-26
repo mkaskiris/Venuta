@@ -79,6 +79,12 @@ export type BusinessErrorCode =
   | 'SPEAKER_NOT_ON_EVENT'
   /** The question changed since the write's copy (docs/adr/0005). */
   | 'QUESTION_CONFLICT'
+  /** A ticket answered the question, so its type can't change. */
+  | 'QUESTION_ANSWERED'
+  /** A ticket's answer picked the choice, so it can't be removed. */
+  | 'QUESTION_CHOICE_PICKED'
+  /** A question was added to or removed from the Event since its list was read. */
+  | 'QUESTIONS_CHANGED'
   /** The Event has this ready-made question already. */
   | 'QUESTION_ALREADY_ADDED'
   /** The Event has as many questions as it may. */

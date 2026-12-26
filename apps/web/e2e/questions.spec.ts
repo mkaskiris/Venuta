@@ -90,6 +90,139 @@ test('an owner adds ready-made questions in one click and writes their own', asy
   await fitsViewport(page)
 })
 
+test('an owner edits a question and moves it up, and both stay after a reload', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addPresetQuestion(owner, org, slug, 'company')
+  await addPresetQuestion(owner, org, slug, 'dietary')
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog', { name: 'Edit Dietary needs' })
+  const move = (label: string, to: 'up' | 'down') =>
+    page.getByRole('button', { name: `Move ${label} ${to}` })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
+  await page.getByRole('button', { name: 'Edit Dietary needs' }).click()
+  await expect(dialog.getByLabel('Choice 5', { exact: true })).toHaveValue('Gluten-free')
+  await dialog.getByLabel('Question').fill('What do you eat?')
+  await dialog.getByLabel('Choice 5', { exact: true }).fill('No gluten')
+  await dialog.getByRole('button', { name: 'Remove choice 4' }).click()
+  await dialog.getByRole('button', { name: 'Add choice' }).click()
+  await page.keyboard.type('Kosher')
+  await dialog.getByLabel('Required to register').check()
+  await shot('editing')
+  await dialog.getByRole('button', { name: 'Save question' }).click()
+  await expect(dialog).toHaveCount(0)
+  const edited =
+    /^What do you eat\?Pick several · RequiredNo dietary needs · Vegetarian · Vegan · No gluten · Kosher/
+  await expect(questions(page)).toHaveText([/^Company/, edited])
+
+  await expect(move('Company', 'up')).toBeDisabled()
+  await expect(move('What do you eat?', 'down')).toBeDisabled()
+  await move('What do you eat?', 'up').click()
+  await expect(questions(page)).toHaveText([edited, /^Company/])
+  await expect(move('What do you eat?', 'up')).toBeFocused()
+  await move('What do you eat?', 'down').click()
+  await expect(questions(page)).toHaveText([/^Company/, edited])
+  await move('What do you eat?', 'up').click()
+  await expect(questions(page)).toHaveText([edited, /^Company/])
+  await page.reload()
+  await expect(questions(page)).toHaveText([edited, /^Company/])
+  await shot('moved')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fitsViewport(page)
+  await questions(page).last().scrollIntoViewIfNeeded()
+  await shot('moved-on-a-phone')
+})
+
+test('an owner editing an answered question keeps its type and the choices tickets picked', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const dietary = await addPresetQuestion(owner, org, slug, 'dietary')
+  const vegan = dietary.choices.find(({ label }) => label === 'Vegan')
+  if (!vegan) throw new Error('No Vegan choice')
+  await register(await signedInPerson(request, 'Ada Attendee'), slug)
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog', { name: 'Edit Dietary needs' })
+  const type = dialog.getByLabel('Answer')
+  const save = dialog.getByRole('button', { name: 'Save question' })
+  const fixed = "A ticket has answered this question, so the kind of answer can't change."
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
+  await page.getByRole('button', { name: 'Edit Dietary needs' }).click()
+  await type.selectOption('Short text')
+  // Answered while the form is open, so only the server can refuse it.
+  await answerOnEveryTicket(dietary.id, { choiceId: vegan.id })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toHaveText(fixed)
+  await expect(type).toHaveValue('pick_several')
+  await expect(type).toBeDisabled()
+  await expect(type).toHaveAccessibleDescription(fixed)
+  await shot('type-fixed')
+
+  await dialog.getByLabel('Question').fill('What do you eat?')
+  await dialog.getByRole('button', { name: 'Remove choice 3' }).click()
+  await save.click()
+  await expect(dialog.getByRole('alert')).toHaveText(
+    "“Vegan” can't be removed because a ticket picked it. It's back in the list, and you can rename it.",
+  )
+  await expect(dialog.getByLabel('Choice 3', { exact: true })).toHaveValue('Vegan')
+  await expect(dialog.getByLabel('Question')).toHaveValue('What do you eat?')
+  await shot('choice-picked')
+
+  await dialog.getByLabel('Choice 3', { exact: true }).fill('Plant-based')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(questions(page)).toHaveText([
+    /^What do you eat\?Pick several · OptionalNo dietary needs · Vegetarian · Plant-based · Halal/,
+  ])
+})
+
+test('an owner whose question or list another organizer changed loses nothing of theirs', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const { id: questionId } = await addPresetQuestion(owner, org, slug, 'company')
+  await addPresetQuestion(owner, org, slug, 'job_title')
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
+  await page.getByRole('button', { name: 'Edit Company' }).click()
+  await dialog.getByLabel('Question').fill('Second save')
+  await owner.rpc('event/updateQuestion', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    questionId,
+    version: 0,
+    question: { label: 'First save', type: 'short_text', required: false },
+  })
+  await dialog.getByRole('button', { name: 'Save question' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(
+    'This question changed since you opened it.',
+  )
+  await shot('edit-refused')
+  await dialog.getByRole('button', { name: 'Reload' }).click()
+  await expect(dialog.getByLabel('Question')).toHaveValue('First save')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+
+  await addPresetQuestion(owner, org, slug, 'dietary')
+  await page.getByRole('button', { name: 'Move Job title up' }).click()
+  await expect(main(page).getByRole('alert')).toContainText('This is the current list.')
+  await expect(questions(page)).toHaveText([/^First save/, /^Job title/, /^Dietary needs/])
+  await shot('order-refused')
+})
+
 test('an owner removes a question once told how many tickets lose their answer', async ({
   page,
   request,
@@ -106,7 +239,7 @@ test('an owner removes a question once told how many tickets lose their answer',
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
   // Answered once the page has its list, so the confirm has to ask again.
-  await answerOnEveryTicket(company.id, 'Acme')
+  await answerOnEveryTicket(company.id, { text: 'Acme' })
   await page.getByRole('button', { name: 'Remove Company' }).click()
   await expect(confirm).toContainText('2 tickets answered it. Their answers are deleted too.')
   await expect(confirm).toContainText("This can't be undone.")

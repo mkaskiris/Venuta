@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { questionInput } from './question-input.ts'
+import { questionEdit, questionInput } from './question-input.ts'
 
 const track = {
   label: 'Which track?',
@@ -29,6 +29,24 @@ describe('questionInput', () => {
     ['an unknown type', { type: 'long_text' }, 'type'],
   ])('rejects %s', (_, change, path) => {
     const result = questionInput.safeParse({ ...track, ...change })
+    expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual([path])
+  })
+})
+
+describe('questionEdit', () => {
+  const kept = { id: 'design', label: 'Design' }
+
+  it('accepts new choices beside kept ones', () => {
+    const question = { ...track, choices: [kept, { label: 'Code' }, { label: 'Data' }] }
+    expect(questionEdit.parse(question)).toEqual(question)
+  })
+
+  it.each([
+    ['a choice sent twice', [kept, { ...kept, label: 'Code' }], 'choices'],
+    ['a single choice', [kept], 'choices'],
+    ['a blank choice', [kept, { label: ' ' }], 'choices.1.label'],
+  ])('rejects %s', (_, choices, path) => {
+    const result = questionEdit.safeParse({ ...track, choices })
     expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual([path])
   })
 })

@@ -702,15 +702,22 @@ export function addPresetQuestion(
   slug: string,
   preset: QuestionPreset,
 ) {
-  return manager.rpc<{ id: string; version: number }>('event/addPresetQuestion', {
+  return manager.rpc<{
+    id: string
+    version: number
+    choices: { id: string; label: string }[]
+  }>('event/addPresetQuestion', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     preset,
   })
 }
 
-/** Answers `questionId` with `text` on every ticket of its Event, straight in the app's database: no procedure takes answers yet. */
-export async function answerOnEveryTicket(questionId: string, text: string) {
+/** Answers `questionId` with a text or a choice on every ticket of its Event, straight in the app's database: no procedure takes answers yet. */
+export async function answerOnEveryTicket(
+  questionId: string,
+  answer: { text: string } | { choiceId: string },
+) {
   const { registration, registrationAnswer, registrationQuestion } = schema
   await inAppDb(async (db) => {
     const tickets = await db
@@ -724,7 +731,7 @@ export async function answerOnEveryTicket(questionId: string, text: string) {
       .where(eq(registrationQuestion.id, questionId))
     await db
       .insert(registrationAnswer)
-      .values(tickets.map((ticket) => ({ ...ticket, id: randomUUID(), questionId, text })))
+      .values(tickets.map((ticket) => ({ ...ticket, ...answer, id: randomUUID(), questionId })))
   })
 }
 

@@ -31,8 +31,10 @@ export {
   ticketAttendee,
 } from './event/order-input.ts'
 export {
+  type QuestionEdit,
   type QuestionInput,
   type QuestionPreset,
+  questionEdit,
   questionInput,
   questionLimits,
   questionPresets,
