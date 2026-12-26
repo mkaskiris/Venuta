@@ -61,9 +61,11 @@ function DialogContent({
   placement = "center",
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  /** Something is being saved, so the ✕ waits. The Dialog's `onOpenChange` must refuse Escape. */
+  /** Something is being saved, so neither the ✕, Escape nor a press outside closes the dialog. */
   pending?: boolean
   /** `bottom` is a sheet along the screen's bottom edge, for choices on a phone. */
   placement?: keyof typeof placements
@@ -81,6 +83,8 @@ function DialogContent({
         )}
         {...openerFocus}
         {...props}
+        onEscapeKeyDown={(event) => (pending ? event.preventDefault() : onEscapeKeyDown?.(event))}
+        onInteractOutside={(event) => (pending ? event.preventDefault() : onInteractOutside?.(event))}
       >
         {children}
         <div className="absolute top-4 right-4">

@@ -68,7 +68,7 @@ export function AttendeeTicket({
   const { orgSlug, code, attendee, onClose } = opened
   const save = useCorrection(orgSlug, code, attendee.id)
   return (
-    <Dialog open={open} onOpenChange={() => !save.isPending && onClose()}>
+    <Dialog open={open} onOpenChange={onClose}>
       <DialogContent
         pending={save.isPending}
         className="max-h-[95dvh] overflow-y-auto"

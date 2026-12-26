@@ -30,7 +30,7 @@ import {
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, textFieldProps } from '#/lib/form-field'
-import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
+import { checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { byDay, dayLabel, daysToChoose, sessionTimes } from '#/modules/event/agenda-days'
 import {
@@ -269,7 +269,6 @@ function SessionDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (save.isPending) return
         save.reset()
         setLoaded(session)
         show(next)
@@ -321,7 +320,7 @@ const invalidMessage = {
   title: m.agenda_title_invalid,
   day: m.agenda_day_invalid,
   startsAt: m.agenda_starts_at_missing,
-  endsAt: blankOr(m.agenda_ends_at_missing, m.agenda_ends_at_same),
+  endsAt: m.agenda_ends_at_missing,
   room: m.agenda_room_invalid,
   description: m.agenda_description_invalid,
 }

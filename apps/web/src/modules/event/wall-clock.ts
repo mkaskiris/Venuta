@@ -24,7 +24,8 @@ export function toInstant(wallClock: string, timeZone: string) {
   return new Date(zoned.epochMilliseconds)
 }
 
-function instantOf(wallClock: string, timeZone: string) {
+/** `toInstant`, or null for a time it can't read. */
+export function instantOf(wallClock: string, timeZone: string) {
   try {
     return toInstant(wallClock, timeZone)
   } catch {

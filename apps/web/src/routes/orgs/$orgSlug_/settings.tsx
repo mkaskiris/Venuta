@@ -21,7 +21,7 @@ import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { changedFields } from '#/lib/changed-fields'
 import { textFieldProps } from '#/lib/form-field'
-import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
+import { blankOr, checkedBy, fieldErrors } from '#/lib/form-issues'
 import { restartFetch } from '#/lib/restart-fetch'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { OrgContactSection } from '#/modules/organization/org-contact'
@@ -128,7 +128,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
   }
 
   async function saveDetails(values: OrgDetails) {
-    const changes = changedFields(new Map(Object.entries(values)), {
+    const changes = changedFields(values, {
       name: loaded.name,
       supportEmail: loaded.supportEmail,
       termsUrl: loaded.termsUrl,
@@ -174,10 +174,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
     defaultValues,
     ...checkedBy((values: OrgDetails) => {
       const schema = editsContact ? orgDetails : orgDetails.pick({ name: true })
-      const { error } = schema.safeParse(values)
-      if (!error) return undefined
-      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
-      return { fields }
+      return fieldErrors(schema.safeParse(values), fieldAtPath, invalidMessage, values)
     }),
     onSubmit: async ({ value }) => {
       setError(null)

@@ -191,12 +191,15 @@ for (const { section, add, save, marked } of [
       { width: 390, height: 1000 },
     ]) {
       await page.setViewportSize(viewport)
-      const edge = await boxOf(dialog)
-      const corner = await boxOf(close)
-      const main = await boxOf(dialog.getByRole('button', { name: save }))
-      expect(edge.x + edge.width - (corner.x + corner.width)).toBeLessThan(30)
-      expect(corner.y - edge.y).toBeLessThan(30)
-      expect(edge.x + edge.width - (main.x + main.width)).toBeLessThan(30)
+      // The boxes are read one after another, so the dialog may still be moving between them.
+      await expect(async () => {
+        const edge = await boxOf(dialog)
+        const corner = await boxOf(close)
+        const main = await boxOf(dialog.getByRole('button', { name: save }))
+        expect(edge.x + edge.width - (corner.x + corner.width)).toBeLessThan(30)
+        expect(corner.y - edge.y).toBeLessThan(30)
+        expect(edge.x + edge.width - (main.x + main.width)).toBeLessThan(30)
+      }).toPass()
     }
     await shot('dialog-on-a-phone')
     await close.click()

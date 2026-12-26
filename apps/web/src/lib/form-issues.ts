@@ -32,6 +32,16 @@ export function issuesByField<Values extends object, F extends keyof Values & st
   return { fields, unplaced }
 }
 
+/** What `checkedBy` needs from the server schema's `result`, for a form where every issue has a field. */
+export function fieldErrors<Values extends object, F extends keyof Values & string>(
+  { error }: { error?: { issues: readonly { path: readonly PropertyKey[] }[] } | undefined },
+  fieldAt: Partial<Record<string, F>>,
+  message: { [Field in F]: (value: Values[Field]) => string },
+  values: Values,
+) {
+  return error && { fields: issuesByField(error.issues, fieldAt, message, values).fields }
+}
+
 /** The message for a text field that is `missing` while blank, and otherwise `invalid`. */
 export function blankOr(missing: () => string, invalid: () => string) {
   return (text: string) => (text.trim() ? invalid() : missing())

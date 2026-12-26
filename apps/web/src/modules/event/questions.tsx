@@ -43,7 +43,7 @@ import { Input } from '#/components/ui/input'
 import { Label, RequiredMark } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, textFieldProps } from '#/lib/form-field'
-import { checkedBy, issuesByField } from '#/lib/form-issues'
+import { checkedBy, fieldErrors } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
@@ -336,7 +336,6 @@ function QuestionDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (save.isPending) return
         save.reset()
         setLoaded(question)
         show(next)
@@ -459,12 +458,9 @@ function QuestionForm({
   const editOf = (value: QuestionValues) => toEdit({ ...value, type: fixedType ?? value.type })
   const form = useForm({
     defaultValues,
-    ...checkedBy((values: QuestionValues) => {
-      const { error } = questionEdit.safeParse(editOf(values))
-      if (!error) return undefined
-      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
-      return { fields }
-    }),
+    ...checkedBy((values: QuestionValues) =>
+      fieldErrors(questionEdit.safeParse(editOf(values)), fieldAtPath, invalidMessage, values),
+    ),
     onSubmit: ({ value, formApi }) =>
       onSave(editOf(value), (choiceId) =>
         formApi.setFieldValue('choices', (typed) => withStored(typed, stored, choiceId)),

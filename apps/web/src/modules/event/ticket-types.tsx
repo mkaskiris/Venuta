@@ -40,7 +40,7 @@ import {
 } from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { textFieldProps } from '#/lib/form-field'
-import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
+import { blankOr, checkedBy, fieldErrors } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
@@ -191,7 +191,6 @@ function TicketTypeDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (busy) return
         save.reset()
         setLoaded(ticketType)
         show(next)
@@ -302,12 +301,9 @@ function TicketTypeForm({
   }
   const form = useForm({
     defaultValues,
-    ...checkedBy((values: TicketTypeValues) => {
-      const { error } = ticketTypeInput.safeParse(toInput(values))
-      if (!error) return undefined
-      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
-      return { fields }
-    }),
+    ...checkedBy((values: TicketTypeValues) =>
+      fieldErrors(ticketTypeInput.safeParse(toInput(values)), fieldAtPath, invalidMessage, values),
+    ),
     onSubmit: ({ value }) => onSave(toInput(value)),
   })
 

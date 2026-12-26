@@ -36,7 +36,7 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { textFieldProps } from '#/lib/form-field'
-import { checkedBy, issuesByField } from '#/lib/form-issues'
+import { checkedBy, fieldErrors } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
@@ -264,7 +264,6 @@ function SpeakerDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (writing) return
         save.reset()
         copy.reset()
         setPhoto.reset()
@@ -434,12 +433,9 @@ function SpeakerForm({
       company: speaker?.company ?? '',
       bio: speaker?.bio ?? '',
     },
-    ...checkedBy((values: SpeakerInput) => {
-      const { error } = speakerInput.safeParse(values)
-      if (!error) return undefined
-      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
-      return { fields }
-    }),
+    ...checkedBy((values: SpeakerInput) =>
+      fieldErrors(speakerInput.safeParse(values), fieldAtPath, invalidMessage, values),
+    ),
     onSubmit: ({ value }) => onSave(value),
   })
 
