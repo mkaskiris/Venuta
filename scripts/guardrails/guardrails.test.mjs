@@ -94,6 +94,37 @@ describe('current branch matters for bare pushes', () => {
     assert.equal(run('git push -u origin feature', 'main'), 'allow'))
 })
 
+describe('a push is judged by the folder its command has moved to', () => {
+  const branches = { '/main': 'main', '/main/apps': 'main', '/tree': 'chore/retro' }
+  const from = (cwd, command) =>
+    evaluate(
+      { tool_name: 'Bash', tool_input: { command }, cwd },
+      { currentBranch: (dir) => branches[dir] },
+    )?.decision ?? 'allow'
+
+  for (const [cwd, command, expected] of [
+    ['/main', 'cd /tree && git push -u origin HEAD', 'allow'],
+    ['/main', 'cd /tree && git commit -m x && git push', 'allow'],
+    ['/main', 'git -C /tree push origin HEAD', 'allow'],
+    ['/main', 'cd /tree && git -C ../main push', 'deny'],
+    ['/tree', 'cd /main && git push origin HEAD', 'deny'],
+    ['/tree', 'cd /main\ncd apps; git push', 'deny'],
+    ['/tree', 'bash -c "cd /main && git push"', 'deny'],
+    // a subshell's cd ends with it
+    ['/main', '(cd /tree && pnpm test); git push', 'deny'],
+    ['/main', '(cd /tree) && (git push)', 'deny'],
+    ['/tree', '(cd /main && git status) && git push', 'allow'],
+    ['/tree', 'cd /main && ((git push))', 'deny'],
+    // a folder it can't read off the command
+    ['/tree', 'cd "$DIR" && git push', 'deny'],
+    ['/tree', 'git -C "$DIR" push origin HEAD', 'deny'],
+    ['/tree', 'cd "$DIR" && git push origin chore/retro', 'allow'],
+    ['/tree', 'cd "$(git rev-parse --show-toplevel)" && git push', 'allow'],
+  ])
+    test(`in ${cwd}: ${JSON.stringify(command)} is ${expected}`, () =>
+      assert.equal(from(cwd, command), expected))
+})
+
 describe('other tools', () => {
   test('PowerShell uses the same rules', () => {
     assert.equal(run('git push origin main', 'x', 'PowerShell'), 'deny')
