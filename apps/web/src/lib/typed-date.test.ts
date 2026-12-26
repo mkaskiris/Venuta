@@ -74,14 +74,77 @@ it.each(['', '31 feb', '2028-02-31', '20280305'])('holds no date in "%s"', (valu
   expect(heldDate(value)).toBeNull()
 })
 
-describe('movedEnd: the end date once the start date changes', () => {
+describe('movedEnd: the end once the start changes', () => {
   it.each([
-    ['later', '2027-03-05', '2027-03-03', '2027-03-30', '2027-04-01'],
-    ['earlier, over a year', '2028-01-01', '2027-12-31', '2026-02-27', '2026-02-28'],
-    ['nowhere when the start is cleared', '2027-03-05', '2027-03-03', '', '2027-03-05'],
-    ['nowhere when the start is mistyped', '2027-03-05', '2027-03-03', '31 feb', '2027-03-05'],
-    ['nowhere while it is no date itself', '31 feb', '2027-03-03', '2027-03-04', '31 feb'],
+    ['later', '2027-03-05 17:00', '2027-03-03 15:00', '2027-03-30 15:00', '2027-04-01 17:00'],
+    [
+      'earlier, over a year',
+      '2028-01-01 9:00',
+      '2027-12-31 8:00',
+      '2026-02-27 8:00',
+      '2026-02-28 09:00',
+    ],
+    [
+      'past midnight',
+      '2027-12-31 17:00',
+      '2027-12-31 15:00',
+      '2027-12-31 22:30',
+      '2028-01-01 00:30',
+    ],
+    [
+      'back over midnight',
+      '2027-03-01 00:30',
+      '2027-02-28 22:30',
+      '2027-02-28 15:00',
+      '2027-02-28 17:00',
+    ],
+    [
+      'by date and time together',
+      '2027-03-03 17:00',
+      '2027-03-03 15:00',
+      '2027-03-04 14:00',
+      '2027-03-04 16:00',
+    ],
+    [
+      'by the date alone while the time is mistyped',
+      '2027-03-03 17:00',
+      '2027-03-03 15:00',
+      '2027-03-04 25:00',
+      '2027-03-04 17:00',
+    ],
+    [
+      'by the time alone while the date is cleared',
+      '2027-03-03 17:00',
+      '2027-03-03 15:00',
+      ' 16:00',
+      '2027-03-03 18:00',
+    ],
+    [
+      'nowhere while its date is none',
+      '? 17:00',
+      '2027-03-03 15:00',
+      '2027-03-04 16:00',
+      '? 17:00',
+    ],
+    [
+      'only its date while its time is none',
+      '2027-03-03 ?',
+      '2027-03-03 15:00',
+      '2027-03-04 16:00',
+      '2027-03-04 ?',
+    ],
+    [
+      'nowhere past the last date',
+      '+275760-09-12 17:00',
+      '2027-03-03 15:00',
+      '2027-03-08 15:00',
+      '+275760-09-12 17:00',
+    ],
   ])('moves %s', (_, end, from, to, moved) => {
-    expect(movedEnd(end, from, to)).toBe(moved)
+    const held = (text: string) => {
+      const [date = '', time = ''] = text.split(' ')
+      return { date, time }
+    }
+    expect(movedEnd(held(end), held(from), held(to))).toEqual(held(moved))
   })
 })

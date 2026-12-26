@@ -47,7 +47,11 @@ export type EventFormValues = typeof blankValues
 const currencySymbols: Record<Currency, string> = { EUR: '€', GBP: '£', USD: '$' }
 
 type FieldName = keyof EventFormValues
-type TimeField = 'startDate' | 'startTime' | 'endDate' | 'endTime'
+const timeFields = ['startDate', 'startTime', 'endDate', 'endTime'] as const
+type TimeField = (typeof timeFields)[number]
+type Times = Pick<EventFormValues, TimeField>
+
+const sameTimes = (a: Times, b: Times) => timeFields.every((field) => a[field] === b[field])
 
 /** `wallClock` (`YYYY-MM-DDTHH:mm`) as the form's date and time. */
 function dateAndTime(wallClock: string): [date: string, time: string] {
@@ -227,34 +231,55 @@ export function useEventForm({
     ...checkedBy((values: EventFormValues) => checkEvent(values, defaultCurrency)),
     onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
   })
-  // The start and end as they were when the start began to change, and as that left them.
-  const edit = useRef<Record<'from' | 'to', { start: string; end: string }>>(null)
+  // `from` is the start as last read, with its end. `to` is what the last change left: once the form
+  // holds something else, the end was entered by hand and the edit is over.
+  const edit = useRef<Record<'from' | 'to', Times>>(null)
 
-  /**
-   * Moves the end along with the start by as many days. Each keystroke counts from where the edit
-   * began, because "3 mar 2028" is a date in 2020 on its way.
-   */
-  function changeStartDate(startDate: string) {
-    const start = form.state.values.startDate
-    const end = form.state.values.endDate
-    const editing = edit.current?.to.start === start && edit.current.to.end === end
-    const from = editing && edit.current ? edit.current.from : { start, end }
-    const to = { start: startDate, end: movedEnd(from.end, from.start, startDate) }
+  function current(): Times {
+    const { startDate, startTime, endDate, endTime } = form.state.values
+    return { startDate, startTime, endDate, endTime }
+  }
+
+  function editedFrom(now: Times) {
+    return edit.current && sameTimes(edit.current.to, now) ? edit.current.from : now
+  }
+
+  /** Moves the end too, counted from where the edit began: "3 mar 2028" passes through 2020. */
+  function changeStart(change: Partial<Pick<Times, 'startDate' | 'startTime'>>) {
+    const now = current()
+    const from = editedFrom(now)
+    const start = { ...now, ...change }
+    const end = movedEnd(
+      { date: from.endDate, time: from.endTime },
+      { date: from.startDate, time: from.startTime },
+      { date: start.startDate, time: start.startTime },
+    )
+    const to = { ...start, endDate: end.date, endTime: end.time }
     edit.current = { from, to }
-    form.setFieldValue('startDate', to.start)
-    if (to.end !== end) form.setFieldValue('endDate', to.end)
+    for (const field of timeFields) {
+      if (to[field] !== now[field]) form.setFieldValue(field, to[field])
+    }
   }
 
-  /** Ends the edit, unless the start still can't be read and may yet be corrected. */
-  function settleStartDate() {
-    if (heldDate(form.state.values.startDate)) edit.current = null
+  /** Ends the edit. A date or time that can't be read yet still counts from when it last could. */
+  function settleStart() {
+    const now = current()
+    const from = editedFrom(now)
+    edit.current = {
+      from: {
+        ...now,
+        startDate: heldDate(now.startDate) ? now.startDate : from.startDate,
+        startTime: readTime(now.startTime) ? now.startTime : from.startTime,
+      },
+      to: now,
+    }
   }
-  return { form, defaultValues, defaultCurrency, changeStartDate, settleStartDate }
+  return { form, defaultValues, defaultCurrency, changeStart, settleStart }
 }
 
 /** Creates or edits an Event, in the card its read-only details use. */
 export function EventForm({
-  draft: { form, defaultValues, defaultCurrency, changeStartDate, settleStartDate },
+  draft: { form, defaultValues, defaultCurrency, changeStart, settleStart },
   submitLabel,
   pendingLabel,
   pending,
@@ -349,10 +374,14 @@ export function EventForm({
                             hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
                             date={{
                               ...pickerProps(date),
-                              onChange: changeStartDate,
-                              onSettled: settleStartDate,
+                              onChange: (startDate) => changeStart({ startDate }),
+                              onSettled: settleStart,
                             }}
-                            time={pickerProps(time)}
+                            time={{
+                              ...pickerProps(time),
+                              onChange: (startTime) => changeStart({ startTime }),
+                              onSettled: settleStart,
+                            }}
                             required
                           />
                         )}

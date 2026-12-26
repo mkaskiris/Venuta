@@ -94,14 +94,33 @@ export function formatDate(date: Temporal.PlainDate) {
   return `${part({ weekday: 'short' })}, ${date.day} ${part({ month: 'short' })} ${date.year}`
 }
 
-/** `endDate` after the start date went `from` one date `to` another; unchanged unless all three are dates. */
-export function movedEnd(endDate: string, from: string, to: string) {
-  const [end, before, after] = [heldDate(endDate), heldDate(from), heldDate(to)]
-  if (!end || !before || !after) return endDate
+interface HeldDateTime {
+  date: string
+  time: string
+}
+
+/** `end` moved by as much as the start. What can't be read hasn't moved, and an end that can't stays. */
+export function movedEnd(end: HeldDateTime, from: HeldDateTime, to: HeldDateTime): HeldDateTime {
+  const endDate = heldDate(end.date)
+  if (!endDate) return end
+  const [dateBefore, dateAfter] = [heldDate(from.date), heldDate(to.date)]
+  const [timeBefore, timeAfter] = [readTime(from.time), readTime(to.time)]
+  const endTime = readTime(end.time)
+  const days = dateBefore && dateAfter ? dateBefore.until(dateAfter).days : 0
+  const minutes =
+    timeBefore && timeAfter
+      ? Temporal.PlainTime.from(timeBefore).until(timeAfter).total('minutes')
+      : 0
   try {
-    return end.add({ days: before.until(after).days }).toString()
+    if (!endTime) return { date: endDate.add({ days }).toString(), time: end.time }
+    // In two steps: a duration can't mix days forward with minutes back.
+    const moved = endDate.toPlainDateTime(endTime).add({ days }).add({ minutes })
+    return {
+      date: moved.toPlainDate().toString(),
+      time: moved.toPlainTime().toString({ smallestUnit: 'minute' }),
+    }
   } catch {
     // Past the last date Temporal can hold.
-    return endDate
+    return end
   }
 }

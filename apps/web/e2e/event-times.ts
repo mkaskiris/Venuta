@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
 
-/** Types an Event's times, as `YYYY-MM-DDTHH:mm`. A new start date also moves the end. */
+/** Types an Event's times, as `YYYY-MM-DDTHH:mm`. A new start also moves the end. */
 export async function fillEventTimes(
   page: Page,
   { starts, ends }: { starts?: string; ends?: string },

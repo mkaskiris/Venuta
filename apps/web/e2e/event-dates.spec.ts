@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { createEvent, createOrg, signInPage } from './arrange'
 import { closePicker, fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
@@ -60,6 +60,7 @@ test('an owner types the dates and times of a new Event, which starts today', as
   await page.keyboard.press('Tab')
   await expect(page.getByRole('listbox')).toHaveCount(0)
   await expect(startTime(page)).toHaveValue('18:50')
+  await expect(endTime(page)).toHaveValue('20:50')
 
   // Without a year, an end is the next such date after the start.
   await ends(page).fill('2 mar')
@@ -180,6 +181,108 @@ test('the end follows the start only once it is a date, however it is typed', as
   await starts(page).pressSequentially('10 mar 2028')
   await closePicker(page)
   await expect(ends(page)).toHaveValue('Sun, 12 Mar 2028')
+})
+
+/** Replaces the text of `field` key by key, and leaves it. */
+async function retype(page: Page, field: Locator, text: string) {
+  await field.focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type(text)
+  await closePicker(page)
+}
+
+/** The end as the form shows it. */
+async function endsAt(page: Page, date: string, time: string) {
+  await expect(ends(page)).toHaveValue(date)
+  await expect(endTime(page)).toHaveValue(time)
+}
+
+test('a new start time moves the end by as much, past midnight too, and the end never moves the start', async ({
+  page,
+}) => {
+  await newEvent(page)
+  const shot = screenshots(page)
+  await zone(page).scrollIntoViewIfNeeded()
+  await startTime(page).click()
+  await page.getByRole('option', { name: '18:30' }).click()
+  await endsAt(page, 'Sat, 26 Dec 2026', '20:30')
+  await settled(page)
+  await shot('picked-later')
+
+  // "1000" passes "1" and "10", which are times too.
+  await retype(page, startTime(page), '1000')
+  await expect(startTime(page)).toHaveValue('10:00')
+  await endsAt(page, 'Sat, 26 Dec 2026', '12:00')
+  await shot('typed-earlier')
+
+  await retype(page, startTime(page), '22:45')
+  await endsAt(page, 'Sun, 27 Dec 2026', '00:45')
+  await shot('past-midnight')
+  await retype(page, startTime(page), '6:50pm')
+  await endsAt(page, 'Sat, 26 Dec 2026', '20:50')
+
+  await retype(page, endTime(page), '9')
+  await retype(page, ends(page), '30 dec')
+  await endsAt(page, 'Wed, 30 Dec 2026', '09:00')
+  await expect(starts(page)).toHaveValue('Sat, 26 Dec 2026')
+  await expect(startTime(page)).toHaveValue('18:50')
+
+  // An end that can't be read stays as typed.
+  await retype(page, endTime(page), 'late')
+  await retype(page, startTime(page), '23:00')
+  await endsAt(page, 'Wed, 30 Dec 2026', 'late')
+})
+
+test('a start that cannot be read leaves the end, which then moves by the whole change', async ({
+  page,
+}) => {
+  await newEvent(page)
+  await retype(page, startTime(page), '25:00')
+  await endsAt(page, 'Sat, 26 Dec 2026', '17:00')
+  await retype(page, startTime(page), '18:30')
+  await endsAt(page, 'Sat, 26 Dec 2026', '20:30')
+
+  // Backspace passes "18:3" and "18", and "18" is a time too.
+  await startTime(page).focus()
+  await page.keyboard.press('End')
+  for (const _ of '18:30') await page.keyboard.press('Backspace')
+  await closePicker(page)
+  await expect(startTime(page)).toHaveValue('')
+  await endsAt(page, 'Sat, 26 Dec 2026', '20:30')
+
+  // The date moves the end by its own change meanwhile, and the time by its own once it is back.
+  await retype(page, starts(page), '28 dec')
+  await endsAt(page, 'Mon, 28 Dec 2026', '20:30')
+  await retype(page, startTime(page), '23:30')
+  await endsAt(page, 'Tue, 29 Dec 2026', '01:30')
+
+  // The other way round: the time changes twice while the date can't be read.
+  await retype(page, starts(page), '31 feb')
+  await retype(page, startTime(page), '20:00')
+  await endsAt(page, 'Mon, 28 Dec 2026', '22:00')
+  await retype(page, startTime(page), 'noon')
+  await endsAt(page, 'Mon, 28 Dec 2026', '22:00')
+  await retype(page, startTime(page), '21:00')
+  await retype(page, starts(page), '30 dec')
+  await endsAt(page, 'Wed, 30 Dec 2026', '23:00')
+
+  // An end entered while the start time can't be read stays as entered.
+  await retype(page, startTime(page), 'noon')
+  await retype(page, endTime(page), '22:00')
+  await retype(page, startTime(page), '20:00')
+  await endsAt(page, 'Wed, 30 Dec 2026', '22:00')
+})
+
+test('an end in the past loses its error when a new start time moves it', async ({ page }) => {
+  await newEvent(page)
+  await retype(page, startTime(page), '12:00')
+  await endsAt(page, 'Sat, 26 Dec 2026', '14:00')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(ends(page)).toHaveAccessibleDescription('This is in the past')
+  await retype(page, startTime(page), '13:00')
+  await endsAt(page, 'Sat, 26 Dec 2026', '15:00')
+  await expect(ends(page)).not.toHaveAttribute('aria-invalid')
+  await expect(endTime(page)).not.toHaveAttribute('aria-invalid')
 })
 
 test('an owner searches for the time zone, whose offset follows the start date', async ({
@@ -309,6 +412,11 @@ test("an Event's saved dates and unlisted time zone show, and saving sends the s
   await expect(zone(page)).toHaveText('Kolkata GMT+5:30')
   await zone(page).scrollIntoViewIfNeeded()
   await screenshots(page)('details')
+
+  await retype(page, startTime(page), '1730')
+  await endsAt(page, 'Wed, 20 May 2099', '23:55')
+  await retype(page, startTime(page), '18:45')
+  await endsAt(page, 'Thu, 21 May 2099', '01:10')
 
   // Opened and left, which writes the same date back.
   await starts(page).click()
