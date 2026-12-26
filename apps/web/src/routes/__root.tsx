@@ -60,14 +60,15 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   shellComponent: RootDocument,
 })
 
-// A held Enter repeats, and a browser takes each repeat as a new press; so do menus with Space.
+// A held key repeats, and a repeat presses again whatever got the focus or opened meanwhile.
 // Dialogs and menus too: React events reach the body from a portal, and Radix skips a prevented key.
 function ignoreHeldPress(event: KeyboardEvent) {
   if (!event.repeat || !(event.target instanceof Element)) return
+  const { key, target } = event
   const pressesAgain =
-    event.key === 'Enter'
-      ? !(event.target instanceof HTMLTextAreaElement)
-      : event.key === ' ' && event.target.closest('[role=menuitem], [aria-haspopup=menu]')
+    key === 'Escape' ||
+    (key === 'Enter' && !(target instanceof HTMLTextAreaElement)) ||
+    (key === ' ' && target.closest('button, [role=menuitem]'))
   if (pressesAgain) event.preventDefault()
 }
 

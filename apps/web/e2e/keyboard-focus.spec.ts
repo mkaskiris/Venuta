@@ -20,7 +20,7 @@ import {
 } from './arrange'
 import { oneMore, panel } from './buying'
 import { expect, test } from './fixtures'
-import { pickerOf } from './image-picker'
+import { cropper, pick, pickerOf, quadrants } from './image-picker'
 import { menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
@@ -353,10 +353,34 @@ for (const key of ['Enter', 'Space']) {
     await expect(dialog.locator(':focus')).toBeVisible()
     await keepHolding(page, key)
     await page.keyboard.up(key)
+    // Closing, it would still be on the page.
+    await expect(dialog).toHaveAttribute('data-state', 'open')
     await expect(dialog.locator(':focus')).toBeVisible()
     await shot('confirm')
   })
 }
+
+test('an owner who holds Escape in the photo crop stays in the Speaker’s dialog', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  const speaker = page.getByRole('dialog', { name: /^Edit / })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await button(page, 'Edit Ada Lovelace').press('Enter')
+  await speaker.getByLabel('Headline').fill('Countess')
+  await pick(pickerOf(page, 'Photo'), 'Upload', 'ada.png', await quadrants(page))
+  await expect(cropper(page)).toContainText('100%')
+  await page.keyboard.down('Escape')
+  await expect(cropper(page)).toHaveCount(0)
+  await keepHolding(page, 'Escape')
+  await page.keyboard.up('Escape')
+  await expect(speaker).toHaveAttribute('data-state', 'open')
+  await expect(speaker.getByLabel('Headline')).toHaveValue('Countess')
+})
 
 test('an owner who publishes an Event, or moves it to Draft, is on its title', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
