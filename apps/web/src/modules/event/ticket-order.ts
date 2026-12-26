@@ -234,8 +234,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
             return
           const ticket = tickets[refused.data.ticket - 1]
           if (!ticket) return
-          // The first question can be added while the Buyer is still choosing tickets.
-          if (refused.code === 'ANSWER_REQUIRED') setContinued('signedIn')
+          // What a ticket needs can change while the Buyer is still choosing tickets.
+          setContinued('signedIn')
           attendees.refuse(
             ticket,
             refused.code === 'ANSWER_REQUIRED' ? refused.data.questionId : 'email',

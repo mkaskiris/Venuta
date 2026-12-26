@@ -1,5 +1,5 @@
 import { call } from '@orpc/server'
-import type { OrderTickets } from '@venuta/core'
+import type { OrderTickets, QuestionInput, QuestionPreset } from '@venuta/core'
 import type { TicketAnswer } from '@venuta/core/rules'
 import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
@@ -108,6 +108,18 @@ export async function firstTicketTypeOf(context: ORPCContext, code: string) {
     .limit(1)
   if (!first) throw new Error(`No Event ${code}`)
   return first.id
+}
+
+type AskingOrg = Pick<PublishedOrg, 'slug' | 'code'>
+
+/** Adds a question of the Org's own to its Event, as the context's Person. */
+export function addQuestion(context: ORPCContext, org: AskingOrg, question: QuestionInput) {
+  return call(event.addQuestion, { orgSlug: org.slug, code: org.code, question }, { context })
+}
+
+/** Adds a ready-made question to the Org's Event, as the context's Person. */
+export function addPresetQuestion(context: ORPCContext, org: AskingOrg, preset: QuestionPreset) {
+  return call(event.addPresetQuestion, { orgSlug: org.slug, code: org.code, preset }, { context })
 }
 
 /** What a buyer ticks: the terms URL they accept, none by default, and whether they need an invoice. */

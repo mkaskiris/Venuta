@@ -149,16 +149,12 @@ async function register(
   db: Db,
   payments: Payments,
   shortCode: string,
-  tickets: OrderTickets,
+  /** `registrationIds` are the held tickets it replaces, in the order of `attendees`. */
+  tickets: (OrderTickets[number] & { registrationIds?: string[] })[],
   buyer: Buyer & { acceptedTermsUrl: string | null; additional: boolean },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
-  releasing?: {
-    paymentId: string
-    checkoutId: string | null
-    /** The held tickets of each line of `tickets`, in the same order. */
-    tickets: { registrationIds: string[] }[]
-  },
+  releasing?: { paymentId: string; checkoutId: string | null },
 ): Promise<Registered | undefined> {
   const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
   if (!shown) throw new Error(`Person ${buyer.id} not found`)
@@ -199,7 +195,13 @@ async function register(
     } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
     const lines = []
-    for (const { ticketTypeId, quantity, attendees, answers: given = [] } of tickets) {
+    for (const {
+      ticketTypeId,
+      quantity,
+      attendees,
+      answers: given = [],
+      registrationIds,
+    } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
       if (!type) return undefined
       if (type.capacity !== null && type.capacity - type.registeredCount < quantity) {
@@ -218,6 +220,7 @@ async function register(
           return {
             id: crypto.randomUUID(),
             answers: given[index] ?? [],
+            replaces: registrationIds?.[index],
             attendee: details
               ? { ...details, id: details.email === attendee.email ? buyer.id : null }
               : first
@@ -269,10 +272,8 @@ async function register(
       event,
       seats.map((seat) => ({ registrationId: seat.id, answers: seat.answers })),
     )
-    const heldIds = releasing?.tickets.flatMap((line) => line.registrationIds) ?? []
-    for (const [index, from] of heldIds.entries()) {
-      const to = seats[index]
-      if (to) await answers.move(tx, event, { from, to: to.id })
+    for (const { id, replaces } of seats) {
+      if (replaces) await answers.move(tx, event, { from: replaces, to: id })
     }
     const held = payment && {
       orderId,

@@ -1,6 +1,6 @@
 import { call } from '@orpc/server'
 import type { OrderTickets, QuestionInput } from '@venuta/core'
-import type { QuestionPreset, TicketAnswer } from '@venuta/core/rules'
+import type { QuestionEdit, TicketAnswer } from '@venuta/core/rules'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { and, asc, eq } from 'drizzle-orm'
@@ -9,6 +9,8 @@ import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, signedInPerson } from '#/testing/auth'
 import {
   addFreeTicketType,
+  addPresetQuestion,
+  addQuestion,
   buy,
   orgWithEvent,
   orgWithPaidTicketType,
@@ -20,22 +22,6 @@ import { event } from './event.router'
 
 type AskingOrg = Pick<PublishedOrg, 'owner' | 'slug' | 'code' | 'id'>
 
-function addPreset(org: AskingOrg, preset: QuestionPreset) {
-  return call(
-    event.addPresetQuestion,
-    { orgSlug: org.slug, code: org.code, preset },
-    { context: org.owner },
-  )
-}
-
-function add(org: AskingOrg, question: QuestionInput) {
-  return call(
-    event.addQuestion,
-    { orgSlug: org.slug, code: org.code, question },
-    { context: org.owner },
-  )
-}
-
 const track = {
   label: 'Which track?',
   type: 'pick_one',
@@ -45,9 +31,9 @@ const track = {
 
 /** Asks the Event for company and track (both required) and dietary needs (optional). */
 async function ask(org: AskingOrg) {
-  const company = await addPreset(org, 'company')
-  const asked = await add(org, track)
-  const dietary = await addPreset(org, 'dietary')
+  const company = await addPresetQuestion(org.owner, org, 'company')
+  const asked = await addQuestion(org.owner, org, track)
+  const dietary = await addPresetQuestion(org.owner, org, 'dietary')
   const [design, code] = asked.choices
   const [, vegetarian, vegan] = dietary.choices
   if (!design || !code || !vegetarian || !vegan) throw new Error('No choices')
@@ -220,7 +206,11 @@ describe('an answer that is refused', () => {
       { orgSlug: org.slug, event: summit },
       { context: org.owner },
     )
-    const { id } = await addPreset({ ...org, code: sibling.shortCode }, 'accessibility')
+    const { id } = await addPresetQuestion(
+      org.owner,
+      { ...org, code: sibling.shortCode },
+      'accessibility',
+    )
     const answers = [[{ questionId: id, text: 'Step-free' }]]
 
     await expect(
@@ -239,9 +229,19 @@ describe('an answer that is refused', () => {
   })
 })
 
-describe('an Order from an outdated form', () => {
-  const { registrationQuestionChoice } = schema
+function edit(
+  org: AskingOrg,
+  { id, version }: Awaited<ReturnType<typeof addQuestion>>,
+  question: QuestionEdit,
+) {
+  return call(
+    event.updateQuestion,
+    { orgSlug: org.slug, code: org.code, questionId: id, version, question },
+    { context: org.owner },
+  )
+}
 
+describe('an Order from an outdated form', () => {
   it.each<
     [string, string, (org: AskingOrg, asked: Awaited<ReturnType<typeof ask>>) => Promise<unknown>]
   >([
@@ -263,13 +263,36 @@ describe('an Order from an outdated form', () => {
     [
       'a picked choice was removed',
       'ANSWERS_OUTDATED',
-      (org, { code }) =>
-        org.owner
-          .getDb()
-          .delete(registrationQuestionChoice)
-          .where(eq(registrationQuestionChoice.id, code.id)),
+      (org, { track, code }) =>
+        edit(org, track, {
+          label: track.label,
+          type: 'pick_one',
+          required: true,
+          choices: [code, { label: 'Data' }],
+        }),
     ],
-    ['a required question was added', 'ANSWER_REQUIRED', (org) => addPreset(org, 'job_title')],
+    [
+      'a question takes another type',
+      'ANSWERS_OUTDATED',
+      (org, { track }) =>
+        edit(org, track, { label: track.label, type: 'short_text', required: true }),
+    ],
+    [
+      'an optional question became required',
+      'ANSWER_REQUIRED',
+      (org, { dietary }) =>
+        edit(org, dietary, {
+          label: dietary.label,
+          type: 'pick_several',
+          required: true,
+          choices: dietary.choices,
+        }),
+    ],
+    [
+      'a required question was added',
+      'ANSWER_REQUIRED',
+      (org) => addPresetQuestion(org.owner, org, 'job_title'),
+    ],
   ])('is refused when %s, with %s', async (_, code, change) => {
     const org = await orgWithPublishedEvent()
     const questions = await ask(org)
@@ -277,7 +300,7 @@ describe('an Order from an outdated form', () => {
 
     await expect(
       order(org.owner, org.code, [
-        { ticketTypeId: org.ticketTypeId, quantity: 1, answers: [questions.all('Acme')] },
+        { ticketTypeId: org.ticketTypeId, quantity: 1, answers: [questions.required('Acme')] },
       ]),
     ).rejects.toMatchObject({ code, defined: true })
     expect(await answersOf(org)).toEqual([])
@@ -340,7 +363,7 @@ describe('a paid Order', () => {
     expect(await byTicket()).toEqual(companies)
     expect(await answersOf(org, 'pending')).toEqual(answers)
 
-    await addPreset(org, 'job_title')
+    await addPresetQuestion(org.owner, org, 'job_title')
     await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
 
     expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }, { status: 'open' }])
@@ -389,7 +412,7 @@ describe('what the public page shows of the questions', () => {
   it('is on the preview of a Draft too', async () => {
     const { owner, slug, created } = await orgWithEvent(summit)
     const org = { owner, slug, code: created.shortCode, id: created.id }
-    const { id } = await addPreset(org, 'accessibility')
+    const { id } = await addPresetQuestion(org.owner, org, 'accessibility')
 
     const preview = await call(event.preview, { orgSlug: slug, code: org.code }, { context: owner })
 
@@ -401,7 +424,7 @@ describe('what the public page shows of the questions', () => {
 
 it('stores neither the ticket nor its answers when storing them fails, and logs no answer', async () => {
   const org = await orgWithPublishedEvent()
-  const { id } = await addPreset(org, 'accessibility')
+  const { id } = await addPresetQuestion(org.owner, org, 'accessibility')
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   // Postgres refuses a null character in a text.
   const answers = [[{ questionId: id, text: 'Wheelchair\u0000' }]]

@@ -8,6 +8,7 @@ import {
   connectStripe,
   createEvent,
   createOrg,
+  editEvent,
   newEmail,
   priceTicketTypes,
   publishEvent,
@@ -319,6 +320,24 @@ test('a Buyer registering in one step is taken to a question required meanwhile'
   await expect(panel(page).getByRole('alert')).toHaveText('Ticket 1 needs an answer to: Company')
   await shot('taken-to-the-question')
   await page.keyboard.type('Acme')
+  await submit(page).click()
+  await registered(page)
+})
+
+test('a Buyer registering in one step is told why once every ticket needs a name', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request, { presets: [] })
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(submit(page)).toBeEnabled()
+  await editEvent(owner, org, slug, { title: 'Tech Summit', namedTickets: true })
+  await submit(page).click()
+  await expect(panel(page).getByRole('alert')).toBeVisible()
+  await expect(field(page, 'Name')).toHaveValue('Ada King')
+  await shot('taken-to-the-name')
   await submit(page).click()
   await registered(page)
 })

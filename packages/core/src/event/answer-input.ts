@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { text } from './event-input.ts'
-import { questionLimits } from './question-input.ts'
+import { type QuestionInput, questionLimits } from './question-input.ts'
 
 export const answerLimits = { text: 500 }
 
@@ -22,7 +22,7 @@ export const ticketAnswers = z.array(ticketAnswer).max(questionLimits.perEvent)
 type AskedQuestion = {
   id: string
   label: string
-  type: 'short_text' | 'pick_one' | 'pick_several'
+  type: QuestionInput['type']
   required: boolean
   choices: readonly { id: string }[]
 }

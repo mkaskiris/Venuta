@@ -461,7 +461,7 @@ export async function editEvent(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  event: { title: string; endsAt?: string },
+  event: { title: string; endsAt?: string; namedTickets?: boolean },
 ) {
   const { version } = await getEvent(manager, org, slug)
   await manager.rpc('event/update', {
