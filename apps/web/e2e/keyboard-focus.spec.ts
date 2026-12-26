@@ -20,7 +20,7 @@ import {
 } from './arrange'
 import { oneMore, panel } from './buying'
 import { expect, test } from './fixtures'
-import { cropper, pick, pickerOf, quadrants } from './image-picker'
+import { cropper, pick, pickerOf, placeOf, quadrants, removeOf } from './image-picker'
 import { menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
@@ -375,7 +375,7 @@ test('an owner who holds Escape in the photo crop stays in the Speaker’s dialo
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
   await button(page, 'Edit Ada Lovelace').press('Enter')
   await speaker.getByLabel('Headline').fill('Countess')
-  await pick(pickerOf(page, 'Photo'), 'Upload', 'ada.png', await quadrants(page))
+  await pick(pickerOf(page, 'Photo'), 'Add', 'ada.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   await page.keyboard.down('Escape')
   await expect(cropper(page)).toHaveCount(0)
@@ -510,13 +510,13 @@ test('an owner who cancels a registration stays on Attendees', async ({ page, re
   await shot('cancelled')
 })
 
-test('a Person who removes their photo is on the page’s heading, and stays in a field they save with Enter', async ({
+test('a Person who removes their photo is on its empty place, and stays in a field they save with Enter', async ({
   page,
 }) => {
   const person = await signInPage(page, 'Grace Hopper')
   await person.upload('profile/setPhoto', {}, images.png)
   const shot = screenshots(page)
-  const remove = pickerOf(page, 'Photo').getByRole('button', { name: 'Remove' })
+  const remove = removeOf(pickerOf(page, 'Photo'))
   const headline = page.getByLabel('Headline')
   const company = page.getByLabel('Company')
   const saved = page.getByText('Profile saved.')
@@ -524,7 +524,7 @@ test('a Person who removes their photo is on the page’s heading, and stays in 
   await gotoHydrated(page, '/profile')
   await remove.press('Enter')
   await expect(remove).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(placeOf(pickerOf(page, 'Photo'), 'Add')).toBeFocused()
   await shot('photo-removed')
 
   await headline.fill('  Rear admiral ')

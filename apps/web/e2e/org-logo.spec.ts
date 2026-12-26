@@ -18,8 +18,10 @@ import {
   green,
   pick,
   pickerOf,
+  placeOf,
   quadrants,
   red,
+  removeOf,
   savedImage,
   yellow,
 } from './image-picker'
@@ -41,13 +43,13 @@ test('an owner crops, replaces and removes the Org logo', async ({ page }) => {
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/settings`)
-  await expect(logoPicker(page).getByRole('button', { name: 'Upload' })).toBeVisible()
-  await expect(logoPicker(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  await expect(placeOf(logoPicker(page), 'Add')).toBeVisible()
+  await expect(removeOf(logoPicker(page))).toHaveCount(0)
   await expect(page.locator(orgLogo)).toHaveCount(0)
   await shot('no-logo')
   await page.getByLabel('Name').fill('Not saved yet')
 
-  await pick(logoPicker(page), 'Upload', 'logo.png', await quadrants(page))
+  await pick(logoPicker(page), 'Add', 'logo.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   const { width, height } = await boxOf(frame(page))
   expect(width).toBeCloseTo(height, 0)
@@ -90,10 +92,10 @@ test('an owner crops, replaces and removes the Org logo', async ({ page }) => {
   expect((await page.request.get(first)).ok()).toBe(false)
   await shot('replaced')
 
-  await logoPicker(page).getByRole('button', { name: 'Remove' }).click()
+  await removeOf(logoPicker(page)).click()
   await expect(preview(page)).toHaveCount(0)
   await expect(headerLogo(page)).toHaveCount(0)
-  await expect(logoPicker(page).getByRole('button', { name: 'Upload' })).toBeVisible()
+  await expect(placeOf(logoPicker(page), 'Add')).toBeVisible()
   await shot('removed')
 })
 
@@ -107,7 +109,7 @@ test('an admin uploads the Org logo, and settings fit desktop and mobile', async
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/settings`)
-  await pick(logoPicker(page), 'Upload', 'logo.png', await quadrants(page))
+  await pick(logoPicker(page), 'Add', 'logo.png', await quadrants(page))
   await apply(page)
   await expect(cropper(page)).toHaveCount(0)
   await expect(preview(page)).toBeVisible()
@@ -125,6 +127,6 @@ test('staff see the Org logo without the picker', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Logo' })).toBeVisible()
   await expect(page.getByRole('main').locator(orgLogo)).toBeVisible()
   await expect(logoPicker(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^(Upload|Replace|Remove)$/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /image/ })).toHaveCount(0)
   await shot('logo-for-staff')
 })

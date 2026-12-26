@@ -11,8 +11,10 @@ import {
   green,
   pick,
   pickerOf,
+  placeOf,
   quadrants,
   red,
+  removeOf,
   savedImage,
   yellow,
 } from './image-picker'
@@ -31,12 +33,12 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   await signInPage(page, 'Grace Hopper')
   const shot = screenshots(page)
   await gotoHydrated(page, '/profile')
-  await expect(photoGroup(page)).toContainText('GH')
-  await expect(photoGroup(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
-  await shot('initials')
+  await expect(placeOf(photoGroup(page), 'Add')).toBeVisible()
+  await expect(removeOf(photoGroup(page))).toHaveCount(0)
+  await shot('no-photo')
   await page.getByLabel('Headline').fill('Not saved yet')
 
-  await pick(photoGroup(page), 'Upload', 'me.png', await quadrants(page))
+  await pick(photoGroup(page), 'Add', 'me.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   const fixed = await boxOf(frame(page))
   const area = await boxOf(cropper(page).locator('.reactEasyCrop_Container'))
@@ -111,11 +113,10 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   expect((await page.request.get(first ?? '')).ok()).toBe(false)
   await shot('replaced')
 
-  await photoGroup(page).getByRole('button', { name: 'Remove' }).click()
+  await removeOf(photoGroup(page)).click()
   await expect(preview(page)).toHaveCount(0)
-  await expect(photoGroup(page)).toContainText('GH')
   await expect(header.locator('img')).toHaveCount(0)
-  await expect(photoGroup(page).getByRole('button', { name: 'Upload' })).toBeVisible()
+  await expect(placeOf(photoGroup(page), 'Add')).toBeVisible()
   await shot('removed')
 })
 
@@ -127,7 +128,7 @@ test.describe('on a touch screen', () => {
     const shot = screenshots(page)
     await gotoHydrated(page, '/profile')
 
-    await pick(photoGroup(page), 'Upload', 'me.png', await quadrants(page))
+    await pick(photoGroup(page), 'Add', 'me.png', await quadrants(page))
     await expect(cropper(page)).toContainText('100%')
     await layoutShots(page, shot, 'crop')
 
@@ -175,7 +176,7 @@ test('a file that is not a usable image is refused with the reason', async ({ pa
     ['too-many-pixels', pngClaiming(10_000, 5_001), 'Choose an image of up to 50 megapixels.'],
   ] as const
   for (const [name, bytes, reason] of refused) {
-    await pick(photoGroup(page), 'Upload', `${name}.png`, Buffer.from(bytes))
+    await pick(photoGroup(page), 'Add', `${name}.png`, Buffer.from(bytes))
     await expect(photoGroup(page).getByRole('alert')).toHaveText(reason)
     await expect(cropper(page)).toHaveCount(0)
     await shot(name)
@@ -191,7 +192,7 @@ test('a failed upload keeps the crop open to try again', async ({ page }) => {
     times: 1,
   })
 
-  await pick(photoGroup(page), 'Upload', 'me.png', await quadrants(page))
+  await pick(photoGroup(page), 'Add', 'me.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(cropper(page).getByRole('alert')).toHaveText('Something went wrong. Try again.')
   await shot('failed')

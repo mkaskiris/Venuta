@@ -305,7 +305,7 @@ test("an owner can read an Event's Media, Speakers and Agenda with long names at
   const url = `/orgs/${org.slug}/events/${slug}`
 
   await gotoHydrated(page, `${url}/media`)
-  await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /^Add image: / })).toHaveCount(2)
   await capture('media')
 
   const actions = page.getByRole('listitem').getByRole('button')

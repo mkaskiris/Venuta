@@ -19,8 +19,10 @@ import {
   green,
   pick,
   pickerOf,
+  placeOf,
   quadrants,
   red,
+  removeOf,
   savedImage,
   yellow,
 } from './image-picker'
@@ -49,27 +51,28 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   await page.getByLabel('Name').fill('Ada Lovelace')
   await page.getByRole('button', { name: 'Save Speaker' }).click()
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
-  await expect(picker(page)).toContainText('AL')
-  await expect(picker(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  await expect(placeOf(picker(page), 'Add')).toBeVisible()
+  await expect(removeOf(picker(page))).toHaveCount(0)
   // Fully faded in, so the still shows it whole.
   await editing(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
-  await shot('initials')
+  await shot('no-photo')
 
   await editing(page).getByLabel('Headline').fill('Mathematician')
-  await pick(picker(page), 'Upload', 'ada.png', await quadrants(page))
+  await pick(picker(page), 'Add', 'ada.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   const square = await boxOf(frame(page))
   expect(square.width).toBeCloseTo(square.height, 0)
+  await expect(frame(page)).toHaveCSS('border-radius', '50%')
   await shot('crop')
   await page.keyboard.press('Escape')
   await expect(cropper(page)).toHaveCount(0)
-  await expect(picker(page).getByRole('button', { name: 'Upload' })).toBeFocused()
+  await expect(placeOf(picker(page), 'Add')).toBeFocused()
 
-  await pick(picker(page), 'Upload', 'ada.png', await quadrants(page))
+  await pick(picker(page), 'Add', 'ada.png', await quadrants(page))
   await apply(page).click()
   await expect(cropper(page)).toHaveCount(0)
   await expect(preview(page)).toBeVisible()
-  await expect(picker(page).getByRole('button', { name: 'Replace' })).toBeFocused()
+  await expect(placeOf(picker(page), 'Replace')).toBeFocused()
   const saved = await savedImage(preview(page))
   expect(saved).toMatchObject({ type: 'image/webp', width: 1024, height: 1024 })
   expectColors(saved.corners, [red, green, blue, yellow])
@@ -100,10 +103,9 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   expectColors((await savedImage(preview(page))).corners, [yellow, blue, green, red])
   expect((await page.request.get(first)).ok()).toBe(false)
 
-  await picker(page).getByRole('button', { name: 'Remove' }).click()
+  await removeOf(picker(page)).click()
   await expect(preview(page)).toHaveCount(0)
-  await expect(picker(page)).toContainText('AL')
-  await expect(picker(page).getByRole('button', { name: 'Upload' })).toBeVisible()
+  await expect(placeOf(picker(page), 'Add')).toBeVisible()
   await shot('photo-removed')
 })
 
@@ -145,7 +147,7 @@ test('a photo is refused when the Speaker changed elsewhere, until the owner rel
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await changeElsewhere(0, 'Ada King')
-  await pick(picker(page), 'Upload', 'ada.png', await quadrants(page))
+  await pick(picker(page), 'Add', 'ada.png', await quadrants(page))
   await apply(page).click()
   await expect(cropper(page).getByRole('alert')).toContainText(changed)
   await shot('photo-refused')
@@ -153,12 +155,12 @@ test('a photo is refused when the Speaker changed elsewhere, until the owner rel
   await expect(cropper(page)).toHaveCount(0)
   await expect(editing(page).getByLabel('Name')).toHaveValue('Ada King')
 
-  await pick(picker(page), 'Upload', 'ada.png', await quadrants(page))
+  await pick(picker(page), 'Add', 'ada.png', await quadrants(page))
   await apply(page).click()
   await expect(preview(page)).toBeVisible()
 
   await changeElsewhere(2, 'Ada Byron')
-  await picker(page).getByRole('button', { name: 'Remove' }).click()
+  await removeOf(picker(page)).click()
   await expect(editing(page).getByRole('alert')).toContainText(changed)
   await editing(page).getByRole('button', { name: 'Reload' }).click()
   await expect(editing(page).getByLabel('Name')).toHaveValue('Ada Byron')

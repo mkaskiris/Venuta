@@ -193,6 +193,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
           label={m.org_logo()}
           preview={<OrgLogo org={org} size="xl" />}
           hasImage={org.logoUrl !== null}
+          compact
           ratio="1:1"
           outputWidth={1024}
           save={saveLogo}

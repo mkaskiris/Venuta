@@ -70,6 +70,7 @@ const buttonVariantNames = every<Variant<VariantProps<typeof buttonVariants>['va
   outline: true,
   secondary: true,
   ghost: true,
+  overlay: true,
   link: true,
 })
 const buttonSizes = every<Variant<VariantProps<typeof buttonVariants>['size']>>({

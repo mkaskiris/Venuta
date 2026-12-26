@@ -114,6 +114,7 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
         label={m.profile_photo()}
         preview={<PersonAvatar person={profile} size="xl" />}
         hasImage={profile.photoUrl !== null}
+        compact
         ratio="1:1"
         outputWidth={1024}
         round
