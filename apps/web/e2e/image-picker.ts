@@ -69,14 +69,20 @@ export const pickerOf = (page: Page, name: string) => page.getByRole('group', { 
 export const cropper = (page: Page) => page.getByRole('dialog', { name: 'Crop image' })
 export const frame = (page: Page) => cropper(page).getByRole('application')
 
+/** The button that is the image's place in `picker`. */
+export const placeOf = (picker: Locator, action: 'Add' | 'Replace') =>
+  picker.getByRole('button', { name: new RegExp(`^${action} image: `) })
+/** The ✕ on the image in `picker`. */
+export const removeOf = (picker: Locator) => picker.getByRole('button', { name: /^Remove image: / })
+
 export async function pick(
   picker: Locator,
-  button: 'Upload' | 'Replace',
+  action: 'Add' | 'Replace',
   name: string,
   buffer: Buffer,
 ) {
   const chooser = picker.page().waitForEvent('filechooser')
-  await picker.getByRole('button', { name: button }).click()
+  await placeOf(picker, action).click()
   await (await chooser).setFiles({ name, mimeType: 'image/png', buffer })
 }
 

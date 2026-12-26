@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { checkImage, imageLimits, imageTypes } from '@venuta/core/rules'
+import { Camera, Upload, X } from 'lucide-react'
 import { type ChangeEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react'
 import Cropper, { type Area, type Point, type Size } from 'react-easy-crop'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -32,14 +33,16 @@ interface Slot {
 }
 
 /**
- * Fills one image slot: picks a file, crops it and calls `save` with the result, or with null to
- * remove the image. `preview` shows the saved image. `writing` holds every save while something
- * else is writing. A failed save shows `alert` when given, else the error's message.
+ * Fills one image slot. The image's place is the button that picks a file, which is cropped and given
+ * to `save`; the ✕ on it calls `save` with null. `preview` shows the saved image and fills the place.
+ * `writing` holds every save while something else is writing. A failed save shows `alert` when given,
+ * else the error's message.
  */
 export function ImagePicker({
   label,
   preview,
   hasImage,
+  compact = false,
   writing = false,
   alert,
   save,
@@ -48,15 +51,23 @@ export function ImagePicker({
   label: string
   preview: ReactNode
   hasImage: boolean
+  /** For a small image: its place is 128 pixels wide and shows icons without text. */
+  compact?: boolean
   writing?: boolean
   alert?: ReactNode
   save: (file: File | null) => Promise<void>
 }) {
   const labelId = useId()
+  const hintId = useId()
+  const place = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [picked, setPicked] = useState<HTMLImageElement | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const removal = useMutation({ mutationFn: () => save(null) })
+  const held = writing || removal.isPending
+  // A compact square image, such as a logo, keeps its own corners.
+  const shape = slot.round ? 'rounded-full' : compact && hasImage ? '' : 'rounded-md'
+  const corner = slot.round ? 'top-0 right-0' : compact ? '-top-2 -right-2' : 'top-2.5 right-2.5'
   const error = refusal ?? (alert ? null : errorMessage(removal.error))
 
   async function onPick(event: ChangeEvent<HTMLInputElement>) {
@@ -91,7 +102,6 @@ export function ImagePicker({
       <span id={labelId} className="text-sm font-semibold">
         {label}
       </span>
-      {preview}
       <input
         ref={input}
         type="file"
@@ -100,27 +110,75 @@ export function ImagePicker({
         className="hidden"
         onChange={onPick}
       />
-      <div className="flex gap-2">
-        <Button
+      <div
+        className={`relative ${compact ? 'size-32' : 'w-full'}`}
+        style={{ aspectRatio: ratios[slot.ratio] }}
+      >
+        {hasImage ? <div className={`grid ${held ? 'opacity-50' : ''}`}>{preview}</div> : null}
+        <button
+          ref={place}
           type="button"
-          variant="outline"
-          pending={writing || removal.isPending}
-          onClick={() => input.current?.click()}
+          aria-label={hasImage ? m.image_replace_named({ label }) : m.image_add_named({ label })}
+          aria-describedby={hasImage || compact ? undefined : hintId}
+          aria-disabled={held}
+          onClick={() => held || input.current?.click()}
+          className={`group absolute inset-0 grid place-content-center justify-items-center gap-1.5 text-sm transition-colors ${shape} ${
+            hasImage
+              ? ''
+              : 'border-2 border-dashed border-input p-3 text-center text-muted-foreground not-aria-disabled:hover:border-ring not-aria-disabled:hover:bg-accent not-aria-disabled:hover:text-accent-foreground aria-disabled:opacity-50'
+          }`}
         >
-          {hasImage ? m.image_replace() : m.image_upload()}
-        </Button>
+          {hasImage ? (
+            <>
+              {compact ? null : (
+                <span className="absolute right-2.5 bottom-2.5 hidden rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white group-focus-visible:hidden [@media(hover:none)]:block">
+                  {m.image_replace()}
+                </span>
+              )}
+              {held ? null : (
+                <span
+                  className={`absolute inset-0 grid place-content-center justify-items-center gap-1 bg-black/60 font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${shape}`}
+                >
+                  <Camera aria-hidden className="size-6" />
+                  {compact ? null : m.image_replace()}
+                </span>
+              )}
+            </>
+          ) : compact ? (
+            <Camera aria-hidden className="size-6" />
+          ) : (
+            <>
+              <Upload aria-hidden className="size-6" />
+              <span className="font-semibold text-foreground">{m.image_add()}</span>
+              <span id={hintId} className="text-xs">
+                {m.image_accepted()}
+              </span>
+            </>
+          )}
+        </button>
         {hasImage ? (
-          <Button
-            type="button"
-            variant="outline"
-            pending={writing || removal.isPending}
-            onClick={() => {
-              setRefusal(null)
-              removal.mutate()
-            }}
-          >
-            {removal.isPending ? m.image_removing() : m.image_remove()}
-          </Button>
+          <div className={`absolute ${corner}`}>
+            <Button
+              type="button"
+              variant="overlay"
+              size="icon-sm"
+              aria-label={
+                removal.isPending
+                  ? m.image_removing_named({ label })
+                  : m.image_remove_named({ label })
+              }
+              pending={writing}
+              working={removal.isPending}
+              onClick={() => {
+                // The ✕ goes away with the image, so the focus moves to what stays.
+                place.current?.focus()
+                setRefusal(null)
+                removal.mutate()
+              }}
+            >
+              {removal.isPending ? null : <X aria-hidden />}
+            </Button>
+          </div>
         ) : null}
       </div>
       {error ? (
@@ -211,9 +269,9 @@ function CropDialog({
   const frame = { width: areaWidth * frameShare, height: (areaWidth * frameShare) / aspect }
 
   return (
-    <Dialog open onOpenChange={() => upload.isPending || close()}>
+    <Dialog open onOpenChange={close}>
       {/* No opening animation: the cropper measures itself on load and would read the scaled-down size. */}
-      <DialogContent style={{ animation: 'none' }}>
+      <DialogContent pending={upload.isPending} style={{ animation: 'none' }}>
         <DialogHeader>
           <DialogTitle>{m.image_crop_title()}</DialogTitle>
           <DialogDescription>
@@ -287,7 +345,8 @@ function CropDialog({
           <Button
             type="button"
             disabled={!area}
-            pending={writing || upload.isPending}
+            pending={writing}
+            working={upload.isPending}
             onClick={() =>
               area && upload.mutate(blurredEdges ? framedArea(image, frame, crop, zoom) : area)
             }

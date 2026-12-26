@@ -22,8 +22,10 @@ import {
   green,
   pick,
   pickerOf,
+  placeOf,
   quadrants,
   red,
+  removeOf,
   savedImage,
   withoutWebp,
   yellow,
@@ -36,7 +38,10 @@ const coverGroup = (page: Page) => pickerOf(page, 'Cover')
 const preview = (page: Page) => coverGroup(page).locator('img')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-async function applyCover(page: Page, action: 'Upload' | 'Replace', buffer: Buffer) {
+/** What covers the image on hover or focus. */
+const replaceHint = (page: Page) => coverGroup(page).getByText('Replace').last()
+
+async function applyCover(page: Page, action: 'Add' | 'Replace', buffer: Buffer) {
   await pick(coverGroup(page), action, 'cover.png', buffer)
   const saved = page.waitForResponse('**/api/rpc/event/setImage')
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
@@ -80,7 +85,12 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible()
   await expect(button(page, 'Skip')).toBeVisible()
   await expect(button(page, 'Done')).toBeVisible()
-  await expect(coverGroup(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  for (const name of ['Cover', 'Banner']) {
+    const only = pickerOf(page, name).getByRole('button')
+    await expect(only).toHaveAccessibleName(`Add image: ${name}`)
+    await expect(only).toHaveAccessibleDescription('JPEG, PNG or WebP, up to 5 MB')
+    await expect(only).toContainText('Add image')
+  }
   await shot('media-empty')
 
   // Not back to the filled-in form, whose Next would create a second Event.
@@ -89,7 +99,7 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   await page.goForward()
   await expect(button(page, 'Skip')).toBeVisible()
 
-  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await pick(coverGroup(page), 'Add', 'cover.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   const fixed = await boxOf(frame(page))
   expect(fixed.width / fixed.height).toBeCloseTo(16 / 9, 1)
@@ -101,7 +111,7 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   await expect(button(page, 'Skip')).toBeVisible()
   await expect(preview(page)).toHaveCount(0)
 
-  await applyCover(page, 'Upload', await quadrants(page))
+  await applyCover(page, 'Add', await quadrants(page))
   await expect(preview(page)).toBeVisible()
   await expect(button(page, 'Skip')).toHaveCount(0)
   const saved = await savedImage(preview(page))
@@ -110,12 +120,18 @@ test('an owner creates an Event in two steps, and its cover colours the public p
   await imagesDrawn(page)
   await shot('media-cover')
 
-  await coverGroup(page).getByRole('button', { name: 'Remove' }).click()
+  await expect(coverGroup(page).getByRole('button')).toHaveCount(2)
+  await expect(replaceHint(page)).toHaveCSS('opacity', '0')
+  await placeOf(coverGroup(page), 'Replace').hover()
+  await expect(replaceHint(page)).toHaveCSS('opacity', '1')
+  await shot('cover-hovered')
+
+  await removeOf(coverGroup(page)).click()
   await expect(button(page, 'Skip')).toBeVisible()
   await expect(preview(page)).toHaveCount(0)
   await shot('media-removed')
 
-  await applyCover(page, 'Upload', await quadrants(page))
+  await applyCover(page, 'Add', await quadrants(page))
   await expect(button(page, 'Skip')).toHaveCount(0)
   await button(page, 'Done').click()
   await expect(page).toHaveURL(/\/events\/tech-summit-[a-z2-9]{8}$/)
@@ -157,28 +173,28 @@ test('an owner skips the cover and comes back to Media later', async ({ page }) 
   await layoutShots(page, shot, 'media')
 })
 
-test('closing the crop gives the focus back to the button that opened it', async ({ page }) => {
+test('the focus is on the image after cropping, cancelling and removing', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const shot = screenshots(page)
-  const upload = coverGroup(page).getByRole('button', { name: 'Upload' })
-  const replace = coverGroup(page).getByRole('button', { name: 'Replace' })
+  const upload = placeOf(coverGroup(page), 'Add')
+  const replace = placeOf(coverGroup(page), 'Replace')
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
 
-  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await pick(coverGroup(page), 'Add', 'cover.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Cancel' }).press('Enter')
   await expect(cropper(page)).toHaveCount(0)
   await expect(upload).toBeFocused()
   await shot('focus-after-cancel')
 
-  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await pick(coverGroup(page), 'Add', 'cover.png', await quadrants(page))
   await expect(cropper(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(cropper(page)).toHaveCount(0)
   await expect(upload).toBeFocused()
 
-  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await pick(coverGroup(page), 'Add', 'cover.png', await quadrants(page))
   const apply = cropper(page).getByRole('button', { name: 'Apply' })
   // Unlike a click, press doesn't wait for the button to be enabled.
   await expect(apply).toBeEnabled()
@@ -186,7 +202,48 @@ test('closing the crop gives the focus back to the button that opened it', async
   await expect(preview(page)).toBeVisible()
   await expect(replace).toBeFocused()
   await imagesDrawn(page)
+  await expect(replaceHint(page)).toHaveCSS('opacity', '1')
   await shot('focus-after-apply')
+
+  await page.keyboard.press('Tab')
+  await expect(removeOf(coverGroup(page))).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(preview(page)).toHaveCount(0)
+  await expect(upload).toBeFocused()
+  await shot('focus-after-removal')
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the cover and the banner say Replace, and their ✕ removes them', async ({ page }) => {
+    const owner = await signInPage(page, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+    const shot = screenshots(page)
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
+
+    for (const name of ['Cover', 'Banner']) {
+      const picker = pickerOf(page, name)
+      await expect(picker.getByText('Replace')).toHaveCount(0)
+      await pick(picker, 'Add', 'image.png', await quadrants(page))
+      await cropper(page).getByRole('button', { name: 'Apply' }).tap()
+      await expect(cropper(page)).toHaveCount(0)
+      await expect(picker.locator('img')).toBeVisible()
+      await expect(picker.getByText('Replace').first()).toBeVisible()
+      await expect(removeOf(picker)).toBeVisible()
+    }
+    await imagesDrawn(page)
+    await shot('replace-labels')
+
+    for (const name of ['Cover', 'Banner']) {
+      const picker = pickerOf(page, name)
+      await removeOf(picker).tap()
+      await expect(picker.locator('img')).toHaveCount(0)
+      await expect(placeOf(picker, 'Add')).toBeVisible()
+    }
+    await shot('removed')
+  })
 })
 
 test('an admin changes the cover and then saves other fields without a conflict', async ({
@@ -204,9 +261,12 @@ test('an admin changes the cover and then saves other fields without a conflict'
   await page.getByLabel('Description').fill('Talks and workshops.')
   await page.getByRole('link', { name: 'Media' }).click()
   const releaseUpload = await holdRequest(page, '**/api/rpc/event/setImage')
-  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await pick(coverGroup(page), 'Add', 'cover.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(cropper(page).getByRole('button', { name: 'Uploading…' })).toBeVisible()
+  await expect(cropper(page).getByRole('button', { name: 'Close' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(cropper(page)).toBeVisible()
   await shot('uploading')
   releaseUpload()
   await expect(cropper(page)).toHaveCount(0)
@@ -222,7 +282,11 @@ test('an admin changes the cover and then saves other fields without a conflict'
   await expect(preview(page)).toBeVisible()
 
   const releaseRemoval = await holdRequest(page, '**/api/rpc/event/setImage')
-  await coverGroup(page).getByRole('button', { name: 'Remove' }).click()
+  await removeOf(coverGroup(page)).click()
+  await expect(button(page, 'Removing image: Cover')).toBeDisabled()
+  await expect(placeOf(coverGroup(page), 'Replace')).toBeDisabled()
+  await expect(placeOf(pickerOf(page, 'Banner'), 'Add')).toBeDisabled()
+  await shot('removing')
   await page.getByRole('link', { name: 'Details' }).click()
   await expect(save).toBeDisabled()
   releaseRemoval()
@@ -248,7 +312,7 @@ test('a cover from an outdated copy is refused, and Reload lets it through', asy
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
   await renameEvent(owner, org, slug, 'Tech Summit by Olive')
-  await pick(coverGroup(page), 'Upload', 'cover.png', await quadrants(page))
+  await pick(coverGroup(page), 'Add', 'cover.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(cropper(page).getByRole('alert')).toContainText(
     'This Event changed since you opened it. Reload to see the latest version.',
@@ -258,7 +322,7 @@ test('a cover from an outdated copy is refused, and Reload lets it through', asy
   await cropper(page).getByRole('button', { name: 'Reload' }).click()
   await expect(cropper(page)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Tech Summit by Olive' })).toBeVisible()
-  await applyCover(page, 'Upload', await quadrants(page))
+  await applyCover(page, 'Add', await quadrants(page))
   await expect(preview(page)).toBeVisible()
 })
 
@@ -267,9 +331,9 @@ test('staff see the cover and the banner but cannot change them', async ({ page,
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
-  await applyCover(page, 'Upload', await quadrants(page))
+  await applyCover(page, 'Add', await quadrants(page))
   await expect(preview(page)).toBeVisible()
-  await pick(pickerOf(page, 'Banner'), 'Upload', 'banner.png', await quadrants(page))
+  await pick(pickerOf(page, 'Banner'), 'Add', 'banner.png', await quadrants(page))
   await cropper(page).getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByRole('img', { name: 'Banner of Tech Summit' })).toBeVisible()
   const staff = await signedInPerson(request, 'Stacy Staff')
@@ -309,7 +373,7 @@ test('an attendee sees covers beside the titles of their other past Events', asy
       test.info().project.use.baseURL ?? 'http://localhost:3000',
     ).href,
   )
-  await applyCover(organizer, 'Upload', await quadrants(organizer))
+  await applyCover(organizer, 'Add', await quadrants(organizer))
   await expect(preview(organizer)).toBeVisible()
   await organizer.context().close()
   for (const slug of [covered, plain]) {
@@ -337,7 +401,7 @@ test('a browser that cannot encode WebP uploads a detailed cover as a JPEG', asy
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
 
-  await applyCover(page, 'Upload', await quadrants(page))
+  await applyCover(page, 'Add', await quadrants(page))
 
   await expect(preview(page)).toBeVisible()
   expect(await savedImage(preview(page))).toMatchObject({

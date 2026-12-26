@@ -22,6 +22,7 @@ import {
   pickerOf,
   quadrants,
   red,
+  removeOf,
   savedImage,
   transparentLogo,
   withoutWebp,
@@ -66,12 +67,7 @@ test('an owner fits a portrait and then a wide banner by zooming out, and remove
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
 
-  await pick(
-    bannerGroup(page),
-    'Upload',
-    'portrait.png',
-    await quadrants(page, colors, [800, 1600]),
-  )
+  await pick(bannerGroup(page), 'Add', 'portrait.png', await quadrants(page, colors, [800, 1600]))
   const square = await boxOf(frame(page))
   expect(square.width).toBeCloseTo(square.height, 0)
   await expect(cropper(page)).toContainText('100%')
@@ -107,7 +103,7 @@ test('an owner fits a portrait and then a wide banner by zooming out, and remove
   await pick(bannerGroup(page), 'Replace', 'wide.png', await quadrants(page, colors, [1600, 800]))
   await applyAsShown(page)
 
-  await bannerGroup(page).getByRole('button', { name: 'Remove' }).click()
+  await removeOf(bannerGroup(page)).click()
   await expect(banner(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible()
   await shot('removed')
@@ -137,7 +133,7 @@ for (const [color, ink] of [
     const shot = screenshots(page)
     await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
 
-    await pick(bannerGroup(page), 'Upload', 'logo.png', await transparentLogo(page, color))
+    await pick(bannerGroup(page), 'Add', 'logo.png', await transparentLogo(page, color))
     await zoom(page).press('Home')
     await expect(cropper(page)).toContainText('25%')
     const cropped = await frame(page).screenshot()
@@ -156,6 +152,9 @@ for (const [color, ink] of [
     const logo = await colorsAt(page, saved.bytes, onLogo)
     expect(logo.opacity).toEqual([255])
     expectColors(logo.colors, [[...ink]])
+    // Off the image, which it would cover with Replace.
+    await page.mouse.move(0, 0)
+    await settled(page)
     const preview = await colorsAt(page, await banner(page).screenshot(), [[0.5, 0.2]])
     expectColors(preview.colors, [lightGrey])
     await shot('logo-saved')
@@ -189,7 +188,7 @@ test('a browser that can only save a transparent logo as a JPEG puts light grey 
   const shot = screenshots(page)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/media`)
 
-  await pick(bannerGroup(page), 'Upload', 'logo.png', await transparentLogo(page, 'black'))
+  await pick(bannerGroup(page), 'Add', 'logo.png', await transparentLogo(page, 'black'))
   await zoom(page).press('Home')
   const saved = await applyAsShown(page, 'image/jpeg')
   expectColors(

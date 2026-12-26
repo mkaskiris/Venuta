@@ -288,6 +288,8 @@ function SpeakerDialog({
             label={m.speakers_photo()}
             preview={<PersonAvatar person={loaded} size="xl" />}
             hasImage={loaded.photoUrl !== null}
+            compact
+            round
             ratio="1:1"
             outputWidth={1024}
             writing={writing}

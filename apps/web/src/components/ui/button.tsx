@@ -19,6 +19,9 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:brightness-95",
         ghost:
           "hover:bg-accent hover:text-accent-foreground",
+        /* On top of an image, whatever its colours. */
+        overlay:
+          "border border-white/40 bg-black/70 text-white hover:bg-destructive hover:text-destructive-foreground",
         link: "font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground",
       },
       size: {
