@@ -1,14 +1,18 @@
+import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PaymentAccountStatus } from '@venuta/core'
 import { type PaymentCountry, paymentCountries, paymentCountry } from '@venuta/core/rules'
 import { type ReactNode, useId, useState } from 'react'
 import { canManagePayments } from '#/auth/roles'
+import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Field } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { fieldProps } from '#/lib/form-field'
+import { checkedBy } from '#/lib/form-issues'
 import { errorMessage } from '#/lib/orpc-errors'
 import { paymentAccountQuery } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
@@ -234,44 +238,55 @@ function CountryForm({
   onSubmit: (country: PaymentCountry) => void
 }) {
   const id = useId()
-  const [country, setCountry] = useState(browserCountry)
+  const [defaultValues] = useState(() => ({ country: browserCountry() }))
+  const form = useForm({
+    defaultValues,
+    ...checkedBy(({ country }: { country: string }) =>
+      paymentCountry.safeParse(country).success
+        ? undefined
+        : { fields: { country: m.payments_country_pick() } },
+    ),
+    onSubmit: ({ value }) => onSubmit(paymentCountry.parse(value.country)),
+  })
   const names = new Intl.DisplayNames([getLocale()], { type: 'region' })
   const options = paymentCountries
     .map((code) => ({ code, name: names.of(code) ?? code }))
     .sort((a, b) => a.name.localeCompare(b.name, getLocale()))
 
   return (
-    <form
-      className="space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const picked = paymentCountry.safeParse(country)
-        if (picked.success) onSubmit(picked.data)
-      }}
-    >
-      <Field name={`${id}-country`} label={m.payments_country()} hint={m.payments_country_hint()}>
-        {(control) => (
-          <NativeSelect
-            {...control}
-            fullWidth
-            value={country}
-            onChange={(event) => setCountry(event.target.value)}
+    <CheckedForm form={form}>
+      <form.Field name="country">
+        {(field) => (
+          <Field
+            name={`${id}-country`}
+            label={m.payments_country()}
+            hint={m.payments_country_hint()}
+            error={fieldProps(field).error}
             required
           >
-            <NativeSelectOption value="" disabled>
-              {m.payments_country_pick()}
-            </NativeSelectOption>
-            {options.map(({ code, name }) => (
-              <NativeSelectOption key={code} value={code}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            {(control) => (
+              <NativeSelect
+                {...control}
+                fullWidth
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+              >
+                <NativeSelectOption value="" disabled>
+                  {m.payments_country_pick()}
+                </NativeSelectOption>
+                {options.map(({ code, name }) => (
+                  <NativeSelectOption key={code} value={code}>
+                    {name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
         )}
-      </Field>
-      <Button type="submit" variant={variant} pending={busy}>
+      </form.Field>
+      <Button type="submit" variant={variant} working={busy}>
         {busy ? m.payments_opening() : label}
       </Button>
-    </form>
+    </CheckedForm>
   )
 }

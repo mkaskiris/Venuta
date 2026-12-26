@@ -10,7 +10,10 @@ export function fieldProps({ name, state }: FormField) {
   return { name, error: error ? String(error) : null }
 }
 
-/** A TanStack Form field holding text, as the props of a `TextField` or `TextAreaField`. */
+/**
+ * A TanStack Form field holding text, as the props of a `TextField` or `TextAreaField`, which then
+ * counts what is typed against its `maxLength`.
+ */
 export function textFieldProps(
   field: FormField & {
     state: { value: string }
@@ -20,6 +23,7 @@ export function textFieldProps(
 ) {
   return {
     ...fieldProps(field),
+    counted: true,
     value: field.state.value,
     onBlur: field.handleBlur,
     onChange: (change: { target: { value: string } }) => field.handleChange(change.target.value),

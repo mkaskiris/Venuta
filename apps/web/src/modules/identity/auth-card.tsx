@@ -93,7 +93,7 @@ export function AuthForm({
           <AlertDescription>{form.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" size={size} className="w-full" pending={form.pending}>
+      <Button type="submit" size={size} className="w-full" working={form.pending}>
         {form.pending ? pendingLabel : submitLabel}
       </Button>
       {otherAction}

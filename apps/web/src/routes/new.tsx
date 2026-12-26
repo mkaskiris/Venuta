@@ -79,7 +79,7 @@ function NewOrg() {
           autoCapitalize="none"
           spellCheck={false}
         />
-        <SupportEmailField defaultValue={me.email} size="lg" />
+        <SupportEmailField defaultValue={me.email} />
       </AuthForm>
     </AuthCard>
   )

@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { Button } from "#/components/ui/button"
 import { useOpenerFocus } from "#/components/ui/use-opener-focus"
 import { m } from "#/paraglide/messages"
 
@@ -56,13 +57,14 @@ const placements = {
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
+  pending = false,
   placement = "center",
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  showCloseButton?: boolean
+  /** Something is being saved, so the ✕ waits. The Dialog's `onOpenChange` must refuse Escape. */
+  pending?: boolean
   /** `bottom` is a sheet along the screen's bottom edge, for choices on a phone. */
   placement?: keyof typeof placements
 }) {
@@ -81,15 +83,14 @@ function DialogContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-          >
-            <XIcon />
-            <span className="sr-only">{m.dialog_close()}</span>
+        <div className="absolute top-4 right-4">
+          <DialogPrimitive.Close asChild>
+            <Button variant="ghost" size="icon" pending={pending}>
+              <XIcon aria-hidden />
+              <span className="sr-only">{m.dialog_close()}</span>
+            </Button>
           </DialogPrimitive.Close>
-        )}
+        </div>
       </DialogPrimitive.Content>
     </DialogPortal>
   )
@@ -99,7 +100,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex min-w-0 flex-col gap-2 px-8 text-center wrap-anywhere sm:pl-0 sm:text-left", className)}
       {...props}
     />
   )

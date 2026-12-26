@@ -1,6 +1,6 @@
 /** The text fields of `form` that differ from the `loaded` ones, so a save can send only those. */
 export function changedFields<Field extends string>(
-  form: FormData,
+  form: { get(field: string): unknown },
   loaded: Record<Field, string | null>,
 ) {
   const changed: { [F in Field]?: string } = {}

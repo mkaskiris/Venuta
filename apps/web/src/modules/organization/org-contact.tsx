@@ -1,43 +1,20 @@
 import { orgContactLimits } from '@venuta/core/rules'
 import { EmailField } from '#/components/email-field'
-import { TextField } from '#/components/text-field'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
-import type { InputSize } from '#/components/ui/input'
 import { m } from '#/paraglide/messages'
 
-/** The Org's support email input, for creating an Org and for its settings. */
-export function SupportEmailField({
-  defaultValue,
-  size = 'default',
-}: {
-  defaultValue: string
-  size?: InputSize
-}) {
+/** The Org's support email input, for creating an Org. */
+export function SupportEmailField({ defaultValue }: { defaultValue: string }) {
   return (
     <EmailField
       name="supportEmail"
       label={m.org_support_email()}
       hint={m.org_support_email_hint()}
-      size={size}
+      size="lg"
       autoComplete="email"
       required
       defaultValue={defaultValue}
       maxLength={orgContactLimits.supportEmailMax}
-    />
-  )
-}
-
-/** The Org's terms URL input; blank clears it. */
-export function TermsUrlField({ defaultValue }: { defaultValue: string | null }) {
-  return (
-    <TextField
-      name="termsUrl"
-      label={m.org_terms_url()}
-      hint={m.org_terms_url_hint()}
-      type="url"
-      pattern="https://.*"
-      defaultValue={defaultValue ?? ''}
-      maxLength={orgContactLimits.termsUrlMax}
     />
   )
 }

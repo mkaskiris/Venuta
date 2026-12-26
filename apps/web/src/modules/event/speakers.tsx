@@ -9,6 +9,7 @@ import {
 import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rules'
 import { Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ImagePicker } from '#/components/image-picker'
 import { LoadMore } from '#/components/load-more'
@@ -29,15 +30,13 @@ import {
 } from '#/components/ui/card'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { textFieldProps } from '#/lib/form-field'
-import { issuesByField } from '#/lib/form-issues'
+import { checkedBy, issuesByField } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
@@ -275,7 +274,7 @@ function SpeakerDialog({
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        showCloseButton={false}
+        pending={writing}
         aria-describedby={undefined}
         className="max-h-[95dvh] overflow-y-auto"
       >
@@ -334,13 +333,6 @@ function SpeakerDialog({
           }}
         />
         {saveOutdated}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="ghost" pending={writing}>
-              {m.dialog_close()}
-            </Button>
-          </DialogClose>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -442,26 +434,17 @@ function SpeakerForm({
       company: speaker?.company ?? '',
       bio: speaker?.bio ?? '',
     },
-    validators: {
-      onSubmit: ({ value }) => {
-        const result = speakerInput.safeParse(value)
-        if (result.success) return undefined
-        return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
-      },
-    },
+    ...checkedBy((values: SpeakerInput) => {
+      const { error } = speakerInput.safeParse(values)
+      if (!error) return undefined
+      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+      return { fields }
+    }),
     onSubmit: ({ value }) => onSave(value),
   })
 
   return (
-    <form
-      method="post"
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
+    <CheckedForm form={form}>
       <div>
         <form.Field
           name="name"
@@ -512,10 +495,12 @@ function SpeakerForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" pending={writing}>
-        {saving ? m.events_saving() : m.speakers_save()}
-      </Button>
-    </form>
+      <div className="flex justify-end">
+        <Button type="submit" pending={writing} working={saving}>
+          {saving ? m.events_saving() : m.speakers_save()}
+        </Button>
+      </div>
+    </CheckedForm>
   )
 }
 

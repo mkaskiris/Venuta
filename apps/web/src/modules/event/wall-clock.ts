@@ -23,6 +23,26 @@ export function toInstant(wallClock: string, timeZone: string) {
   return new Date(zoned.epochMilliseconds)
 }
 
+function instantOf(wallClock: string, timeZone: string) {
+  try {
+    return toInstant(wallClock, timeZone)
+  } catch {
+    return null
+  }
+}
+
+/** What is wrong with a readable end for an Event, whose times are wall-clock times in `timeZone`. */
+export function endProblem(
+  { startsAt, endsAt, timeZone }: { startsAt: string; endsAt: string; timeZone: string },
+  now = new Date(),
+) {
+  const start = instantOf(startsAt, timeZone)
+  const end = instantOf(endsAt, timeZone)
+  if (!end) return null
+  if (start && end <= start) return m.events_ends_before_start()
+  return end <= now ? m.events_ends_in_past() : null
+}
+
 /** The wall-clock time (`YYYY-MM-DDTHH:mm`) of `instant` in `timeZone`. */
 export function toWallClock(instant: Date, timeZone: string) {
   return Temporal.Instant.fromEpochMilliseconds(instant.getTime())

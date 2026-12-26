@@ -41,11 +41,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
   await expect(page.getByLabel('Currency')).toHaveValue('EUR')
   await page.getByRole('button', { name: 'Next' }).click()
-  await expect(
-    page.getByText(
-      'Enter an end date and time in the future, after the start, no later than the year 9000.',
-    ),
-  ).toBeVisible()
+  await expect(page.getByText('Must be after the start')).toBeVisible()
   await shot('end-before-start')
 
   const named = page.getByLabel('Name every ticket')

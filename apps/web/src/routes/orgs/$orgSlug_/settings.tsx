@@ -1,22 +1,30 @@
+import { useForm } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { orgNameLimits } from '@venuta/core/rules'
+import {
+  orgContactLimits,
+  orgName,
+  orgNameLimits,
+  orgSupportEmail,
+  orgTermsUrl,
+} from '@venuta/core/rules'
 import { useState } from 'react'
+import { z } from 'zod'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
 import { canEditOrg, canEditOrgContact } from '#/auth/roles'
+import { CheckedForm } from '#/components/checked-form'
 import { ImagePicker } from '#/components/image-picker'
 import { OrganizerPage, PageHeader, SideColumn } from '#/components/page-section'
 import { TextField } from '#/components/text-field'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { changedFields } from '#/lib/changed-fields'
+import { textFieldProps } from '#/lib/form-field'
+import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { restartFetch } from '#/lib/restart-fetch'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
-import { AuthForm, useAuthForm } from '#/modules/identity/auth-card'
-import {
-  OrgContactSection,
-  SupportEmailField,
-  TermsUrlField,
-} from '#/modules/organization/org-contact'
+import { OrgContactSection } from '#/modules/organization/org-contact'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { OrgLogo } from '#/modules/organization/org-logo'
 import { PaymentAccountSection } from '#/modules/organization/payment-account'
@@ -87,6 +95,23 @@ function OrgSettings() {
   )
 }
 
+const orgDetails = z.object({
+  name: orgName,
+  supportEmail: orgSupportEmail,
+  termsUrl: z.literal('').or(orgTermsUrl),
+})
+
+/** What the inputs hold; a blank terms URL clears it. */
+type OrgDetails = z.input<typeof orgDetails>
+
+const fieldAtPath = { name: 'name', supportEmail: 'supportEmail', termsUrl: 'termsUrl' } as const
+
+const invalidMessage = {
+  name: m.org_name_missing,
+  supportEmail: blankOr(m.org_support_email_missing, m.auth_invalid_email),
+  termsUrl: m.org_terms_url_malformed,
+}
+
 function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
   // A background refetch changes `org` but not the inputs.
   const [loaded] = useState(org)
@@ -102,8 +127,8 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
     void invalidatePublishedEvents(queryClient)
   }
 
-  const form = useAuthForm(async (data) => {
-    const changes = changedFields(data, {
+  async function saveDetails(values: OrgDetails) {
+    const changes = changedFields(new Map(Object.entries(values)), {
       name: loaded.name,
       supportEmail: loaded.supportEmail,
       termsUrl: loaded.termsUrl,
@@ -137,6 +162,27 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
     void invalidatePublishedEvents(queryClient)
     await navigate({ to: '/orgs/$orgSlug', params: { orgSlug } })
     return null
+  }
+
+  const [error, setError] = useState<string | null>(null)
+  const defaultValues: OrgDetails = {
+    name: loaded.name,
+    supportEmail: loaded.supportEmail,
+    termsUrl: loaded.termsUrl ?? '',
+  }
+  const form = useForm({
+    defaultValues,
+    ...checkedBy((values: OrgDetails) => {
+      const schema = editsContact ? orgDetails : orgDetails.pick({ name: true })
+      const { error } = schema.safeParse(values)
+      if (!error) return undefined
+      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+      return { fields }
+    }),
+    onSubmit: async ({ value }) => {
+      setError(null)
+      setError(await saveDetails(value))
+    },
   })
 
   return (
@@ -154,27 +200,59 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
           outputWidth={1024}
           save={saveLogo}
         />
-        <AuthForm
-          form={form}
-          size="default"
-          submitLabel={m.org_save()}
-          pendingLabel={m.org_saving()}
-        >
-          <TextField
-            name="name"
-            label={m.org_name()}
-            defaultValue={loaded.name}
-            autoComplete="organization"
-            required
-            maxLength={orgNameLimits.max}
-          />
+        <CheckedForm form={form}>
+          <form.Field name="name">
+            {(field) => (
+              <TextField
+                {...textFieldProps(field)}
+                label={m.org_name()}
+                autoComplete="organization"
+                maxLength={orgNameLimits.max}
+                required
+              />
+            )}
+          </form.Field>
           {editsContact ? (
             <>
-              <SupportEmailField defaultValue={loaded.supportEmail} />
-              <TermsUrlField defaultValue={loaded.termsUrl} />
+              <form.Field name="supportEmail">
+                {(field) => (
+                  <TextField
+                    {...textFieldProps(field)}
+                    label={m.org_support_email()}
+                    hint={m.org_support_email_hint()}
+                    type="email"
+                    autoComplete="email"
+                    maxLength={orgContactLimits.supportEmailMax}
+                    required
+                  />
+                )}
+              </form.Field>
+              <form.Field name="termsUrl">
+                {(field) => (
+                  <TextField
+                    {...textFieldProps(field)}
+                    label={m.org_terms_url()}
+                    hint={m.org_terms_url_hint()}
+                    type="url"
+                    maxLength={orgContactLimits.termsUrlMax}
+                  />
+                )}
+              </form.Field>
             </>
           ) : null}
-        </AuthForm>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <form.Subscribe selector={(state) => state.isSubmitting}>
+            {(saving) => (
+              <Button type="submit" className="w-full" working={saving}>
+                {saving ? m.org_saving() : m.org_save()}
+              </Button>
+            )}
+          </form.Subscribe>
+        </CheckedForm>
       </CardContent>
     </Card>
   )

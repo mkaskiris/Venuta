@@ -69,7 +69,11 @@ export function AttendeeTicket({
   const save = useCorrection(orgSlug, code, attendee.id)
   return (
     <Dialog open={open} onOpenChange={() => !save.isPending && onClose()}>
-      <DialogContent className="max-h-[95dvh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        pending={save.isPending}
+        className="max-h-[95dvh] overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <Loaded {...opened} save={save} />
       </DialogContent>
     </Dialog>
@@ -93,12 +97,10 @@ function Loaded({
   const [view, setView] = useState({ editing, loads: 0 })
   return (
     <>
-      <div className="min-w-0 px-6 wrap-anywhere sm:pl-0">
-        <DialogHeader>
-          <DialogTitle>{attendeeName(ticket ?? attendee)}</DialogTitle>
-          <DialogDescription>{m.attendees_details_description()}</DialogDescription>
-        </DialogHeader>
-      </div>
+      <DialogHeader>
+        <DialogTitle>{attendeeName(ticket ?? attendee)}</DialogTitle>
+        <DialogDescription>{m.attendees_details_description()}</DialogDescription>
+      </DialogHeader>
       {ticket ? (
         <Details
           key={view.loads}
@@ -284,7 +286,7 @@ function CorrectionForm({
       ) : null}
       {conflict ? <ReloadAlert message={m.registration_conflict()} onReload={onReload} /> : null}
       <div className="flex gap-2">
-        <Button type="submit" pending={save.isPending || conflict}>
+        <Button type="submit" pending={conflict} working={save.isPending}>
           {save.isPending ? m.registration_ticket_saving() : m.registration_ticket_save()}
         </Button>
         <DialogClose asChild>

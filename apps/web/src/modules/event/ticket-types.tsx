@@ -15,6 +15,7 @@ import {
 } from '@venuta/core/rules'
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { ReloadAlert } from '#/components/reload-alert'
 import { TextField } from '#/components/text-field'
@@ -32,16 +33,14 @@ import {
 } from '#/components/ui/card'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { textFieldProps } from '#/lib/form-field'
-import { issuesByField } from '#/lib/form-issues'
+import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
@@ -199,7 +198,7 @@ function TicketTypeDialog({
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent showCloseButton={false} className="max-h-[95dvh] overflow-y-auto">
+      <DialogContent pending={busy} className="max-h-[95dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {loaded ? m.ticket_types_edit_title({ name: loaded.name }) : m.ticket_types_add_title()}
@@ -221,13 +220,6 @@ function TicketTypeDialog({
           }}
         />
         {outdated ? <ReloadAlert message={outdated} onReload={() => reload.mutateAsync()} /> : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="ghost" pending={busy}>
-              {m.dialog_close()}
-            </Button>
-          </DialogClose>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -266,11 +258,11 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   capacity: 'capacity',
 }
 
-const invalidMessage: Record<FieldName, () => string> = {
+const invalidMessage: Record<FieldName, (text: string) => string> = {
   name: m.ticket_types_name_invalid,
   ticketDescription: m.ticket_types_description_invalid,
-  price: m.ticket_types_price_invalid,
-  vatRate: m.ticket_types_vat_rate_invalid,
+  price: blankOr(m.ticket_types_price_missing, m.ticket_types_price_invalid),
+  vatRate: blankOr(m.ticket_types_vat_rate_missing, m.ticket_types_vat_rate_invalid),
   capacity: m.events_capacity_invalid,
 }
 
@@ -310,26 +302,17 @@ function TicketTypeForm({
   }
   const form = useForm({
     defaultValues,
-    validators: {
-      onSubmit: ({ value }) => {
-        const result = ticketTypeInput.safeParse(toInput(value))
-        if (result.success) return undefined
-        return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
-      },
-    },
+    ...checkedBy((values: TicketTypeValues) => {
+      const { error } = ticketTypeInput.safeParse(toInput(values))
+      if (!error) return undefined
+      const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+      return { fields }
+    }),
     onSubmit: ({ value }) => onSave(toInput(value)),
   })
 
   return (
-    <form
-      method="post"
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
+    <CheckedForm form={form}>
       <form.Field name="name">
         {(field) => (
           <TextField
@@ -426,10 +409,12 @@ function TicketTypeForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" pending={pending}>
-        {pending ? m.events_saving() : m.ticket_types_save()}
-      </Button>
-    </form>
+      <div className="flex justify-end">
+        <Button type="submit" working={pending}>
+          {pending ? m.events_saving() : m.ticket_types_save()}
+        </Button>
+      </div>
+    </CheckedForm>
   )
 }
 
