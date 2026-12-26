@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
 import { call } from '@orpc/server'
-import type { OrderTickets } from '@venuta/core'
+import type { OrderTickets, QuestionInput, QuestionPreset } from '@venuta/core'
+import type { TicketAnswer } from '@venuta/core/rules'
 import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
@@ -110,25 +110,45 @@ export async function firstTicketTypeOf(context: ORPCContext, code: string) {
   return first.id
 }
 
+type AskingOrg = Pick<PublishedOrg, 'slug' | 'code'>
+
+/** Adds a question of the Org's own to its Event, as the context's Person. */
+export function addQuestion(context: ORPCContext, org: AskingOrg, question: QuestionInput) {
+  return call(event.addQuestion, { orgSlug: org.slug, code: org.code, question }, { context })
+}
+
+/** Adds a ready-made question to the Org's Event, as the context's Person. */
+export function addPresetQuestion(context: ORPCContext, org: AskingOrg, preset: QuestionPreset) {
+  return call(event.addPresetQuestion, { orgSlug: org.slug, code: org.code, preset }, { context })
+}
+
 /** What a buyer ticks: the terms URL they accept, none by default, and whether they need an invoice. */
 type BuyingInput = { acceptedTermsUrl?: string | null; needsInvoice?: boolean }
 
 /**
  * Registers the context's Person for the Event with short code `code`, on
- * `ticketTypeId` or else its first Ticket Type.
+ * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions.
  */
 export async function register(
   context: ORPCContext,
   code: string,
   ticketTypeId?: string,
-  { acceptedTermsUrl = null, needsInvoice = false }: BuyingInput = {},
+  {
+    acceptedTermsUrl = null,
+    needsInvoice = false,
+    answers = [],
+  }: BuyingInput & { answers?: TicketAnswer[] } = {},
 ) {
   return call(
     event.register,
     {
       code,
       tickets: [
-        { ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)), quantity: 1 },
+        {
+          ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
+          quantity: 1,
+          answers: [answers],
+        },
       ],
       acceptedTermsUrl,
       needsInvoice,
@@ -200,26 +220,6 @@ export function markCheckedIn(
     .update(schema.registration)
     .set({ checkedInAt: at })
     .where(eq(schema.registration.id, registrationId))
-}
-
-/** Stores answers of the ticket `registrationId`, one row each, straight in the database: no procedure takes them yet. */
-export async function storeAnswers(
-  org: { owner: ORPCContext; orgId: string; id: string },
-  registrationId: string,
-  answers: ({ questionId: string } & ({ choiceId: string } | { text: string }))[],
-) {
-  await org.owner
-    .getDb()
-    .insert(schema.registrationAnswer)
-    .values(
-      answers.map((answer) => ({
-        ...answer,
-        id: randomUUID(),
-        organizationId: org.orgId,
-        eventId: org.id,
-        registrationId,
-      })),
-    )
 }
 
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */

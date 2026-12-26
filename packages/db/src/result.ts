@@ -27,6 +27,10 @@ export type BusinessErrorCode =
   | 'TICKET_UNCLAIMED'
   | 'ATTENDEE_REQUIRED'
   | 'ATTENDEE_DUPLICATE'
+  /** A ticket lacks an answer to a required question. */
+  | 'ANSWER_REQUIRED'
+  /** An answer doesn't fit any question the Event asks now, so the form it came from is outdated. */
+  | 'ANSWERS_OUTDATED'
   /** The ticket has been checked in, so it can't be changed or cancelled. */
   | 'TICKET_CHECKED_IN'
   /** The Event isn't Published, in person and still running, so it admits nobody. */

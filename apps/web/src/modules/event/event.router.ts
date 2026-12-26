@@ -106,9 +106,14 @@ const registeringErrors = {
     'TICKET_UNCLAIMED',
     'TERMS_NOT_ACCEPTED',
     'ORGANIZER_CANNOT_TAKE_PAYMENTS',
+    'ANSWERS_OUTDATED',
   ),
   ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
   ATTENDEE_DUPLICATE: { ...businessErrors.ATTENDEE_DUPLICATE, data: refusedTicket },
+  ANSWER_REQUIRED: {
+    ...businessErrors.ANSWER_REQUIRED,
+    data: refusedTicket.extend({ questionId: z.string() }),
+  },
 }
 
 type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
@@ -1000,6 +1005,13 @@ async function answerRegistration(
   if (!result) throw new ORPCError('NOT_FOUND')
   if (!result.ok && result.reason === 'SOLD_OUT') {
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
+  }
+  if (!result.ok && result.reason === 'ANSWER_REQUIRED') {
+    const { ticket, question } = result
+    throw errors.ANSWER_REQUIRED({
+      message: m.registration_ticket_answer_required({ ticket, question: question.label }),
+      data: { ticket, questionId: question.id },
+    })
   }
   if (!result.ok && 'ticket' in result) {
     const { reason, ticket } = result

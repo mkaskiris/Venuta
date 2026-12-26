@@ -19,7 +19,7 @@ const questionColumn = (column: Column): SQL => qualified(registrationQuestion, 
 const choiceColumn = (column: Column): SQL => qualified(registrationQuestionChoice, column)
 const answerColumn = (column: Column): SQL => qualified(registrationAnswer, column)
 
-const questionFields = {
+export const questionFields = {
   id: registrationQuestion.id,
   label: registrationQuestion.label,
   type: registrationQuestion.type,

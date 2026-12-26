@@ -4,6 +4,11 @@
 
 export { lastDayOf, sessionDate } from './event/agenda.ts'
 export { byAgendaOrder, endsNextDay } from './event/agenda-order.ts'
+export {
+  answerLimits,
+  missingAnswers,
+  type TicketAnswer,
+} from './event/answer-input.ts'
 export { type AttendanceFilter, admitsCheckIns, attendanceFilters } from './event/check-in.ts'
 export {
   amountText,

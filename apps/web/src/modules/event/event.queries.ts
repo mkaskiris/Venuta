@@ -53,7 +53,7 @@ export function questionsQuery(orgSlug: string, code: string) {
   return orpc.event.questions.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Caches the Event's questions after a write to one. */
+/** Caches the Event's questions after a write to one, and marks the public pages that ask them stale. */
 export function cacheQuestions(
   queryClient: QueryClient,
   orgSlug: string,
@@ -64,6 +64,7 @@ export function cacheQuestions(
     cached ? update(cached) : cached,
   )
   restartFetch(queryClient, questionsQuery(orgSlug, code).queryKey)
+  invalidatePublicPages(queryClient, orgSlug, code)
 }
 
 /** The Speakers of the Org's Event with short code `code`, in the order its public page lists them. */

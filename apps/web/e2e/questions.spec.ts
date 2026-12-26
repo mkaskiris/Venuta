@@ -3,7 +3,6 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
   addPresetQuestion,
-  answerOnEveryTicket,
   createEvent,
   createOrg,
   publishEvent,
@@ -148,7 +147,7 @@ test('an owner editing an answered question keeps its type and the choices ticke
   const dietary = await addPresetQuestion(owner, org, slug, 'dietary')
   const vegan = dietary.choices.find(({ label }) => label === 'Vegan')
   if (!vegan) throw new Error('No Vegan choice')
-  await register(await signedInPerson(request, 'Ada Attendee'), slug)
+  const attendee = await signedInPerson(request, 'Ada Attendee')
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog', { name: 'Edit Dietary needs' })
   const type = dialog.getByLabel('Answer')
@@ -159,7 +158,7 @@ test('an owner editing an answered question keeps its type and the choices ticke
   await page.getByRole('button', { name: 'Edit Dietary needs' }).click()
   await type.selectOption('Short text')
   // Answered while the form is open, so only the server can refuse it.
-  await answerOnEveryTicket(dietary.id, { choiceId: vegan.id })
+  await register(attendee, slug, 1, [{ questionId: dietary.id, choiceIds: [vegan.id] }])
   await save.click()
   await expect(dialog.getByRole('alert')).toHaveText(fixed)
   await expect(type).toHaveValue('pick_several')
@@ -233,13 +232,13 @@ test('an owner removes a question once told how many tickets lose their answer',
   await publishEvent(owner, org, slug)
   const company = await addPresetQuestion(owner, org, slug, 'company')
   await addPresetQuestion(owner, org, slug, 'dietary')
-  await register(await signedInPerson(request, 'Ada Attendee'), slug, 2)
+  const attendee = await signedInPerson(request, 'Ada Attendee')
   const shot = screenshots(page)
   const confirm = page.getByRole('alertdialog', { name: 'Remove Company?' })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
   // Answered once the page has its list, so the confirm has to ask again.
-  await answerOnEveryTicket(company.id, { text: 'Acme' })
+  await register(attendee, slug, 2, [{ questionId: company.id, text: 'Acme' }])
   await page.getByRole('button', { name: 'Remove Company' }).click()
   await expect(confirm).toContainText('2 tickets answered it. Their answers are deleted too.')
   await expect(confirm).toContainText("This can't be undone.")

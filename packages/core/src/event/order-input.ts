@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ticketAnswers } from './answer-input.ts'
 
 export const maxTicketsPerOrder = 10
 
@@ -10,11 +11,15 @@ export const ticketAttendee = z.object({
 
 export const orderTickets = z
   .array(
-    z.object({
-      attendees: z.array(ticketAttendee).max(maxTicketsPerOrder).optional(),
-      ticketTypeId: z.string(),
-      quantity: z.int().positive().max(maxTicketsPerOrder),
-    }),
+    z
+      .object({
+        attendees: z.array(ticketAttendee).max(maxTicketsPerOrder).optional(),
+        /** Each ticket's answers, in the order of `attendees`; a ticket left out has none. */
+        answers: z.array(ticketAnswers).optional(),
+        ticketTypeId: z.string(),
+        quantity: z.int().positive().max(maxTicketsPerOrder),
+      })
+      .refine(({ answers = [], quantity }) => answers.length <= quantity),
   )
   .min(1)
   .max(maxTicketsPerOrder)

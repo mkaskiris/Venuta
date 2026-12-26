@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
-import type { QuestionPreset, TicketLook } from '@venuta/core/rules'
+import type { QuestionInput, QuestionPreset, TicketAnswer, TicketLook } from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import { newClientIp, setOwnClientIp } from './session'
@@ -245,11 +245,12 @@ export async function eventWithFreeTicketTypes(
   return slug
 }
 
-/** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type. */
+/** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type, with `answers` on every ticket. */
 export async function register(
   person: ApiPerson,
   slug: string,
   tickets: number | NonNullable<OrderTickets[number]['attendees']> = 1,
+  answers: TicketAnswer[] = [],
 ) {
   const code = shortCodeOf(slug)
   const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
@@ -262,7 +263,10 @@ export async function register(
     typeof tickets === 'number'
       ? { quantity: tickets }
       : { quantity: tickets.length, attendees: tickets }
-  await person.rpc('event/register', { code, tickets: [{ ticketTypeId: ticket.id, ...line }] })
+  await person.rpc('event/register', {
+    code,
+    tickets: [{ ticketTypeId: ticket.id, ...line, answers: Array(line.quantity).fill(answers) }],
+  })
 }
 
 /** `person` cancels their one free ticket for the Event at URL segment `slug`. */
@@ -457,7 +461,7 @@ export async function editEvent(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  event: { title: string; endsAt?: string },
+  event: { title: string; endsAt?: string; namedTickets?: boolean },
 ) {
   const { version } = await getEvent(manager, org, slug)
   await manager.rpc('event/update', {
@@ -713,25 +717,17 @@ export function addPresetQuestion(
   })
 }
 
-/** Answers `questionId` with a text or a choice on every ticket of its Event, straight in the app's database: no procedure takes answers yet. */
-export async function answerOnEveryTicket(
-  questionId: string,
-  answer: { text: string } | { choiceId: string },
+/** `manager` adds a question of their own to the Org's Event at URL segment `slug`. */
+export function addQuestion(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  question: QuestionInput,
 ) {
-  const { registration, registrationAnswer, registrationQuestion } = schema
-  await inAppDb(async (db) => {
-    const tickets = await db
-      .select({
-        organizationId: registration.organizationId,
-        eventId: registration.eventId,
-        registrationId: registration.id,
-      })
-      .from(registration)
-      .innerJoin(registrationQuestion, eq(registrationQuestion.eventId, registration.eventId))
-      .where(eq(registrationQuestion.id, questionId))
-    await db
-      .insert(registrationAnswer)
-      .values(tickets.map((ticket) => ({ ...ticket, ...answer, id: randomUUID(), questionId })))
+  return manager.rpc<{ id: string; version: number }>('event/addQuestion', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    question,
   })
 }
 

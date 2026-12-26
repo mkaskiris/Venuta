@@ -1,19 +1,20 @@
 import { call } from '@orpc/server'
-import type { QuestionInput, QuestionPreset } from '@venuta/core'
-import type { QuestionEdit } from '@venuta/core/rules'
+import type { QuestionInput } from '@venuta/core'
+import type { QuestionEdit, TicketAnswer } from '@venuta/core/rules'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, onOwnConnection, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
 import {
+  addPresetQuestion,
+  addQuestion,
   cancelEvent,
   cancelOwnTicket,
   moveEvent,
   orgWithPublishedEvent,
   past,
   register,
-  storeAnswers,
   summit,
   versionOf,
 } from '#/testing/event'
@@ -36,14 +37,6 @@ const nickname = {
 
 function list(context: ORPCContext, org: Org) {
   return call(event.questions, { orgSlug: org.slug, code: org.code }, { context })
-}
-
-function add(context: ORPCContext, org: Org, question: QuestionInput) {
-  return call(event.addQuestion, { orgSlug: org.slug, code: org.code, question }, { context })
-}
-
-function addPreset(context: ORPCContext, org: Org, preset: QuestionPreset) {
-  return call(event.addPresetQuestion, { orgSlug: org.slug, code: org.code, preset }, { context })
 }
 
 function update(
@@ -78,8 +71,8 @@ function remove(context: ORPCContext, org: Org, { id, version }: Versioned) {
 /** What each of the five changes was refused with; false for one that landed. */
 async function changesRefusedWith(context: ORPCContext, org: Org, question: Versioned) {
   const results = await Promise.allSettled([
-    addPreset(context, org, 'company'),
-    add(context, org, nickname),
+    addPresetQuestion(context, org, 'company'),
+    addQuestion(context, org, nickname),
     update(context, org, question, nickname),
     reorder(context, org, [question.id, 'since-removed']),
     remove(context, org, question),
@@ -87,20 +80,17 @@ async function changesRefusedWith(context: ORPCContext, org: Org, question: Vers
   return results.map((result) => result.status === 'rejected' && result.reason.code)
 }
 
-/** The ticket of a newly registered Person, and their context. */
-async function ticketOf(org: Org, name: string) {
+/** Registers a new Person with `answers`. */
+async function registered(org: Org, name: string, answers: TicketAnswer[]) {
   const person = await signedInPerson(name)
-  await register(person, org.code)
-  const { tickets } = await call(event.getTickets, { code: org.code }, { context: person })
-  const [ticket] = tickets
-  if (!ticket) throw new Error('No ticket')
-  return { person, id: ticket.id }
+  await register(person, org.code, undefined, { answers })
+  return person
 }
 
 describe('event.questions', () => {
   it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent()
-    const added = await add(org.owner, org, track)
+    const added = await addQuestion(org.owner, org, track)
 
     const listed = list(await contextOf(caller, org), org)
 
@@ -110,23 +100,22 @@ describe('event.questions', () => {
 
   it('counts each ticket that answered once, cancelled ones too', async () => {
     const org = await orgWithPublishedEvent()
-    const dietary = await addPreset(org.owner, org, 'dietary')
-    const company = await addPreset(org.owner, org, 'company')
+    const dietary = await addPresetQuestion(org.owner, org, 'dietary')
+    const accessibility = await addPresetQuestion(org.owner, org, 'accessibility')
     const [, vegetarian, vegan] = dietary.choices
     if (!vegetarian || !vegan) throw new Error('No choices')
-    const ada = await ticketOf(org, 'Ada')
-    const grace = await ticketOf(org, 'Grace')
-    await storeAnswers(org, ada.id, [
-      { questionId: dietary.id, choiceId: vegetarian.id },
-      { questionId: dietary.id, choiceId: vegan.id },
-      { questionId: company.id, text: 'Acme' },
+    await registered(org, 'Ada', [
+      { questionId: dietary.id, choiceIds: [vegetarian.id, vegan.id] },
+      { questionId: accessibility.id, text: 'Step-free' },
     ])
-    await storeAnswers(org, grace.id, [{ questionId: dietary.id, choiceId: vegan.id }])
-    await cancelOwnTicket(grace.person, org.code)
+    const grace = await registered(org, 'Grace', [
+      { questionId: dietary.id, choiceIds: [vegan.id] },
+    ])
+    await cancelOwnTicket(grace, org.code)
 
     expect(await list(org.owner, org)).toEqual([
       { ...dietary, answeredCount: 2 },
-      { ...company, answeredCount: 1 },
+      { ...accessibility, answeredCount: 1 },
     ])
   })
 })
@@ -144,7 +133,7 @@ describe('event.addPresetQuestion', () => {
     }
 
     for (const preset of ['dietary', 'company', 'job_title', 'accessibility'] as const) {
-      await addPreset(org.owner, org, preset)
+      await addPresetQuestion(org.owner, org, preset)
     }
 
     expect(await list(org.owner, org)).toEqual([
@@ -165,14 +154,14 @@ describe('event.addPresetQuestion', () => {
 
   it('is refused while the Event has it, and adds it again once removed', async () => {
     const org = await orgWithPublishedEvent()
-    const company = await addPreset(org.owner, org, 'company')
+    const company = await addPresetQuestion(org.owner, org, 'company')
 
-    await expect(addPreset(org.owner, org, 'company')).rejects.toMatchObject({
+    await expect(addPresetQuestion(org.owner, org, 'company')).rejects.toMatchObject({
       code: 'QUESTION_ALREADY_ADDED',
       defined: true,
     })
     await remove(org.owner, org, company)
-    const again = await addPreset(org.owner, org, 'company')
+    const again = await addPresetQuestion(org.owner, org, 'company')
 
     expect(await list(org.owner, org)).toEqual([again])
   })
@@ -180,7 +169,7 @@ describe('event.addPresetQuestion', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent()
 
-    const added = addPreset(await contextOf(caller, org), org, 'company')
+    const added = addPresetQuestion(await contextOf(caller, org), org, 'company')
 
     if (refusal) await expect(added).rejects.toMatchObject({ code: refusal })
     else await expect(added).resolves.toMatchObject({ label: 'Company' })
@@ -200,9 +189,9 @@ describe('event.addQuestion', () => {
     ],
   ])('adds %s last', async (_, input, requiredSince, choices) => {
     const org = await orgWithPublishedEvent()
-    const first = await addPreset(org.owner, org, 'accessibility')
+    const first = await addPresetQuestion(org.owner, org, 'accessibility')
 
-    const added = await add(org.owner, org, input)
+    const added = await addQuestion(org.owner, org, input)
 
     expect(added).toEqual({
       id: expect.any(String),
@@ -220,7 +209,7 @@ describe('event.addQuestion', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent()
 
-    const added = add(await contextOf(caller, org), org, track)
+    const added = addQuestion(await contextOf(caller, org), org, track)
 
     if (refusal) await expect(added).rejects.toMatchObject({ code: refusal })
     else await expect(added).resolves.toMatchObject({ label: track.label })
@@ -230,7 +219,9 @@ describe('event.addQuestion', () => {
   it('refuses a question over the limits', async () => {
     const org = await orgWithPublishedEvent()
 
-    await expect(add(org.owner, org, { ...track, choices: ['Only one'] })).rejects.toMatchObject({
+    await expect(
+      addQuestion(org.owner, org, { ...track, choices: ['Only one'] }),
+    ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     })
     expect(await list(org.owner, org)).toEqual([])
@@ -238,11 +229,11 @@ describe('event.addQuestion', () => {
 
   it('takes 20 questions, also when the last two come at once', async () => {
     const org = await orgWithPublishedEvent()
-    for (let count = 0; count < 19; count++) await add(org.owner, org, nickname)
+    for (let count = 0; count < 19; count++) await addQuestion(org.owner, org, nickname)
 
     const last = await Promise.allSettled([
-      add(org.owner, org, nickname),
-      addPreset(onOwnConnection(org.owner), org, 'company'),
+      addQuestion(org.owner, org, nickname),
+      addPresetQuestion(onOwnConnection(org.owner), org, 'company'),
     ])
 
     const refused = { reason: expect.objectContaining({ code: 'QUESTION_LIMIT', defined: true }) }
@@ -254,7 +245,7 @@ describe('event.addQuestion', () => {
 /** A pick one with the choices Design and Code, and what an edit that changes nothing sends. */
 async function withTrack() {
   const org = await orgWithPublishedEvent()
-  const added = await add(org.owner, org, track)
+  const added = await addQuestion(org.owner, org, track)
   const [design, code] = added.choices
   if (!design || !code) throw new Error('No choices')
   const unchanged = { ...track, choices: [design, code] }
@@ -325,8 +316,7 @@ describe('event.updateQuestion', () => {
 
   it('refuses another type once a ticket has answered, cancelled or not', async () => {
     const { org, added, design, unchanged } = await withTrack()
-    const { person, id } = await ticketOf(org, 'Ada')
-    await storeAnswers(org, id, [{ questionId: added.id, choiceId: design.id }])
+    const person = await registered(org, 'Ada', [{ questionId: added.id, choiceIds: [design.id] }])
     await cancelOwnTicket(person, org.code)
 
     for (const type of [{ ...unchanged, type: 'pick_several' as const }, nickname]) {
@@ -340,9 +330,7 @@ describe('event.updateQuestion', () => {
 
   it('renames a picked choice but refuses to remove it, naming it', async () => {
     const { org, added, design, code, unchanged } = await withTrack()
-    const { id } = await ticketOf(org, 'Ada')
-    const answer = { questionId: added.id, choiceId: design.id }
-    await storeAnswers(org, id, [answer])
+    await registered(org, 'Ada', [{ questionId: added.id, choiceIds: [design.id] }])
 
     await expect(
       update(org.owner, org, added, { ...unchanged, choices: [code, { label: 'Design' }] }),
@@ -362,13 +350,14 @@ describe('event.updateQuestion', () => {
       { id: design.id, label: 'Product design' },
       { id: expect.any(String), label: 'Data' },
     ])
-    expect(await answersOf(org)).toEqual([{ ...answer, text: null }])
+    expect(await answersOf(org)).toEqual([
+      { questionId: added.id, choiceId: design.id, text: null },
+    ])
   })
 
   it('becomes optional and required again with every answer, and keeps since when it is required', async () => {
     const { org, added, design, unchanged } = await withTrack()
-    const { id } = await ticketOf(org, 'Ada')
-    await storeAnswers(org, id, [{ questionId: added.id, choiceId: design.id }])
+    await registered(org, 'Ada', [{ questionId: added.id, choiceIds: [design.id] }])
     const answers = await answersOf(org)
 
     const stays = await update(org.owner, org, added, { ...unchanged, label: 'Your track?' })
@@ -395,7 +384,7 @@ describe('event.updateQuestion', () => {
     const { org, added, design, unchanged } = await withTrack()
     const other = await withTrack()
 
-    for (const taken of [other.design, (await add(org.owner, org, track)).choices[0]]) {
+    for (const taken of [other.design, (await addQuestion(org.owner, org, track)).choices[0]]) {
       if (!taken) throw new Error('No choice')
       await expect(
         update(org.owner, org, added, { ...unchanged, choices: [design, taken] }),
@@ -408,9 +397,9 @@ describe('event.updateQuestion', () => {
 describe('event.reorderQuestions', () => {
   async function withThree() {
     const org = await orgWithPublishedEvent()
-    const company = await addPreset(org.owner, org, 'company')
-    const dietary = await addPreset(org.owner, org, 'dietary')
-    const own = await add(org.owner, org, track)
+    const company = await addPresetQuestion(org.owner, org, 'company')
+    const dietary = await addPresetQuestion(org.owner, org, 'dietary')
+    const own = await addQuestion(org.owner, org, track)
     return { org, company, dietary, own }
   }
 
@@ -445,7 +434,7 @@ describe('event.reorderQuestions', () => {
     const { org, company, dietary, own } = await withThree()
     await reorder(org.owner, org, [own.id, dietary.id, company.id])
 
-    const last = await add(org.owner, org, nickname)
+    const last = await addQuestion(org.owner, org, nickname)
     const edited = await update(org.owner, org, company, nickname)
 
     expect(await list(org.owner, org)).toEqual([own, dietary, edited, last])
@@ -455,7 +444,7 @@ describe('event.reorderQuestions', () => {
 describe('event.removeQuestion', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent()
-    const added = await add(org.owner, org, track)
+    const added = await addQuestion(org.owner, org, track)
 
     const removed = remove(await contextOf(caller, org), org, added)
 
@@ -466,13 +455,12 @@ describe('event.removeQuestion', () => {
 
   it('deletes its choices and answers, and leaves the other questions theirs', async () => {
     const org = await orgWithPublishedEvent()
-    const removed = await add(org.owner, org, track)
-    const kept = await addPreset(org.owner, org, 'company')
+    const removed = await addQuestion(org.owner, org, track)
+    const kept = await addPresetQuestion(org.owner, org, 'company')
     const [design] = removed.choices
     if (!design) throw new Error('No choice')
-    const { id } = await ticketOf(org, 'Ada')
-    await storeAnswers(org, id, [
-      { questionId: removed.id, choiceId: design.id },
+    await registered(org, 'Ada', [
+      { questionId: removed.id, choiceIds: [design.id] },
       { questionId: kept.id, text: 'Acme' },
     ])
 
@@ -505,7 +493,7 @@ describe('a change that is refused', () => {
 
   it('names Cancelled before ended, and either before an outdated or repeated question', async () => {
     const org = await orgWithPublishedEvent()
-    const added = await addPreset(org.owner, org, 'company')
+    const added = await addPresetQuestion(org.owner, org, 'company')
     const outdated = { ...added, version: added.version + 1 }
 
     await moveEvent(org.owner, org.id, past)
@@ -526,7 +514,7 @@ describe('a change that is refused', () => {
 
   it("answers another Org's owner as if the Event weren't there", async () => {
     const org = await orgWithPublishedEvent()
-    const added = await add(org.owner, org, track)
+    const added = await addQuestion(org.owner, org, track)
     const other = await ownedOrg()
     const asOther = { ...org, slug: other.slug }
 
@@ -539,7 +527,7 @@ describe('a change that is refused', () => {
 
   it("can't change a question of another Org, or of the same Org's other Event, through its own", async () => {
     const org = await orgWithPublishedEvent()
-    const added = await add(org.owner, org, track)
+    const added = await addQuestion(org.owner, org, track)
     const mine = await orgWithPublishedEvent()
     const sibling = await call(
       event.create,
@@ -560,7 +548,7 @@ it("leaves the Event's version as it was", async () => {
   const org = await orgWithPublishedEvent()
   const before = await versionOf(org)
 
-  const added = await addPreset(org.owner, org, 'dietary')
+  const added = await addPresetQuestion(org.owner, org, 'dietary')
   const edited = await update(org.owner, org, added, nickname)
   await reorder(org.owner, org, [edited.id])
   await remove(org.owner, org, edited)

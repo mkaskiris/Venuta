@@ -766,6 +766,7 @@ describe('event.getPublished', () => {
         currency: 'EUR',
         speakers: [],
         sessions: [],
+        questions: [],
         ticketTypes: [
           {
             id: expect.any(String),
