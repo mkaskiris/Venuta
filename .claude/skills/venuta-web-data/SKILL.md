@@ -1,6 +1,6 @@
 ---
 name: venuta-web-data
-description: Venuta's rules for data flow in apps/web. Use when writing or changing a route loader, a TanStack Query query, a list read, an oRPC procedure or middleware, or what a form does after a save (cache writes, invalidation, navigation).
+description: Venuta's rules for data flow in apps/web. Use when writing or changing a route loader, a TanStack Query query, a list read, an oRPC procedure or middleware, or what a form does during or after a save (pending controls, cache writes, invalidation, navigation).
 ---
 
 # Venuta web data
@@ -44,6 +44,12 @@ A transition that cascades or emails (cancelling an Event cancels its Registrati
 Each mutation shows its own inline destructive `Alert`: a business error's message when the procedure declared the error (`isDefinedError` from `@orpc/client`), the generic "something went wrong" text for anything else. There is no global mutation error handler. Business errors are returned as `Result`s and declared per procedure from the catalog in `apps/web/src/lib/business-errors.ts` (`errorsFor`, `orThrow`); see [ADR 0002](../../../docs/adr/0002-expected-failures-are-returned-values.md).
 
 **Why:** only the form knows where its error belongs, and a catalog the compiler checks means a business failure can't reach the person as a generic 500.
+
+## A control stays focusable while it saves
+
+While something saves or loads, give a `Button` `pending` and a field `readOnly`. `disabled` is for controls that are unavailable for another reason, such as sold out.
+
+**Why:** a browser takes the focus away from a disabled control, so someone on a keyboard or a screen reader loses their place on every save.
 
 ## Every page chooses `ssr`
 

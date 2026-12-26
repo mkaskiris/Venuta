@@ -13,7 +13,7 @@ State lives in Linear, GitHub and T3, never only in this thread. Running the ski
 
 ## Thread group
 
-Every thread of the batch sits in one T3 **group**: this one, each ticket thread and the leftovers thread. Reviewers and other subagents stay under their ticket thread, ungrouped.
+Every thread of the batch sits in one T3 **group**: this one, each ticket thread and the findings thread. Reviewers and other subagents stay under their ticket thread, ungrouped.
 
 - **First thing**, before the check, put this thread in the group with `t3_thread_group`. If this thread, or on a resume a ticket thread of the batch, already has a group, use that one. Otherwise make one: a new UUID, the Project's name or a two- or three-word topic for a list of tickets, and a fitting icon in a color no other group uses.
 - **Right after each launch**, add the new thread, passing the group's `id`, `name` and `icon` exactly as `t3_thread_list` shows them.
@@ -42,7 +42,7 @@ Then post the plan: which tickets run in which order, which run side by side, an
 
    Then add it to the [group](#thread-group).
 2. **Report** in a few lines: what merged, what is running (thread links), what waits for the user. Then end your turn. Ticket threads wake you; never poll.
-3. **On "merged"**, confirm it on GitHub and that the ticket is Done in Linear, and run `git pull --ff-only` on `main`. Send a thread still running the changes that touch its files. Route the [leftovers](#leftovers). Go back to 1.
+3. **On "merged"**, confirm it on GitHub and that the ticket is Done in Linear, and run `git pull --ff-only` on `main`. Send a thread still running the changes that touch its files. Send the leftovers to the [findings thread](#findings). Go back to 1.
 4. **On any wake-up**, also check the other running threads. Nudge one that stopped without merging, reporting or asking the user something.
 5. **On "stuck"**, read the thread and unblock it when the ticket, the spec or another thread's notes hold the answer. Otherwise bring the user the question, with ➡️. Scope changes are always the user's.
 
@@ -50,10 +50,10 @@ Then post the plan: which tickets run in which order, which run side by side, an
 
 When every ticket in the batch is Done:
 
-1. Mark a Project Completed in Linear once it has no open ticket left.
-2. Report: what people can now do, a table of ticket, what it added and PR, and what still waits for the user: a link to the leftovers thread when it has open questions, and any bug that is ready in Todo outside the batch.
+1. If there is a findings thread, tell it the planned tickets are Done, and wait for the user's answer to its list. Run what they chose for this batch through the loop. A finding from those tickets goes in the report below, unless it [joins](../venuta-mode/tracker.md). Then mark a Project Completed in Linear.
+2. Report: what people can now do, a table of ticket, what it added and PR, what became of the findings, and what still waits for the user.
 3. Ask, with ➡️ yes, whether to remove the merged tickets' worktrees. On yes, run `git worktree remove <path>` for each worktree this run created, without `--force`; report any it refuses.
-4. Once the user has answered, run the retro in this thread without asking: read `.claude/skills/venuta-retro/SKILL.md` and follow it. It covers the whole batch: this thread, every ticket thread, the leftovers thread and the PRs. A ticket thread's transcripts stay in `~/.claude/projects/` after its worktree is gone; pass that folder to `thread-stats.mjs` with `--dir`.
+4. Once the user has answered, run the retro in this thread without asking: read `.claude/skills/venuta-retro/SKILL.md` and follow it. It covers the whole batch: this thread, every ticket thread, the findings thread and the PRs. A ticket thread's transcripts stay in `~/.claude/projects/` after its worktree is gone; pass that folder to `thread-stats.mjs` with `--dir`.
 5. Settle this thread once the retro's chosen changes are applied, or the user chose none.
 
 ## Ticket brief
@@ -70,14 +70,23 @@ Fill in the ids and append the notes from finished tickets that bear on this one
 >
 > Notes from finished tickets: <notes>
 
-## Leftovers
+## Findings
 
-Bugs and advisories that ticket threads leave behind go to one side thread, so they don't widen or hold up the batch. On the first one, launch `Leftovers: <Project, or the ticket ids>` in the project checkout with the same model and add it to the [group](#thread-group); send later ones there. Its brief:
+Everything ticket threads leave behind (bugs, advisories, flaky tests, ideas) goes to one side thread, so it doesn't widen or hold up the batch. On the first one, launch `Findings: <Project, or the ticket ids>` in the project checkout with the same model and add it to the [group](#thread-group); send later ones there. Its brief:
 
-> Evaluate these leftovers; investigate and file only, no fixes. For each: reproduce the claim in a throwaway copy, judge severity, frequency and fix size, and look for duplicates in Linear. File what passes "Worth building" in `.claude/skills/venuta-mode/tracker.md`, and route it by that file's rule for bugs, linking two that change the same flow so one waits for the other. Ask the user in this thread, in one message, every open question with ➡️ your answer; you hold the evidence, so only you ask. Once they answer, mark the tickets ready and send the orchestrator thread `<this thread's id>` one message with the ids you filed and which are ready. Delete the copies and their databases.
+> Keep the complete list of what is found while <Project> is built. Investigate only: no fixes. Keep the list in a Linear document on the Project named "Findings" (in this thread when the batch has no Project).
+>
+> **While the batch runs**, add each finding to the list and check one thing: does it join the Project, by the bug rule in `.claude/skills/venuta-mode/tracker.md`? If it does, find its root cause, look for duplicates in Linear, file the ticket, and send its id to the orchestrator thread `<this thread's id>`. Ask the user only when that ticket has an open question. Leave everything else on the list, without asking or filing.
+>
+> **When the orchestrator says the planned tickets are Done**, evaluate the whole list. Group findings that share a cause or a theme, and reproduce the ones a recommendation rests on, in a throwaway copy. For each group give: what a person sees go wrong and how often, the root cause or "unknown", the fix size, and one next step:
+> - **This Project**: a case its spec missed.
+> - **Its own Project**: several findings on one theme, such as accessibility.
+> - **A ticket** in Backlog.
+> - **Root cause first**: an investigation, before anyone decides on a fix.
+> - **Drop**: it fails "Worth building" in `tracker.md`; say why.
+>
+> Include the findings that already joined, with their PRs, so the list is complete. Send it to the user in this thread as one message with ➡️ your recommendation for all of it. File what they choose, then send the orchestrator the outcome. Delete the copies and their databases.
 
-A bug that is ready and in the batch's Project joins the batch: tell the user, and launch it like any other ticket without asking. The batch then ends after it.
+A finding that joins is launched like any other ticket without asking: tell the user why it joined, and how many tickets the batch has now against how many were planned. When it sits in code that a ticket still to come builds on or shows to users, run it first: the later ticket waits for it.
 
-When that bug sits in code that a ticket still to come builds on or shows to users, run it first: the later ticket waits for it. Say so in the next report.
-
-Questions about leftovers stay in their thread: link it, and leave the asking to it.
+Questions about findings stay in their thread: link it, and leave the asking to it.
