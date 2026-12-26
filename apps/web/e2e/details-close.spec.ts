@@ -255,3 +255,38 @@ test('a Buyer reads the details in My tickets once they close', async ({ page, r
     page.getByText("Details closed when the Event ended, so they can't be changed."),
   ).toBeVisible()
 })
+
+test('a Buyer of only their own ticket is told of a closing only once it is final', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    namedTickets: true,
+    ...inThreeDays(),
+  })
+  await publishEvent(owner, org, slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  const next = button(page, 'Continue · Free')
+  await gotoHydrated(page, `/events/${slug}`)
+  await next.click()
+  await expect(panel(page).getByLabel('Name')).toHaveValue('Ada King')
+  await expect(panel(page).getByText(/Details can be changed/)).toHaveCount(0)
+
+  await closeDetails(owner, org, slug, 7)
+  await gotoHydrated(page, `/events/${slug}`)
+  await next.click()
+  await expect(panel(page).getByText(/^Details are already closed for this Event/)).toBeVisible()
+  await button(page, /^Register$/).click()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  const ticket = page.getByRole('listitem').filter({ hasText: 'Your ticket' })
+  await expect(ticket.getByRole('button', { name: /Show QR code/ })).toBeVisible()
+  await expect(ticket.getByRole('definition').filter({ hasText: 'Ada King' })).toBeVisible()
+  await expect(page.getByText(/^Details closed at the end of/)).toBeVisible()
+  await ticket.scrollIntoViewIfNeeded()
+  await shot('own-ticket')
+})
