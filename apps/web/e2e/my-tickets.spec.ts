@@ -165,7 +165,6 @@ test('a Buyer reaches the Event page and their invoice from the large ticket', a
     'href',
     /\/registrations\/.+\/invoice/,
   )
-  await settled(page)
   await shot('invoice')
   await openTicket(page).getByRole('link', { name: 'View the Event' }).click()
   await expect(page).toHaveURL(`/events/${slug}`)
@@ -233,14 +232,12 @@ test('cancelled tickets, Cancelled Events and Orders for others are listed below
   )
   await expect(openTicket(page).getByRole('button', { name: 'Turn it over' })).toHaveCount(0)
   await expect(stamp(page)).toHaveCount(0)
-  await settled(page)
   await shot('invoice')
   await page.keyboard.press('Escape')
 
   await rows.getByRole('link', { name: 'Winter Gala' }).click()
   await expect(openTicket(page)).toHaveAccessibleName('Winter Gala')
   await expect(openTicket(page).getByRole('link', { name: 'View invoice' })).toBeVisible()
-  await settled(page)
   await shot('cancelled-invoice')
 })
 
@@ -266,21 +263,18 @@ test('a Buyer sees how much of a cancelled Event was refunded, before and after 
   const order = page.getByText('€121.00 ·')
   await expect(order).toHaveText('€121.00 · Partly refunded (€50.00)')
   await order.scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('partly-refunded')
 
   await recordRefund(buyer, slug, 7100)
   await page.reload()
   await expect(order).toHaveText('€121.00 · Refunded')
   await order.scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('refunded')
 
   await endEvent(slug)
   await gotoHydrated(page, `/my-tickets?event=${slug}&tab=past`)
   await expect(openTicket(page).getByText('€121.00 ·')).toHaveText('€121.00 · Refunded')
   await openTicket(page).getByText('€121.00 ·').scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('refunded-past')
 })
 
@@ -732,7 +726,6 @@ test('tickets bought later get their QR codes once the payment is confirmed, bes
   await expect(qrCode(page)).toHaveAccessibleName(/Grace Hopper$/)
   await expect(rows).toHaveCount(1)
   const hers = await scan(qrCode(page))
-  await settled(page)
   await shot('unconfirmed')
 
   await confirm()
@@ -746,7 +739,6 @@ test('tickets bought later get their QR codes once the payment is confirmed, bes
   await codeOf('Lin Chen').click()
   await expect(qrCode(page)).toHaveAccessibleName(/Lin Chen$/)
   expect(await scan(qrCode(page))).not.toBe(hers)
-  await settled(page)
   await shot('confirmed')
   expect(codeCalls).toBe(2)
 })
@@ -840,7 +832,6 @@ test.describe('on a 390px phone', () => {
     await swipe(page, 'left')
     await expectFront(page, 'Design Assembly')
     await fitsViewport(page)
-    await settled(page)
     await shot('swiped')
 
     await page.emulateMedia({ reducedMotion: 'reduce' })

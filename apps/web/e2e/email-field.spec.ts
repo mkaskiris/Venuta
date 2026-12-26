@@ -11,7 +11,6 @@ import {
 } from './arrange'
 import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
-import { settled } from './layout'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
@@ -37,7 +36,6 @@ async function correctsEmail(
   await expect(field).toBeFocused()
   await expect(field).toHaveValue(unfinished)
   await expect(form.getByRole('alert')).toHaveCount(0)
-  await settled(page)
   await shot('invalid-email')
   await field.fill(email)
   await expect(field).not.toHaveAttribute('aria-invalid')

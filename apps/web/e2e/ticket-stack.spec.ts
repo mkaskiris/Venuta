@@ -108,13 +108,11 @@ test('the stack and the list work by keyboard', async ({ page, request }) => {
   await expect(inStack(page, 'VIP')).toBeFocused()
   await expect(inStack(page, 'VIP')).toHaveAccessibleName('VIP, Free')
   await expectChosen(page, 'VIP')
-  await settled(page)
   await shot('stack-focus')
 
   await inList(page, 'VIP').focus()
   await page.keyboard.press('ArrowDown')
   await expectChosen(page, 'Student')
-  await settled(page)
   await shot('list-focus')
 })
 
@@ -139,7 +137,6 @@ test('a mouse tilts the front ticket, unless reduced motion is set', async ({ pa
   await hover(0.8, 0.2)
   await expect.poll(transform).toContain('matrix3d')
   await expect.poll(shine).toBe('20%')
-  await settled(page)
   await shot('tilted')
   await hover(0.3, 0.7)
   await expect.poll(shine).toBe('70%')
@@ -185,7 +182,6 @@ test('eight Ticket Types can all be reached, on a wide screen and by swiping', a
   }
   await swipe(page, 'right')
   await expectChosen(page, 'Workshop')
-  await settled(page)
   await shot('phone')
   await context.close()
 })
@@ -210,7 +206,6 @@ test('a sold-out Ticket Type says so on its ticket and waits behind one still on
   await expect(inStack(page, 'General admission')).toHaveAccessibleName(
     'General admission, Free, Sold out',
   )
-  await settled(page)
   await shot('light')
   await page.emulateMedia({ colorScheme: 'dark' })
   await shot('dark')
@@ -364,7 +359,6 @@ test.describe('on a 390px phone', () => {
     // Beside the small stack is still the sheet.
     await page.mouse.click(30, box.y + 100)
     await expect(sheet).toBeVisible()
-    await settled(page)
     await shot('sheet-chosen')
 
     // Each way to close it keeps what was chosen.
@@ -417,7 +411,6 @@ test.describe('on a 390px phone', () => {
         panel(page).getByRole('heading', { name: 'How do you want to continue?' }),
       ).toBeFocused()
       await page.evaluate(() => document.fonts.ready)
-      await settled(page)
       await shot('small-ticket')
 
       const ticket = page
@@ -468,7 +461,6 @@ test.describe('on a 390px phone', () => {
     await expect(sheet.getByText('2 × VIP')).toBeVisible()
     await sheet.getByRole('button', { name: 'Register' }).click()
     await expect(sheet.getByText("You're registered")).toBeVisible()
-    await settled(page)
     await shot('registered')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'See tickets' })).toBeVisible()

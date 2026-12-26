@@ -27,7 +27,7 @@ A thread has one goal: the ticket's done criterion, or the investigation's quest
 
 - **Park** (default): a fork that doesn't block the goal becomes an open question on the ticket or spec, and the thread carries on.
 - **Side thread**: an answer the goal needs first. Look it up yourself. When it needs the user to converse, launch a focused child thread briefed by pointers; it posts its conclusion as a Linear comment, and the parent reads that comment before resuming.
-- **Follow-up**: related work that doesn't block the goal becomes a ticket or a new thread.
+- **Follow-up**: related work that doesn't block the goal becomes a ticket or a new thread; what turns up while a Project is being built follows the bug rule in [tracker.md](tracker.md).
 
 If the user chooses to keep going here, keep going.
 
@@ -67,9 +67,10 @@ When the clean path is blocked and you would need a workaround (a special-case U
 
 Run the checks for the size, per [gates.md](gates.md). At the retry cap, stop and ask.
 
-Before you fix a finding, confirm it yourself; answer one that doesn't hold with your evidence in the re-review. When the fix would widen the PR beyond the ticket, ask the user, ➡️ a follow-up ticket.
+Before you fix a finding, confirm it yourself; answer one that doesn't hold with your evidence in the re-review. Then ask whether the same bug could recur at another call site; if it could, the fix goes at the cause. Where the problem comes from decides which PR fixes it:
 
-Then ask whether the same bug could recur at another call site. If it could, the fix goes at the cause, or the cause becomes a ticket.
+- **A regression this PR causes**, however minor: this one. When that fix is about as big as the ticket, ask the user first, with ➡️.
+- **A case the spec missed**, in a ticket built as specced: not this one. While a Project is being built it follows the bug rule in [tracker.md](tracker.md); otherwise it becomes a new ticket.
 
 ## 4. Report
 

@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import { redPng } from '@venuta/core/testing'
 import {
@@ -28,9 +28,6 @@ const ada = {
 const main = (page: Page) => page.getByRole('main')
 const speakers = (page: Page) => main(page).getByRole('listitem')
 const title = (page: Page) => main(page).getByRole('heading', { name: 'Speakers', exact: true })
-/** Waits for a dialog to finish fading in, so a still shows it whole. */
-const settled = (dialog: Locator) =>
-  dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 const remove = (page: Page, name: string) => page.getByRole('button', { name: `Remove ${name}` })
 
 test('an owner adds, edits and removes Speakers of a Draft, and its preview and setup follow', async ({
@@ -66,7 +63,6 @@ test('an owner adds, edits and removes Speakers of a Draft, and its preview and 
   await dialog.getByLabel('Headline').fill(ada.headline)
   await dialog.getByLabel('Company').fill(ada.company)
   await dialog.getByLabel('Bio').fill(ada.bio)
-  await settled(dialog)
   await shot('adding')
   await dialog.getByRole('button', { name: 'Save Speaker' }).click()
   await expect(speakers(page)).toHaveText([/Grace Hopper/, /Mathematician · Analytical Engines/])
@@ -87,7 +83,6 @@ test('an owner adds, edits and removes Speakers of a Draft, and its preview and 
 
   await remove(page, 'Grace Hopper').click()
   const confirm = page.getByRole('alertdialog', { name: 'Remove Grace Hopper?' })
-  await settled(confirm)
   await shot('confirm-remove')
   await confirm.getByRole('button', { name: 'Remove' }).click()
   await expect(confirm).toHaveCount(0)
@@ -402,7 +397,6 @@ test('an owner picks a Speaker from an earlier Event by name, or adds a new one 
   await dialog.getByLabel('Name').fill('ada')
   await expect(matches).toHaveText([/Ada Lovelace.*Mathematician/, /Adam Smith/])
   await expect(matches.first().locator('img')).toBeVisible()
-  await settled(dialog)
   await shot('matches')
 
   await matches.getByRole('button', { name: /Ada Lovelace/ }).click()
@@ -449,7 +443,6 @@ test('an owner loads the matches past the first page without saving the form', a
   await page.getByRole('button', { name: 'Add Speaker' }).click()
   await dialog.getByLabel('Name').fill('ada')
   await expect(matches).toHaveCount(20)
-  await settled(dialog)
   await shot('first-page')
   await dialog.getByRole('button', { name: 'Load more' }).click()
   await expect(matches).toHaveCount(21)

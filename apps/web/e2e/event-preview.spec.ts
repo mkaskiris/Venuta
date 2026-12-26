@@ -12,7 +12,7 @@ import {
 } from './arrange'
 import { oneMore } from './buying'
 import { expect, test } from './fixtures'
-import { fitsViewport, settled } from './layout'
+import { fitsViewport } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -127,13 +127,11 @@ test('staff preview a Draft with a cover, a banner and a paid ticket from any se
 
   await page.setViewportSize({ width: 390, height: 844 })
   await fitsViewport(page)
-  await settled(page)
   await shot('phone')
   await page.getByRole('button', { name: 'Get ticket' }).click()
   await tickets(page)
     .getByRole('button', { name: /^Continue/ })
     .scrollIntoViewIfNeeded()
-  await settled(page)
   await shot('phone-tickets')
 })
 

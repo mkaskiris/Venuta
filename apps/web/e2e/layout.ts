@@ -28,9 +28,20 @@ export async function isOnOneLine(element: Locator) {
   expect(tops).toHaveLength(1)
 }
 
-/** Waits for running animations and transitions to end, or to be cut short by a newer one. */
+/**
+ * Waits for running animations and transitions to end, or to be cut short by a newer one.
+ * An endless one, such as a spinner, is left running.
+ */
 export async function settled(page: Page) {
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'running')
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+        .map((a) => a.finished),
+    ),
+  )
 }
 
 /** Tabs through every control inside `scope`, expecting to reach each one and see a focus ring on it. */
@@ -75,14 +86,7 @@ export async function layoutShots(page: Page, shot: ReturnType<typeof screenshot
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await fitsViewport(page)
-      await page.evaluate(() =>
-        Promise.allSettled(
-          document
-            .getAnimations()
-            .filter((animation) => animation instanceof CSSTransition)
-            .map((animation) => animation.finished),
-        ),
-      )
+      await settled(page)
       await shot(`${name}-${width}-${colorScheme}`)
     }
   }

@@ -11,7 +11,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport, settled } from './layout'
+import { fitsViewport } from './layout'
 import { choose, menuOf } from './menu'
 import { gotoHydrated, holdRequest } from './session'
 import { screenshots } from './shots'
@@ -126,7 +126,6 @@ test('an owner works the menu of an Event by keyboard and keeps their place', as
   await expect(item('Move to Draft')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(item('Cancel Event')).toBeFocused()
-  await settled(page)
   await shot('menu')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
