@@ -17,6 +17,7 @@ import {
 } from './answer-input.ts'
 import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
+import { detailsLastDay } from './details-close.ts'
 import {
   closedToRegistration,
   detailsClosed,
@@ -433,6 +434,19 @@ export type TicketChange = {
   email: string
 } & ({ invitedBy: string } | { recipientId: string })
 
+/**
+ * Undefined unless the ticket has a question left to answer and details are open; `lastDay` is
+ * null when they stay open until the Event ends. For an email, so it never says which or what.
+ */
+export async function openQuestionsOf(
+  db: Db,
+  ticket: { organizationId: string; eventId: string; id: string },
+) {
+  const event = await answers.findUnanswered(db, ticket)
+  if (!event || detailsClosed(event, new Date())) return undefined
+  return { lastDay: detailsLastDay(event) }
+}
+
 export async function changedTicketEmail(db: Db, change: TicketChange) {
   const inviting = 'invitedBy' in change
   const personId = inviting ? change.invitedBy : change.recipientId
@@ -449,6 +463,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   return {
     to: change.email,
     buyer: inviting ? person.name : null,
+    questions: inviting ? await openQuestionsOf(db, change) : undefined,
     event: { ...event, slug: eventSlug(event.title, event.shortCode) },
     ticket: {
       id: change.id,

@@ -12,6 +12,7 @@ import {
   emailOf,
   newSignUp,
   refusals,
+  sentTo,
   signedInPerson,
   signUpVerifiedAndSignIn,
   testContext,
@@ -24,6 +25,8 @@ import {
   cancelEvent,
   cancelOwnTicket,
   cancelTicket,
+  closeDetails,
+  inThreeDays,
   markCheckedIn,
   moveEvent,
   orgWithEvent,
@@ -34,6 +37,7 @@ import {
   running,
   summit,
 } from '#/testing/event'
+import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { profile } from '../identity/profile.router'
 import { event } from './event.router'
 
@@ -906,5 +910,158 @@ describe('answering after registering', () => {
       defined: true,
     })
     expect(await answersOf(org)).toContainEqual(['Design', 'Umbrella'])
+  })
+})
+
+describe("the questions in a guest's ticket email", () => {
+  const line = 'The organizer has a few questions for you.'
+  const grace = { name: 'Grace', email: 'grace@example.com' }
+
+  /** Ada's named ticket for Grace, bought with `answers` once `arrange` ran on the Event. */
+  async function namedWhileBuying(
+    answers: (questions: Awaited<ReturnType<typeof ask>>) => TicketAnswer[],
+    arrange?: (org: PublishedOrg) => Promise<unknown>,
+  ) {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const questions = await ask(org)
+    await arrange?.(org)
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const own = { name: 'Ada', email: await emailOf(buyer) }
+    await order(buyer, org.code, [
+      {
+        ticketTypeId: org.ticketTypeId,
+        quantity: 2,
+        attendees: [own, grace],
+        answers: [questions.required('Acme'), answers(questions)],
+      },
+    ])
+    return { org, questions, mailer, buyer, buyerEmail: own.email }
+  }
+
+  function bodiesTo(mailer: InMemoryMailer, email: string) {
+    const [sent, ...more] = sentTo(mailer, email)
+    expect(more).toEqual([])
+    return { text: sent?.text ?? '', html: sent?.html ?? '' }
+  }
+
+  /** Gives Ada's ticket for `name` to `to`, leaving its answers as they are. */
+  async function rename(
+    buyer: ORPCContext,
+    org: AskingOrg,
+    name: string,
+    to: { name: string; email: string },
+  ) {
+    const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
+    const ticket = tickets.find(({ attendeeName }) => attendeeName === name)
+    if (!ticket?.edit) throw new Error(`No ticket of ${name} to edit`)
+    const { version, answers } = ticket.edit
+    await call(
+      event.editTicket,
+      { code: org.code, registrationId: ticket.id, version, answers, attendee: to },
+      { context: buyer },
+    )
+  }
+
+  it('are one line with a link, and never an answer or in the email to the Buyer', async () => {
+    const { org, mailer, buyerEmail } = await namedWhileBuying(({ required }) => required('Globex'))
+
+    const { text, html } = bodiesTo(mailer, grace.email)
+    expect(text).toContain(`${line} Answer them`)
+    expect(html).toContain(line)
+    expect(html).toMatch(
+      new RegExp(`<a href="http://localhost:3000/my-tickets[?]event=${org.eventSlug}"[^>]*>Answer`),
+    )
+    expect(text).not.toContain('until the end of')
+    expect(bodiesTo(mailer, buyerEmail).text).not.toContain(line)
+    expect(mailer.sent).toHaveLength(2)
+    expect(JSON.stringify(mailer.sent)).not.toMatch(/Acme|Globex|Design|Which track/)
+  })
+
+  it('say until when, on an Event with a closing day', async () => {
+    const { mailer } = await namedWhileBuying(
+      ({ required }) => required('Globex'),
+      (org) => closeDetails(org, 7),
+    )
+
+    expect(bodiesTo(mailer, grace.email).text).toContain(
+      `${line} You can answer until the end of Wednesday 13 May.`,
+    )
+  })
+
+  it('are left out when every one is answered', async () => {
+    const { mailer } = await namedWhileBuying(({ all }) => all('Globex'))
+
+    expect(bodiesTo(mailer, grace.email).text).not.toContain(line)
+    expect(JSON.stringify(mailer.sent)).not.toMatch(/Globex|Vegan|Vegetarian/)
+  })
+
+  it('are left out once details close', async () => {
+    const { mailer } = await namedWhileBuying(
+      ({ required }) => required('Globex'),
+      async (org) => {
+        await moveEvent(org.owner, org.id, inThreeDays())
+        await closeDetails(org, 7)
+      },
+    )
+
+    expect(bodiesTo(mailer, grace.email).text).not.toContain(line)
+  })
+
+  it("are left out when only the same Org's other Event has any", async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const other = await call(
+      event.create,
+      { orgSlug: org.slug, event: summit },
+      { context: org.owner },
+    )
+    await ask({ ...org, code: other.shortCode, id: other.id })
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+
+    await order(buyer, org.code, [
+      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [grace] },
+    ])
+
+    expect(bodiesTo(mailer, grace.email).text).not.toContain(line)
+  })
+
+  it('are read from the ticket when it is given to someone else, and left out when it is claimed', async () => {
+    const { org, mailer, buyer } = await namedWhileBuying(({ all }) => all('Globex'))
+
+    mailer.clear()
+    await rename(buyer, org, 'Grace', { name: 'Lin', email: 'lin@example.com' })
+    expect(bodiesTo(mailer, 'lin@example.com').text).not.toContain(line)
+
+    // Required, and asked after the ticket was bought.
+    await addPresetQuestion(org.owner, org, 'job_title')
+    const max = newSignUp('Max')
+    await rename(buyer, org, 'Lin', { name: 'Max', email: max.email })
+    expect(bodiesTo(mailer, max.email).text).toContain(line)
+    expect(JSON.stringify(mailer.sent)).not.toMatch(/Globex|Vegan|Vegetarian/)
+
+    const services = createTestAuth()
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, max)
+    await call(event.getTickets, { code: org.code }, { context: testContext(services, headers) })
+    const claimed = sentTo(services.mailer, max.email).find(({ subject }) =>
+      subject.startsWith('Your new ticket code'),
+    )
+    expect(claimed?.text).toContain('Show this new code')
+    expect(claimed?.text).not.toContain(line)
+  })
+
+  it('are the ones there when a paid Order completes', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = await signedInPerson('Ada')
+    const { checkoutId } = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [grace] }],
+    })
+    await addPresetQuestion(org.owner, org, 'dietary')
+    const mailer = new InMemoryMailer()
+
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), mailer)
+
+    expect(bodiesTo(mailer, grace.email).text).toContain(line)
+    expect(bodiesTo(mailer, await emailOf(buyer)).text).not.toContain(line)
   })
 })

@@ -2,9 +2,11 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
   addPresetQuestion,
+  closeDetails,
   createEvent,
   createOrg,
   newEmail,
+  password,
   publishEvent,
   register,
   signedInPerson,
@@ -12,8 +14,10 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { emailTo, mailpitUrl } from './mailpit'
+import { confirmEmail, gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
+import { inStack } from './stack'
 
 /** A Published Tech Summit that asks for a company (required) and dietary needs (optional). */
 async function summit(request: APIRequestContext, { namedTickets = false } = {}) {
@@ -131,6 +135,70 @@ test('a guest who claimed their ticket answers for themselves, out of the Buyerâ
     [true, false],
     [false, true],
   ])
+})
+
+test('a guest follows their ticket email to the questions, claiming the ticket on the way', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, answers } = await summit(request, { namedTickets: true })
+  await closeDetails(owner, org, slug, 7)
+  // Sooner, so it is the one in front unless the link says otherwise.
+  const sooner = await createEvent(owner, org, {
+    title: 'Design Day',
+    startsAt: '2099-03-15T09:00',
+    endsAt: '2099-03-15T17:00',
+  })
+  await publishEvent(owner, org, sooner)
+  const buyer = await signedInPerson(request, 'Ada King')
+  const guest = newEmail()
+  await register(buyer, slug, [{ name: 'Grace Hopper', email: guest }], answers)
+  const shot = screenshots(page)
+
+  const inbox = await page.context().newPage()
+  const email = await emailTo(guest, 'You have a ticket for Tech Summit')
+  await inbox.goto(`${mailpitUrl}/view/${email.ID}.html`)
+  await expect(inbox.getByText('The organizer has a few questions for you.')).toContainText(
+    'You can answer until the end of Wednesday 13 May.',
+  )
+  const link = inbox.getByRole('link', { name: 'Answer them on your tickets page' })
+  await link.scrollIntoViewIfNeeded()
+  await shot('ticket-email', inbox)
+  const href = await link.getAttribute('href')
+  if (!href) throw new Error('No link to the questions')
+  await inbox.close()
+
+  await setOwnClientIp(page)
+  await gotoHydrated(page, href)
+  await expect(page).toHaveURL(/\/sign-in/)
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
+  await confirmEmail(page, guest)
+  await page.getByLabel('Name').fill('Grace Hopper')
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Save and continue' }).click()
+
+  const ticket = ticketOf(page, 'Your ticket')
+  await expect(page).toHaveURL(`/my-tickets?event=${slug}`)
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
+  await expect(ticket.getByRole('button', { name: /Show QR code/ })).toBeVisible()
+  await expect(ticket).toContainText('You can still add: Dietary needs')
+  await ticket.scrollIntoViewIfNeeded()
+  await shot('claimed-ticket')
+
+  const me = await signInPage(page, 'Grace Hopper', guest)
+  await register(me, sooner)
+  await gotoHydrated(page, href)
+  await expect(inStack(page, 'Tech Summit')).toBeChecked()
+  await expect(inStack(page, 'Design Day')).not.toBeChecked()
+
+  await expect(ticket.getByRole('button', { name: /Show QR code/ })).toBeVisible()
+  await ticket.getByRole('button', { name: /^Edit the details/ }).click()
+  await ticket.getByLabel('Vegan').check()
+  await ticket.getByRole('button', { name: 'Save' }).click()
+  await expect(ticket).not.toContainText('You can still add')
+  await ticket.scrollIntoViewIfNeeded()
+  await shot('answered-from-email')
 })
 
 test('a Buyer whose question was removed meanwhile keeps what they typed', async ({
