@@ -41,7 +41,7 @@ export function pickerProps(
   return {
     ...fieldProps(field),
     value: field.state.value,
-    onBlur: field.handleBlur,
+    onSettled: field.handleBlur,
     onChange: field.handleChange,
   }
 }

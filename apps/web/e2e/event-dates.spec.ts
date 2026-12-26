@@ -144,6 +144,42 @@ test('a date that does not exist stays as typed, with a hint, and leaves the end
   await expect(starts(page)).not.toHaveAttribute('aria-invalid')
 })
 
+test('the end follows the start only once it is a date, however it is typed', async ({ page }) => {
+  await newEvent(page)
+  const { keyboard } = page
+  await fillEventTimes(page, { starts: '2028-03-03T15:00' })
+  await expect(ends(page)).toHaveValue('Fri, 3 Mar 2028')
+
+  // Backspace passes "Fri, 3 Mar 20" and "Fri, 3 Mar", which are dates too.
+  await starts(page).focus()
+  await keyboard.press('End')
+  for (const _ of 'Fri, 3 Mar 2028') await keyboard.press('Backspace')
+  await expect(starts(page)).toHaveValue('')
+  await expect(ends(page)).toHaveValue('Fri, 3 Mar 2028')
+  await keyboard.type('5 marhc')
+  await closePicker(page)
+  await expect(ends(page)).toHaveValue('Fri, 3 Mar 2028')
+  await starts(page).focus()
+  await keyboard.press('ControlOrMeta+a')
+  await keyboard.type('5 mar 2028')
+  await closePicker(page)
+  await expect(ends(page)).toHaveValue('Sun, 5 Mar 2028')
+
+  // A picked day stands, so clearing it right after leaves the end where the pick put it.
+  await starts(page).click()
+  await day(page, '2028-03-08').getByRole('button').click()
+  await expect(ends(page)).toHaveValue('Wed, 8 Mar 2028')
+  await starts(page).fill('')
+  await expect(ends(page)).toHaveValue('Wed, 8 Mar 2028')
+
+  // An end entered while the start can't be read stays as entered.
+  await ends(page).fill('12 mar 2028')
+  await closePicker(page)
+  await starts(page).pressSequentially('10 mar 2028')
+  await closePicker(page)
+  await expect(ends(page)).toHaveValue('Sun, 12 Mar 2028')
+})
+
 test('an owner searches for the time zone, whose offset follows the start date', async ({
   page,
 }) => {
@@ -152,6 +188,9 @@ test('an owner searches for the time zone, whose offset follows the start date',
   await expect(zone(page)).toHaveText('Athens GMT+2')
   await fillEventTimes(page, { starts: '2027-07-01T18:00' })
   await expect(zone(page)).toHaveText('Athens GMT+3')
+  await startTime(page).fill('')
+  await expect(zone(page)).toHaveText('Athens GMT+3')
+  await startTime(page).fill('18:00')
 
   await zone(page).click()
   await expect(zoneSearch(page)).toBeFocused()

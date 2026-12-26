@@ -23,7 +23,8 @@ interface Held {
   error: string | null
   value: string
   onChange: (value: string) => void
-  onBlur?: () => void
+  /** The value is final for now: the field was left, or it was picked or entered. */
+  onSettled?: () => void
 }
 
 /** What is wrong with the text a date field holds, if anything. Blank is not a mistake yet. */
@@ -120,6 +121,10 @@ type PickerInputProps = Pick<
 function usePicker({ held, onTyped }: Pick<PickerInputProps, 'held' | 'onTyped'>) {
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  function settle() {
+    onTyped(null)
+    held.onSettled?.()
+  }
   return {
     open,
     setOpen,
@@ -128,7 +133,7 @@ function usePicker({ held, onTyped }: Pick<PickerInputProps, 'held' | 'onTyped'>
       // Rendered first: a closing calendar still gives the picked day the focus.
       flushSync(() => {
         held.onChange(value)
-        onTyped(null)
+        settle()
         setOpen(false)
       })
       input.current?.focus()
@@ -143,16 +148,13 @@ function usePicker({ held, onTyped }: Pick<PickerInputProps, 'held' | 'onTyped'>
         setOpen(true)
         input.current?.select()
       },
-      onBlur: () => {
-        onTyped(null)
-        held.onBlur?.()
-      },
+      onBlur: settle,
     },
     /** Enter writes out what was typed; with nothing open it submits the form, as in any field. */
     closeOnEnter: (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || !open) return
       event.preventDefault()
-      onTyped(null)
+      settle()
       setOpen(false)
     },
     content: {

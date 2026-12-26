@@ -12,7 +12,7 @@ import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, pickerProps, textFieldProps } from '#/lib/form-field'
 import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
-import { heldDate, movedEnd } from '#/lib/typed-date'
+import { heldDate, movedEnd, readTime } from '#/lib/typed-date'
 import type { Event } from '#/modules/event/event.queries'
 import { EventCard } from '#/modules/event/event-card'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
@@ -222,22 +222,34 @@ export function useEventForm({
     ...checkedBy((values: EventFormValues) => checkEvent(values, defaultCurrency)),
     onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
   })
-  const lastStart = useRef('')
+  // The start and end as they were when the start began to change, and as that left them.
+  const edit = useRef<Record<'from' | 'to', { start: string; end: string }>>(null)
 
-  /** Moves the end along with the start, by as many days since the last date the start held. */
+  /**
+   * Moves the end along with the start by as many days. Each keystroke counts from where the edit
+   * began, because "3 mar 2028" is a date in 2020 on its way.
+   */
   function changeStartDate(startDate: string) {
-    const { startDate: before, endDate } = form.state.values
-    if (heldDate(before)) lastStart.current = before
-    form.setFieldValue('startDate', startDate)
-    const moved = movedEnd(endDate, lastStart.current, startDate)
-    if (moved !== endDate) form.setFieldValue('endDate', moved)
+    const start = form.state.values.startDate
+    const end = form.state.values.endDate
+    const editing = edit.current?.to.start === start && edit.current.to.end === end
+    const from = editing && edit.current ? edit.current.from : { start, end }
+    const to = { start: startDate, end: movedEnd(from.end, from.start, startDate) }
+    edit.current = { from, to }
+    form.setFieldValue('startDate', to.start)
+    if (to.end !== end) form.setFieldValue('endDate', to.end)
   }
-  return { form, defaultValues, defaultCurrency, changeStartDate }
+
+  /** Ends the edit, unless the start still can't be read and may yet be corrected. */
+  function settleStartDate() {
+    if (heldDate(form.state.values.startDate)) edit.current = null
+  }
+  return { form, defaultValues, defaultCurrency, changeStartDate, settleStartDate }
 }
 
 /** Creates or edits an Event, in the cards its read-only details use. */
 export function EventForm({
-  draft: { form, defaultValues, defaultCurrency, changeStartDate },
+  draft: { form, defaultValues, defaultCurrency, changeStartDate, settleStartDate },
   submitLabel,
   pendingLabel,
   pending,
@@ -306,7 +318,8 @@ export function EventForm({
         <form.Subscribe
           selector={({ values: { startDate, startTime, endDate, timeZone } }) => ({
             startDate,
-            startsAt: `${startDate}T${startTime}`,
+            // Noon stands in for a time that can't be read, so the offsets stay the start date's.
+            startsAt: `${startDate}T${readTime(startTime) ?? '12:00'}`,
             endDate,
             timeZone,
           })}
@@ -327,7 +340,11 @@ export function EventForm({
                           label={m.events_field_starts_at()}
                           timeLabel={m.events_field_start_time()}
                           hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
-                          date={{ ...pickerProps(date), onChange: changeStartDate }}
+                          date={{
+                            ...pickerProps(date),
+                            onChange: changeStartDate,
+                            onSettled: settleStartDate,
+                          }}
                           time={pickerProps(time)}
                           required
                         />
