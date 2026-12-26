@@ -1,20 +1,23 @@
 import { useForm } from '@tanstack/react-form'
 import { type Currency, currencies, eventLimits } from '@venuta/core/rules'
+import { Building2, Video } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
+import { ChoiceField } from '#/components/choice-field'
 import { DateTimeField, dateMistake, timeMistake } from '#/components/date-time-field'
-import { Field, TextAreaField, TextField } from '#/components/text-field'
+import { TextAreaField, TextField } from '#/components/text-field'
 import { TimeZoneField } from '#/components/time-zone-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { CardContent, CardFooter } from '#/components/ui/card'
 import { Label } from '#/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { Switch } from '#/components/ui/switch'
 import { fieldProps, pickerProps, textFieldProps } from '#/lib/form-field'
 import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { heldDate, movedEnd, readTime } from '#/lib/typed-date'
 import type { Event } from '#/modules/event/event.queries'
-import { EventCard } from '#/modules/event/event-card'
+import { EventCard, EventGroup } from '#/modules/event/event-groups'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
 import { timeProblems, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -40,6 +43,8 @@ const blankValues = {
 
 /** One value per input, as the inputs hold them; `toInput` turns them into the server's input. */
 export type EventFormValues = typeof blankValues
+
+const currencySymbols: Record<Currency, string> = { EUR: '€', GBP: '£', USD: '$' }
 
 type FieldName = keyof EventFormValues
 type TimeField = 'startDate' | 'startTime' | 'endDate' | 'endTime'
@@ -247,7 +252,7 @@ export function useEventForm({
   return { form, defaultValues, defaultCurrency, changeStartDate, settleStartDate }
 }
 
-/** Creates or edits an Event, in the cards its read-only details use. */
+/** Creates or edits an Event, in the card its read-only details use. */
 export function EventForm({
   draft: { form, defaultValues, defaultCurrency, changeStartDate, settleStartDate },
   submitLabel,
@@ -259,9 +264,10 @@ export function EventForm({
   hasAgenda = false,
   accountCurrency,
   currencyLocked = false,
+  beside,
 }: {
   draft: ReturnType<typeof useEventForm>
-  submitLabel: string
+  submitLabel: ReactNode
   pendingLabel: string
   pending: boolean
   /** Something else is writing, so the submit button waits. */
@@ -275,143 +281,148 @@ export function EventForm({
   accountCurrency: string | null
   /** The Event has Orders, which fix its currency. */
   currencyLocked?: boolean
+  /** At the other end of the submit button's row. */
+  beside?: ReactNode
 }) {
   return (
     <CheckedForm form={form}>
-      <EventCard title={m.events_group_about()}>
-        <EventFields>
-          <div className="md:col-span-full">
-            <form.Field name="title">
-              {(field) => (
-                <TextField
-                  {...textFieldProps(field)}
-                  label={m.events_field_title()}
-                  maxLength={eventLimits.title}
-                  required
-                />
-              )}
-            </form.Field>
-          </div>
+      <EventCard>
+        <EventGroup group="about">
+          <form.Field name="title">
+            {(field) => (
+              <TextField
+                {...textFieldProps(field)}
+                label={m.events_field_title()}
+                size="lg"
+                placeholder={m.events_field_title_placeholder()}
+                maxLength={eventLimits.title}
+                required
+              />
+            )}
+          </form.Field>
           <form.Field name="category">
             {(field) => (
               <TextField
                 {...textFieldProps(field)}
                 label={m.events_field_category()}
+                placeholder={m.events_field_category_placeholder()}
                 maxLength={eventLimits.category}
               />
             )}
           </form.Field>
-          <div className="md:col-span-full">
-            <form.Field name="description">
-              {(field) => (
-                <TextAreaField
-                  {...textFieldProps(field)}
-                  label={m.events_field_description()}
-                  maxLength={eventLimits.description}
-                />
-              )}
-            </form.Field>
-          </div>
-        </EventFields>
-      </EventCard>
-      <EventCard title={m.events_group_when()}>
-        <form.Subscribe
-          selector={({ values: { startDate, startTime, endDate, timeZone } }) => ({
-            startDate,
-            // Noon stands in for a time that can't be read, so the offsets stay the start date's.
-            startsAt: `${startDate}T${readTime(startTime) ?? '12:00'}`,
-            endDate,
-            timeZone,
-          })}
-        >
-          {({ startDate, startsAt, endDate, timeZone }) => {
-            const days = {
-              range: { start: startDate, end: endDate },
-              today: Temporal.Now.plainDateISO(timeZone),
-            }
-            return (
-              <div className="grid items-start gap-4 md:grid-cols-2">
-                <form.Field name="startDate">
-                  {(date) => (
-                    <form.Field name="startTime">
-                      {(time) => (
-                        <DateTimeField
-                          {...days}
-                          label={m.events_field_starts_at()}
-                          timeLabel={m.events_field_start_time()}
-                          hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
-                          date={{
-                            ...pickerProps(date),
-                            onChange: changeStartDate,
-                            onSettled: settleStartDate,
-                          }}
-                          time={pickerProps(time)}
-                          required
-                        />
-                      )}
-                    </form.Field>
-                  )}
-                </form.Field>
-                <form.Field name="endDate">
-                  {(date) => (
-                    <form.Field name="endTime">
-                      {(time) => (
-                        <DateTimeField
-                          {...days}
-                          label={m.events_field_ends_at()}
-                          timeLabel={m.events_field_end_time()}
-                          date={pickerProps(date)}
-                          time={pickerProps(time)}
-                          min={startDate}
-                          required
-                        />
-                      )}
-                    </form.Field>
-                  )}
-                </form.Field>
-                <div className="md:col-span-full">
-                  <form.Field name="timeZone">
-                    {(field) => (
-                      <TimeZoneField
-                        {...fieldProps(field)}
-                        label={m.events_field_time_zone()}
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        wallClock={startsAt}
-                        required
-                      />
+          <form.Field name="description">
+            {(field) => (
+              <TextAreaField
+                {...textFieldProps(field)}
+                label={m.events_field_description()}
+                placeholder={m.events_field_description_placeholder()}
+                maxLength={eventLimits.description}
+              />
+            )}
+          </form.Field>
+        </EventGroup>
+        <EventGroup group="when">
+          <form.Subscribe
+            selector={({ values: { startDate, startTime, endDate, timeZone } }) => ({
+              startDate,
+              // Noon stands in for a time that can't be read, so the offsets stay the start date's.
+              startsAt: `${startDate}T${readTime(startTime) ?? '12:00'}`,
+              endDate,
+              timeZone,
+            })}
+          >
+            {({ startDate, startsAt, endDate, timeZone }) => {
+              const days = {
+                range: { start: startDate, end: endDate },
+                today: Temporal.Now.plainDateISO(timeZone),
+              }
+              return (
+                <div className="grid items-start gap-4 md:grid-cols-2">
+                  <form.Field name="startDate">
+                    {(date) => (
+                      <form.Field name="startTime">
+                        {(time) => (
+                          <DateTimeField
+                            {...days}
+                            label={m.events_field_starts_at()}
+                            timeLabel={m.events_field_start_time()}
+                            hint={hasAgenda ? m.agenda_moves_hint() : m.events_field_times_hint()}
+                            date={{
+                              ...pickerProps(date),
+                              onChange: changeStartDate,
+                              onSettled: settleStartDate,
+                            }}
+                            time={pickerProps(time)}
+                            required
+                          />
+                        )}
+                      </form.Field>
                     )}
                   </form.Field>
+                  <form.Field name="endDate">
+                    {(date) => (
+                      <form.Field name="endTime">
+                        {(time) => (
+                          <DateTimeField
+                            {...days}
+                            label={m.events_field_ends_at()}
+                            timeLabel={m.events_field_end_time()}
+                            date={pickerProps(date)}
+                            time={pickerProps(time)}
+                            min={startDate}
+                            required
+                          />
+                        )}
+                      </form.Field>
+                    )}
+                  </form.Field>
+                  <div className="md:col-span-full">
+                    <form.Field name="timeZone">
+                      {(field) => (
+                        <TimeZoneField
+                          {...fieldProps(field)}
+                          label={m.events_field_time_zone()}
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                          wallClock={startsAt}
+                          required
+                        />
+                      )}
+                    </form.Field>
+                  </div>
                 </div>
-              </div>
-            )
-          }}
-        </form.Subscribe>
-      </EventCard>
-      <EventCard title={m.events_group_where()}>
-        <EventFields>
+              )
+            }}
+          </form.Subscribe>
+        </EventGroup>
+        <EventGroup group="where">
           <form.Field name="locationKind">
             {(field) => (
-              <Field {...fieldProps(field)} label={m.events_field_location()}>
-                {(control) => (
-                  <NativeSelect
-                    fullWidth
-                    onBlur={field.handleBlur}
-                    {...control}
-                    value={field.state.value}
-                    onChange={(e) =>
-                      field.handleChange(e.target.value === 'online' ? 'online' : 'in_person')
-                    }
-                  >
-                    <NativeSelectOption value="in_person">
-                      {m.events_location_in_person()}
-                    </NativeSelectOption>
-                    <NativeSelectOption value="online">
-                      {m.events_location_online()}
-                    </NativeSelectOption>
-                  </NativeSelect>
-                )}
-              </Field>
+              <ChoiceField
+                {...pickerProps(field)}
+                label={m.events_field_location()}
+                labelHidden
+                choices={[
+                  {
+                    value: 'in_person',
+                    label: (
+                      <>
+                        <Building2 aria-hidden />
+                        {m.events_location_in_person()}
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'online',
+                    label: (
+                      <>
+                        <Video aria-hidden />
+                        {m.events_location_online()}
+                      </>
+                    ),
+                  },
+                ]}
+              />
             )}
           </form.Field>
           <form.Subscribe selector={(state) => state.values.locationKind}>
@@ -423,141 +434,128 @@ export function EventForm({
                       <TextField
                         {...textFieldProps(field)}
                         label={m.events_field_venue_name()}
+                        placeholder={m.events_field_venue_name_placeholder()}
                         maxLength={eventLimits.venueName}
                         required
                       />
                     )}
                   </form.Field>
-                  <div className="md:col-span-full">
-                    <form.Field name="address">
-                      {(field) => (
-                        <TextAreaField
-                          {...textFieldProps(field)}
-                          label={m.events_field_address()}
-                          maxLength={eventLimits.address}
-                          required
-                        />
-                      )}
-                    </form.Field>
-                  </div>
-                </>
-              ) : (
-                <div className="md:col-span-2">
-                  <form.Field name="url">
+                  <form.Field name="address">
                     {(field) => (
-                      <TextField
+                      <TextAreaField
                         {...textFieldProps(field)}
-                        label={m.events_field_url()}
-                        type="url"
-                        maxLength={eventLimits.url}
+                        label={m.events_field_address()}
+                        placeholder={m.events_field_address_placeholder()}
+                        maxLength={eventLimits.address}
                         required
                       />
                     )}
                   </form.Field>
-                </div>
+                </>
+              ) : (
+                <form.Field name="url">
+                  {(field) => (
+                    <TextField
+                      {...textFieldProps(field)}
+                      label={m.events_field_url()}
+                      placeholder="https://"
+                      type="url"
+                      maxLength={eventLimits.url}
+                      required
+                    />
+                  )}
+                </form.Field>
               )
             }
           </form.Subscribe>
-        </EventFields>
-      </EventCard>
-      <EventCard title={m.events_section_tickets()}>
-        <EventFields>
+        </EventGroup>
+        <EventGroup group="tickets">
           <form.Field name="currency">
             {(field) => (
-              <Field
-                {...fieldProps(field)}
+              <ChoiceField
+                {...pickerProps(field)}
                 label={m.events_field_currency()}
                 hint={currencyLocked ? m.events_currency_locked_hint() : undefined}
-              >
-                {(control) => (
-                  <NativeSelect
-                    fullWidth
-                    onBlur={field.handleBlur}
-                    {...control}
-                    value={field.state.value || defaultCurrency}
-                    disabled={currencyLocked}
-                    onChange={(e) => {
-                      const chosen = currencies.find((code) => code === e.target.value)
-                      if (chosen) field.handleChange(chosen)
-                    }}
-                  >
-                    {currencies.map((code) => (
-                      <NativeSelectOption key={code} value={code}>
-                        {code}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                )}
-              </Field>
+                value={field.state.value || defaultCurrency}
+                disabled={currencyLocked}
+                choices={currencies.map((code) => ({
+                  value: code,
+                  label: (
+                    <>
+                      <span aria-hidden="true" className="text-base text-success">
+                        {currencySymbols[code]}
+                      </span>
+                      {code}
+                    </>
+                  ),
+                }))}
+              />
             )}
           </form.Field>
           {accountCurrency ? (
             <form.Subscribe selector={(state) => state.values.currency || defaultCurrency}>
               {(chosen) =>
                 chosen === accountCurrency ? null : (
-                  <div className="md:col-span-full">
-                    <Alert>
-                      <AlertDescription>
-                        {m.events_currency_fee_warning({
-                          account: accountCurrency,
-                          currency: chosen,
-                        })}
-                      </AlertDescription>
-                    </Alert>
-                  </div>
+                  <Alert>
+                    <AlertDescription>
+                      {m.events_currency_fee_warning({
+                        account: accountCurrency,
+                        currency: chosen,
+                      })}
+                    </AlertDescription>
+                  </Alert>
                 )
               }
             </form.Subscribe>
           ) : null}
-          <div className="md:col-span-full">
-            <form.Field name="namedTickets">
-              {(field) => (
-                <Label>
-                  <input
-                    type="checkbox"
-                    checked={field.state.value}
-                    onChange={(change) => field.handleChange(change.target.checked)}
-                  />
-                  {m.events_named_tickets()}
-                </Label>
-              )}
-            </form.Field>
-          </div>
-        </EventFields>
-      </EventCard>
-      {registeredCount > 0 ? (
-        <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
-          {(changed) =>
-            changed ? (
-              <Alert>
-                <AlertDescription>
-                  {m.events_attendees_notified({ count: registeredCount })}
-                </AlertDescription>
-              </Alert>
+          <form.Field name="namedTickets">
+            {(field) => (
+              <Label className="min-h-11 cursor-pointer justify-between gap-3">
+                {m.events_named_tickets()}
+                <Switch
+                  checked={field.state.value}
+                  onChange={(change) => field.handleChange(change.target.checked)}
+                />
+              </Label>
+            )}
+          </form.Field>
+        </EventGroup>
+        {registeredCount > 0 ? (
+          <form.Subscribe selector={(state) => changesTimeOrPlace(state.values, defaultValues)}>
+            {(changed) =>
+              changed ? (
+                <CardContent>
+                  <Alert>
+                    <AlertDescription>
+                      {m.events_attendees_notified({ count: registeredCount })}
+                    </AlertDescription>
+                  </Alert>
+                </CardContent>
+              ) : null
+            }
+          </form.Subscribe>
+        ) : null}
+        <form.Subscribe selector={(state) => state.errors}>
+          {([formError]) => {
+            const shown = error ?? formError
+            return shown ? (
+              <CardContent>
+                <Alert variant="destructive">
+                  <AlertDescription>{String(shown)}</AlertDescription>
+                </Alert>
+              </CardContent>
             ) : null
-          }
+          }}
         </form.Subscribe>
-      ) : null}
-      <form.Subscribe selector={(state) => state.errors}>
-        {([formError]) => {
-          const shown = error ?? formError
-          return shown ? (
-            <Alert variant="destructive">
-              <AlertDescription>{String(shown)}</AlertDescription>
-            </Alert>
-          ) : null
-        }}
-      </form.Subscribe>
-      <div className="grid sm:justify-start">
-        <Button type="submit" pending={writing} working={pending}>
-          {pending ? pendingLabel : submitLabel}
-        </Button>
-      </div>
+        <CardFooter className="gap-3 border-t">
+          {beside}
+          <div className="ml-auto grid max-sm:flex-1">
+            <Button type="submit" pending={writing} working={pending}>
+              {pending ? pendingLabel : submitLabel}
+            </Button>
+          </div>
+        </CardFooter>
+      </EventCard>
     </CheckedForm>
   )
-}
-
-/** A card's fields, three to a row on a wide screen. */
-function EventFields({ children }: { children: ReactNode }) {
-  return <div className="grid items-start gap-4 md:grid-cols-3">{children}</div>
 }

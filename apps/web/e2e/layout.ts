@@ -50,7 +50,9 @@ export async function focusIsVisible(page: Page, scope = 'body > header, body > 
     (scope) =>
       [...document.querySelectorAll('a[href], button, input, select, textarea')]
         .filter((control) => control.closest(scope))
-        .filter((control) => control.checkVisibility() && !control.matches(':disabled')),
+        .filter((control) => control.checkVisibility() && !control.matches(':disabled'))
+        // Tab stops only at the chosen radio button of a group.
+        .filter((control) => !control.matches('[type=radio]:not(:checked)')),
     scope,
   )
   const names = await controls.evaluate((list) =>

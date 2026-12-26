@@ -49,13 +49,15 @@ function TicketShape({
 
 /**
  * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
- * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date. It fills its container's width and scales with it.
+ * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date. A
+ * start that isn't known yet leaves its places marked. It fills its container's width and scales with it.
  */
 export function Ticket({
   look,
   orgName,
   ticketType,
   startsAt,
+  timeKnown = true,
   timeZone,
   bannerUrl = null,
   stamp = null,
@@ -65,7 +67,10 @@ export function Ticket({
   look: TicketLook
   orgName: string
   ticketType: string
-  startsAt: Date
+  /** Null while an Event's form holds no date. */
+  startsAt: Date | null
+  /** False while only the date of `startsAt` is known. */
+  timeKnown?: boolean
   timeZone: string
   /** Decorative here: whoever shows the ticket names the banner. */
   bannerUrl?: string | null
@@ -73,9 +78,9 @@ export function Ticket({
   attendeeName?: string
   quantity?: number
 }) {
-  const at = new Date(startsAt)
+  const at = startsAt && new Date(startsAt)
   const part = (options: Intl.DateTimeFormatOptions) =>
-    at.toLocaleString(getLocale(), { ...options, timeZone })
+    at?.toLocaleString(getLocale(), { ...options, timeZone })
   return (
     <div data-slot="ticket" data-look={look} className="@container relative">
       <TicketShape className="ticket-face" faded={stamp !== null} stub={<Barcode />}>
@@ -102,15 +107,28 @@ export function Ticket({
           <span
             className={`flex items-center ${bannerUrl ? 'gap-[5cqw]' : 'flex-col text-[min(53.24cqw,47cqh)]'}`}
           >
-            <span>{part({ day: 'numeric' })}</span>
-            <span>{part({ month: 'short' })}</span>
+            {at ? (
+              <>
+                <span>{part({ day: 'numeric' })}</span>
+                <span>{part({ month: 'short' })}</span>
+              </>
+            ) : (
+              <span className="opacity-25">?</span>
+            )}
           </span>
         </p>
         <p className={`${line} flex flex-wrap border-t pt-[3.6cqw] whitespace-nowrap`}>
           <span className="max-w-full truncate">
-            {attendeeName || `${part({ weekday: 'short' })} · ${part({ year: 'numeric' })}`}
+            {attendeeName ||
+              (at
+                ? `${part({ weekday: 'short' })} · ${part({ year: 'numeric' })}`
+                : m.ticket_date_unknown())}
           </span>
-          <span>{part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span>
+          <span>
+            {at && timeKnown
+              ? part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+              : m.ticket_time_unknown()}
+          </span>
         </p>
       </TicketShape>
       {stamp ? (

@@ -25,3 +25,10 @@ export const ticketTypeInput = z.object({
 })
 
 export type TicketTypeInput = z.output<typeof ticketTypeInput>
+
+/** The Ticket Type every new Event gets. */
+export const newEventTicketType = {
+  name: 'General admission',
+  priceCents: 0,
+  look: 'aurora',
+} as const satisfies Partial<TicketTypeInput>

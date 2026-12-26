@@ -229,10 +229,10 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
 
   await gotoHydrated(page, `${events}/${slug}/details`)
   await expect(page.getByLabel('Title')).toHaveValue(title)
-  await expect(page.getByLabel('Currency')).toBeDisabled()
-  await expect(page.getByLabel('Currency')).toHaveAccessibleDescription(
-    'Fixed once the Event has orders.',
-  )
+  const currency = page.getByRole('radiogroup', { name: 'Currency' })
+  for (const code of ['EUR', 'GBP', 'USD'])
+    await expect(currency.getByRole('radio', { name: code })).toBeDisabled()
+  await expect(currency).toHaveAccessibleDescription('Fixed once the Event has orders.')
   await capture('details')
 
   await gotoHydrated(page, `${events}/${slug}/attendees`)

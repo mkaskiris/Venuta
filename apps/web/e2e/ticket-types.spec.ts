@@ -289,14 +289,14 @@ test('with Stripe connected, an owner prices a Ticket Type, is warned about anot
   await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
   // The form shows the account's currency once Stripe answers, after the page loads.
   await page.waitForLoadState('networkidle')
-  const currency = page.getByLabel('Currency')
-  const accountCurrency = await currency.inputValue()
+  const currency = (code: string) => page.getByRole('radio', { name: code })
+  const accountCurrency = await page.locator('[name=currency]:checked').inputValue()
   const other = ['EUR', 'GBP', 'USD'].find((code) => code !== accountCurrency) ?? 'GBP'
-  await currency.selectOption(other)
+  await currency(other).check()
   await expect(warning).toContainText(`settles in ${other}`)
   await shot('currency-warning')
 
-  await currency.selectOption(accountCurrency)
+  await currency(accountCurrency).check()
   await expect(warning).toHaveCount(0)
   await page.getByLabel('Title').fill('Tech Summit')
   await fillEventTimes(page, { starts: '2099-05-20T09:00', ends: '2099-05-20T17:00' })

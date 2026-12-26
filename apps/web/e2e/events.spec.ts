@@ -8,7 +8,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
-import { eventCard } from './event-card'
+import { eventGroup } from './event-group'
 import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
@@ -26,13 +26,13 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await shot('no-events')
 
   await page.getByRole('link', { name: 'New Event' }).click()
-  await expect(eventCard(page, 'About').getByRole('textbox')).toHaveCount(3)
-  await expect(eventCard(page, 'When').getByLabel(/^(Starts|Ends|Time zone)$/)).toHaveCount(3)
-  await expect(eventCard(page, 'When').getByLabel(/^(Start|End) time$/)).toHaveCount(2)
-  await expect(eventCard(page, 'Where').getByLabel(/^(Location|Venue|Address)$/)).toHaveCount(3)
-  await expect(eventCard(page, 'Tickets').getByLabel(/^(Currency|Name every ticket)$/)).toHaveCount(
-    2,
-  )
+  await expect(eventGroup(page, 'About').getByRole('textbox')).toHaveCount(3)
+  await expect(eventGroup(page, 'When').getByLabel(/^(Starts|Ends|Time zone)$/)).toHaveCount(3)
+  await expect(eventGroup(page, 'When').getByLabel(/^(Start|End) time$/)).toHaveCount(2)
+  await expect(eventGroup(page, 'Where').getByLabel(/^(Location|Venue|Address)$/)).toHaveCount(3)
+  await expect(
+    eventGroup(page, 'Tickets').getByLabel(/^(Currency|Name every ticket)$/),
+  ).toHaveCount(2)
   await page.getByLabel('Title').fill('Tech Summit')
   await page.getByLabel('Category').fill('Conference')
   await page.getByLabel('Description').fill('Talks and workshops.')
@@ -42,7 +42,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await page.keyboard.press('Enter')
   await page.getByLabel('Venue').fill('Megaron')
   await page.getByLabel('Address').fill('Vasilissis Sofias, Athens')
-  await expect(page.getByLabel('Currency')).toHaveValue('EUR')
+  await expect(page.getByRole('radio', { name: 'EUR' })).toBeChecked()
   await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByText('Must be after the start')).toBeVisible()
   await shot('end-before-start')
@@ -63,24 +63,24 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByLabel('Time zone')).toHaveText('Athens GMT+3')
   await expect(page.getByLabel('Category')).toHaveValue('Conference')
   await expect(named).toBeChecked()
-  await expect(eventCard(page)).toHaveText([/^About/, /^When/, /^Where/, /^Tickets/])
+  await expect(eventGroup(page)).toHaveText([/^About/, /^When/, /^Where/, /^Tickets/])
   await shot('created')
   await named.uncheck()
   await page.getByLabel('Category').clear()
 
   await page.getByLabel('Title').fill('Tech Summit 2027')
-  await page.getByLabel('Location').selectOption('online')
+  await page.getByRole('radio', { name: 'Online' }).check()
   await page.getByLabel('Join link').fill('https://meet.example.com/summit')
-  await page.getByLabel('Currency').selectOption('GBP')
+  await page.getByRole('radio', { name: 'GBP' }).check()
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()
   await expect(page).toHaveURL(/\/events\/tech-summit-2027-[a-z2-9]{8}\/details$/)
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
-  await expect(page.getByLabel('Location')).toHaveValue('online')
+  await expect(page.getByRole('radio', { name: 'Online' })).toBeChecked()
   await expect(page.getByLabel('Join link')).toHaveValue('https://meet.example.com/summit')
-  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+  await expect(page.getByRole('radio', { name: 'GBP' })).toBeChecked()
   await expect(page.getByLabel('Category')).toHaveValue('')
   await expect(named).not.toBeChecked()
   await shot('edited')
@@ -125,8 +125,8 @@ test('an owner creates an Event with a Speaker and a Session on a phone by keybo
   await fitsViewport(page)
   await tabTo('End time')
   await keyboard.type('5pm')
-  await tabTo('Location')
-  await keyboard.type('Online')
+  await tabTo('In person')
+  await keyboard.press('ArrowRight')
   await tabTo('Join link')
   await keyboard.type('https://meet.example.com/summit')
   await tabTo('Name every ticket')
@@ -187,10 +187,10 @@ test('staff see an Event but cannot change it', async ({ page, request }) => {
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
-  await expect(eventCard(page, 'About')).toContainText('No description.')
-  await expect(eventCard(page, 'When')).toContainText('Europe/Athens')
-  await expect(eventCard(page, 'Where')).toContainText('Vasilissis Sofias, Athens')
-  await expect(eventCard(page, 'Tickets')).toContainText('EUR')
+  await expect(eventGroup(page, 'About')).toContainText('No description.')
+  await expect(eventGroup(page, 'When')).toContainText('Europe/Athens')
+  await expect(eventGroup(page, 'Where')).toContainText('Vasilissis Sofias, Athens')
+  await expect(eventGroup(page, 'Tickets')).toContainText('EUR')
   await shot('read-only')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/an-old-title-${shortCodeOf(slug)}`)
@@ -256,7 +256,7 @@ test('a new Event is saved in the currency its form shows', async ({ page }) => 
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/new`)
-  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+  await expect(page.getByRole('radio', { name: 'GBP' })).toBeChecked()
   await shot('currency-from-stripe')
   await page.getByLabel('Title').fill('Tech Summit')
   await fillEventTimes(page, { starts: '2099-05-20T09:00', ends: '2099-05-20T17:00' })
@@ -268,5 +268,5 @@ test('a new Event is saved in the currency its form shows', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await page.getByRole('link', { name: 'Event', exact: true }).click()
   await page.reload()
-  await expect(page.getByLabel('Currency')).toHaveValue('GBP')
+  await expect(page.getByRole('radio', { name: 'GBP' })).toBeChecked()
 })
