@@ -28,6 +28,7 @@ import { type StatusTarget, statusBefore } from './event-status.ts'
 import { quantityLimit } from './order-input.ts'
 import { canTakePayments } from './payment-account.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
+import { newEventTicketType } from './ticket-type-input.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
 const shortCodeTries = 5
@@ -37,9 +38,6 @@ const cancelTries = 5
 
 /** Checkouts expired at once, to stay well under Stripe's rate limit. */
 const expireBatch = 10
-
-/** The Ticket Type every new Event gets. */
-const generalAdmission = { name: 'General admission', priceCents: 0 }
 
 /** `input` as the stored columns. */
 function toValues({ location, ...rest }: ValidEventInput): events.EventValues {
@@ -151,7 +149,7 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
       db,
       orgId,
       { ...values, id: crypto.randomUUID(), shortCode },
-      { ...generalAdmission, id: crypto.randomUUID() },
+      { ...newEventTicketType, id: crypto.randomUUID() },
     )
     if (created) return toManagedEvent(created)
   }

@@ -134,7 +134,7 @@ test('an owner sees how much of the title and description is used while typing t
   await expect(count(page)).toHaveText('5 / 5,000')
   await page.getByLabel('Description').blur()
   await expect(count(page)).toHaveCount(0)
-  await page.getByLabel('Location').selectOption('online')
+  await page.getByRole('radio', { name: 'Online' }).check()
   await page.getByLabel('Join link').fill('https://meet.example.com')
   await expect(count(page)).toHaveCount(0)
 })

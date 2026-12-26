@@ -236,10 +236,7 @@ export async function eventWithFreeTicketTypes(
     await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })
   }
   for (const [slot, image] of Object.entries({ cover, banner })) {
-    if (!image) continue
-    const { version } = await getEvent(owner, org, slug)
-    const target = { orgSlug: org.slug, code: shortCodeOf(slug), version }
-    await owner.upload('event/setImage', { ...target, slot }, image)
+    if (image) await setEventImage(owner, org, slug, slot, image)
   }
   await publishEvent(owner, org, slug)
   return slug
@@ -293,6 +290,19 @@ function getEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
   })
+}
+
+/** `manager` sets the cover or banner of the Org's Event at URL segment `slug`. */
+export async function setEventImage(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  slot: string,
+  image: Uint8Array,
+) {
+  const { version } = await getEvent(manager, org, slug)
+  const target = { orgSlug: org.slug, code: shortCodeOf(slug), version }
+  await manager.upload('event/setImage', { ...target, slot }, image)
 }
 
 /** `manager` publishes the Org's Draft Event at URL segment `slug`. */

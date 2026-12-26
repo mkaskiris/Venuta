@@ -1,11 +1,15 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
-import { defaultCurrencyOf } from '@venuta/core/rules'
+import { defaultCurrencyOf, newEventTicketType } from '@venuta/core/rules'
+import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { canManageEvents } from '#/auth/roles'
 import { OrganizerPage, PageHeader } from '#/components/page-section'
+import { Button } from '#/components/ui/button'
+import { BackToEvents } from '#/modules/event/back-to-events'
 import { cacheEvent } from '#/modules/event/event.queries'
 import { EventForm, newEventValues, useEventForm } from '#/modules/event/event-form'
+import { BesideLiveTicket } from '#/modules/event/live-ticket'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { useAccountCurrency } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
@@ -27,6 +31,7 @@ function NewEvent() {
   const { orgSlug } = Route.useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const accountCurrency = useAccountCurrency(orgSlug)
   const create = useMutation(
     orpc.event.create.mutationOptions({
@@ -53,20 +58,32 @@ function NewEvent() {
 
   return (
     <OrganizerPage>
-      <PageHeader title={m.events_new_title()} description={m.events_new_description()} />
-      <div className="max-w-3xl">
+      <div>
+        <BackToEvents orgSlug={orgSlug} />
+        <PageHeader title={m.events_new_title()} description={m.events_new_description()} />
+      </div>
+      <BesideLiveTicket draft={draft} orgName={org.name} ticketType={newEventTicketType}>
         <EventForm
           draft={draft}
           accountCurrency={accountCurrency}
-          submitLabel={m.events_create()}
+          submitLabel={
+            <>
+              {m.events_create()}
+              <ArrowRight aria-hidden />
+            </>
+          }
           pendingLabel={m.events_creating()}
           pending={create.isPending}
           error={create.isError ? m.auth_something_wrong() : null}
+          beside={
+            <Button asChild variant="ghost" pending={create.isPending}>
+              <Link to="/orgs/$orgSlug/events" params={{ orgSlug }}>
+                {m.events_new_cancel()}
+              </Link>
+            </Button>
+          }
         />
-      </div>
-      <Link to="/orgs/$orgSlug/events" params={{ orgSlug }} className="block text-sm underline">
-        {m.events_back()}
-      </Link>
+      </BesideLiveTicket>
     </OrganizerPage>
   )
 }

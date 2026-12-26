@@ -1,16 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { StatusTarget } from '@venuta/core/rules'
-import {
-  ArrowLeft,
-  CalendarDays,
-  CircleX,
-  ExternalLink,
-  Eye,
-  MapPin,
-  Undo2,
-  Video,
-} from 'lucide-react'
+import { CalendarDays, CircleX, ExternalLink, Eye, MapPin, Undo2, Video } from 'lucide-react'
 import { type Ref, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -21,6 +12,7 @@ import { StatusText } from '#/components/ui/status-text'
 import { errorMessage } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
+import { BackToEvents } from './back-to-events'
 import { DateTile } from './date-tile'
 import { cacheEvent, invalidateEventSeats, ticketTypesQuery } from './event.queries'
 import { ConflictAlert, type EventWriter, hasEnded, isConflict } from './event-writer'
@@ -116,15 +108,7 @@ function EventIdentity({
   const { location } = event
   return (
     <div className="min-w-0 flex-1">
-      <Link
-        to="/orgs/$orgSlug/events"
-        params={{ orgSlug }}
-        aria-label={m.events_back()}
-        className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground"
-      >
-        <ArrowLeft aria-hidden className="size-4" />
-        {m.org_events_link()}
-      </Link>
+      <BackToEvents orgSlug={orgSlug} />
       <Headline size="compact" ref={titleRef} tabIndex={-1}>
         {event.title}
       </Headline>

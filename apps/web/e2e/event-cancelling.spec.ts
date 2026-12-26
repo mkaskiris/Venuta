@@ -100,7 +100,7 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await shot('published-event')
 
-  await page.getByLabel('Location').selectOption('online')
+  await page.getByRole('radio', { name: 'Online' }).check()
   await page.getByLabel('Join link').fill('https://meet.example.com/summit')
   await page.getByRole('button', { name: 'Save' }).click()
   const form = page.locator('form')
@@ -111,7 +111,7 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   ).toBeVisible()
   await shot('move-online-refused')
 
-  await page.getByLabel('Location').selectOption('in_person')
+  await page.getByRole('radio', { name: 'In person' }).check()
   await page.getByLabel('Title').fill('Tech Summit 2099')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Event saved.')).toBeVisible()

@@ -8,7 +8,7 @@ import {
   signedInPerson,
   signInPage,
 } from './arrange'
-import { eventCard } from './event-card'
+import { eventGroup } from './event-group'
 import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { emailTo } from './mailpit'
@@ -69,7 +69,7 @@ test('an owner sees an ended Event read-only, with no Save', async ({ page }) =>
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
   await expect(page.getByText("This Event has ended, so it can't be changed.")).toBeVisible()
-  await expect(eventCard(page)).toHaveText([/^About/, /^When/, /^Where/, /^Tickets/])
+  await expect(eventGroup(page)).toHaveText([/^About/, /^When/, /^Where/, /^Tickets/])
   await expect(page.getByText('Vasilissis Sofias, Athens')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await shot('ended-read-only')
