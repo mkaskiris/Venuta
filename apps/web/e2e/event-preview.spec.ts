@@ -111,6 +111,7 @@ test('staff preview a Draft with a cover, a banner and a paid ticket from any se
     '/speakers',
     '/agenda',
     '/tickets',
+    '/questions',
     '/attendees',
   ]) {
     await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}${section}`)

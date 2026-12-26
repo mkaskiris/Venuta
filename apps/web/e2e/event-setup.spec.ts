@@ -38,7 +38,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
     { name: /^Media Optional$/, path: '/media' },
     { name: /^Speakers Optional$/, path: '/speakers' },
     { name: /^Agenda Optional$/, path: '/agenda' },
-    { name: /^Tickets General admission · Free$/, path: '/tickets' },
+    { name: /^Ticket types General admission · Free$/, path: '/tickets' },
   ]
 
   await gotoHydrated(page, url)
@@ -66,7 +66,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
   await page.reload()
   await choose(page, 'Tech Summit', 'Move to Draft')
   await expect(ready(page)).toBeVisible()
-  await expect(row(page, /^Tickets General admission · Free$/)).toBeVisible()
+  await expect(row(page, /^Ticket types General admission · Free$/)).toBeVisible()
   await expect(publish(page)).toBeEnabled()
   await publish(page).hover()
   await shot('back-to-draft')
@@ -90,7 +90,7 @@ test('an admin with a cover, a banner and a paid Ticket Type is asked to review 
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}`)
   await expect(row(page, /^Media Cover added · Banner added Done$/)).toBeVisible()
-  await expect(row(page, /^Tickets General admission · €121\.00$/)).toBeVisible()
+  await expect(row(page, /^Ticket types General admission · €121\.00$/)).toBeVisible()
   await expect(review(page)).toBeVisible()
   await expect(ready(page)).toHaveCount(0)
   await publish(page).hover()
@@ -99,7 +99,7 @@ test('an admin with a cover, a banner and a paid Ticket Type is asked to review 
   await addTicketType(owner, org, slug, { name: 'V'.repeat(120), priceCents: 0, vatRateBp: 0 })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
-  const tickets = row(page, /^Tickets General admission · €121\.00 V{120} · Free$/)
+  const tickets = row(page, /^Ticket types General admission · €121\.00 V{120} · Free$/)
   await expect(tickets).toBeVisible()
   await fitsViewport(page)
   for (const link of await main(page).getByRole('listitem').getByRole('link').all()) {
@@ -152,7 +152,7 @@ test('an owner sees that an ended Draft cannot be published', async ({ page }) =
     await expect(page.getByText("This Event has ended, so it can't be published.")).toBeVisible()
     await expect(publish(page)).toHaveCount(0)
   }
-  await expect(row(page, /^Tickets General admission · Free$/)).toBeVisible()
+  await expect(row(page, /^Ticket types General admission · Free$/)).toBeVisible()
   await expect(ready(page)).toHaveCount(0)
   await expect(review(page)).toHaveCount(0)
   await shot('ended')
@@ -175,7 +175,7 @@ test('staff see a Draft’s setup, open its sections read-only and cannot publis
     { name: /^Media /, path: 'media', shows: notice },
     { name: /^Speakers /, path: 'speakers', shows: notice },
     { name: /^Agenda /, path: 'agenda', shows: notice },
-    { name: /^Tickets /, path: 'tickets', shows: page.getByText('0 taken') },
+    { name: /^Ticket types /, path: 'tickets', shows: page.getByText('0 taken') },
   ]) {
     await row(page, name).click()
     await expect(page).toHaveURL(new RegExp(`/${path}$`))

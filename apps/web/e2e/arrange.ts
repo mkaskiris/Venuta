@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
-import type { TicketLook } from '@venuta/core/rules'
+import type { QuestionPreset, TicketLook } from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import { newClientIp, setOwnClientIp } from './session'
@@ -692,6 +692,39 @@ export function addSession(
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     session,
+  })
+}
+
+/** `manager` adds the ready-made question `preset` to the Org's Event at URL segment `slug`. */
+export function addPresetQuestion(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  preset: QuestionPreset,
+) {
+  return manager.rpc<{ id: string; version: number }>('event/addPresetQuestion', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    preset,
+  })
+}
+
+/** Answers `questionId` with `text` on every ticket of its Event, straight in the app's database: no procedure takes answers yet. */
+export async function answerOnEveryTicket(questionId: string, text: string) {
+  const { registration, registrationAnswer, registrationQuestion } = schema
+  await inAppDb(async (db) => {
+    const tickets = await db
+      .select({
+        organizationId: registration.organizationId,
+        eventId: registration.eventId,
+        registrationId: registration.id,
+      })
+      .from(registration)
+      .innerJoin(registrationQuestion, eq(registrationQuestion.eventId, registration.eventId))
+      .where(eq(registrationQuestion.id, questionId))
+    await db
+      .insert(registrationAnswer)
+      .values(tickets.map((ticket) => ({ ...ticket, id: randomUUID(), questionId, text })))
   })
 }
 
