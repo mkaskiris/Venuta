@@ -5,6 +5,7 @@ import { type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rul
 import { Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { ReloadAlert } from '#/components/reload-alert'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -205,28 +206,20 @@ function OutdatedAlert({
   onReloaded,
 }: AgendaProps & { sessionId: string; onReloaded: (latest: Session | undefined) => void }) {
   const queryClient = useQueryClient()
-  const reload = useMutation({
-    mutationFn: async () => {
-      const code = event.shortCode
-      const sessions = await queryClient.fetchQuery({
-        ...sessionsQuery(orgSlug, code),
-        staleTime: 0,
-      })
-      // Read after the Sessions, so a Speaker they name and this lacks really was removed.
-      await queryClient.fetchQuery({ ...speakersQuery(orgSlug, code), staleTime: 0 })
-      return sessions
-    },
-    onSuccess: (sessions) => onReloaded(sessions.find(({ id }) => id === sessionId)),
-  })
   return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        <p>{reload.isError ? m.auth_something_wrong() : m.agenda_conflict()}</p>
-        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
-          {m.events_reload()}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <ReloadAlert
+      message={m.agenda_conflict()}
+      onReload={async () => {
+        const code = event.shortCode
+        const sessions = await queryClient.fetchQuery({
+          ...sessionsQuery(orgSlug, code),
+          staleTime: 0,
+        })
+        // Read after the Sessions, so a Speaker they name and this lacks really was removed.
+        await queryClient.fetchQuery({ ...speakersQuery(orgSlug, code), staleTime: 0 })
+        onReloaded(sessions.find(({ id }) => id === sessionId))
+      }}
+    />
   )
 }
 

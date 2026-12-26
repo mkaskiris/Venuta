@@ -3,6 +3,7 @@ import type { Attendee } from '@venuta/core'
 import { ticketAttendee } from '@venuta/core/rules'
 import { type ComponentProps, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { ReloadAlert } from '#/components/reload-alert'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -23,7 +24,6 @@ import {
   refreshSeats,
   ticketDetailsQuery,
 } from '#/modules/event/event.queries'
-import { TicketConflict } from '#/modules/event/ticket-conflict'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -282,7 +282,7 @@ function CorrectionForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      {conflict ? <TicketConflict reload={onReload} /> : null}
+      {conflict ? <ReloadAlert message={m.registration_conflict()} onReload={onReload} /> : null}
       <div className="flex gap-2">
         <Button type="submit" pending={save.isPending || conflict}>
           {save.isPending ? m.registration_ticket_saving() : m.registration_ticket_save()}

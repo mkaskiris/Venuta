@@ -12,7 +12,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
 const main = (page: Page) => page.getByRole('main')
@@ -220,6 +220,43 @@ test('an owner whose question or list another organizer changed loses nothing of
   await expect(main(page).getByRole('alert')).toContainText('This is the current list.')
   await expect(questions(page)).toHaveText([/^First save/, /^Job title/, /^Dietary needs/])
   await shot('order-refused')
+})
+
+test('a refetch under an open edit that removes its question keeps what is typed', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const { id: questionId } = await addPresetQuestion(owner, org, slug, 'company')
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+
+  await page.clock.install()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
+  await page.getByRole('button', { name: 'Edit Company' }).click()
+  await dialog.getByLabel('Question').fill('A long draft')
+  await addPresetQuestion(owner, org, slug, 'job_title')
+  await owner.rpc('event/removeQuestion', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    questionId,
+    version: 0,
+  })
+  await refocus(page, 'event/questions')
+  await expect(
+    page.getByRole('button', { name: 'Edit Job title', includeHidden: true }),
+  ).toBeAttached()
+  await expect(dialog.getByLabel('Question')).toHaveValue('A long draft')
+  await dialog.getByRole('button', { name: 'Save question' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(
+    'This question changed since you opened it.',
+  )
+  await expect(dialog.getByLabel('Question')).toHaveValue('A long draft')
+  await shot('draft-kept')
+  await dialog.getByRole('button', { name: 'Reload' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(questions(page)).toHaveText([/^Job title/])
 })
 
 test('an owner removes a question once told how many tickets lose their answer', async ({
