@@ -123,9 +123,8 @@ export function cacheSessions(
 
 /**
  * The Registrations for the Org's Event with short code `code`, newest first, those whose
- * Attendee or Buyer matches `search` when it isn't blank, with `attendance` only the
- * active seats checked in or not, and with `unanswered` only the active seats without an answer to
- * that question.
+ * Attendee or Buyer matches `search` when it isn't blank, and with `attendance` only the
+ * active seats checked in or not. `unanswered` is the question they left without an answer.
  */
 export function eventRegistrationsQuery(
   orgSlug: string,

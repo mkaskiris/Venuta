@@ -76,8 +76,8 @@ const presetNames: Record<QuestionPreset, () => string> = {
 }
 
 /**
- * What an Event asks about each ticket, and how many active ones answered. Every Member sees it;
- * owners and admins add, edit, move and remove questions unless `readOnly` says why not.
+ * What an Event asks about each ticket. Every Member sees it; owners and admins add, edit, move
+ * and remove questions unless `readOnly` says why not.
  */
 export function Questions({
   orgSlug,

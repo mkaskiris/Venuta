@@ -780,7 +780,6 @@ export const event = {
     return listed
   }),
 
-  /** How many active tickets answered each question of the Org's Event with short code `code`. Every Member reads it. */
   answerCounts: orgScopedWith({ code }).handler(async ({ context, input }) => {
     const counted = await countAnswers(context.getDb(), context.org.id, input.code)
     if (!counted) throw new ORPCError('NOT_FOUND')

@@ -22,7 +22,7 @@ export function listQuestions(db: Db, orgId: string, shortCode: string) {
   return questions.listOfEvent(db, orgId, shortCode)
 }
 
-/** How many active tickets answered each of the Event's questions, and picked each choice, most picked first. */
+/** Each choice most picked first. Callers check the reader may. */
 export async function countAnswers(db: Db, orgId: string, shortCode: string) {
   const [asked, counts] = await Promise.all([
     questions.listOfEvent(db, orgId, shortCode),
