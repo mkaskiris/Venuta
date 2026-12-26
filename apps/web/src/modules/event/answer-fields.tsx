@@ -36,6 +36,12 @@ export function toAnswers(questions: AskedQuestion[], drafts: AnswerDrafts): Tic
   })
 }
 
+export function toDrafts(answers: TicketAnswer[]): AnswerDrafts {
+  return Object.fromEntries(
+    answers.map(({ questionId, ...answer }) => [questionId, { ...blank, ...answer }]),
+  )
+}
+
 /** Asks one question. `id` is the control that takes the focus; `missing` says a required one is blank. */
 export function AnswerField({
   id,

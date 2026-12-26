@@ -65,6 +65,11 @@ export function closedToRegistration(
   return event.status !== 'published' || hasEnded(event, now)
 }
 
+/** Whether a ticket's name, email and answers are closed to its Buyer and its Attendee at `now`. */
+export function detailsClosed(event: Pick<events.EventDetails, 'status' | 'endsAt'>, now: Date) {
+  return closedToRegistration(event, now)
+}
+
 export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
 
 /**

@@ -303,8 +303,8 @@ describe('editing an unclaimed ticket', () => {
     attendee: Attendee,
   ) {
     return call(
-      event.editAttendee,
-      { code, registrationId: ticket.id, version: ticket.version, attendee },
+      event.editTicket,
+      { code, registrationId: ticket.id, version: ticket.version, attendee, answers: [] },
       { context },
     )
   }
@@ -923,8 +923,9 @@ describe('a checked-in ticket', () => {
     ticket: { id: string; version: number },
   ) {
     const attendee = { name: 'Max', email: 'max@example.com' }
-    const input = { code, registrationId: ticket.id, version: ticket.version, attendee }
-    return call(event.editAttendee, input, { context })
+    const { id: registrationId, version } = ticket
+    const input = { code, registrationId, version, attendee, answers: [] }
+    return call(event.editTicket, input, { context })
   }
 
   function cancelAsOrganizer(context: ORPCContext, org: PublishedOrg, registrationId: string) {

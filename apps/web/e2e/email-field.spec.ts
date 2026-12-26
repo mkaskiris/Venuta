@@ -62,7 +62,7 @@ test('a Buyer corrects the email of the Attendee they change', async ({ page, re
   const email = newEmail()
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
   const tickets = page.getByRole('region', { name: 'Tickets' })
-  const edit = tickets.getByRole('button', { name: /^Edit the attendee/ })
+  const edit = tickets.getByRole('button', { name: /^Edit the details/ })
   await edit.click()
   await correctsEmail(page, tickets, { submit: 'Save', email })
   await expect(tickets.getByLabel('Email')).toHaveCount(0)

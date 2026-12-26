@@ -290,8 +290,8 @@ describe('event.checkIn', () => {
     const stale = await seatOf(org.owner, org, 'Lin')
     const attendee = { name: 'Max', email: 'max@example.com' }
     await call(
-      event.editAttendee,
-      { code: org.code, registrationId: stale.id, version: stale.version, attendee },
+      event.editTicket,
+      { code: org.code, registrationId: stale.id, version: stale.version, attendee, answers: [] },
       { context: org.owner },
     )
     const before = await rowOf(org.owner, stale.id)
