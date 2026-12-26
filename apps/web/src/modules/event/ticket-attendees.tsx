@@ -114,10 +114,7 @@ export function useTicketAttendees(
   }
 }
 
-/**
- * The fields of one ticket: its Attendee's, unless null, then a question each. `problems` names those
- * to correct, a question by its id. `nameLater` lets the Attendee stay blank.
- */
+/** One ticket's fields. `problems` names those to correct; `nameLater` lets the Attendee stay blank. */
 export function TicketFields({
   attendee,
   questions,

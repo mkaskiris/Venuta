@@ -87,7 +87,6 @@ function toAnswer({ questionId, text, choiceIds }: RowOf<typeof answerFields>): 
   return text === null ? { questionId, choiceIds } : { questionId, text }
 }
 
-/** The answers of one ticket of the locked Event, in no order. */
 export async function listOfTicket(
   tx: EventTx,
   of: LockedEvent,

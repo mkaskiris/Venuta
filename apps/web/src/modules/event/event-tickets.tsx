@@ -202,7 +202,6 @@ function CancelTicket({ code, ticket }: { code: string; ticket: YourTicket }) {
   )
 }
 
-/** Names the questions a ticket leaves blank, and only the required ones stand out. */
 function Unanswered({
   questions,
   answers,
@@ -234,10 +233,7 @@ function Unanswered({
   )
 }
 
-/**
- * Changes a ticket's answers and, while nobody has claimed it, names or renames its Attendee, from
- * the version it opened with.
- */
+/** Changes a ticket's answers and, while it is unclaimed, its Attendee, from the version it opened with. */
 function DetailsForm({
   code,
   orderId,

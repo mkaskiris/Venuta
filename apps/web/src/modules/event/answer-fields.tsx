@@ -36,7 +36,6 @@ export function toAnswers(questions: AskedQuestion[], drafts: AnswerDrafts): Tic
   })
 }
 
-/** The drafts that `answers` were sent from. */
 export function toDrafts(answers: TicketAnswer[]): AnswerDrafts {
   return Object.fromEntries(
     answers.map(({ questionId, ...answer }) => [questionId, { ...blank, ...answer }]),

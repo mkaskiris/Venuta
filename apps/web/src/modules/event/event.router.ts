@@ -307,7 +307,6 @@ export const event = {
         code,
         registrationId: z.string(),
         version,
-        /** Left out, the ticket keeps the one it has, if any. */
         attendee: ticketAttendee.optional(),
         answers: ticketAnswers,
       }),
