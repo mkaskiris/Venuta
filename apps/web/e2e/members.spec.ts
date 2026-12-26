@@ -19,6 +19,15 @@ function memberRow(page: Page, email: string) {
   return page.getByRole('listitem').filter({ hasText: email })
 }
 
+/** The roles the page asks to give, in order. */
+function roleChangesOf(page: Page) {
+  const roles: string[] = []
+  page.on('request', (sent) => {
+    if (sent.url().endsWith('/update-member-role')) roles.push(sent.postDataJSON().role)
+  })
+  return roles
+}
+
 test("an owner changes a Member's role and removes them", async ({ page, request }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -133,10 +142,7 @@ test('an owner keeps their place by keyboard while changing a role, also when it
   await addMember(owner, org, await signedInPerson(request, 'Stacy Staff'), 'staff')
   const shot = screenshots(page)
   const url = '**/api/auth/organization/update-member-role'
-  const changes: string[] = []
-  page.on('request', (sent) => {
-    if (sent.url().endsWith('/update-member-role')) changes.push(sent.postDataJSON().role)
-  })
+  const changes = roleChangesOf(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/members`)
   const role = page.getByLabel('Role of Stacy Staff')
@@ -167,6 +173,56 @@ test('an owner keeps their place by keyboard while changing a role, also when it
   await expect(role).toBeFocused()
   expect(changes).toEqual(['admin', 'admin'])
   await shot('role-changed')
+
+  const demoted = page.waitForResponse('**/update-member-role')
+  await page.keyboard.press('ArrowDown')
+  await demoted
+  await expect(role).toBeEnabled()
+  await expect(role).toHaveValue('staff')
+  await expect(role).toBeFocused()
+  expect(changes).toEqual(['admin', 'admin', 'staff'])
+})
+
+test('an owner picks a role again after it was ignored while another change was saving', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  await addMember(owner, org, await signedInPerson(request, 'Stacy Staff'), 'staff')
+  // Its own browser context: a second sign-in on `request` would replace Stacy's cookies.
+  await addMember(owner, org, await signInPage(await browser.newPage(), 'Sam Staff'), 'staff')
+  const shot = screenshots(page)
+  const changes = roleChangesOf(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/members`)
+  const saving = page.getByLabel('Role of Stacy Staff')
+  const ignored = page.getByLabel('Role of Sam Staff')
+  await expect(saving).toHaveValue('staff')
+  const save = await holdRequest(page, '**/api/auth/organization/update-member-role')
+  await saving.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(ignored).toBeDisabled()
+  await ignored.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(ignored).toHaveValue('staff')
+  await shot('pick-ignored')
+  save()
+  await expect(saving).toHaveValue('admin')
+  await expect(ignored).toBeEnabled()
+  await expect(ignored).toHaveValue('staff')
+
+  await expect(ignored).toBeFocused()
+  expect(changes).toEqual(['admin'])
+  const sent = page.waitForResponse('**/update-member-role')
+  await page.keyboard.press('ArrowUp')
+  await sent
+  await expect(ignored).toBeEnabled()
+  await expect(ignored).toHaveValue('admin')
+  await expect(ignored).toBeFocused()
+  expect(changes).toEqual(['admin', 'admin'])
+  await shot('picked-again')
 })
 
 test('an owner keeps their place by keyboard while revoking invitations, also when it fails', async ({
@@ -273,6 +329,12 @@ test('a staff Member leaves the Org', async ({ page, request }) => {
   await expect(page.getByText('You are staff of this organization.')).toBeVisible()
   await shot('org-page')
 
+  // WebKit reports requests that the next page interrupts as errors.
+  const homeLoaded = Promise.all(
+    ['invitation/listMine', 'event/nextTicket'].map(async (query) =>
+      (await page.waitForResponse(`**/api/rpc/${query}*`)).finished(),
+    ),
+  )
   await page.getByRole('button', { name: 'Leave organization' }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect(
@@ -280,6 +342,7 @@ test('a staff Member leaves the Org', async ({ page, request }) => {
       .getByRole('navigation', { name: 'Your organizations' })
       .getByRole('link', { name: 'Acme' }),
   ).toHaveCount(0)
+  await homeLoaded
   await shot('left')
 
   await gotoHydrated(page, `/orgs/${org.slug}`)
