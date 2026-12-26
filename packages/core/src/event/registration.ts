@@ -724,7 +724,7 @@ type PublicEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
 /**
  * The Person's tickets for `event`. What they may change of one, answers included, is its `edit`.
- * Once details close, the same is its `closed`, to read. Null for what isn't theirs to see.
+ * Once details close, `closed` is what they may read of it. Null for what isn't theirs to see.
  */
 export async function listVisibleTickets(
   db: Db,
@@ -754,14 +754,12 @@ export async function listVisibleTickets(
         invoices.set(ticket.orderId, ticket.id)
       if (paidCents !== null && ticket.orderId)
         payments.set(ticket.orderId, refundedOrderOf({ amountCents: paidCents, refundedCents }))
+      const details = held && { ...held, answers: given?.get(ticket.id) ?? [] }
       // Its Attendee changes nothing but answers.
-      const details =
-        held && (!ticket.own || questions.length > 0)
-          ? { ...held, answers: given?.get(ticket.id) ?? [] }
-          : null
+      const editable = !closed && !ticket.checkedIn && (!ticket.own || questions.length > 0)
       return {
         ...ticket,
-        edit: closed || ticket.checkedIn ? null : details,
+        edit: editable ? details : null,
         closed: closed && details ? { email: details.email, answers: details.answers } : null,
       }
     },

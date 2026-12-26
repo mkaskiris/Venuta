@@ -301,8 +301,10 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     asksRestLater:
       step === 'details' &&
       tickets.some(({ questions }) => questions.length < event.questions.length),
-    /** Whether the form shows details that can, or once closed can't, be changed afterwards. */
-    asksDetails: step === 'details' && toFill.length > 0,
+    /** Whether to say until when details can change. Without questions, the Buyer's own never can. */
+    asksDetails:
+      step === 'details' &&
+      toFill.some(({ own }) => !own || event.questions.length > 0 || event.detailsClosed),
     /** The open ticket's Attendee, for its ticket in the stack. */
     shownAttendee:
       step === 'details' && attendees.openTicket
