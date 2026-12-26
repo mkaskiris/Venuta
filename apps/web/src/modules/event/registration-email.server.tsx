@@ -24,7 +24,7 @@ import {
 } from 'react-email'
 import { sender } from '#/lib/email-sender'
 import { calendarFile, placeOf, ticketsUrl } from '#/modules/event/calendar-file'
-import { formatInZone } from '#/modules/event/wall-clock'
+import { formatDay, formatInZone } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 function eventUrl(slug: string, baseUrl: string) {
@@ -214,12 +214,15 @@ export async function namedTicketEmail({
   to,
   event,
   buyer,
+  questions,
   baseUrl,
   ticket,
 }: {
   to: string
   event: Pick<RegisteredEvent, 'slug' | 'title' | 'startsAt' | 'timeZone'>
   buyer: string | null
+  /** Set while the guest has questions to answer, with the last day they can, if one is set. */
+  questions: { lastDay: string | null } | undefined
   baseUrl: string
   ticket: OrderTicket & { number: number; token: string | null }
 }): Promise<EmailMessage> {
@@ -245,6 +248,14 @@ export async function namedTicketEmail({
           <TicketCode code={code} />
           {buyer !== null ? <Text>{m.named_ticket_claim_hint()}</Text> : null}
         </>
+      ) : null}
+      {questions ? (
+        <Text>
+          {questions.lastDay === null
+            ? m.named_ticket_questions()
+            : m.named_ticket_questions_until({ day: formatDay(questions.lastDay, 'long') })}{' '}
+          <Link href={url}>{m.named_ticket_answer()}</Link>
+        </Text>
       ) : null}
       <Button href={url}>{m.registration_view_tickets()}</Button>
       <Text>{url}</Text>

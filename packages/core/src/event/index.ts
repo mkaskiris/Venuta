@@ -48,6 +48,7 @@ export {
   listTicketCodes,
   listVisibleTickets,
   type OrderTicket,
+  openQuestionsOf,
   orderEmailCodes,
   type RegisteredEvent,
   registerForEvent,

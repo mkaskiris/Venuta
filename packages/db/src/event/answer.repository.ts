@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import {
   type EventTx,
@@ -32,17 +32,16 @@ export type AskedQuestionRow = RowOf<typeof askedFields>
 
 const inOrder: SQL[] = [asc(registrationQuestion.position), asc(registrationQuestion.id)]
 
+const joinEventOfQuestion: SQL | undefined = and(
+  eq(event.id, registrationQuestion.eventId),
+  eq(event.organizationId, registrationQuestion.organizationId),
+)
+
 function listShown(db: Db, scope: SQL | undefined): Promise<AskedQuestionRow[]> {
   return db
     .select(askedFields)
     .from(registrationQuestion)
-    .innerJoin(
-      event,
-      and(
-        eq(event.id, registrationQuestion.eventId),
-        eq(event.organizationId, registrationQuestion.organizationId),
-      ),
-    )
+    .innerJoin(event, joinEventOfQuestion)
     .where(scope)
     .orderBy(...inOrder)
 }
@@ -130,6 +129,42 @@ export async function listOfPerson(
     byTicket.set(registrationId, [...(byTicket.get(registrationId) ?? []), toAnswer(row)])
   }
   return byTicket
+}
+
+const closingFields = {
+  status: event.status,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  detailsCloseDaysBefore: event.detailsCloseDaysBefore,
+} as const
+
+/** What decides when the Event's details close, if its Registration `id` left a question unanswered. */
+export async function findUnanswered(
+  db: Db,
+  ticket: { organizationId: string; eventId: string; id: string },
+): Promise<RowOf<typeof closingFields> | undefined> {
+  const [unanswered] = await db
+    .select(closingFields)
+    .from(registrationQuestion)
+    .innerJoin(event, joinEventOfQuestion)
+    .leftJoin(
+      registrationAnswer,
+      and(
+        eq(registrationAnswer.organizationId, registrationQuestion.organizationId),
+        eq(registrationAnswer.questionId, registrationQuestion.id),
+        eq(registrationAnswer.registrationId, ticket.id),
+      ),
+    )
+    .where(
+      and(
+        eq(registrationQuestion.organizationId, ticket.organizationId),
+        eq(registrationQuestion.eventId, ticket.eventId),
+        isNull(registrationAnswer.id),
+      ),
+    )
+    .limit(1)
+  return unanswered
 }
 
 const answeredFields = {
