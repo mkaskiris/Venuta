@@ -5,7 +5,7 @@ const file = new URL('../../venuta-mode/models.json', import.meta.url)
 const roles = JSON.parse(readFileSync(file, 'utf8'))
 const aliases = new Map([
   ['haiku', 'claude-haiku-5-5'],
-  ['sonnet', 'claude-sonnet-5-5'],
+  ['sonnet', 'claude-sonnet-5-6'],
   ['opus', 'claude-opus-5-6'],
   ['fable', 'claude-fable-5-2'],
 ])
