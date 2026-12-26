@@ -211,6 +211,13 @@ test('editing a Ticket Type keeps what is typed when it is changed, then deleted
   await expect(description).toHaveValue('Another draft.')
   await reload.scrollIntoViewIfNeeded()
   await shot('deleted-elsewhere')
+  await page.route('**/api/rpc/event/ticketTypes*', (route) => route.fulfill({ status: 500 }), {
+    times: 1,
+  })
+  await reload.click()
+  await expect(dialog.getByRole('alert')).toContainText('Something went wrong. Try again.')
+  await expect(description).toHaveValue('Another draft.')
+  await shot('reload-failed')
   await reload.click()
   await expect(dialog).toHaveCount(0)
   await expect(vip).toHaveCount(0)
