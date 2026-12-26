@@ -79,5 +79,3 @@ Briefly: what changed, gate results, verdict, and the next action as a question 
 Add one line suggesting `/venuta-retro` only when this closed the Project's last ticket, or a failure seen in an earlier job or session came up again.
 
 One ticket per thread: after the report, offer to launch the next ticket in a fresh T3 thread, briefed by pointers only (ticket id, base branch, the playbook).
-
-Guardrails: `AGENTS.md`, "Releases and guardrails". Tracker: [tracker.md](tracker.md).
