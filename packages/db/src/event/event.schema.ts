@@ -53,6 +53,8 @@ export const event = pgTable(
     currency: varchar('currency', { length: 3 }).notNull(),
     /** When the agenda became public; null while it is hidden. */
     agendaPublishedAt: timestamp('agenda_published_at', { withTimezone: true }),
+    /** How many days before the start day details close; null for when the Event ends. */
+    detailsCloseDaysBefore: integer('details_close_days_before'),
     /** Bumped by every update, so a write from an outdated copy is refused (docs/adr/0005). */
     version: integer('version')
       .notNull()
@@ -73,6 +75,7 @@ export const event = pgTable(
       sql`(${table.venueName} is not null and ${table.venueAddress} is not null and ${table.onlineUrl} is null)
         or (${table.onlineUrl} is not null and ${table.venueName} is null and ${table.venueAddress} is null)`,
     ),
+    check('event_details_close_days_before', sql`${table.detailsCloseDaysBefore} between 1 and 90`),
     check('event_status', sql`${table.status} in ('draft', 'published', 'cancelled')`),
   ],
 )
@@ -218,6 +221,12 @@ export const registration = pgTable(
       columns: [table.organizationId, table.eventId, table.orderId],
       foreignColumns: [order.organizationId, order.eventId, order.id],
     }).onDelete('cascade'),
+    // Target of registration_answer's foreign key, which keeps an answer in its ticket's Event.
+    unique('registration_org_id_event_id_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.id,
+    ),
     // Pending and active rows: a cancelled Registration stays in the attendee list.
     uniqueIndex('registration_event_id_person_id_active_unique')
       .on(table.eventId, table.personId)
@@ -430,5 +439,133 @@ export const sessionSpeaker = pgTable(
       foreignColumns: [eventSpeaker.organizationId, eventSpeaker.eventId, eventSpeaker.id],
     }).onDelete('cascade'),
     index('session_speaker_event_speaker_id_idx').on(table.eventSpeakerId),
+  ],
+)
+
+export const registrationQuestion = pgTable(
+  'registration_question',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    label: text('label').notNull(),
+    type: text('type', { enum: ['short_text', 'pick_one', 'pick_several'] }).notNull(),
+    /** The ready-made question it started as; null for the organizer's own. */
+    preset: text('preset', { enum: ['company', 'job_title', 'dietary', 'accessibility'] }),
+    /** When it became required; null while it is optional. */
+    requiredSince: timestamp('required_since', { withTimezone: true }),
+    position: integer('position').notNull(),
+    /** Bumped by an edit of it or its choices, not `$onUpdate`: reordering mustn't refuse an edit. */
+    version: integer('version').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
+    unique('registration_question_org_id_event_id_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.id,
+    ),
+    unique('registration_question_event_id_preset_unique').on(table.eventId, table.preset),
+    check(
+      'registration_question_type',
+      sql`${table.type} in ('short_text', 'pick_one', 'pick_several')`,
+    ),
+    check(
+      'registration_question_preset',
+      sql`${table.preset} in ('company', 'job_title', 'dietary', 'accessibility')`,
+    ),
+  ],
+)
+
+export const registrationQuestionChoice = pgTable(
+  'registration_question_choice',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    questionId: text('question_id').notNull(),
+    label: text('label').notNull(),
+    position: integer('position').notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    // Both named: the default names pass Postgres's 63-character limit.
+    foreignKey({
+      name: 'registration_question_choice_org_id_event_id_question_id_fk',
+      columns: [table.organizationId, table.eventId, table.questionId],
+      foreignColumns: [
+        registrationQuestion.organizationId,
+        registrationQuestion.eventId,
+        registrationQuestion.id,
+      ],
+    }).onDelete('cascade'),
+    unique('registration_question_choice_org_event_question_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.questionId,
+      table.id,
+    ),
+  ],
+)
+
+/** No row while unanswered. `core` checks that the rows fit the question's type. */
+export const registrationAnswer = pgTable(
+  'registration_answer',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    registrationId: text('registration_id').notNull(),
+    questionId: text('question_id').notNull(),
+    choiceId: text('choice_id'),
+    text: text('text'),
+    ...timestamps,
+  },
+  (table) => [
+    // All named: the default names pass Postgres's 63-character limit.
+    foreignKey({
+      name: 'registration_answer_org_id_event_id_registration_id_fk',
+      columns: [table.organizationId, table.eventId, table.registrationId],
+      foreignColumns: [registration.organizationId, registration.eventId, registration.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'registration_answer_org_id_event_id_question_id_fk',
+      columns: [table.organizationId, table.eventId, table.questionId],
+      foreignColumns: [
+        registrationQuestion.organizationId,
+        registrationQuestion.eventId,
+        registrationQuestion.id,
+      ],
+    }).onDelete('cascade'),
+    // No action, not restrict: it is checked after the cascades, so deleting the question
+    // still removes both, while a picked choice can't be deleted alone.
+    foreignKey({
+      name: 'registration_answer_org_id_event_id_question_id_choice_id_fk',
+      columns: [table.organizationId, table.eventId, table.questionId, table.choiceId],
+      foreignColumns: [
+        registrationQuestionChoice.organizationId,
+        registrationQuestionChoice.eventId,
+        registrationQuestionChoice.questionId,
+        registrationQuestionChoice.id,
+      ],
+    }),
+    unique('registration_answer_registration_question_choice_unique')
+      .on(table.registrationId, table.questionId, table.choiceId)
+      .nullsNotDistinct(),
+    index('registration_answer_question_id_choice_id_idx').on(table.questionId, table.choiceId),
+    check(
+      'registration_answer_choice_or_text',
+      sql`num_nonnulls(${table.choiceId}, ${table.text}) = 1 and ${table.text} is distinct from ''`,
+    ),
   ],
 )

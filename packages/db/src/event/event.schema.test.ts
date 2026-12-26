@@ -437,28 +437,30 @@ const agendaTables = {
   ],
 }
 
-async function describeTables(db: Db) {
-  const columns = await db.$client.query<{ definition: string }>(`
-    select concat_ws(' ', table_name, column_name, data_type,
+/** The whole of each of `tables`, plus the `added` columns and constraints of tables that already existed. */
+async function describeTables(db: Db, tables: string[], added: string[]) {
+  const columns = await db.$client.query<{ definition: string }>(
+    `select concat_ws(' ', table_name, column_name, data_type,
       case is_nullable when 'YES' then 'null' else 'not null' end,
       'default ' || column_default) as definition
     from information_schema.columns
-    where table_schema = 'public'
-      and (table_name in ('event_speaker', 'agenda_session', 'session_speaker')
-        or column_name = 'agenda_published_at')
-  `)
-  const constraints = await db.$client.query<{ definition: string }>(`
-    select conrelid::regclass || ' ' || pg_get_constraintdef(oid) as definition
+    where table_schema = 'public' and (table_name = any($1) or column_name = any($2))`,
+    [tables, added],
+  )
+  const constraints = await db.$client.query<{ definition: string }>(
+    `select conrelid::regclass || ' ' || pg_get_constraintdef(oid) as definition
     from pg_constraint
     where contype in ('p', 'u', 'f', 'c')
-      and conrelid in ('event_speaker'::regclass, 'agenda_session'::regclass, 'session_speaker'::regclass)
-  `)
-  const indexes = await db.$client.query<{ definition: string }>(`
-    select indrelid::regclass || ' ' || substring(pg_get_indexdef(indexrelid) from 'USING.*') as definition
+      and (conrelid = any($1::regclass[]) or conname = any($2))`,
+    [tables, added],
+  )
+  const indexes = await db.$client.query<{ definition: string }>(
+    `select indrelid::regclass || ' ' || substring(pg_get_indexdef(indexrelid) from 'USING.*') as definition
     from pg_index
-    where indrelid in ('event_speaker'::regclass, 'agenda_session'::regclass, 'session_speaker'::regclass)
-      and not exists (select 1 from pg_constraint where conindid = indexrelid and contype in ('p', 'u'))
-  `)
+    where indrelid = any($1::regclass[])
+      and not exists (select 1 from pg_constraint where conindid = indexrelid and contype in ('p', 'u'))`,
+    [tables],
+  )
   const definitions = (result: { rows: { definition: string }[] }) =>
     result.rows.map((row) => row.definition).sort()
   return {
@@ -481,7 +483,13 @@ describe('Speakers and Sessions', () => {
       if (seeded) await db.$client.query(eventFixture)
       await applyMigrations(db, agendaMigration, agendaMigration + 1)
 
-      expect(await describeTables(db)).toEqual(agendaTables)
+      expect(
+        await describeTables(
+          db,
+          ['event_speaker', 'agenda_session', 'session_speaker'],
+          ['agenda_published_at'],
+        ),
+      ).toEqual(agendaTables)
       const events = await db.$client.query(`select id, agenda_published_at from event`)
       expect(events.rows).toEqual(seeded ? [{ id: 'event', agenda_published_at: null }] : [])
     } finally {
@@ -585,5 +593,340 @@ describe('Speakers and Sessions', () => {
       where s.org_id = 'org' and s.id = 'panel'
     `)
     expect(rows).toEqual([{ id: 'panel', event_speaker_id: 'staying' }])
+  })
+})
+
+const questionTables = {
+  columns: [
+    'event details_close_days_before integer null',
+    'registration_answer choice_id text null',
+    'registration_answer created_at timestamp with time zone not null default now()',
+    'registration_answer event_id text not null',
+    'registration_answer id text not null',
+    'registration_answer org_id text not null',
+    'registration_answer question_id text not null',
+    'registration_answer registration_id text not null',
+    'registration_answer text text null',
+    'registration_answer updated_at timestamp with time zone not null default now()',
+    'registration_question created_at timestamp with time zone not null default now()',
+    'registration_question event_id text not null',
+    'registration_question id text not null',
+    'registration_question label text not null',
+    'registration_question org_id text not null',
+    'registration_question position integer not null',
+    'registration_question preset text null',
+    'registration_question required_since timestamp with time zone null',
+    'registration_question type text not null',
+    'registration_question updated_at timestamp with time zone not null default now()',
+    'registration_question version integer not null default 0',
+    'registration_question_choice created_at timestamp with time zone not null default now()',
+    'registration_question_choice event_id text not null',
+    'registration_question_choice id text not null',
+    'registration_question_choice label text not null',
+    'registration_question_choice org_id text not null',
+    'registration_question_choice position integer not null',
+    'registration_question_choice question_id text not null',
+    'registration_question_choice updated_at timestamp with time zone not null default now()',
+  ],
+  constraints: [
+    'event CHECK (((details_close_days_before >= 1) AND (details_close_days_before <= 90)))',
+    'registration UNIQUE (org_id, event_id, id)',
+    "registration_answer CHECK (((num_nonnulls(choice_id, text) = 1) AND (text IS DISTINCT FROM ''::text)))",
+    'registration_answer FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'registration_answer FOREIGN KEY (org_id, event_id, question_id) REFERENCES registration_question(org_id, event_id, id) ON DELETE CASCADE',
+    'registration_answer FOREIGN KEY (org_id, event_id, question_id, choice_id) REFERENCES registration_question_choice(org_id, event_id, question_id, id)',
+    'registration_answer FOREIGN KEY (org_id, event_id, registration_id) REFERENCES registration(org_id, event_id, id) ON DELETE CASCADE',
+    'registration_answer PRIMARY KEY (id)',
+    'registration_answer UNIQUE NULLS NOT DISTINCT (registration_id, question_id, choice_id)',
+    "registration_question CHECK ((preset = ANY (ARRAY['company'::text, 'job_title'::text, 'dietary'::text, 'accessibility'::text])))",
+    "registration_question CHECK ((type = ANY (ARRAY['short_text'::text, 'pick_one'::text, 'pick_several'::text])))",
+    'registration_question FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'registration_question FOREIGN KEY (org_id, event_id) REFERENCES event(org_id, id) ON DELETE CASCADE',
+    'registration_question PRIMARY KEY (id)',
+    'registration_question UNIQUE (event_id, preset)',
+    'registration_question UNIQUE (org_id, event_id, id)',
+    'registration_question_choice FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'registration_question_choice FOREIGN KEY (org_id, event_id, question_id) REFERENCES registration_question(org_id, event_id, id) ON DELETE CASCADE',
+    'registration_question_choice PRIMARY KEY (id)',
+    'registration_question_choice UNIQUE (org_id, event_id, question_id, id)',
+  ],
+  indexes: ['registration_answer USING btree (question_id, choice_id)'],
+}
+
+describe('Registration questions', () => {
+  it('get exactly their tables on a database that already holds a Registration', async () => {
+    const upgrade = await createEmptyTestDatabase()
+    const db = createDb(upgrade.url)
+    try {
+      const questionMigration = 27
+      await applyMigrations(db, 0, questionMigration)
+      await db.$client.query(eventFixture)
+      await db.$client.query(`
+        insert into registration (id, org_id, event_id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
+        values ('old', 'org', 'event', 'tt', 'order', 0, 0, 0)
+      `)
+      await applyMigrations(db, questionMigration, questionMigration + 1)
+
+      expect(
+        await describeTables(
+          db,
+          ['registration_question', 'registration_question_choice', 'registration_answer'],
+          [
+            'details_close_days_before',
+            'event_details_close_days_before',
+            'registration_org_id_event_id_id_unique',
+          ],
+        ),
+      ).toEqual(questionTables)
+      const { rows } = await db.$client.query(`
+        select r.id, e.details_close_days_before from registration r join event e on e.id = r.event_id
+      `)
+      expect(rows).toEqual([{ id: 'old', details_close_days_before: null }])
+    } finally {
+      await db.$client.end()
+      await upgrade.drop()
+    }
+  })
+
+  /**
+   * An Event with a ticket `<id>-ticket`, a short text question `<id>-text` and a
+   * pick several `<id>-pick` with the choices `<id>-a` and `<id>-b`.
+   */
+  async function insertEvent(id: string, orgId = 'org') {
+    const values = (...suffixes: string[]) => [orgId, id, ...suffixes.map((s) => `${id}-${s}`)]
+    await pool.query(
+      `insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+        values ($2, $1, 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+          'Europe/Athens', 'https://example.com/join', $3, 'EUR')`,
+      [orgId, id, `q${String(next++).padStart(7, '0')}`],
+    )
+    await pool.query(
+      `insert into ticket_type (id, org_id, event_id, name) values ($3, $1, $2, 'General')`,
+      values('tt'),
+    )
+    await pool.query(
+      `insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+        values ($3, $1, $2, 'ada', 0, 'EUR', 'completed')`,
+      values('order'),
+    )
+    await pool.query(
+      `insert into registration
+        (org_id, event_id, id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
+        values ($1, $2, $3, $4, $5, 0, 0, 0)`,
+      values('ticket', 'tt', 'order'),
+    )
+    await pool.query(
+      `insert into registration_question (org_id, event_id, id, label, type, position)
+        values ($1, $2, $3, 'Allergies', 'short_text', 0), ($1, $2, $4, 'Workshops', 'pick_several', 1)`,
+      values('text', 'pick'),
+    )
+    await pool.query(
+      `insert into registration_question_choice (org_id, event_id, question_id, id, label, position)
+        values ($1, $2, $3, $4, 'Morning', 0), ($1, $2, $3, $5, 'Afternoon', 1)`,
+      values('pick', 'a', 'b'),
+    )
+  }
+
+  interface Answer {
+    org?: string
+    event?: string
+    ticket?: string
+    question: string
+    choice?: string
+    text?: string
+  }
+
+  function insertAnswer({ org = 'org', event = 'asks', ...answer }: Answer) {
+    return pool.query(
+      `insert into registration_answer (id, org_id, event_id, registration_id, question_id, choice_id, text)
+        values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        `answer-${next++}`,
+        org,
+        event,
+        answer.ticket ?? `${event}-ticket`,
+        answer.question,
+        answer.choice ?? null,
+        answer.text ?? null,
+      ],
+    )
+  }
+
+  async function questionIdsIn(
+    table: 'registration_question_choice' | 'registration_answer',
+    eventId: string,
+  ) {
+    const { rows } = await pool.query<{ question_id: string }>(
+      `select question_id from ${table} where event_id = $1 order by question_id`,
+      [eventId],
+    )
+    return rows.map((row) => row.question_id)
+  }
+
+  beforeAll(async () => {
+    await pool.query(`
+      insert into organization (id, name, slug, support_email)
+        values ('rival', 'Rival', 'rival', 'help@rival.example')
+    `)
+    await insertEvent('asks')
+    await insertEvent('sibling')
+    await insertEvent('foreign', 'rival')
+  })
+
+  it('take several choices from one ticket but each only once, and one text', async () => {
+    await insertEvent('once')
+    const pick = (choice: string) =>
+      insertAnswer({ event: 'once', question: 'once-pick', choice: `once-${choice}` })
+    const write = (text: string) => insertAnswer({ event: 'once', question: 'once-text', text })
+    await pick('a')
+    await pick('b')
+    await write('Nuts')
+
+    for (const again of [() => pick('a'), () => write('Shellfish')]) {
+      await expect(again()).rejects.toMatchObject({
+        code: '23505',
+        constraint: 'registration_answer_registration_question_choice_unique',
+      })
+    }
+  })
+
+  it.each<[string, Pick<Answer, 'choice' | 'text'>]>([
+    ['both a choice and a text', { choice: 'asks-a', text: 'Morning' }],
+    ['neither a choice nor a text', {}],
+    ['an empty text', { text: '' }],
+    ['a choice and an empty text', { choice: 'asks-a', text: '' }],
+  ])('refuse an answer with %s', async (_case, values) => {
+    await expect(insertAnswer({ question: 'asks-pick', ...values })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'registration_answer_choice_or_text',
+    })
+  })
+
+  it.each<[string, Answer, string]>([
+    [
+      'a ticket of another Event',
+      { ticket: 'sibling-ticket', question: 'asks-text', text: 'x' },
+      'registration_id',
+    ],
+    [
+      'a ticket of another Org',
+      { ticket: 'foreign-ticket', question: 'asks-text', text: 'x' },
+      'registration_id',
+    ],
+    ['a question of another Event', { question: 'sibling-text', text: 'x' }, 'question_id'],
+    ['a question of another Org', { question: 'foreign-text', text: 'x' }, 'question_id'],
+    [
+      'a choice of another Event',
+      { question: 'asks-pick', choice: 'sibling-a' },
+      'question_id_choice_id',
+    ],
+    [
+      'a choice of another Org',
+      { question: 'asks-pick', choice: 'foreign-a' },
+      'question_id_choice_id',
+    ],
+    [
+      'a choice of another question',
+      { question: 'asks-text', choice: 'asks-a' },
+      'question_id_choice_id',
+    ],
+  ])('refuse an answer pointing at %s', async (_case, answer, columns) => {
+    await expect(insertAnswer(answer)).rejects.toMatchObject({
+      code: '23503',
+      constraint: `registration_answer_org_id_event_id_${columns}_fk`,
+    })
+  })
+
+  it('refuse an answer filed under another Org than its ticket’s', async () => {
+    await expect(
+      insertAnswer({ org: 'rival', question: 'asks-text', text: 'x' }),
+    ).rejects.toMatchObject({ code: '23503' })
+  })
+
+  it('keep a picked choice until their whole question goes, with its choices and answers', async () => {
+    await insertEvent('removal')
+    await insertAnswer({ event: 'removal', question: 'removal-pick', choice: 'removal-a' })
+    await insertAnswer({ event: 'removal', question: 'removal-text', text: 'Nuts' })
+    const deleteChoice = (id: string) =>
+      pool.query(`delete from registration_question_choice where org_id = 'org' and id = $1`, [id])
+
+    await expect(deleteChoice('removal-a')).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'registration_answer_org_id_event_id_question_id_choice_id_fk',
+    })
+    await deleteChoice('removal-b')
+    expect(await questionIdsIn('registration_question_choice', 'removal')).toEqual(['removal-pick'])
+
+    await pool.query(
+      `delete from registration_question where org_id = 'org' and id = 'removal-pick'`,
+    )
+    expect(await questionIdsIn('registration_question_choice', 'removal')).toEqual([])
+    expect(await questionIdsIn('registration_answer', 'removal')).toEqual(['removal-text'])
+  })
+
+  it.each([
+    ['ticket', 'registration', 'gone-1', 'gone-1-ticket'],
+    ['Event', 'event', 'gone-2', 'gone-2'],
+    ['Org', 'organization', 'gone-3', 'gone-3-org'],
+  ])('lose their answers when the %s is deleted', async (_case, table, event, id) => {
+    const org = `${event}-org`
+    await pool.query(
+      `insert into organization (id, name, slug, support_email) values ($1, 'Gone', $1, 'help@gone.example')`,
+      [org],
+    )
+    await insertEvent(event, org)
+    await insertAnswer({ org, event, question: `${event}-pick`, choice: `${event}-a` })
+    await insertAnswer({ org, event, question: `${event}-text`, text: 'Nuts' })
+
+    await pool.query(`delete from ${table} where id = $1`, [id])
+
+    expect(await questionIdsIn('registration_answer', event)).toEqual([])
+  })
+
+  const insertQuestion = (values: { event?: string; type?: string; preset?: string | null }) =>
+    pool.query(
+      `insert into registration_question (id, org_id, event_id, label, type, preset, position)
+        values ($1, 'org', $2, 'Company', $3, $4, 0)`,
+      [
+        `question-${next++}`,
+        values.event ?? 'asks',
+        values.type ?? 'short_text',
+        values.preset ?? null,
+      ],
+    )
+
+  it('allow a ready-made question once per Event, and any number of the organizer’s own', async () => {
+    await insertQuestion({ preset: 'company' })
+    await expect(insertQuestion({ preset: 'company' })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'registration_question_event_id_preset_unique',
+    })
+    await insertQuestion({ preset: 'company', event: 'sibling' })
+    await insertQuestion({ preset: null })
+    await insertQuestion({ preset: null })
+  })
+
+  it.each([
+    ['type', { type: 'long_text' }, 'registration_question_type'],
+    ['preset', { preset: 'age' }, 'registration_question_preset'],
+  ])('refuse an unknown %s', async (_case, values, constraint) => {
+    await expect(insertQuestion(values)).rejects.toMatchObject({ code: '23514', constraint })
+  })
+
+  const setClosingDays = (days: number | null) =>
+    pool.query(
+      `update event set details_close_days_before = $1 where org_id = 'org' and id = 'asks'`,
+      [days],
+    )
+
+  it.each([null, 1, 90])('may close details %s days before the Event', async (days) => {
+    await expect(setClosingDays(days)).resolves.toMatchObject({ rowCount: 1 })
+  })
+
+  it.each([0, 91])('can’t close details %i days before the Event', async (days) => {
+    await expect(setClosingDays(days)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'event_details_close_days_before',
+    })
   })
 })
