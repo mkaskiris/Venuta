@@ -53,7 +53,7 @@ test('an owner adds, edits and removes Speakers of a Draft, and its preview and 
 
   await page.getByRole('button', { name: 'Add Speaker' }).click()
   await dialog.getByRole('button', { name: 'Save Speaker' }).click()
-  await expect(dialog.getByText('Enter a name of up to 120 characters.')).toBeVisible()
+  await expect(dialog.getByText('Add a name')).toBeVisible()
   await dialog.getByLabel('Name').fill('Grace Hopper')
   await dialog.getByRole('button', { name: 'Save Speaker' }).click()
   await expect(dialog).toHaveCount(0)

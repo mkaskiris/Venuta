@@ -75,7 +75,7 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
     setOutcome(null)
     try {
       const updated = await client.profile.update(
-        changedFields(data, {
+        changedFields(Object.fromEntries(data), {
           name: saved.name,
           headline: saved.headline,
           company: saved.company,
@@ -152,7 +152,7 @@ function ProfileEditor({ profile }: { profile: Awaited<ReturnType<typeof client.
         {outcome === 'saved' ? (
           <output className="text-sm font-semibold text-success">{m.profile_saved()}</output>
         ) : null}
-        <Button type="submit" size="lg" pending={pending}>
+        <Button type="submit" size="lg" working={pending}>
           {pending ? m.profile_saving() : m.profile_save()}
         </Button>
       </form>

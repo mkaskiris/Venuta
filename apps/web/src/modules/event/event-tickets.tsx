@@ -373,6 +373,7 @@ function DetailsForm({
           questions={questions}
           drafts={drafts}
           problems={checked ? problems : []}
+          mustAnswer={clearedAnswers(questions, before, [])}
           nameLater={nameLater}
           pending={save.isPending}
           fieldId={fieldId}
@@ -400,7 +401,7 @@ function DetailsForm({
         />
       ) : null}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" pending={save.isPending || conflict}>
+        <Button type="submit" size="sm" pending={conflict} working={save.isPending}>
           {save.isPending ? m.registration_ticket_saving() : m.registration_ticket_save()}
         </Button>
         <Button type="button" variant="ghost" size="sm" pending={save.isPending} onClick={onClose}>

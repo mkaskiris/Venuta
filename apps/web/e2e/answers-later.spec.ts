@@ -66,6 +66,9 @@ test('a Buyer answers for an unnamed ticket later, without naming it', async ({
   await shot('organizer-needs')
 
   await edit.click()
+  // Only a question already answered can't be left blank.
+  await expect(ticket.getByLabel('Company')).toHaveAttribute('required')
+  await expect(ticket.getByLabel('Job title')).not.toHaveAttribute('required')
   await ticket.getByLabel('Company').fill('')
   await ticket.getByLabel('Vegan').check()
   await save.click()

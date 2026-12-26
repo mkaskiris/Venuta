@@ -14,10 +14,12 @@ import {
 import { Plus, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { CharacterCount } from '#/components/character-count'
+import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { MoveButtons } from '#/components/move-buttons'
 import { ReloadAlert } from '#/components/reload-alert'
-import { Field, TextField } from '#/components/text-field'
+import { Field, FieldError, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -32,18 +34,16 @@ import {
 } from '#/components/ui/card'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
+import { Label, RequiredMark } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, textFieldProps } from '#/lib/form-field'
-import { issuesByField } from '#/lib/form-issues'
+import { checkedBy, fieldErrors } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
@@ -336,7 +336,6 @@ function QuestionDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (save.isPending) return
         save.reset()
         setLoaded(question)
         show(next)
@@ -346,7 +345,7 @@ function QuestionDialog({
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        showCloseButton={false}
+        pending={save.isPending}
         aria-describedby={undefined}
         className="max-h-[95dvh] overflow-y-auto"
       >
@@ -388,13 +387,6 @@ function QuestionDialog({
             }}
           />
         ) : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="ghost" pending={save.isPending}>
-              {m.dialog_close()}
-            </Button>
-          </DialogClose>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -466,13 +458,9 @@ function QuestionForm({
   const editOf = (value: QuestionValues) => toEdit({ ...value, type: fixedType ?? value.type })
   const form = useForm({
     defaultValues,
-    validators: {
-      onSubmit: ({ value }) => {
-        const result = questionEdit.safeParse(editOf(value))
-        if (result.success) return undefined
-        return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
-      },
-    },
+    ...checkedBy((values: QuestionValues) =>
+      fieldErrors(questionEdit.safeParse(editOf(values)), fieldAtPath, invalidMessage, values),
+    ),
     onSubmit: ({ value, formApi }) =>
       onSave(editOf(value), (choiceId) =>
         formApi.setFieldValue('choices', (typed) => withStored(typed, stored, choiceId)),
@@ -480,15 +468,7 @@ function QuestionForm({
   })
 
   return (
-    <form
-      method="post"
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
+    <CheckedForm form={form}>
       <form.Field name="label">
         {(field) => (
           <TextField
@@ -559,10 +539,12 @@ function QuestionForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" pending={pending}>
-        {pending ? m.events_saving() : m.questions_save()}
-      </Button>
-    </form>
+      <div className="flex justify-end">
+        <Button type="submit" working={pending}>
+          {pending ? m.events_saving() : m.questions_save()}
+        </Button>
+      </div>
+    </CheckedForm>
   )
 }
 
@@ -580,27 +562,34 @@ function Choices({
   const inputId = (index: number) => `${name}-${index}`
   const errorId = `${name}-error`
   return (
-    <fieldset className="min-w-0 space-y-2" aria-describedby={error ? errorId : undefined}>
+    <fieldset className="relative min-w-0 space-y-2" aria-describedby={error ? errorId : undefined}>
       <legend className="mb-1.5 text-sm leading-tight font-semibold">
         {m.questions_field_choices()}
+        <RequiredMark spoken />
       </legend>
       {choices.map((choice, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a new choice has no id, and the form holds its text.
         <div key={index} className="flex items-center gap-2">
-          <Input
-            id={inputId(index)}
-            aria-label={m.questions_field_choice({ number: index + 1 })}
-            aria-invalid={error ? true : undefined}
-            maxLength={questionLimits.choice}
-            value={choice.label}
-            onChange={(e) =>
-              onChange(
-                choices.map((each, at) =>
-                  at === index ? { ...each, label: e.target.value } : each,
-                ),
-              )
-            }
-          />
+          <div className="group/counted flex-1">
+            <Input
+              id={inputId(index)}
+              aria-label={m.questions_field_choice({ number: index + 1 })}
+              aria-invalid={error && !choice.label.trim() ? true : undefined}
+              maxLength={questionLimits.choice}
+              value={choice.label}
+              onChange={(e) =>
+                onChange(
+                  choices.map((each, at) =>
+                    at === index ? { ...each, label: e.target.value } : each,
+                  ),
+                )
+              }
+            />
+            {/* At the right of the legend, which labels every choice. */}
+            <div className="absolute top-0 right-0">
+              <CharacterCount used={choice.label.length} limit={questionLimits.choice} />
+            </div>
+          </div>
           {choices.length > questionLimits.minChoices ? (
             <Button
               type="button"
@@ -629,11 +618,7 @@ function Choices({
           {m.questions_choice_add()}
         </Button>
       ) : null}
-      {error ? (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </fieldset>
   )
 }

@@ -1,12 +1,12 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core/rules'
+import { orgContactLimits, orgNameLimits, orgSlugLimits, orgSlugPattern } from '@venuta/core/rules'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
+import { EmailField } from '#/components/email-field'
 import { TextField } from '#/components/text-field'
 import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import { AuthCard, AuthForm, useAuthForm } from '#/modules/identity/auth-card'
-import { SupportEmailField } from '#/modules/organization/org-contact'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -79,7 +79,16 @@ function NewOrg() {
           autoCapitalize="none"
           spellCheck={false}
         />
-        <SupportEmailField defaultValue={me.email} size="lg" />
+        <EmailField
+          name="supportEmail"
+          label={m.org_support_email()}
+          hint={m.org_support_email_hint()}
+          size="lg"
+          autoComplete="email"
+          required
+          defaultValue={me.email}
+          maxLength={orgContactLimits.supportEmailMax}
+        />
       </AuthForm>
     </AuthCard>
   )

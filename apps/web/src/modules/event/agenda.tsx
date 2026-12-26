@@ -4,6 +4,7 @@ import type { Session } from '@venuta/core'
 import { type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
 import { Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ReloadAlert } from '#/components/reload-alert'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
@@ -21,9 +22,7 @@ import {
 } from '#/components/ui/card'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -31,7 +30,7 @@ import {
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, textFieldProps } from '#/lib/form-field'
-import { issuesByField } from '#/lib/form-issues'
+import { checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { byDay, dayLabel, daysToChoose, sessionTimes } from '#/modules/event/agenda-days'
 import {
@@ -270,7 +269,6 @@ function SessionDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (save.isPending) return
         save.reset()
         setLoaded(session)
         show(next)
@@ -278,7 +276,7 @@ function SessionDialog({
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        showCloseButton={false}
+        pending={save.isPending}
         aria-describedby={undefined}
         className="max-h-[95dvh] overflow-y-auto"
       >
@@ -313,13 +311,6 @@ function SessionDialog({
             }}
           />
         ) : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="ghost" pending={save.isPending}>
-              {m.dialog_close()}
-            </Button>
-          </DialogClose>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -328,8 +319,8 @@ function SessionDialog({
 const invalidMessage = {
   title: m.agenda_title_invalid,
   day: m.agenda_day_invalid,
-  startsAt: m.agenda_starts_at_invalid,
-  endsAt: m.agenda_ends_at_invalid,
+  startsAt: m.agenda_starts_at_missing,
+  endsAt: m.agenda_ends_at_missing,
   room: m.agenda_room_invalid,
   description: m.agenda_description_invalid,
 }
@@ -344,6 +335,17 @@ const fieldAtPath = {
 } as const
 
 type PickedSpeaker = Session['speakers'][number]
+
+type SessionValues = Omit<SessionInput, 'speakerIds'> & { speakers: PickedSpeaker[] }
+
+function checkSession(values: SessionValues) {
+  const { error } = sessionInput.safeParse(values)
+  if (!error) return undefined
+  const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+  // The schema compares the times only once every other field is valid.
+  if (values.endsAt && values.endsAt === values.startsAt) fields.endsAt = m.agenda_ends_at_same()
+  return { fields }
+}
 
 function SessionForm({
   event,
@@ -360,37 +362,24 @@ function SessionForm({
   error: string | null
   onSave: (input: SessionInput) => void
 }) {
+  const defaultValues: SessionValues = {
+    title: session?.title ?? '',
+    day: session?.day ?? 1,
+    startsAt: session?.startsAt ?? '',
+    endsAt: session?.endsAt ?? '',
+    room: session?.room ?? '',
+    description: session?.description ?? '',
+    speakers: session?.speakers ?? [],
+  }
   const form = useForm({
-    defaultValues: {
-      title: session?.title ?? '',
-      day: session?.day ?? 1,
-      startsAt: session?.startsAt ?? '',
-      endsAt: session?.endsAt ?? '',
-      room: session?.room ?? '',
-      description: session?.description ?? '',
-      speakers: session?.speakers ?? [],
-    },
-    validators: {
-      onSubmit: ({ value }) => {
-        const result = sessionInput.safeParse(value)
-        if (result.success) return undefined
-        return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
-      },
-    },
+    defaultValues,
+    ...checkedBy(checkSession),
     onSubmit: ({ value: { speakers, ...rest } }) =>
       onSave({ ...rest, speakerIds: speakers.map(({ id }) => id) }),
   })
 
   return (
-    <form
-      method="post"
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
+    <CheckedForm form={form}>
       <form.Field name="title">
         {(field) => (
           <TextField
@@ -476,10 +465,12 @@ function SessionForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" pending={pending}>
-        {pending ? m.events_saving() : m.agenda_save()}
-      </Button>
-    </form>
+      <div className="flex justify-end">
+        <Button type="submit" working={pending}>
+          {pending ? m.events_saving() : m.agenda_save()}
+        </Button>
+      </div>
+    </CheckedForm>
   )
 }
 

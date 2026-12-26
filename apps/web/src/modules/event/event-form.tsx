@@ -1,17 +1,18 @@
 import { useForm } from '@tanstack/react-form'
 import { type Currency, currencies, eventLimits } from '@venuta/core/rules'
 import type { ReactNode } from 'react'
+import { CheckedForm } from '#/components/checked-form'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, textFieldProps } from '#/lib/form-field'
-import { issuesByField } from '#/lib/form-issues'
+import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import type { Event } from '#/modules/event/event.queries'
 import { EventCard } from '#/modules/event/event-card'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
-import { toWallClock } from '#/modules/event/wall-clock'
+import { timeProblems, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 const blankValues = {
@@ -101,20 +102,20 @@ function changesTimeOrPlace(values: EventFormValues, saved: EventFormValues) {
   )
 }
 
-const invalidMessage: Record<FieldName, () => string> = {
+const invalidMessage = {
   title: m.events_title_invalid,
   category: m.events_category_invalid,
   description: m.events_description_invalid,
-  startsAt: m.events_starts_at_invalid,
-  endsAt: m.events_ends_at_invalid,
+  startsAt: blankOr(m.events_starts_at_missing, m.events_time_out_of_range),
+  endsAt: blankOr(m.events_ends_at_missing, m.events_time_out_of_range),
   timeZone: m.events_time_zone_invalid,
   locationKind: m.events_location_invalid,
   venueName: m.events_venue_name_invalid,
   address: m.events_address_invalid,
-  url: m.events_url_invalid,
+  url: blankOr(m.events_url_missing, m.events_url_invalid),
   currency: m.events_invalid,
   namedTickets: m.events_invalid,
-}
+} satisfies { [Field in FieldName]: (value: EventFormValues[Field]) => string }
 
 /** The field that shows an issue at each path of the server's input. */
 const fieldAtPath: Partial<Record<string, FieldName>> = {
@@ -134,11 +135,15 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
-function validate(value: EventFormValues, defaultCurrency: Currency) {
-  const result = eventFormInput.safeParse(toEventInput(value, defaultCurrency))
-  if (result.success) return undefined
-  const { fields, unplaced } = issuesByField(result.error.issues, fieldAtPath, invalidMessage)
-  return { form: unplaced ? m.events_invalid() : undefined, fields }
+function checkEvent(values: EventFormValues, defaultCurrency: Currency) {
+  const { error } = eventFormInput.safeParse(toEventInput(values, defaultCurrency))
+  if (!error) return undefined
+  const { fields, unplaced } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+  return {
+    form: unplaced ? m.events_invalid() : undefined,
+    // The schema reads the times, but compares them only once every other field is valid.
+    fields: { ...fields, ...timeProblems(values) },
+  }
 }
 
 // Zones this runtime knows; an Event's zone is added when it isn't among them.
@@ -160,7 +165,7 @@ export function useEventForm({
 }) {
   const form = useForm({
     defaultValues,
-    validators: { onSubmit: ({ value }) => validate(value, defaultCurrency) },
+    ...checkedBy((values: EventFormValues) => checkEvent(values, defaultCurrency)),
     onSubmit: ({ value }) => onSave(toEventInput(value, defaultCurrency)),
   })
   return { form, defaultValues, defaultCurrency }
@@ -196,15 +201,7 @@ export function EventForm({
   currencyLocked?: boolean
 }) {
   return (
-    <form
-      method="post"
-      noValidate
-      className="space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
+    <CheckedForm form={form}>
       <EventCard title={m.events_group_about()}>
         <EventFields>
           <div className="md:col-span-full">
@@ -266,7 +263,7 @@ export function EventForm({
           </form.Field>
           <form.Field name="timeZone">
             {(field) => (
-              <Field {...fieldProps(field)} label={m.events_field_time_zone()}>
+              <Field {...fieldProps(field)} label={m.events_field_time_zone()} required>
                 {(control) => (
                   <NativeSelect
                     fullWidth
@@ -451,11 +448,11 @@ export function EventForm({
         }}
       </form.Subscribe>
       <div className="grid sm:justify-start">
-        <Button type="submit" pending={pending || writing}>
+        <Button type="submit" pending={writing} working={pending}>
           {pending ? pendingLabel : submitLabel}
         </Button>
       </div>
-    </form>
+    </CheckedForm>
   )
 }
 

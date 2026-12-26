@@ -57,10 +57,8 @@ test('an owner adds ready-made questions in one click and writes their own', asy
   await dialog.getByLabel('Answer').selectOption('Pick one')
   await dialog.getByLabel('Choice 1').fill('Design')
   await save.click()
-  await expect(dialog.getByText('Enter a question of up to 200 characters.')).toBeVisible()
-  await expect(
-    dialog.getByText('Enter 2 to 30 choices of up to 100 characters each.'),
-  ).toBeVisible()
+  await expect(dialog.getByText('Add a question')).toBeVisible()
+  await expect(dialog.getByText('Add at least 2 choices')).toBeVisible()
   await shot('refused')
   await dialog.getByLabel('Question').fill('Which track will you follow?')
   await dialog.getByLabel('Choice 2').fill('Typo')

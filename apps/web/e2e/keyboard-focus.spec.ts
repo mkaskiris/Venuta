@@ -109,8 +109,9 @@ test('an owner keeps the focus on Save in a Speaker’s dialog when the save fai
   const fail = await holdFailure(page, 'event/updateSpeaker')
   await page.keyboard.press('Enter')
   await expect(button(page, 'Saving…')).toBeFocused()
-  // Close waits for the save too.
+  // The ✕ and Escape wait for the save too.
   await button(page, 'Close').press('Enter')
+  await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()
   await button(page, 'Saving…').focus()
   fail()

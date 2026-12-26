@@ -208,6 +208,7 @@ test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout 
   await buy.click()
   await expect(acceptTerms).toBeFocused()
   await expect(acceptTerms).toHaveAccessibleDescription('Accept the terms to continue.')
+  await expect(acceptTerms).toHaveAttribute('required')
   await acceptTerms.scrollIntoViewIfNeeded()
   await shot('terms-missing')
 

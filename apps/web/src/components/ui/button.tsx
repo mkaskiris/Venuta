@@ -1,10 +1,11 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { LoaderCircle } from "lucide-react"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex max-w-full items-center justify-center gap-2 rounded-full text-center text-sm font-semibold transition-[color,background-color,filter] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex max-w-full items-center justify-center gap-2 rounded-full text-center text-sm font-semibold transition-[color,background-color,filter,scale] not-aria-disabled:active:brightness-90 motion-safe:not-aria-disabled:active:scale-95 disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -48,8 +49,10 @@ function Button({
   size = "default",
   asChild = false,
   pending = false,
+  working = false,
   onClick,
   "aria-disabled": ariaDisabled,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -59,9 +62,11 @@ function Button({
      * which a browser takes away from a `disabled` button.
      */
     pending?: boolean
+    /** Pending with what this button started, which shows a spinner beside its text. */
+    working?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
-  const unavailable = pending || ariaDisabled
+  const unavailable = pending || working || ariaDisabled
 
   return (
     <Comp
@@ -72,7 +77,16 @@ function Button({
       aria-disabled={unavailable}
       onClick={unavailable ? ignorePress : onClick}
       {...props}
-    />
+    >
+      {working && !asChild ? (
+        <>
+          <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          {children}
+        </>
+      ) : (
+        children
+      )}
+    </Comp>
   )
 }
 

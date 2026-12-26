@@ -60,7 +60,7 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
   await dialog.getByLabel('Starts').fill('09:00')
   await dialog.getByLabel('Ends').fill('09:00')
   await save(dialog).click()
-  await expect(dialog.getByText('Enter an end time that differs from the start.')).toBeVisible()
+  await expect(dialog.getByText('Must differ from the start')).toBeVisible()
   await dialog.getByLabel('Ends').fill('10:00')
   await dialog.getByLabel('Room').fill('Hall A')
   await dialog.getByLabel('Grace Hopper').check()

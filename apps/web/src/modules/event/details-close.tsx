@@ -91,7 +91,7 @@ function DaysForm(writer: EventWriter) {
       />
       <WriteRefusal writer={writer} error={save.error} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" pending={writing}>
+        <Button type="submit" pending={writing} working={save.isPending}>
           {save.isPending ? m.events_saving() : m.events_save()}
         </Button>
         <output>{save.isSuccess ? m.events_saved() : null}</output>

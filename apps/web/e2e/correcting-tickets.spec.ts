@@ -81,6 +81,7 @@ test('an owner corrects a name and answers after details closed, and the Buyer s
     'Enter a name of up to 100 characters.',
   )
   await dialog.getByLabel('Name').fill('Grace Hopper')
+  await expect(dialog.getByLabel('Company')).not.toHaveAttribute('required')
   await dialog.getByLabel('Company').fill('')
   await dialog.getByLabel('Vegan').check()
   await shot('corrected')

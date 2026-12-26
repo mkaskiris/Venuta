@@ -1,6 +1,6 @@
 import { answerLimits, type TicketAnswer } from '@venuta/core/rules'
 import { Field, TextField } from '#/components/text-field'
-import { Label } from '#/components/ui/label'
+import { Label, RequiredMark } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -50,11 +50,15 @@ export function toDrafts(answers: TicketAnswer[]): AnswerDrafts {
   )
 }
 
-/** Asks one question. `id` is the control that takes the focus; `missing` says a required one is blank. */
+/**
+ * Asks one question. `id` is the control that takes the focus. `required` says this form needs an
+ * answer, as not every edit does, and `missing` that it is blank.
+ */
 export function AnswerField({
   id,
   question,
   draft = blank,
+  required,
   missing,
   pending,
   onChange,
@@ -62,6 +66,7 @@ export function AnswerField({
   id: string
   question: AskedQuestion
   draft: AnswerDraft | undefined
+  required: boolean
   missing: boolean
   pending: boolean
   onChange: (draft: AnswerDraft) => void
@@ -78,7 +83,7 @@ export function AnswerField({
         name={id}
         label={label}
         error={error}
-        required={question.required}
+        required={required}
         maxLength={answerLimits.text}
         autoComplete="off"
         readOnly={pending}
@@ -90,12 +95,11 @@ export function AnswerField({
 
   if (question.type === 'pick_one') {
     return (
-      <Field name={id} label={label} error={error}>
+      <Field name={id} label={label} error={error} required={required}>
         {(control) => (
           <NativeSelect
             {...control}
             fullWidth
-            required={question.required}
             aria-disabled={pending}
             value={picked[0] ?? ''}
             onChange={(change) => {
@@ -119,7 +123,10 @@ export function AnswerField({
   const errorId = `${id}-error`
   return (
     <fieldset className="min-w-0 sm:col-span-2" aria-describedby={error ? errorId : undefined}>
-      <legend className="mb-2 text-sm leading-tight font-semibold">{label}</legend>
+      <legend className="mb-2 text-sm leading-tight font-semibold">
+        {label}
+        {required ? <RequiredMark spoken /> : null}
+      </legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2.5">
         {question.choices.map((choice, index) => (
           <Label key={choice.id}>

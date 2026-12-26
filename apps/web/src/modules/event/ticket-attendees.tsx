@@ -118,12 +118,16 @@ export function useTicketAttendees(
   }
 }
 
-/** One ticket's fields. `problems` names those to correct; `nameLater` lets the Attendee stay blank. */
+/**
+ * One ticket's fields. `problems` names those to correct, `mustAnswer` the questions that can't stay
+ * blank; `nameLater` lets the Attendee stay blank.
+ */
 export function TicketFields({
   attendee,
   questions,
   drafts,
   problems,
+  mustAnswer,
   nameLater = false,
   below,
   pending,
@@ -132,6 +136,7 @@ export function TicketFields({
   onAnswer,
 }: Pick<OrderedTicket, 'attendee' | 'questions' | 'drafts'> & {
   problems: string[]
+  mustAnswer: AskedQuestion[]
   nameLater?: boolean
   below?: { questionId: string; content: ReactNode } | undefined
   pending: boolean
@@ -174,6 +179,7 @@ export function TicketFields({
             id={fieldId(question.id)}
             question={question}
             draft={drafts[question.id]}
+            required={mustAnswer.includes(question)}
             missing={problems.includes(question.id)}
             pending={pending}
             onChange={(draft) => onAnswer({ [question.id]: draft })}
@@ -248,6 +254,7 @@ export function TicketAttendees({
         <TicketFields
           {...ticket}
           problems={problems}
+          mustAnswer={ticket.questions.filter(({ required }) => required)}
           below={copyCompany(ticket)}
           pending={pending}
           fieldId={(field) => fieldId(key, field)}

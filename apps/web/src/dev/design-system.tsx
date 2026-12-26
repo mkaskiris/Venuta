@@ -264,6 +264,7 @@ export default function DesignSystem() {
           </Button>
           <Button disabled>Disabled</Button>
           <Button pending>Pending</Button>
+          <Button working>Working…</Button>
           <Button variant="outline" aria-invalid>
             Invalid
           </Button>

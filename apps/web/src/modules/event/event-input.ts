@@ -1,20 +1,13 @@
 import { eventInput } from '@venuta/core/rules'
 import { z } from 'zod'
-import { toInstant, wallClockPattern } from '#/modules/event/wall-clock'
+import { instantOf, toInstant, wallClockPattern } from '#/modules/event/wall-clock'
 
 /** A wall-clock time that exists on the calendar (no 30 February). */
 const wallClock = z
   .string()
   .regex(wallClockPattern)
-  .refine((value) => {
-    try {
-      // The calendar check doesn't depend on the zone.
-      toInstant(value, 'UTC')
-      return true
-    } catch {
-      return false
-    }
-  })
+  // The calendar check doesn't depend on the zone.
+  .refine((value) => instantOf(value, 'UTC') !== null)
 
 const { startsAt: _startsAt, endsAt: _endsAt, ...fields } = eventInput.shape
 

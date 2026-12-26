@@ -1,14 +1,18 @@
+import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PaymentAccountStatus } from '@venuta/core'
 import { type PaymentCountry, paymentCountries, paymentCountry } from '@venuta/core/rules'
 import { type ReactNode, useId, useState } from 'react'
 import { canManagePayments } from '#/auth/roles'
+import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Field } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { fieldProps } from '#/lib/form-field'
+import { checkedBy } from '#/lib/form-issues'
 import { errorMessage } from '#/lib/orpc-errors'
 import { paymentAccountQuery } from '#/modules/organization/payment-account.queries'
 import { orpc } from '#/orpc/client'
@@ -42,8 +46,8 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
     }),
   )
   // Leaving for Stripe keeps the buttons disabled until the page unloads.
-  const busy =
-    connect.isPending || connect.isSuccess || connectNew.isPending || connectNew.isSuccess
+  const openingNew = connectNew.isPending || connectNew.isSuccess
+  const busy = connect.isPending || connect.isSuccess || openingNew
   const writeError = errorMessage(connect.error ?? connectNew.error)
 
   return (
@@ -71,6 +75,7 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
             status={status}
             owner={owner}
             busy={busy}
+            openingNew={openingNew}
             onConnect={(country) => connect.mutate({ orgSlug, country })}
             onConnectNew={(country) => connectNew.mutate({ orgSlug, country })}
             disconnectButton={
@@ -102,6 +107,8 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
 type Actions = {
   owner: boolean
   busy: boolean
+  /** What it is busy with is a new account. */
+  openingNew: boolean
   /** Without a country, reconnects or resumes the stored account. */
   onConnect: (country?: PaymentCountry) => void
   onConnectNew: (country: PaymentCountry) => void
@@ -143,6 +150,7 @@ function NotConnected({
   previousAccount,
   owner,
   busy,
+  openingNew,
   onConnect,
   onConnectNew,
 }: {
@@ -153,6 +161,7 @@ function NotConnected({
       label={m.payments_new_account()}
       variant="outline"
       busy={busy}
+      opening={openingNew}
       onSubmit={onConnectNew}
     />
   )
@@ -160,7 +169,7 @@ function NotConnected({
     <>
       <p className="font-semibold">{m.payments_not_connected()}</p>
       {owner && previousAccount === null ? (
-        <CountryForm label={m.payments_connect()} busy={busy} onSubmit={onConnect} />
+        <CountryForm label={m.payments_connect()} busy={busy} opening={busy} onSubmit={onConnect} />
       ) : null}
       {owner && previousAccount === 'unreachable' ? (
         <>
@@ -170,8 +179,8 @@ function NotConnected({
       ) : null}
       {owner && typeof previousAccount === 'object' && previousAccount ? (
         <>
-          <Button pending={busy} onClick={() => onConnect()}>
-            {busy
+          <Button pending={busy} working={busy && !openingNew} onClick={() => onConnect()}>
+            {busy && !openingNew
               ? m.payments_opening()
               : previousAccount.displayName
                 ? m.payments_reconnect({ name: previousAccount.displayName })
@@ -204,7 +213,7 @@ function Connected({
       {owner ? (
         <div className="flex flex-wrap gap-2">
           {resume ? (
-            <Button pending={busy} onClick={() => onConnect()}>
+            <Button working={busy} onClick={() => onConnect()}>
               {busy ? m.payments_opening() : m.payments_resume()}
             </Button>
           ) : null}
@@ -226,52 +235,66 @@ function CountryForm({
   label,
   variant,
   busy,
+  opening,
   onSubmit,
 }: {
   label: string
   variant?: 'outline'
   busy: boolean
+  /** This form is what it is busy with. */
+  opening: boolean
   onSubmit: (country: PaymentCountry) => void
 }) {
   const id = useId()
-  const [country, setCountry] = useState(browserCountry)
+  const [defaultValues] = useState(() => ({ country: browserCountry() }))
+  const form = useForm({
+    defaultValues,
+    ...checkedBy(({ country }: { country: string }) =>
+      paymentCountry.safeParse(country).success
+        ? undefined
+        : { fields: { country: m.payments_country_pick() } },
+    ),
+    onSubmit: ({ value }) => onSubmit(paymentCountry.parse(value.country)),
+  })
   const names = new Intl.DisplayNames([getLocale()], { type: 'region' })
   const options = paymentCountries
     .map((code) => ({ code, name: names.of(code) ?? code }))
     .sort((a, b) => a.name.localeCompare(b.name, getLocale()))
 
   return (
-    <form
-      className="space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const picked = paymentCountry.safeParse(country)
-        if (picked.success) onSubmit(picked.data)
-      }}
-    >
-      <Field name={`${id}-country`} label={m.payments_country()} hint={m.payments_country_hint()}>
-        {(control) => (
-          <NativeSelect
-            {...control}
-            fullWidth
-            value={country}
-            onChange={(event) => setCountry(event.target.value)}
+    <CheckedForm form={form}>
+      <form.Field name="country">
+        {(field) => (
+          <Field
+            name={`${id}-country`}
+            label={m.payments_country()}
+            hint={m.payments_country_hint()}
+            error={fieldProps(field).error}
             required
           >
-            <NativeSelectOption value="" disabled>
-              {m.payments_country_pick()}
-            </NativeSelectOption>
-            {options.map(({ code, name }) => (
-              <NativeSelectOption key={code} value={code}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            {(control) => (
+              <NativeSelect
+                {...control}
+                fullWidth
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+              >
+                <NativeSelectOption value="" disabled>
+                  {m.payments_country_pick()}
+                </NativeSelectOption>
+                {options.map(({ code, name }) => (
+                  <NativeSelectOption key={code} value={code}>
+                    {name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
         )}
-      </Field>
-      <Button type="submit" variant={variant} pending={busy}>
-        {busy ? m.payments_opening() : label}
+      </form.Field>
+      <Button type="submit" variant={variant} pending={busy} working={opening}>
+        {opening ? m.payments_opening() : label}
       </Button>
-    </form>
+    </CheckedForm>
   )
 }
