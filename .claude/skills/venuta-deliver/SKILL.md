@@ -29,7 +29,7 @@ Read every ticket in the batch with its relations, and the spec of its Project i
 
 When something fails, list it with ➡️ the fix and stop. Settling it is `venuta-grill` or `venuta-tickets` work.
 
-Then post the plan: which tickets run in which order, which run side by side, and the **known stops**, where the user must merge: compare what each ticket will change, new dependencies included, with [CODEOWNERS](../../../.github/CODEOWNERS) and the [merge policy](../../../.machinist/merge-policy.md). End with ➡️ "go", and launch nothing before it. That "go" covers every launch below.
+Then post the plan: which tickets run in which order, which run side by side, and the **known stops**, where the user must merge: compare what each ticket will change, new dependencies included, with [CODEOWNERS](../../../.github/CODEOWNERS) and the [merge policy](../../../.machinist/merge-policy.md). End with ➡️ "go", and launch nothing before it. That "go" covers every launch below. On it, move the batch's Project, if it has one, to In Progress in Linear.
 
 ## 2. Loop
 
