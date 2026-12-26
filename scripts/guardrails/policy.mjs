@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 
 const deny = (what) => ({
@@ -11,10 +12,11 @@ const deny = (what) => ({
 
 /** Split a command line into segments of words, splitting on ; && || | & newlines ( ) $( and backticks. */
 function segments(command) {
-  const out = [[]]
+  let shell = {}
+  const out = [{ words: [], shell }]
   let word = null
   const push = () => {
-    if (word !== null) out.at(-1).push(word)
+    if (word !== null) out.at(-1).words.push(word)
     word = null
   }
   for (let i = 0; i < command.length; i++) {
@@ -35,13 +37,16 @@ function segments(command) {
       push()
     } else if (/[;&|\n()`]/.test(c) || (c === '$' && command[i + 1] === '(')) {
       push()
-      if (out.at(-1).length) out.push([])
+      if (c === '(') shell = { parent: shell }
+      if (c === ')') shell = shell.parent ?? shell
+      if (out.at(-1).words.length) out.push({ words: [], shell })
+      else out.at(-1).shell = shell
     } else {
       word = (word ?? '') + c
     }
   }
   push()
-  return out.filter((s) => s.length)
+  return out.filter((s) => s.words.length)
 }
 
 const base = (w) =>
@@ -57,12 +62,15 @@ const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell'])
 const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace'])
 const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec'])
 
+// A folder held in a variable stays unresolved here, so it has no branch.
+const moveTo = (target, dir) => resolve(dir ?? '.', target.replace(/^~(?=\/|$)/, homedir()))
+
 function checkGit(words, cwd, ctx) {
   let i = 1
   let dir = cwd
   while (i < words.length && words[i].startsWith('-')) {
     if (GIT_VALUE_OPTS.has(words[i])) {
-      if (words[i] === '-C') dir = resolve(dir ?? '.', words[i + 1] ?? '.')
+      if (words[i] === '-C') dir = moveTo(words[i + 1] ?? '.', dir)
       i++
     }
     i++
@@ -84,6 +92,13 @@ function checkGit(words, cwd, ctx) {
   return null
 }
 
+const unknownBranch = (example) => ({
+  decision: 'deny',
+  reason:
+    "BLOCKED by scripts/guardrails/policy.mjs: can't tell which branch this is about. Name it: " +
+    `\`${example}\`.`,
+})
+
 function checkPush(args, dir, ctx) {
   const flags = []
   const positional = []
@@ -103,11 +118,15 @@ function checkPush(args, dir, ctx) {
     return deny('`git push --all/--mirror` would push `main`')
 
   const current = () => ctx.currentBranch?.(dir)
-  if (refspecs.length === 0)
-    return current() === 'main' ? deny('pushing `main` (you are on `main`); use a PR') : null
+  if (refspecs.length === 0) {
+    const branch = current()
+    if (!branch) return unknownBranch('git push origin <branch>')
+    return branch === 'main' ? deny('pushing `main` (you are on `main`); use a PR') : null
+  }
   for (const spec of refspecs) {
     const dst = spec.split(':').at(-1)
-    const target = (dst === 'HEAD' || dst === '@' ? current() : dst) ?? ''
+    const target = dst === 'HEAD' || dst === '@' ? current() : dst
+    if (target === undefined) return unknownBranch('git push origin <branch>')
     if (target.replace(/^refs\/heads\//, '') === 'main')
       return deny(`pushing to \`main\` (\`${spec}\`); use a PR`)
     if (target.includes('*')) return deny(`wildcard refspec \`${spec}\` could push \`main\``)
@@ -187,7 +206,9 @@ function checkGhPrCreate(words, cwd, ctx) {
     if (k === -1) return undefined
     return words[k].includes('=') ? words[k].slice(words[k].indexOf('=') + 1) : words[k + 1]
   }
-  return checkPrTitle(value('--title', '-t'), value('--head', '-H') ?? ctx.currentBranch?.(cwd))
+  const head = value('--head', '-H') ?? ctx.currentBranch?.(cwd)
+  if (!head) return unknownBranch('gh pr create --head <branch>')
+  return checkPrTitle(value('--title', '-t'), head)
 }
 
 const MERGE_VALUE_OPTS = new Set(
@@ -235,9 +256,23 @@ export function checkPrMerge({ pr, repo }, cwd, ctx) {
   }
 }
 
+const folderOf = (shell) => shell && (shell.dir ?? folderOf(shell.parent))
+
 export function checkCommand(command, cwd, ctx = {}) {
-  for (const seg of segments(command)) {
-    const verdict = checkSegment(seg, cwd, ctx)
+  const inPlace = command.replace(
+    /\$\(git rev-parse --show-toplevel\)|`git rev-parse --show-toplevel`/g,
+    '.',
+  )
+  for (const { words, shell } of segments(inPlace)) {
+    shell.dir ??= folderOf(shell.parent) ?? cwd
+    if (words[0] === 'cd') {
+      const target = words.slice(1).find((w) => w === '-' || !w.startsWith('-')) ?? '~'
+      const next = target === '-' ? shell.previous : moveTo(target, shell.dir)
+      shell.previous = shell.dir
+      shell.dir = next ?? shell.dir
+      continue
+    }
+    const verdict = checkSegment(words, shell.dir, ctx)
     if (verdict) return verdict
   }
   return null
