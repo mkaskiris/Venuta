@@ -43,7 +43,10 @@ test('a Buyer answers for an unnamed ticket later, without naming it', async ({
   const save = ticket.getByRole('button', { name: 'Save' })
   const optional = ticket.getByText('You can still add: Dietary needs')
   const needed = ticket.getByText('The organizer needs: Job title')
+  // The row is drawn again once its QR code has loaded.
+  const loaded = () => expect(ticket.getByRole('button', { name: /Show QR code/ })).toBeVisible()
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await loaded()
   await expect(optional).toBeVisible()
   await expect(ticket).not.toContainText('The organizer needs')
   await optional.scrollIntoViewIfNeeded()
@@ -51,6 +54,7 @@ test('a Buyer answers for an unnamed ticket later, without naming it', async ({
 
   await addPresetQuestion(owner, org, slug, 'job_title')
   await page.reload()
+  await loaded()
   await expect(needed).toBeVisible()
   const colour = (text: typeof needed) => text.evaluate((el) => getComputedStyle(el).color)
   expect(await colour(needed)).not.toBe(await colour(optional))
