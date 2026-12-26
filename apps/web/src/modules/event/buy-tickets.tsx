@@ -20,9 +20,9 @@ import {
 import { m } from '#/paraglide/messages'
 
 /**
- * Buying tickets in short steps: choosing them, signing in when signed out, then the Attendees and
- * how to pay. Also says why nothing can be bought, and offers to pay again for an unpaid Checkout.
- * In a preview every control is disabled.
+ * Buying tickets in short steps: choosing them, signing in when signed out, then the Attendees,
+ * the Event's questions and how to pay. Also says why nothing can be bought, and offers to pay again
+ * for an unpaid Checkout. In a preview every control is disabled.
  */
 export function BuyTickets({
   page,
@@ -40,6 +40,7 @@ export function BuyTickets({
   const heading = useRef<HTMLHeadingElement>(null)
   const screen = step === 'signIn' ? order.signIn.screen : step
   const focusedScreen = useRef(screen)
+  const refused = order.attendees.refusedTicket !== undefined
   const total = priceLabel(order.totalCents, event.currency)
   const sellsPaid = event.ticketTypes.some(({ priceCents }) => priceCents > 0)
   const showsRefundPolicy = viewer?.registered ? viewer.paid : sellsPaid
@@ -48,8 +49,9 @@ export function BuyTickets({
     if (focusedScreen.current === screen) return
     focusedScreen.current = screen
     heading.current?.closest('dialog')?.scrollTo(0, 0)
-    heading.current?.focus()
-  }, [screen])
+    // A refused ticket takes the focus itself.
+    if (!refused) heading.current?.focus()
+  }, [screen, refused])
 
   function title() {
     if (step === 'tickets') return m.events_public_tickets()
@@ -138,6 +140,7 @@ export function BuyTickets({
                 refusal={order.attendeeRefusal}
                 pending={pending}
                 onChange={order.changeAttendee}
+                onAnswer={order.answer}
               />
             </div>
           ) : null}
@@ -246,7 +249,7 @@ export function TicketsLink({ slug, registered }: { slug: string; registered: bo
 
 /** What the last step asks before paying, and whom each ticket goes to. */
 function BuyingOptions({
-  order: { isLast, count, paid, terms, needsInvoice, setNeedsInvoice },
+  order: { isLast, count, paid, terms, needsInvoice, setNeedsInvoice, asksRestLater },
   namedTickets,
   registered,
 }: {
@@ -260,9 +263,12 @@ function BuyingOptions({
     : count > 1 && !registered
       ? m.registration_unnamed_hint()
       : null
-  if (!hint && !paid) return null
+  if (!hint && !paid && !asksRestLater) return null
   return (
     <div className="grid gap-3 px-6 pt-4">
+      {asksRestLater ? (
+        <p className="text-sm text-muted-foreground">{m.registration_answers_later()}</p>
+      ) : null}
       {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
       {terms ? <TermsOption terms={terms} /> : null}
       {paid ? <InvoiceOption checked={needsInvoice} onChange={setNeedsInvoice} /> : null}

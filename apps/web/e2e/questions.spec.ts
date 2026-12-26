@@ -3,7 +3,6 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
   addPresetQuestion,
-  answerOnEveryTicket,
   createEvent,
   createOrg,
   publishEvent,
@@ -100,13 +99,13 @@ test('an owner removes a question once told how many tickets lose their answer',
   await publishEvent(owner, org, slug)
   const company = await addPresetQuestion(owner, org, slug, 'company')
   await addPresetQuestion(owner, org, slug, 'dietary')
-  await register(await signedInPerson(request, 'Ada Attendee'), slug, 2)
+  const attendee = await signedInPerson(request, 'Ada Attendee')
   const shot = screenshots(page)
   const confirm = page.getByRole('alertdialog', { name: 'Remove Company?' })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
   // Answered once the page has its list, so the confirm has to ask again.
-  await answerOnEveryTicket(company.id, 'Acme')
+  await register(attendee, slug, 2, [{ questionId: company.id, text: 'Acme' }])
   await page.getByRole('button', { name: 'Remove Company' }).click()
   await expect(confirm).toContainText('2 tickets answered it. Their answers are deleted too.')
   await expect(confirm).toContainText("This can't be undone.")

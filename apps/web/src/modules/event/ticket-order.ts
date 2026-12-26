@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TicketAttendee } from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
@@ -26,12 +27,14 @@ export type TicketOrder = ReturnType<typeof useTicketOrder>
 
 /**
  * The Order being made on an Event's page, from choosing tickets to registering or going to
- * Checkout: its quantities, Attendees and options, the step it is at and what the server refused.
+ * Checkout: its quantities, Attendees, answers and options, the step it is at and what the server
+ * refused.
  */
 export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: EventStack) {
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<Record<string, number>>({})
   const [details, setDetails] = useState<Record<string, TicketAttendee>>({})
+  const [drafts, setDrafts] = useState<Record<string, AnswerDrafts>>({})
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
@@ -57,6 +60,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       onSuccess: (result) => {
         setSelected({})
         setDetails({})
+        setDrafts({})
         setContinued(null)
         toCheckout(result)
       },
@@ -87,28 +91,35 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const totalCents = lines.reduce((sum, { type, quantity }) => sum + type.priceCents * quantity, 0)
   const paid = totalCents > 0
 
-  const seats =
-    event.namedTickets && viewer
-      ? lines.flatMap(({ type: { id, name, look }, quantity }) =>
-          Array.from({ length: quantity }, (_, index) => ({
-            key: `${id}-${index}`,
-            ticketTypeId: id,
-            type: name,
-            look,
-          })),
-        )
-      : []
+  const seats = viewer
+    ? lines.flatMap(({ type: { id, name, look }, quantity }) =>
+        Array.from({ length: quantity }, (_, index) => ({
+          key: `${id}-${index}`,
+          ticketTypeId: id,
+          type: name,
+          look,
+        })),
+      )
+    : []
   const untouched = !viewer?.registered && seats.every(({ key }) => !details[key])
-  const namedTickets = seats.map((seat, index) => {
+  const tickets = seats.map((seat, index) => {
     const prefill = untouched && index === 0 ? buyer : null
+    const attendee = event.namedTickets
+      ? (details[seat.key] ?? { name: prefill?.name ?? '', email: prefill?.email ?? '' })
+      : null
+    const own = attendee
+      ? attendee.email.trim().toLowerCase() === buyer?.email.toLowerCase()
+      : !viewer?.registered && index === 0
     return {
       ...seat,
-      attendee: details[seat.key] ?? { name: prefill?.name ?? '', email: prefill?.email ?? '' },
+      own,
+      attendee,
+      questions: event.questions.filter(({ required }) => own || required),
+      drafts: drafts[seat.key] ?? {},
     }
   })
-  const attendees = useTicketAttendees(namedTickets, ({ ticketTypeId }) =>
-    stack.choose(ticketTypeId),
-  )
+  const toFill = tickets.filter(({ attendee, questions }) => attendee || questions.length)
+  const attendees = useTicketAttendees(toFill, ({ ticketTypeId }) => stack.choose(ticketTypeId))
 
   const termsUrl = paid ? event.org.termsUrl : null
   const acceptedTerms = termsUrl !== null && acceptedTermsUrl === termsUrl
@@ -137,8 +148,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           ? 'details'
           : 'signIn'
   const isLast =
-    step === 'details' ||
-    (step === 'tickets' && !!viewer && !event.namedTickets && !signIn.signingUp)
+    step === 'details' || (step === 'tickets' && !!viewer && !toFill.length && !signIn.signingUp)
 
   const registerError = errorMessage(register.error)
   const error = repriced.length
@@ -161,8 +171,17 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
 
   /** Keeps every Attendee as shown, so a prefilled one stays on its ticket when others are added. */
   function keepAttendees(change: Record<string, TicketAttendee> = {}) {
-    const shown = Object.fromEntries(namedTickets.map(({ key, attendee }) => [key, attendee]))
+    const shown = Object.fromEntries(
+      tickets.flatMap(({ key, attendee }) => (attendee ? [[key, attendee]] : [])),
+    )
     setDetails({ ...details, ...shown, ...change })
+  }
+
+  /** Changing any ticket can settle it: a duplicate email is on two of them. */
+  function settleRefusal() {
+    if (!attendees.refusedTicket) return
+    register.reset()
+    attendees.reset()
   }
 
   function send() {
@@ -179,28 +198,38 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     register.mutate(
       {
         code: event.shortCode,
-        tickets: lines.map(({ type: { id }, quantity }) => ({
-          ticketTypeId: id,
-          quantity,
-          attendees: event.namedTickets
-            ? namedTickets
-                .filter(({ ticketTypeId }) => ticketTypeId === id)
-                .map(({ attendee }) => attendee)
-            : undefined,
-        })),
+        tickets: lines.map(({ type: { id }, quantity }) => {
+          const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
+          return {
+            ticketTypeId: id,
+            quantity,
+            attendees: event.namedTickets
+              ? ofType.flatMap(({ attendee }) => attendee ?? [])
+              : undefined,
+            answers: ofType.map((ticket) => toAnswers(ticket.questions, ticket.drafts)),
+          }
+        }),
         additional: viewer.registered,
         acceptedTermsUrl: termsUrl,
         needsInvoice: paid && needsInvoice,
       },
       {
         onError: (refused) => {
+          if (!isDefinedError(refused)) return
           if (
-            !isDefinedError(refused) ||
-            (refused.code !== 'ATTENDEE_DUPLICATE' && refused.code !== 'ATTENDEE_REQUIRED')
+            refused.code !== 'ATTENDEE_DUPLICATE' &&
+            refused.code !== 'ATTENDEE_REQUIRED' &&
+            refused.code !== 'ANSWER_REQUIRED'
           )
             return
-          const ticket = namedTickets[refused.data.ticket - 1]
-          if (ticket) attendees.refuse(ticket)
+          const ticket = tickets[refused.data.ticket - 1]
+          if (!ticket) return
+          // The first question can be added while the Buyer is still choosing tickets.
+          if (refused.code === 'ANSWER_REQUIRED') setContinued('signedIn')
+          attendees.refuse(
+            ticket,
+            refused.code === 'ANSWER_REQUIRED' ? refused.data.questionId : 'email',
+          )
         },
       },
     )
@@ -245,21 +274,25 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       setContinued(null)
     },
     attendees,
+    /** Whether the form leaves optional questions of some tickets for later. */
+    asksRestLater:
+      step === 'details' &&
+      tickets.some(({ questions }) => questions.length < event.questions.length),
     /** The open ticket's Attendee, for its ticket in the stack. */
     shownAttendee:
       step === 'details' && attendees.openTicket
         ? {
             ticketTypeId: attendees.openTicket.ticketTypeId,
-            name: attendees.openTicket.attendee.name.trim(),
+            name: attendees.openTicket.attendee?.name.trim() ?? '',
           }
         : null,
     changeAttendee(key: string, attendee: TicketAttendee) {
       keepAttendees({ [key]: attendee })
-      // Changing any ticket can settle it: a duplicate email is on two of them.
-      if (attendees.refusedTicket) {
-        register.reset()
-        attendees.reset()
-      }
+      settleRefusal()
+    },
+    answer(key: string, answered: AnswerDrafts) {
+      setDrafts((all) => ({ ...all, [key]: { ...all[key], ...answered } }))
+      settleRefusal()
     },
     attendeeRefusal: registerError,
     terms:
