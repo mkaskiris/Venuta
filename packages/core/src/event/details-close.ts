@@ -15,7 +15,6 @@ export function detailsLastDay({ detailsCloseDaysBefore: days, ...event }: Detai
   return days === null ? null : sessionDate(event, 1 - days)
 }
 
-/** Whether the last day for details, when the Event has one, is over at `now`. */
 export function detailsDayPassed(event: DetailsClose, now: Date) {
   const last = detailsLastDay(event)
   return last !== null && dateIn(event.timeZone, now.getTime()).toString() > last

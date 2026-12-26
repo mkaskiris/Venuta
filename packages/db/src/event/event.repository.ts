@@ -225,7 +225,6 @@ export type EventTx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export type EventRow = typeof event.$inferSelect
 
-/** One of the settings an owner or admin changes apart from the Event's details. */
 export type EventSetting =
   | Pick<EventRow, 'agendaPublishedAt'>
   | Pick<EventRow, 'detailsCloseDaysBefore'>

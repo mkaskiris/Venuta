@@ -71,7 +71,6 @@ export function closedNotice(event: Event) {
   return null
 }
 
-/** What a mutation that changes one setting of the Event does with its outcome. */
 export function useSettingHandlers({ orgSlug, event, onWritten }: EventWriter) {
   const queryClient = useQueryClient()
   return {
@@ -89,7 +88,6 @@ export function useSettingHandlers({ orgSlug, event, onWritten }: EventWriter) {
   }
 }
 
-/** Why a setting's write was refused, with a Reload when the Event changed meanwhile. */
 export function WriteRefusal<E>({
   writer: { orgSlug, event, onReloaded },
   error,

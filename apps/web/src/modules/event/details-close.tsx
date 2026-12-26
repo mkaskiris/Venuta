@@ -15,7 +15,6 @@ import { formatDay } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** When attendee details close, on an Event that asks for any. */
 export function DetailsClose({ writer, readOnly }: { writer: EventWriter; readOnly: boolean }) {
   const { orgSlug, event } = writer
   const { data: questions } = useSuspenseQuery(questionsQuery(orgSlug, event.shortCode))

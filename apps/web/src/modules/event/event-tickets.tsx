@@ -168,7 +168,6 @@ export function EventTickets({
   )
 }
 
-/** Until when the viewer can change details of `tickets`, or since when they can't. */
 function detailsUntil({ detailsLastDay }: TicketsPage['event'], tickets: YourTicket[]) {
   const day = detailsLastDay && formatDay(detailsLastDay, 'long')
   if (tickets.some(({ edit }) => edit))
