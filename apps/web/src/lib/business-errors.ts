@@ -61,6 +61,9 @@ export const businessErrors = {
   SPEAKER_ALREADY_ADDED: { status: 409, message: m.speakers_already_added() },
   SESSION_CONFLICT: { status: 409, message: m.agenda_conflict() },
   SPEAKER_NOT_ON_EVENT: { status: 409, message: m.agenda_speaker_not_on_event() },
+  QUESTION_CONFLICT: { status: 409, message: m.questions_conflict() },
+  QUESTION_ALREADY_ADDED: { status: 409, message: m.questions_already_added() },
+  QUESTION_LIMIT: { status: 409, message: m.questions_limit() },
   CURRENCY_LOCKED: { status: 409, message: m.events_currency_locked() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { call } from '@orpc/server'
 import type { OrderTickets } from '@venuta/core'
 import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
@@ -199,6 +200,26 @@ export function markCheckedIn(
     .update(schema.registration)
     .set({ checkedInAt: at })
     .where(eq(schema.registration.id, registrationId))
+}
+
+/** Stores answers of the ticket `registrationId`, one row each, straight in the database: no procedure takes them yet. */
+export async function storeAnswers(
+  org: { owner: ORPCContext; orgId: string; id: string },
+  registrationId: string,
+  answers: ({ questionId: string } & ({ choiceId: string } | { text: string }))[],
+) {
+  await org.owner
+    .getDb()
+    .insert(schema.registrationAnswer)
+    .values(
+      answers.map((answer) => ({
+        ...answer,
+        id: randomUUID(),
+        organizationId: org.orgId,
+        eventId: org.id,
+        registrationId,
+      })),
+    )
 }
 
 /** Publishes the Event from `version`, as an arrangement rather than the call under test. */

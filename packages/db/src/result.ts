@@ -77,6 +77,12 @@ export type BusinessErrorCode =
   | 'SESSION_CONFLICT'
   /** A Session names a Speaker who was removed from its Event, or was never on it. */
   | 'SPEAKER_NOT_ON_EVENT'
+  /** The question changed since the write's copy (docs/adr/0005). */
+  | 'QUESTION_CONFLICT'
+  /** The Event has this ready-made question already. */
+  | 'QUESTION_ALREADY_ADDED'
+  /** The Event has as many questions as it may. */
+  | 'QUESTION_LIMIT'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
   | 'IMAGE_TOO_LARGE'
