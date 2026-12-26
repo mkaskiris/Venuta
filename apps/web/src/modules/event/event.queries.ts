@@ -53,12 +53,11 @@ export function questionsQuery(orgSlug: string, code: string) {
   return orpc.event.questions.queryOptions({ input: { orgSlug, code } })
 }
 
-/** How many active tickets answered each question of the Org's Event with short code `code`. */
 export function answerCountsQuery(orgSlug: string, code: string) {
   return orpc.event.answerCounts.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Caches the Event's questions after a write to one, and marks their counts and the public pages that ask them stale. */
+/** Caches the Event's questions after a write to one, and marks the counts and public pages stale. */
 export function cacheQuestions(
   queryClient: QueryClient,
   orgSlug: string,

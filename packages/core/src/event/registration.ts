@@ -937,9 +937,8 @@ export async function listRegisteredEvents(
  * Buyer, and how many paid Orders of the Event still need a refund. A non-blank
  * `search` keeps the seats whose Attendee or Buyer has it, trimmed and taken
  * literally, in their name or email, ignoring case. `attendance` keeps only the
- * active seats checked in, or not, and `unanswered` only the active seats without an
- * answer to that question, which is returned as `question`; an id the Event doesn't
- * have filters nothing, with a null `question`. `payments` links each payment and invoice in the
+ * active seats checked in, or not, and `unanswered` only those without an answer to that
+ * `question`, unless the Event has none with that id. `payments` links each payment and invoice in the
  * provider's dashboard; null for a reader who may not refund it. Callers check that
  * the reader may see the Registrations.
  */
@@ -1008,7 +1007,7 @@ export async function listRegistrationsOfEvent(
     }),
     nextCursor,
     needsRefundCount,
-    question: question ?? null,
+    question,
   }
 }
 

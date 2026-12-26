@@ -74,7 +74,6 @@ export async function listOfEvent(
     .orderBy(asc(registrationQuestion.position), asc(registrationQuestion.id))
 }
 
-/** The question `id` of the Org's Event with `shortCode`, or undefined when that Event has no such one. */
 export async function findOfEvent(
   db: Db,
   orgId: string,

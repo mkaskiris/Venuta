@@ -125,9 +125,8 @@ export async function listOfPerson(
 }
 
 /**
- * How many active tickets of the Org's Event with `shortCode` answered each question and picked
- * each choice, and how many there are. `total` marks the row of all of them, and a null `choiceId`
- * the row of a whole question; one that no active ticket answered has no row.
+ * The Org's Event's active tickets by question and choice. `total` marks the row of all of them, and
+ * a null `choiceId` the row of a whole question; one that none answered has no row.
  */
 export function countActive(
   db: Db,

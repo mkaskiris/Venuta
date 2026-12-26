@@ -8,10 +8,7 @@ import { m } from '#/paraglide/messages'
 
 const shownAtFirst = 5
 
-/**
- * How many active tickets answered `question`, which opens to the count per choice of a pick, with
- * the way to the attendees who haven't. Nothing until the Event has an active ticket.
- */
+/** How many active tickets answered `question`, once the Event has one, and the way to those that didn't. */
 export function AnswerCount({
   orgSlug,
   slug,

@@ -215,12 +215,13 @@ describe('event.listRegistrations without an answer to a question', () => {
     for (const { id } of [removed, siblings, others]) {
       const { items, question } = await firstPage(org.owner, org, { unanswered: id })
       expect(items).toMatchObject([{ status: 'cancelled' }])
-      expect(question).toBeNull()
+      expect(question).toBeUndefined()
     }
     const foreign = { slug: other.slug, code: org.code }
-    expect(await firstPage(other.owner, foreign, { unanswered: others.id })).toMatchObject({
+    expect(await firstPage(other.owner, foreign, { unanswered: others.id })).toEqual({
       items: [],
-      question: null,
+      nextCursor: null,
+      needsRefundCount: 0,
     })
   })
 })
