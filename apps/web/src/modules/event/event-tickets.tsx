@@ -20,11 +20,11 @@ export type TicketsPage = Awaited<ReturnType<typeof client.event.getTickets>>
 export type YourTicket = TicketsPage['tickets'][number]
 
 /**
- * The viewer's tickets for one Event, a row each, with which of the Event's questions each leaves blank.
+ * The viewer's tickets for one Event, a row each, with which of its questions each leaves blank.
  * Until details close, the Buyer changes the Attendee and answers of an unclaimed one, and an
  * attendee the answers of their own; then both only read them. Either cancels a free one until the
- * Event ends. A checked-in one is locked. Pressing one of `withCode` shows its QR code. `atDoor` is whether the Event has
- * codes at all, for the ones only their holder can show.
+ * Event ends. A checked-in one is locked. Pressing one of `withCode` shows its QR code. `atDoor` is
+ * whether the Event has codes at all, for the ones only their holder can show.
  */
 export function EventTickets({
   tickets,
