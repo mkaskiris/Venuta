@@ -4,7 +4,7 @@ import { AttendeeList } from '#/modules/event/attendee-list'
 import { questionsQuery } from '#/modules/event/event.queries'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 
-/** An Event's attendees: every Member checks them in, owners and admins cancel Registrations. */
+/** An Event's attendees: every Member checks them in, owners and admins correct and cancel their Registrations. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/attendees')({
   ssr: 'data-only',
   loader: async ({ context, params: { orgSlug, slug } }) => {
@@ -22,7 +22,7 @@ function Attendees() {
       key={writer.event.id}
       orgSlug={writer.orgSlug}
       event={writer.event}
-      canCancel={manager}
+      canManage={manager}
     />
   )
 }

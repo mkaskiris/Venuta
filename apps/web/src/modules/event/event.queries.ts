@@ -139,9 +139,9 @@ export function eventRegistrationsQuery(
   })
 }
 
-/** What the ticket `registrationId` answered. Not cached past its use: the answers are sensitive. */
-export function ticketAnswersQuery(orgSlug: string, code: string, registrationId: string) {
-  return orpc.event.ticketAnswers.queryOptions({
+/** The details of the ticket `registrationId`. Not cached past their use: the answers are sensitive. */
+export function ticketDetailsQuery(orgSlug: string, code: string, registrationId: string) {
+  return orpc.event.ticketDetails.queryOptions({
     input: { orgSlug, code, registrationId },
     gcTime: 0,
     staleTime: 0,
