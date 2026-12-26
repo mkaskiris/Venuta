@@ -50,8 +50,8 @@ export async function gotoHydrated(page: Page, url: string) {
   await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
 }
 
-/** Holds the next request to `url` until the returned function is called. */
-export async function holdRequest(page: Page, url: string) {
+/** Holds the next request to `url`, or the next `times`, until the returned function is called. */
+export async function holdRequest(page: Page, url: string, times = 1) {
   let release = () => {}
   const released = new Promise<void>((resolve) => {
     release = resolve
@@ -62,7 +62,7 @@ export async function holdRequest(page: Page, url: string) {
       await released
       await route.fallback()
     },
-    { times: 1 },
+    { times },
   )
   return release
 }

@@ -241,7 +241,7 @@ function AttendeeForm({
         save.mutate({ code, registrationId: ticket.id, version, attendee })
       }}
     >
-      <fieldset disabled={save.isPending} className="grid min-w-0 gap-4">
+      <div className="grid min-w-0 gap-4">
         <TextField
           name={`${id}-name`}
           label={m.attendees_name()}
@@ -249,6 +249,8 @@ function AttendeeForm({
           pattern=".*\S.*"
           maxLength={100}
           autoComplete="off"
+          // `disabled` would drop the focus of whoever pressed Enter in it.
+          readOnly={save.isPending}
           value={attendee.name}
           onChange={(change) => setAttendee({ ...attendee, name: change.target.value })}
         />
@@ -258,11 +260,12 @@ function AttendeeForm({
           required
           maxLength={254}
           autoComplete="off"
+          readOnly={save.isPending}
           value={attendee.email}
           onChange={(change) => setAttendee({ ...attendee, email: change.target.value })}
         />
         <p className="text-muted-foreground">{m.registration_ticket_edit_hint()}</p>
-      </fieldset>
+      </div>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>

@@ -125,7 +125,7 @@ function EventIdentity({
         <ArrowLeft aria-hidden className="size-4" />
         {m.org_events_link()}
       </Link>
-      <Headline size="compact" ref={titleRef} tabIndex={-1} className="outline-none">
+      <Headline size="compact" ref={titleRef} tabIndex={-1}>
         {event.title}
       </Headline>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">

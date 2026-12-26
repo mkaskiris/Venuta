@@ -7,8 +7,9 @@ import {
   useMatches,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
-import { type KeyboardEvent, useEffect } from 'react'
+import { useEffect } from 'react'
 import { AppHeader } from '#/components/app-header'
+import { recoverLostFocus } from '#/components/recover-focus'
 import { orpc } from '#/orpc/client'
 import { getLocale } from '#/paraglide/runtime'
 import PostHogProvider from '../integrations/posthog/provider'
@@ -59,12 +60,15 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   shellComponent: RootDocument,
 })
 
-// A held Enter repeats, and a browser takes each repeat as a new press. Capturing it here also
-// covers dialogs and menus: React events reach the body from a portal, and Radix skips a key whose
-// default is prevented.
-function ignoreHeldEnter(event: KeyboardEvent) {
-  const addsLine = event.target instanceof HTMLTextAreaElement
-  if (event.key === 'Enter' && event.repeat && !addsLine) event.preventDefault()
+// A held key repeats, and a repeat presses again whatever got the focus or opened meanwhile.
+function ignoreHeldPress(event: KeyboardEvent) {
+  if (!event.repeat || !(event.target instanceof Element)) return
+  const { key, target } = event
+  const pressesAgain =
+    key === 'Escape' ||
+    (key === 'Enter' && !(target instanceof HTMLTextAreaElement)) ||
+    (key === ' ' && target.closest('button, [role=menuitem]'))
+  if (pressesAgain) event.preventDefault()
 }
 
 function RootDocument({ children }: { children: React.ReactNode }) {
@@ -79,13 +83,19 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.hydrated = ''
   }, [])
+  useEffect(recoverLostFocus, [])
+  useEffect(() => {
+    // On the window, before Radix's own listener on the document, which skips a prevented key.
+    window.addEventListener('keydown', ignoreHeldPress, { capture: true })
+    return () => window.removeEventListener('keydown', ignoreHeldPress, { capture: true })
+  }, [])
 
   return (
     <html lang={getLocale()}>
       <head>
         <HeadContent />
       </head>
-      <body data-glow={organizing ? 'top' : undefined} onKeyDownCapture={ignoreHeldEnter}>
+      <body data-glow={organizing ? 'top' : undefined}>
         <PostHogProvider>
           <AppHeader />
           {children}

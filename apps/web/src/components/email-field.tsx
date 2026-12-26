@@ -33,6 +33,16 @@ export function EmailField({
 
   useEffect(() => ref.current?.setCustomValidity(problem), [problem])
 
+  useEffect(() => {
+    const form = ref.current?.form
+    const forget = () => {
+      setTyped(defaultValue)
+      setRefused(null)
+    }
+    form?.addEventListener('reset', forget)
+    return () => form?.removeEventListener('reset', forget)
+  }, [defaultValue])
+
   return (
     <TextField
       {...input}
