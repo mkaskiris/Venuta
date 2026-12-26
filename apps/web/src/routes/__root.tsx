@@ -3,12 +3,14 @@ import type { QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
   HeadContent,
+  ScriptOnce,
   Scripts,
   useMatches,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
 import { AppHeader } from '#/components/app-header'
+import { holdEarlyPresses } from '#/components/early-presses'
 import { recoverLostFocus } from '#/components/recover-focus'
 import { orpc } from '#/orpc/client'
 import { getLocale } from '#/paraglide/runtime'
@@ -89,10 +91,16 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', ignoreHeldPress, { capture: true })
     return () => window.removeEventListener('keydown', ignoreHeldPress, { capture: true })
   }, [])
+  useEffect(() => {
+    // In a new task: the page's own content isn't live yet during this effect.
+    const playing = setTimeout(() => window.playEarlyPresses?.())
+    return () => clearTimeout(playing)
+  }, [])
 
   return (
     <html lang={getLocale()}>
       <head>
+        <ScriptOnce>{`(${holdEarlyPresses})()`}</ScriptOnce>
         <HeadContent />
       </head>
       <body data-glow={organizing ? 'top' : undefined}>

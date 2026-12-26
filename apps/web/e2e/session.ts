@@ -44,7 +44,7 @@ export async function savesWithPassword(scope: Locator, email: string) {
   expect(fields).toEqual(['name', 'email', 'password'])
 }
 
-/** Navigates and waits for React to hydrate, so the first click isn't lost on a server-rendered page. */
+/** Navigates and waits for React to hydrate: typing or swiping before that is lost. */
 export async function gotoHydrated(page: Page, url: string) {
   await page.goto(url)
   await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })

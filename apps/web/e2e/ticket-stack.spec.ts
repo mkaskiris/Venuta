@@ -18,19 +18,11 @@ import { fitsViewport, settled } from './layout'
 import { codeFor } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
-import { drag, stack, swipe } from './stack'
+import { drag, expectChosen, inList, inStack, slotOf, stack, swipe } from './stack'
 
 const desktop = { width: 1280, height: 900 }
 const phone = { width: 390, height: 844 }
 const seven = ['VIP', 'Student', 'Speaker', 'Sponsor', 'Press', 'Volunteer', 'Workshop']
-
-const inStack = (page: Page, name: string) =>
-  stack(page).getByRole('radio', { name: new RegExp(`^${name}, `) })
-const inList = (page: Page, name: string) => panel(page).getByRole('radio', { name, exact: true })
-const slotOf = (page: Page, name: string) =>
-  stack(page)
-    .locator('.ticket-slot')
-    .filter({ has: page.getByRole('radio', { name: new RegExp(`^${name}, `) }) })
 
 /** The names of the animations running on the ticket called `name`. */
 const animationsOf = (page: Page, name: string) =>
@@ -40,14 +32,6 @@ const animationsOf = (page: Page, name: string) =>
       .filter((animation) => animation instanceof CSSAnimation)
       .map((animation) => animation.animationName),
   )
-
-/** The ticket called `name` is in front, and the stack and the list both say it is chosen. */
-async function expectChosen(page: Page, name: string) {
-  await expect(inStack(page, name)).toBeChecked()
-  await expect(stack(page).getByRole('radio', { checked: true })).toHaveCount(1)
-  await expect(slotOf(page, name)).toHaveAttribute('data-position', '0')
-  if (await panel(page).isVisible()) await expect(inList(page, name)).toBeChecked()
-}
 
 test('choosing a Ticket Type pulls its ticket to the front of the stack', {
   tag: '@motion',
