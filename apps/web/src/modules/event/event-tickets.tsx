@@ -373,6 +373,7 @@ function DetailsForm({
           questions={questions}
           drafts={drafts}
           problems={checked ? problems : []}
+          mustAnswer={clearedAnswers(questions, before, [])}
           nameLater={nameLater}
           pending={save.isPending}
           fieldId={fieldId}

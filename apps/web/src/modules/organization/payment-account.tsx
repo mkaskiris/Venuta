@@ -46,8 +46,8 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
     }),
   )
   // Leaving for Stripe keeps the buttons disabled until the page unloads.
-  const busy =
-    connect.isPending || connect.isSuccess || connectNew.isPending || connectNew.isSuccess
+  const openingNew = connectNew.isPending || connectNew.isSuccess
+  const busy = connect.isPending || connect.isSuccess || openingNew
   const writeError = errorMessage(connect.error ?? connectNew.error)
 
   return (
@@ -75,6 +75,7 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
             status={status}
             owner={owner}
             busy={busy}
+            openingNew={openingNew}
             onConnect={(country) => connect.mutate({ orgSlug, country })}
             onConnectNew={(country) => connectNew.mutate({ orgSlug, country })}
             disconnectButton={
@@ -106,6 +107,8 @@ export function PaymentAccountSection({ orgSlug, role }: { orgSlug: string; role
 type Actions = {
   owner: boolean
   busy: boolean
+  /** What it is busy with is a new account. */
+  openingNew: boolean
   /** Without a country, reconnects or resumes the stored account. */
   onConnect: (country?: PaymentCountry) => void
   onConnectNew: (country: PaymentCountry) => void
@@ -147,6 +150,7 @@ function NotConnected({
   previousAccount,
   owner,
   busy,
+  openingNew,
   onConnect,
   onConnectNew,
 }: {
@@ -157,6 +161,7 @@ function NotConnected({
       label={m.payments_new_account()}
       variant="outline"
       busy={busy}
+      opening={openingNew}
       onSubmit={onConnectNew}
     />
   )
@@ -164,7 +169,7 @@ function NotConnected({
     <>
       <p className="font-semibold">{m.payments_not_connected()}</p>
       {owner && previousAccount === null ? (
-        <CountryForm label={m.payments_connect()} busy={busy} onSubmit={onConnect} />
+        <CountryForm label={m.payments_connect()} busy={busy} opening={busy} onSubmit={onConnect} />
       ) : null}
       {owner && previousAccount === 'unreachable' ? (
         <>
@@ -174,8 +179,8 @@ function NotConnected({
       ) : null}
       {owner && typeof previousAccount === 'object' && previousAccount ? (
         <>
-          <Button pending={busy} onClick={() => onConnect()}>
-            {busy
+          <Button pending={busy} working={busy && !openingNew} onClick={() => onConnect()}>
+            {busy && !openingNew
               ? m.payments_opening()
               : previousAccount.displayName
                 ? m.payments_reconnect({ name: previousAccount.displayName })
@@ -208,7 +213,7 @@ function Connected({
       {owner ? (
         <div className="flex flex-wrap gap-2">
           {resume ? (
-            <Button pending={busy} onClick={() => onConnect()}>
+            <Button working={busy} onClick={() => onConnect()}>
               {busy ? m.payments_opening() : m.payments_resume()}
             </Button>
           ) : null}
@@ -230,11 +235,14 @@ function CountryForm({
   label,
   variant,
   busy,
+  opening,
   onSubmit,
 }: {
   label: string
   variant?: 'outline'
   busy: boolean
+  /** This form is what it is busy with. */
+  opening: boolean
   onSubmit: (country: PaymentCountry) => void
 }) {
   const id = useId()
@@ -284,8 +292,8 @@ function CountryForm({
           </Field>
         )}
       </form.Field>
-      <Button type="submit" variant={variant} working={busy}>
-        {busy ? m.payments_opening() : label}
+      <Button type="submit" variant={variant} pending={busy} working={opening}>
+        {opening ? m.payments_opening() : label}
       </Button>
     </CheckedForm>
   )

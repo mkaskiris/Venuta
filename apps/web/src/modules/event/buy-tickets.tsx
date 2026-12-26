@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { CardContent, CardPerforation } from '#/components/ui/card'
-import { Label } from '#/components/ui/label'
+import { Label, RequiredMark } from '#/components/ui/label'
 import { StatusText } from '#/components/ui/status-text'
 import { BuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { priceLabel } from '#/modules/event/price'
@@ -471,6 +471,7 @@ function TermsOption({ terms }: { terms: NonNullable<TicketOrder['terms']> }) {
         <input
           ref={terms.box}
           type="checkbox"
+          required
           checked={terms.accepted}
           aria-invalid={terms.missing || undefined}
           aria-describedby={terms.missing ? errorId : undefined}
@@ -481,6 +482,7 @@ function TermsOption({ terms }: { terms: NonNullable<TicketOrder['terms']> }) {
           <a href={terms.url} target="_blank" rel="noreferrer">
             {m.registration_terms_link()}
           </a>
+          <RequiredMark />
         </span>
       </Label>
       {terms.missing ? (

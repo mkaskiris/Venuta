@@ -50,11 +50,15 @@ export function toDrafts(answers: TicketAnswer[]): AnswerDrafts {
   )
 }
 
-/** Asks one question. `id` is the control that takes the focus; `missing` says a required one is blank. */
+/**
+ * Asks one question. `id` is the control that takes the focus. `required` says this form needs an
+ * answer, as not every edit does, and `missing` that it is blank.
+ */
 export function AnswerField({
   id,
   question,
   draft = blank,
+  required,
   missing,
   pending,
   onChange,
@@ -62,6 +66,7 @@ export function AnswerField({
   id: string
   question: AskedQuestion
   draft: AnswerDraft | undefined
+  required: boolean
   missing: boolean
   pending: boolean
   onChange: (draft: AnswerDraft) => void
@@ -78,7 +83,7 @@ export function AnswerField({
         name={id}
         label={label}
         error={error}
-        required={question.required}
+        required={required}
         maxLength={answerLimits.text}
         autoComplete="off"
         readOnly={pending}
@@ -90,7 +95,7 @@ export function AnswerField({
 
   if (question.type === 'pick_one') {
     return (
-      <Field name={id} label={label} error={error} required={question.required}>
+      <Field name={id} label={label} error={error} required={required}>
         {(control) => (
           <NativeSelect
             {...control}
@@ -120,7 +125,7 @@ export function AnswerField({
     <fieldset className="min-w-0 sm:col-span-2" aria-describedby={error ? errorId : undefined}>
       <legend className="mb-2 text-sm leading-tight font-semibold">
         {label}
-        {question.required ? <RequiredMark spoken /> : null}
+        {required ? <RequiredMark spoken /> : null}
       </legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2.5">
         {question.choices.map((choice, index) => (

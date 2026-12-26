@@ -272,6 +272,7 @@ function CorrectionForm({
             id={`${id}-${question.id}`}
             question={question}
             draft={drafts[question.id]}
+            required={false}
             missing={false}
             pending={save.isPending}
             onChange={(draft) => setDrafts({ ...drafts, [question.id]: draft })}

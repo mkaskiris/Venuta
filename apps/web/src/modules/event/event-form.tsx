@@ -12,7 +12,7 @@ import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import type { Event } from '#/modules/event/event.queries'
 import { EventCard } from '#/modules/event/event-card'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
-import { endProblem, toWallClock } from '#/modules/event/wall-clock'
+import { timeProblems, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 const blankValues = {
@@ -106,8 +106,8 @@ const invalidMessage = {
   title: m.events_title_invalid,
   category: m.events_category_invalid,
   description: m.events_description_invalid,
-  startsAt: blankOr(m.events_starts_at_missing, m.events_time_out_of_range),
-  endsAt: blankOr(m.events_ends_at_missing, m.events_time_out_of_range),
+  startsAt: m.events_starts_at_missing,
+  endsAt: m.events_ends_at_missing,
   timeZone: m.events_time_zone_invalid,
   locationKind: m.events_location_invalid,
   venueName: m.events_venue_name_invalid,
@@ -139,10 +139,11 @@ function checkEvent(values: EventFormValues, defaultCurrency: Currency) {
   const { error } = eventFormInput.safeParse(toEventInput(values, defaultCurrency))
   if (!error) return undefined
   const { fields, unplaced } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
-  // The schema compares the times only once every other field is valid.
-  const endsAt = endProblem(values)
-  if (endsAt) fields.endsAt = endsAt
-  return { form: unplaced ? m.events_invalid() : undefined, fields }
+  return {
+    form: unplaced ? m.events_invalid() : undefined,
+    // The schema checks the times only once every other field is valid.
+    fields: { ...fields, ...timeProblems(values) },
+  }
 }
 
 // Zones this runtime knows; an Event's zone is added when it isn't among them.

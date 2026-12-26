@@ -1,3 +1,4 @@
+import { eventInput } from '@venuta/core/rules'
 import { Temporal } from 'temporal-polyfill'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -31,16 +32,23 @@ function instantOf(wallClock: string, timeZone: string) {
   }
 }
 
-/** What is wrong with a readable end for an Event, whose times are wall-clock times in `timeZone`. */
-export function endProblem(
+/** What to say under an Event's start and end, wall-clock times in `timeZone`. */
+export function timeProblems(
   { startsAt, endsAt, timeZone }: { startsAt: string; endsAt: string; timeZone: string },
   now = new Date(),
 ) {
   const start = instantOf(startsAt, timeZone)
   const end = instantOf(endsAt, timeZone)
-  if (!end) return null
-  if (start && end <= start) return m.events_ends_before_start()
-  return end <= now ? m.events_ends_in_past() : null
+  const problems: { startsAt?: string; endsAt?: string } = {}
+  if (!startsAt) problems.startsAt = m.events_starts_at_missing()
+  else if (start && !eventInput.shape.startsAt.safeParse(start).success)
+    problems.startsAt = m.events_time_out_of_range()
+  if (!endsAt) problems.endsAt = m.events_ends_at_missing()
+  else if (end && !eventInput.shape.endsAt.safeParse(end).success)
+    problems.endsAt = m.events_time_out_of_range()
+  else if (start && end && end <= start) problems.endsAt = m.events_ends_before_start()
+  else if (end && end <= now) problems.endsAt = m.events_ends_in_past()
+  return problems
 }
 
 /** The wall-clock time (`YYYY-MM-DDTHH:mm`) of `instant` in `timeZone`. */

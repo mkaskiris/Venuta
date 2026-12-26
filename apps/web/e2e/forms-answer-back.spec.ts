@@ -199,6 +199,23 @@ for (const { section, add, save, marked } of [
   })
 }
 
+test('an owner is told which capacity and VAT rate a Ticket Type takes', async ({ page }) => {
+  const { url } = await ownEvent(page)
+  const dialog = page.getByRole('dialog')
+  await gotoHydrated(page, `${url}/tickets`)
+  await page.getByRole('button', { name: 'Add ticket type' }).click()
+  await dialog.getByLabel('Name').fill('VIP')
+  await dialog.getByLabel('VAT rate').fill('7.125')
+  await dialog.getByLabel('Capacity').fill('0')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+  await expect(errors(dialog)).toHaveText([
+    'Add a price',
+    'Use 0 to 100, with up to 2 decimals',
+    'Use 1 or more, or leave it empty',
+  ])
+  await expect(dialog.getByLabel('Price')).toBeFocused()
+})
+
 test('an owner who asks a question with choices is told at the one left blank', async ({
   page,
 }) => {
@@ -237,6 +254,7 @@ test('an owner sees a spinner beside Saving…, and neither the ✕ nor Escape c
   await expect(saving).toBeFocused()
   await expect(saving.locator('svg')).toBeVisible()
   await expect.poll(() => animating(saving.locator('svg'))).toBe(1)
+  await screenshots(page)('saving')
   await dialog.getByRole('button', { name: 'Close' }).click({ force: true })
   await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()
@@ -245,15 +263,23 @@ test('an owner sees a spinner beside Saving…, and neither the ✕ nor Escape c
   await expect(page.getByRole('main').getByRole('listitem')).toContainText('Countess')
 })
 
-test('an owner sees a button give way while it is pressed', async ({ page }) => {
+test('an owner sees a button give way while it is pressed, and the errors shake each time', {
+  tag: '@motion',
+}, async ({ page }) => {
+  const shot = screenshots(page)
   await newEvent(page)
   const next = page.getByRole('button', { name: 'Next' })
   await next.hover()
   await page.mouse.down()
   await expect(next).toHaveCSS('scale', '0.95')
   await expect(next).toHaveCSS('filter', 'brightness(0.9)')
+  await shot('pressed')
   await page.mouse.up()
+  await expect(page.getByLabel('Title')).toBeFocused()
   await expect(next).toHaveCSS('scale', 'none')
+  await shot('refused')
+  await next.click()
+  await shot('refused-again')
 })
 
 test('nothing moves for an owner who asked for reduced motion, and a press still shows', async ({
@@ -291,6 +317,7 @@ test('nothing moves for an owner who asked for reduced motion, and a press still
   await save.click()
   await expect(dialog.getByRole('button', { name: 'Saving…' }).locator('svg')).toBeVisible()
   expect(await moved()).toBe(0)
+  await screenshots(page)('saving-without-motion')
   answer()
   await expect(dialog).toHaveCount(0)
 })
