@@ -30,11 +30,11 @@ export function textFieldProps(
   }
 }
 
-/** A TanStack Form field holding text, as the props of a control that reports its value. */
-export function pickerProps(
+/** A TanStack Form field as the props of a control that reports its value instead of an event. */
+export function pickerProps<Value extends string>(
   field: FormField & {
-    state: { value: string }
-    handleChange: (value: string) => void
+    state: { value: Value }
+    handleChange: (value: Value) => void
     handleBlur: () => void
   },
 ) {

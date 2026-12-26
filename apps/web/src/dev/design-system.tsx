@@ -46,10 +46,13 @@ import {
 } from '#/components/ui/dialog'
 import { Headline } from '#/components/ui/headline'
 import type { InputSize } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { SearchInput } from '#/components/ui/search-input'
+import { Segment, Segments } from '#/components/ui/segments'
 import { StatusText } from '#/components/ui/status-text'
+import { Switch } from '#/components/ui/switch'
 import {
   Table,
   TableBody,
@@ -349,6 +352,28 @@ export default function DesignSystem() {
             )}
           </Field>
           <DateAndZone />
+          {[false, true].map((disabled) => (
+            <div key={String(disabled)}>
+              <Segments aria-label="Segments">
+                {['EUR', 'GBP', 'USD'].map((code) => (
+                  <Segment
+                    key={code}
+                    name={`ds-segments-${disabled}`}
+                    defaultChecked={code === 'EUR'}
+                    disabled={disabled}
+                  >
+                    {code}
+                  </Segment>
+                ))}
+              </Segments>
+            </div>
+          ))}
+          <Label>
+            <Switch /> Switch off
+          </Label>
+          <Label>
+            <Switch defaultChecked /> Switch on
+          </Label>
           <div className="sm:col-span-2">
             <TextAreaField
               name="ds-textarea"
@@ -464,7 +489,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Ticket"
-        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. A start that isn't known yet leaves its places marked. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
       >
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
           {ticketLooks.map((look) => (
@@ -479,6 +504,10 @@ export default function DesignSystem() {
           <Ticket {...longTicket} look="gold" bannerUrl={banner} quantity={2} />
           <Ticket {...longTicket} look="frost" bannerUrl={banner} stamp="Sold out" />
           <Ticket {...longTicket} look="ember" bannerUrl={banner} attendeeName="Ada Lovelace" />
+        </div>
+        <div className="grid items-start gap-8 sm:grid-cols-[repeat(2,10rem)]">
+          <Ticket {...sampleTicket} look="aurora" startsAt={null} />
+          <Ticket {...sampleTicket} look="gold" timeKnown={false} />
         </div>
         <div className="flex flex-wrap gap-3">
           {ticketLooks.map((look) => (
