@@ -49,66 +49,83 @@ function useCorrection(orgSlug: string, code: string, registrationId: string) {
   )
 }
 
-/** A ticket's details, which `canEdit` can correct; `editing` opens at the form. Key it by opening, so each starts afresh. */
-export function AttendeeTicket({
-  orgSlug,
-  code,
-  attendee,
-  canEdit,
-  editing,
-  open,
-  onClose,
-  onCloseAutoFocus,
-}: {
+type OpenedTicket = {
   orgSlug: string
   code: string
   attendee: Attendee
   canEdit: boolean
   editing: boolean
-  open: boolean
   onClose: () => void
-} & Pick<ComponentProps<typeof DialogContent>, 'onCloseAutoFocus'>) {
+}
+
+/** A ticket's details, which `canEdit` can correct; `editing` opens at the form. Key it by opening, so each starts afresh. */
+export function AttendeeTicket({
+  open,
+  onCloseAutoFocus,
+  ...opened
+}: OpenedTicket & { open: boolean } & Pick<
+    ComponentProps<typeof DialogContent>,
+    'onCloseAutoFocus'
+  >) {
+  const { orgSlug, code, attendee, onClose } = opened
+  const save = useCorrection(orgSlug, code, attendee.id)
+  return (
+    <Dialog open={open} onOpenChange={() => !save.isPending && onClose()}>
+      <DialogContent className="max-h-[95dvh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
+        <Loaded {...opened} save={save} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Reads the ticket only inside the open dialog, so closing drops its answers and each opening reads it again. */
+function Loaded({
+  orgSlug,
+  code,
+  attendee,
+  canEdit,
+  editing,
+  onClose,
+  save,
+}: OpenedTicket & { save: ReturnType<typeof useCorrection> }) {
   const queryClient = useQueryClient()
   const query = ticketDetailsQuery(orgSlug, code, attendee.id)
   const { data: ticket, isError } = useQuery(query)
   // A Reload remounts the details with the latest ticket and its version.
   const [view, setView] = useState({ editing, loads: 0 })
-  const save = useCorrection(orgSlug, code, attendee.id)
   return (
-    <Dialog open={open} onOpenChange={() => !save.isPending && onClose()}>
-      <DialogContent className="max-h-[95dvh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
-        <div className="min-w-0 px-6 wrap-anywhere sm:pl-0">
-          <DialogHeader>
-            <DialogTitle>{attendeeName(ticket ?? attendee)}</DialogTitle>
-            <DialogDescription>{m.attendees_details_description()}</DialogDescription>
-          </DialogHeader>
-        </div>
-        {ticket ? (
-          <Details
-            key={view.loads}
-            orgSlug={orgSlug}
-            code={code}
-            registrationId={attendee.id}
-            ticket={ticket}
-            canEdit={canEdit}
-            startEditing={view.editing}
-            save={save}
-            onReload={async () => {
-              await queryClient.fetchQuery({ ...query, staleTime: 0 })
-              save.reset()
-              setView({ editing: true, loads: view.loads + 1 })
-            }}
-            onSaved={onClose}
-          />
-        ) : isError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
-          </Alert>
-        ) : (
-          <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
-        )}
-      </DialogContent>
-    </Dialog>
+    <>
+      <div className="min-w-0 px-6 wrap-anywhere sm:pl-0">
+        <DialogHeader>
+          <DialogTitle>{attendeeName(ticket ?? attendee)}</DialogTitle>
+          <DialogDescription>{m.attendees_details_description()}</DialogDescription>
+        </DialogHeader>
+      </div>
+      {ticket ? (
+        <Details
+          key={view.loads}
+          orgSlug={orgSlug}
+          code={code}
+          registrationId={attendee.id}
+          ticket={ticket}
+          canEdit={canEdit}
+          startEditing={view.editing}
+          save={save}
+          onReload={async () => {
+            await queryClient.fetchQuery({ ...query, staleTime: 0 })
+            save.reset()
+            setView({ editing: true, loads: view.loads + 1 })
+          }}
+          onSaved={onClose}
+        />
+      ) : isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+        </Alert>
+      ) : (
+        <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
+      )}
+    </>
   )
 }
 

@@ -4,6 +4,7 @@ import {
   type ApiPerson,
   addMember,
   addPresetQuestion,
+  cancelTicket,
   checkIn,
   closeDetails,
   createEvent,
@@ -22,11 +23,11 @@ import { choose, menuOf } from './menu'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
-/** A Published Event in 3 days that names every ticket and, with `asks`, asks for company (required) and diet. */
-async function summit(owner: ApiPerson, org: ApiOrg, { asks = true } = {}) {
+/** A Published Event in 3 days that, with `asks`, asks for company (required) and diet. */
+async function summit(owner: ApiPerson, org: ApiOrg, { asks = true, namedTickets = true } = {}) {
   const slug = await createEvent(owner, org, {
     title: 'Tech Summit',
-    namedTickets: true,
+    namedTickets,
     ...inThreeDays(),
   })
   const company = asks ? await addPresetQuestion(owner, org, slug, 'company') : null
@@ -178,6 +179,48 @@ test('an owner keeps what they typed when the ticket leaves the list, and loads 
   await expect(dialog.getByRole('definition')).toHaveText(['Initech', 'No answer'])
   await expect(dialog.getByRole('button', { name: 'Edit details' })).toHaveCount(0)
   await shot('locked')
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.getByLabel('Attendance').selectOption('All')
+  await page.getByRole('button', { name: "Undo Grase Hoper's check-in" }).click()
+  await choose(page, 'Grase Hoper', 'Edit details')
+  await dialog.getByLabel('Name').fill('Grace Hopper')
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('row', { name: /Grace Hopper/ })).toBeVisible()
+})
+
+test('an owner changes only the answers of an unnamed ticket, and nothing on a cancelled one', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const { slug, answers } = await summit(owner, org, { namedTickets: false })
+  const buyer = await signedInPerson(request, 'Ada King')
+  await register(buyer, slug, 2, answers)
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+  await gotoHydrated(page, attendees(org, slug))
+
+  await answersOf(page, 'Unassigned').click()
+  await dialog.getByRole('button', { name: 'Edit details' }).click()
+  await expect(dialog.getByLabel('Company')).toBeFocused()
+  await expect(dialog.getByLabel('Name')).toHaveCount(0)
+  await shot('unnamed')
+  await dialog.getByLabel('Company').fill('Globex')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+
+  await cancelTicket(buyer, slug)
+  await page.reload()
+  await expect(page.getByRole('row', { name: /Ada King.*Cancelled/ })).toBeVisible()
+  await answersOf(page, 'Ada King').click()
+  await expect(dialog.getByText('Ticket cancelled')).toBeVisible()
+  await expect(dialog.getByRole('definition')).toHaveText(['Acme', 'No answer'])
+  await expect(dialog.getByRole('button', { name: 'Edit details' })).toHaveCount(0)
+  await shot('cancelled')
 })
 
 test('staff read a ticket without any way to change it', async ({ page, request }) => {
