@@ -118,10 +118,7 @@ export function useTicketAttendees(
   }
 }
 
-/**
- * One ticket's fields. `problems` names those to correct; `nameLater` lets the Attendee stay blank;
- * `below` goes under the question with its id.
- */
+/** One ticket's fields. `problems` names those to correct; `nameLater` lets the Attendee stay blank. */
 export function TicketFields({
   attendee,
   questions,
@@ -214,7 +211,6 @@ export function TicketAttendees({
   const single = tickets.length === 1
   const [first, ...others] = tickets
 
-  /** The button that copies the first ticket's company, when other tickets ask for it too. */
   function copyCompany(ticket: OrderedTicket) {
     const asked = ticket === first ? companyOf(ticket.questions) : undefined
     if (!asked || !others.some(({ questions }) => companyOf(questions))) return undefined
