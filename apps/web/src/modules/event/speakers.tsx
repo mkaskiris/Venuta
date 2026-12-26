@@ -13,6 +13,7 @@ import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ImagePicker } from '#/components/image-picker'
 import { LoadMore } from '#/components/load-more'
 import { MoveButtons } from '#/components/move-buttons'
+import { ReloadAlert } from '#/components/reload-alert'
 import { TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -39,6 +40,7 @@ import { textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { useKeptRow } from '#/lib/use-kept-row'
 import {
   cacheSpeakers,
   type Event,
@@ -67,11 +69,7 @@ export function Speakers({
   readOnly,
 }: SpeakersProps & { readOnly: string | null }) {
   const { data: latest } = useSuspenseQuery(speakersQuery(orgSlug, event.shortCode))
-  // Keeps the row of the Speaker being edited when a refetch finds them removed: its dialog
-  // holds what was typed.
-  const [editing, setEditing] = useState<Speaker | null>(null)
-  const removed = editing && !latest.some(({ id }) => id === editing.id)
-  const speakers = removed ? [...latest, editing] : latest
+  const { rows: speakers, keep } = useKeptRow(latest)
   const queryClient = useQueryClient()
   const code = event.shortCode
   const reorder = useMutation(
@@ -140,7 +138,7 @@ export function Speakers({
                       orgSlug={orgSlug}
                       event={event}
                       speaker={speaker}
-                      onOpenChange={(open) => setEditing(open ? speaker : null)}
+                      onOpenChange={(open) => keep(open ? speaker : null)}
                       trigger={
                         <Button
                           variant="outline"
@@ -178,20 +176,17 @@ function OutdatedAlert({
   onReloaded,
 }: SpeakersProps & { speakerId: string; onReloaded: (latest: Speaker | undefined) => void }) {
   const queryClient = useQueryClient()
-  const reload = useMutation({
-    mutationFn: () =>
-      queryClient.fetchQuery({ ...speakersQuery(orgSlug, event.shortCode), staleTime: 0 }),
-    onSuccess: (speakers) => onReloaded(speakers.find(({ id }) => id === speakerId)),
-  })
   return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        <p>{reload.isError ? m.auth_something_wrong() : m.speakers_conflict()}</p>
-        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
-          {m.events_reload()}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <ReloadAlert
+      message={m.speakers_conflict()}
+      onReload={async () => {
+        const speakers = await queryClient.fetchQuery({
+          ...speakersQuery(orgSlug, event.shortCode),
+          staleTime: 0,
+        })
+        onReloaded(speakers.find(({ id }) => id === speakerId))
+      }}
+    />
   )
 }
 

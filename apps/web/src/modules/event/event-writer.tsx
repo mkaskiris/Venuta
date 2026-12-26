@@ -1,9 +1,9 @@
 import { isDefinedError } from '@orpc/client'
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { admitsCheckIns } from '@venuta/core/rules'
 import { useState } from 'react'
+import { ReloadAlert } from '#/components/reload-alert'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -118,24 +118,17 @@ export function ConflictAlert({
 }: {
   orgSlug: string
   code: string
-  /** Says which write was refused, where its control isn't on screen. */
   intro?: string
   onReloaded: (latest: Event) => void
 }) {
   const queryClient = useQueryClient()
-  const reload = useMutation({
-    mutationFn: () => queryClient.fetchQuery({ ...eventQuery(orgSlug, code), staleTime: 0 }),
-    onSuccess: onReloaded,
-  })
   return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        {intro ? <p>{intro}</p> : null}
-        <p>{reload.isError ? m.auth_something_wrong() : m.events_conflict()}</p>
-        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
-          {m.events_reload()}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <ReloadAlert
+      intro={intro}
+      message={m.events_conflict()}
+      onReload={async () =>
+        onReloaded(await queryClient.fetchQuery({ ...eventQuery(orgSlug, code), staleTime: 0 }))
+      }
+    />
   )
 }

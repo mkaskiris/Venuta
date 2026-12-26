@@ -16,6 +16,7 @@ import { type ReactNode, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ConfirmCancel } from '#/components/confirm-cancel'
 import { MoveButtons } from '#/components/move-buttons'
+import { ReloadAlert } from '#/components/reload-alert'
 import { Field, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -45,6 +46,7 @@ import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { useKeptRow } from '#/lib/use-kept-row'
 import { AnswerCount } from '#/modules/event/answer-count'
 import {
   answerCountsQuery,
@@ -85,11 +87,7 @@ export function Questions({
   readOnly,
 }: QuestionsProps & { readOnly: string | null }) {
   const { data: latest } = useSuspenseQuery(questionsQuery(orgSlug, event.shortCode))
-  // Keeps the row of the question being edited when a refetch finds it removed: its dialog
-  // holds what was typed.
-  const [editing, setEditing] = useState<Question | null>(null)
-  const removed = editing && !latest.some(({ id }) => id === editing.id)
-  const questions = removed ? [...latest, editing] : latest
+  const { rows: questions, keep } = useKeptRow(latest)
   const full = latest.length >= questionLimits.perEvent
   const queryClient = useQueryClient()
   const code = event.shortCode
@@ -181,7 +179,7 @@ export function Questions({
                       orgSlug={orgSlug}
                       event={event}
                       question={question}
-                      onOpenChange={(open) => setEditing(open ? question : null)}
+                      onOpenChange={(open) => keep(open ? question : null)}
                       trigger={
                         <Button
                           variant="outline"
@@ -276,20 +274,17 @@ function OutdatedAlert({
   onReloaded,
 }: QuestionsProps & { questionId: string; onReloaded: (latest: Question | undefined) => void }) {
   const queryClient = useQueryClient()
-  const reload = useMutation({
-    mutationFn: () =>
-      queryClient.fetchQuery({ ...questionsQuery(orgSlug, event.shortCode), staleTime: 0 }),
-    onSuccess: (questions) => onReloaded(questions.find(({ id }) => id === questionId)),
-  })
   return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        <p>{reload.isError ? m.auth_something_wrong() : m.questions_conflict()}</p>
-        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
-          {m.events_reload()}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <ReloadAlert
+      message={m.questions_conflict()}
+      onReload={async () => {
+        const questions = await queryClient.fetchQuery({
+          ...questionsQuery(orgSlug, event.shortCode),
+          staleTime: 0,
+        })
+        onReloaded(questions.find(({ id }) => id === questionId))
+      }}
+    />
   )
 }
 

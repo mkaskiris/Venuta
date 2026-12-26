@@ -3,6 +3,7 @@ import { clearedAnswers, type TicketAnswer } from '@venuta/core/rules'
 import { QrCode } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { ReloadAlert } from '#/components/reload-alert'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
@@ -10,7 +11,6 @@ import { type AskedQuestion, answerTexts, toAnswers, toDrafts } from '#/modules/
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
-import { TicketConflict } from '#/modules/event/ticket-conflict'
 import { formatDay } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -391,8 +391,9 @@ function DetailsForm({
         </Alert>
       ) : null}
       {conflict ? (
-        <TicketConflict
-          reload={async () => {
+        <ReloadAlert
+          message={m.registration_conflict()}
+          onReload={async () => {
             await queryClient.fetchQuery({ ...ticketsQuery(code, orderId), staleTime: 0 })
             onReload()
           }}

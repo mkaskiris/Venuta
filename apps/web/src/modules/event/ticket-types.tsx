@@ -16,6 +16,7 @@ import {
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
+import { ReloadAlert } from '#/components/reload-alert'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -42,6 +43,7 @@ import { Menu, MenuItem } from '#/components/ui/menu'
 import { textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { useKeptRow } from '#/lib/use-kept-row'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
@@ -62,11 +64,7 @@ export function TicketTypes({
   readOnly: string | null
 }) {
   const { data: latest } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
-  // Keeps the row of the Ticket Type being edited when a refetch finds it deleted: its dialog
-  // holds what was typed.
-  const [editing, setEditing] = useState<TicketType | null>(null)
-  const deleted = editing && !latest.some(({ id }) => id === editing.id)
-  const ticketTypes = deleted ? [...latest, editing] : latest
+  const { rows: ticketTypes, keep } = useKeptRow(latest)
   const nextLook = nextTicketLook(latest.map(({ look }) => look))
 
   return (
@@ -124,7 +122,7 @@ export function TicketTypes({
                     event={event}
                     nextLook={nextLook}
                     ticketType={ticketType}
-                    onOpenChange={(open) => setEditing(open ? ticketType : null)}
+                    onOpenChange={(open) => keep(open ? ticketType : null)}
                     trigger={<Button variant="outline">{m.ticket_types_edit()}</Button>}
                   />
                   <TicketTypeMenu orgSlug={orgSlug} event={event} ticketType={ticketType} />
@@ -178,6 +176,7 @@ function TicketTypeDialog({
     : isCode(update.error, 'NOT_FOUND')
       ? m.ticket_types_gone()
       : null
+  // Held here, not in the alert, so the dialog can't close while it runs.
   const reload = useMutation({
     mutationFn: () => queryClient.fetchQuery({ ...ticketTypesQuery(orgSlug, code), staleTime: 0 }),
     onSuccess: (ticketTypes) => {
@@ -195,7 +194,6 @@ function TicketTypeDialog({
       onOpenChange={(next) => {
         if (busy) return
         save.reset()
-        reload.reset()
         setLoaded(ticketType)
         show(next)
       }}
@@ -222,16 +220,7 @@ function TicketTypeDialog({
             } else add.mutate({ orgSlug, code, ticketType: input })
           }}
         />
-        {outdated ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              <p>{reload.isError ? m.auth_something_wrong() : outdated}</p>
-              <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
-                {m.events_reload()}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        {outdated ? <ReloadAlert message={outdated} onReload={() => reload.mutateAsync()} /> : null}
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" pending={busy}>
