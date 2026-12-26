@@ -29,10 +29,10 @@ export async function countAnswers(db: Db, orgId: string, shortCode: string) {
     answers.countActive(db, orgId, shortCode),
   ])
   if (!asked) return undefined
-  const countOf = (questionId: string, choiceId: string | null) =>
+  const countOf = (questionId: string | null, choiceId: string | null) =>
     counts.find((row) => row.questionId === questionId && row.choiceId === choiceId)?.count ?? 0
   return {
-    active: counts.find(({ total }) => total)?.count ?? 0,
+    active: countOf(null, null),
     questions: asked.map(({ id, choices }) => ({
       id,
       answered: countOf(id, null),

@@ -88,7 +88,7 @@ test('a guest answers later, and the owner sets a closing day and finds who is s
   await expect(bar(page)).toBeVisible()
   await expect(rows(page)).toHaveCount(2)
 
-  await showEveryone(page).click()
+  await showEveryone(page).press('Enter')
   await expect(rows(page)).toHaveCount(3)
   await expect(bar(page)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Attendees', exact: true })).toBeFocused()

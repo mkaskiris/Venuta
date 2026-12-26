@@ -125,21 +125,18 @@ export async function listOfPerson(
 }
 
 /**
- * The Org's Event's active tickets by question and choice. `total` marks the row of all of them, and
- * a null `choiceId` the row of a whole question; one that none answered has no row.
+ * The Org's Event's active tickets by question and choice. The row without a `questionId` is all of
+ * them, and one without a `choiceId` a whole question; one that none answered has no row.
  */
 export function countActive(
   db: Db,
   orgId: string,
   shortCode: string,
-): Promise<
-  { total: boolean; questionId: string | null; choiceId: string | null; count: number }[]
-> {
+): Promise<{ questionId: string | null; choiceId: string | null; count: number }[]> {
   const { questionId, choiceId } = registrationAnswer
   return (
     db
       .select({
-        total: sql<boolean>`grouping(${questionId}) = 1`,
         questionId,
         choiceId,
         count: countDistinct(registration.id),

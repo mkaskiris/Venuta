@@ -106,7 +106,6 @@ export function AttendeeList({
 }) {
   const queryClient = useQueryClient()
   const searchField = useRef<HTMLInputElement>(null)
-  const title = useRef<HTMLDivElement>(null)
   const [search, setSearch] = useState('')
   const [attendance, setAttendance] = useState<AttendanceFilter>()
   const searchBox = useSearchBox((text) => show({ search: text, attendance }))
@@ -233,9 +232,7 @@ export function AttendeeList({
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2" ref={title} tabIndex={-1}>
-          {m.attendees_title()}
-        </CardTitle>
+        <CardTitle as="h2">{m.attendees_title()}</CardTitle>
         <CardDescription>
           <div className="flex flex-wrap gap-x-4">
             <p>
@@ -282,11 +279,7 @@ export function AttendeeList({
               to={sections.attendees.to}
               params={{ orgSlug, slug: event.slug }}
               className="shrink-0 underline"
-              onClick={() => {
-                startAfresh(search, attendance, undefined)
-                // This link goes with the filter.
-                title.current?.focus()
-              }}
+              onClick={() => startAfresh(search, attendance, undefined)}
             >
               {m.attendees_show_everyone()}
             </Link>
