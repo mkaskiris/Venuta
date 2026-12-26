@@ -166,6 +166,14 @@ export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, 
   ])
 }
 
+/** Refreshes what a change to one of the Event's seats shows, even after a refusal. */
+export function refreshSeats(queryClient: QueryClient, orgSlug: string, code: string) {
+  return Promise.all([
+    invalidateEventSeats(queryClient, orgSlug, code),
+    queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
+  ])
+}
+
 /** The Published Event with short code `code`, as its public page shows it to the viewer. */
 export function publishedEventQuery(code: string) {
   return orpc.event.getPublished.queryOptions({ input: { code } })

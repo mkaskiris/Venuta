@@ -18,10 +18,9 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { AnswerField, answerTexts, toAnswers, toDrafts } from '#/modules/event/answer-fields'
 import { attendeeName } from '#/modules/event/attendee-status'
 import {
-  eventQuery,
-  invalidateEventSeats,
   invalidateRegistration,
   questionsQuery,
+  refreshSeats,
   ticketDetailsQuery,
 } from '#/modules/event/event.queries'
 import { TicketConflict } from '#/modules/event/ticket-conflict'
@@ -32,18 +31,17 @@ type TicketDetails = Awaited<ReturnType<typeof client.event.ticketDetails>>
 
 function useCorrection(orgSlug: string, code: string, registrationId: string) {
   const queryClient = useQueryClient()
-  const stale = [
-    ticketDetailsQuery(orgSlug, code, registrationId),
-    questionsQuery(orgSlug, code),
-    eventQuery(orgSlug, code),
-  ]
+  const { queryKey: details } = ticketDetailsQuery(orgSlug, code, registrationId)
+  const { queryKey: questions } = questionsQuery(orgSlug, code)
   return useMutation(
     orpc.event.correctTicket.mutationOptions({
+      // Awaited, so an outdated answer's refusal shows together with the current questions.
+      onError: () => queryClient.invalidateQueries({ queryKey: details }),
       onSettled: () =>
         Promise.all([
-          invalidateEventSeats(queryClient, orgSlug, code),
+          refreshSeats(queryClient, orgSlug, code),
           invalidateRegistration(queryClient, code),
-          ...stale.map(({ queryKey }) => queryClient.invalidateQueries({ queryKey })),
+          queryClient.invalidateQueries({ queryKey: questions }),
         ]),
     }),
   )

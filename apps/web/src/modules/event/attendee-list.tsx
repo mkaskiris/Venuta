@@ -40,12 +40,11 @@ import { AttendeeTicket } from '#/modules/event/attendee-ticket'
 import {
   type Event,
   eventAttendanceQuery,
-  eventQuery,
   eventRegistrationsQuery,
-  invalidateEventSeats,
   livePolling,
   publishedEventQuery,
   questionsQuery,
+  refreshSeats,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { checkInOpen, closedNotice } from '#/modules/event/event-writer'
@@ -434,16 +433,6 @@ function Standing({ attendee, currency }: { attendee: Attendee; currency: Event[
   )
 }
 
-/** Refreshes what a change to one of the Event's seats shows, even after a refusal. */
-function useRefreshSeats(orgSlug: string, code: string) {
-  const queryClient = useQueryClient()
-  return () =>
-    Promise.all([
-      invalidateEventSeats(queryClient, orgSlug, code),
-      queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
-    ])
-}
-
 /**
  * A seat's Check-in time in the Event's time zone with Undo while the seat is active, or Check
  * in while the Event admits Check-ins, with the refusal of the last attempt. Every Member checks
@@ -468,7 +457,8 @@ function SeatActions({
   onEdit: (() => void) | null
 }) {
   const name = attendeeName(attendee)
-  const refresh = useRefreshSeats(orgSlug, code)
+  const queryClient = useQueryClient()
+  const refresh = () => refreshSeats(queryClient, orgSlug, code)
   const checkIn = useMutation(orpc.event.checkIn.mutationOptions({ onSettled: refresh }))
   const undo = useMutation(orpc.event.undoCheckIn.mutationOptions({ onSettled: refresh }))
   const input = { orgSlug, code, registrationId: attendee.id, version: attendee.version }
@@ -551,14 +541,13 @@ function AttendeeMenu({
 }) {
   const name = attendeeName(attendee)
   const queryClient = useQueryClient()
-  const refresh = useRefreshSeats(orgSlug, code)
   const [confirming, setConfirming] = useState(false)
   const cancel = useMutation(
     orpc.event.cancelAttendeeRegistration.mutationOptions({
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
       onSettled: () =>
         Promise.all([
-          refresh(),
+          refreshSeats(queryClient, orgSlug, code),
           queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
           queryClient.invalidateQueries({ queryKey: ticketTypesQuery(orgSlug, code).queryKey }),
         ]),
