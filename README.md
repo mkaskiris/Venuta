@@ -27,8 +27,7 @@ cp .env.example .env.local   # then set BETTER_AUTH_SECRET: openssl rand -base64
 mise trust                   # lets mise load .env.local
 pnpm install
 pnpm db:up
-pnpm db:migrate
-pnpm dev
+pnpm dev                     # migrates the database, then starts the app
 ```
 
 The app runs at http://localhost:3000, and the emails it sends land in Mailpit at http://localhost:8025. Paid tickets need a Stripe test-mode key; [.env.example](.env.example) explains each variable.
