@@ -1,4 +1,4 @@
-import { and, asc, type Column, eq, type SQL, sql } from 'drizzle-orm'
+import { and, asc, type Column, eq, notInArray, type SQL, sql } from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
@@ -83,16 +83,38 @@ export function listPlaces(
 const theQuestion = (of: LockedEvent, id: string): SQL | undefined =>
   and(underEvent(of, registrationQuestion), eq(registrationQuestion.id, id))
 
-export async function findVersion(
+export async function find(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-): Promise<number | undefined> {
+): Promise<QuestionRow | undefined> {
   const [found] = await tx
-    .select({ version: registrationQuestion.version })
+    .select(questionFields)
     .from(registrationQuestion)
     .where(theQuestion(of, id))
-  return found?.version
+  return found
+}
+
+/** The ids of the Event's questions. */
+export async function idsOnEvent(tx: EventTx, of: LockedEvent): Promise<Set<string>> {
+  const rows = await tx
+    .select({ id: registrationQuestion.id })
+    .from(registrationQuestion)
+    .where(underEvent(of, registrationQuestion))
+  return new Set(rows.map(({ id }) => id))
+}
+
+/** The ids of the question's choices that a ticket picked, cancelled ones too. */
+export async function pickedChoiceIds(
+  tx: EventTx,
+  of: LockedEvent,
+  questionId: string,
+): Promise<Set<string | null>> {
+  const rows = await tx
+    .selectDistinct({ id: registrationAnswer.choiceId })
+    .from(registrationAnswer)
+    .where(and(underEvent(of, registrationAnswer), eq(registrationAnswer.questionId, questionId)))
+  return new Set(rows.map(({ id }) => id))
 }
 
 /** Adds the question with `choices`, in that order. */
@@ -114,12 +136,75 @@ export async function insert(
       })),
     )
   }
-  const [inserted] = await tx
-    .select(questionFields)
-    .from(registrationQuestion)
-    .where(theQuestion(of, values.id))
+  const inserted = await find(tx, of, values.id)
   if (!inserted) throw new Error(`Question ${values.id} was not inserted`)
   return inserted
+}
+
+/**
+ * Changes the question at `version`. `choices`, in that order, become its only ones: one it has
+ * already keeps its id and answers, and one left out must have no answer.
+ */
+export async function update(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  version: number,
+  values: Omit<QuestionValues, 'preset'>,
+  choices: { id: string; label: string }[],
+): Promise<QuestionRow | undefined> {
+  const [updated] = await tx
+    .update(registrationQuestion)
+    .set({ ...values, version: sql`${registrationQuestion.version} + 1` })
+    .where(and(theQuestion(of, id), eq(registrationQuestion.version, version)))
+    .returning({ id: registrationQuestion.id })
+  if (!updated) return undefined
+  const itsChoices = and(
+    underEvent(of, registrationQuestionChoice),
+    eq(registrationQuestionChoice.questionId, id),
+  )
+  await tx.delete(registrationQuestionChoice).where(
+    and(
+      itsChoices,
+      notInArray(
+        registrationQuestionChoice.id,
+        choices.map((choice) => choice.id),
+      ),
+    ),
+  )
+  if (choices.length) {
+    await tx
+      .insert(registrationQuestionChoice)
+      .values(
+        choices.map((choice, position) => ({
+          ...choice,
+          organizationId: of.organizationId,
+          eventId: of.id,
+          questionId: id,
+          position,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: registrationQuestionChoice.id,
+        set: {
+          label: sql`excluded.label`,
+          position: sql`excluded.position`,
+          updatedAt: new Date(),
+        },
+        setWhere: sql`${itsChoices}`,
+      })
+  }
+  return find(tx, of, id)
+}
+
+/** Puts the Event's questions in the order of `ids`, which must hold each of them once. */
+export async function reorder(tx: EventTx, of: LockedEvent, ids: string[]): Promise<void> {
+  await tx
+    .update(registrationQuestion)
+    .set({
+      position: sql`array_position(${sql.param(ids)}::text[], ${registrationQuestion.id}) - 1`,
+    })
+    .where(underEvent(of, registrationQuestion))
 }
 
 /** Deletes the question at `version` with its choices and answers. */

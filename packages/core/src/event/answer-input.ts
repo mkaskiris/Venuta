@@ -63,7 +63,7 @@ export function missingAnswers<TQuestion extends AskedQuestion>(
 }
 
 export type AnswerIssue =
-  | { ok: false; reason: 'QUESTIONS_CHANGED' }
+  | { ok: false; reason: 'ANSWERS_OUTDATED' }
   | {
       ok: false
       reason: 'ANSWER_REQUIRED'
@@ -80,7 +80,7 @@ export function answerIssue(
   answers: readonly TicketAnswer[][],
 ): AnswerIssue | undefined {
   if (!answers.every((ticket) => answersFit(questions, ticket)))
-    return { ok: false, reason: 'QUESTIONS_CHANGED' }
+    return { ok: false, reason: 'ANSWERS_OUTDATED' }
   for (const [index, ticket] of answers.entries()) {
     const [question] = missingAnswers(questions, ticket)
     if (question) {

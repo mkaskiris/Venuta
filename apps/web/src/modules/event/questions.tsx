@@ -1,18 +1,21 @@
+import { isDefinedError } from '@orpc/client'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { Question } from '@venuta/core'
 import {
   maxTicketsPerOrder,
+  type QuestionEdit,
   type QuestionInput,
   type QuestionPreset,
-  questionInput,
+  questionEdit,
   questionLimits,
   questionPresets,
 } from '@venuta/core/rules'
 import { Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ConfirmCancel } from '#/components/confirm-cancel'
+import { MoveButtons } from '#/components/move-buttons'
 import { Field, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -40,6 +43,7 @@ import { Label } from '#/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
+import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cacheQuestions, type Event, questionsQuery } from '#/modules/event/event.queries'
 import { orpc } from '#/orpc/client'
@@ -66,16 +70,33 @@ const presetNames: Record<QuestionPreset, () => string> = {
 }
 
 /**
- * What an Event asks about each ticket. Every Member sees it; owners and admins add and remove
- * questions unless `readOnly` says why not.
+ * What an Event asks about each ticket. Every Member sees it; owners and admins add, edit, move
+ * and remove questions unless `readOnly` says why not.
  */
 export function Questions({
   orgSlug,
   event,
   readOnly,
 }: QuestionsProps & { readOnly: string | null }) {
-  const { data: questions } = useSuspenseQuery(questionsQuery(orgSlug, event.shortCode))
-  const full = questions.length >= questionLimits.perEvent
+  const { data: latest } = useSuspenseQuery(questionsQuery(orgSlug, event.shortCode))
+  // Keeps the row of the question being edited when a refetch finds it removed: its dialog
+  // holds what was typed.
+  const [editing, setEditing] = useState<Question | null>(null)
+  const removed = editing && !latest.some(({ id }) => id === editing.id)
+  const questions = removed ? [...latest, editing] : latest
+  const full = latest.length >= questionLimits.perEvent
+  const queryClient = useQueryClient()
+  const code = event.shortCode
+  const reorder = useMutation(
+    orpc.event.reorderQuestions.mutationOptions({
+      onSuccess: (_, { questionIds }) =>
+        cacheQuestions(queryClient, orgSlug, code, (cached) => inOrderOf(questionIds, cached)),
+      // Awaited, so the refusal shows together with the current list.
+      onError: () =>
+        queryClient.invalidateQueries({ queryKey: questionsQuery(orgSlug, code).queryKey }),
+    }),
+  )
+  const reorderError = errorMessage(reorder.error)
 
   return (
     <Card size="compact">
@@ -84,7 +105,16 @@ export function Questions({
         <CardDescription>{readOnly ?? m.questions_description()}</CardDescription>
         {readOnly || full ? null : (
           <CardAction>
-            <AddQuestion orgSlug={orgSlug} event={event} />
+            <QuestionDialog
+              orgSlug={orgSlug}
+              event={event}
+              trigger={
+                <Button>
+                  <Plus aria-hidden />
+                  {m.questions_add()}
+                </Button>
+              }
+            />
           </CardAction>
         )}
       </CardHeader>
@@ -92,15 +122,20 @@ export function Questions({
         {readOnly ? null : full ? (
           <p>{m.questions_limit()}</p>
         ) : (
-          <ReadyMade orgSlug={orgSlug} event={event} questions={questions} />
+          <ReadyMade orgSlug={orgSlug} event={event} questions={latest} />
         )}
         <p className="text-muted-foreground">
-          {questions.length ? requiredCost(questions) : m.questions_none()}
+          {latest.length ? requiredCost(latest) : m.questions_none()}
         </p>
+        {reorderError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{reorderError}</AlertDescription>
+          </Alert>
+        ) : null}
       </CardContent>
       {questions.length ? (
         <CardRows>
-          {questions.map((question) => (
+          {questions.map((question, index) => (
             <li key={question.id}>
               <CardRow className="flex-wrap">
                 <div className="min-w-0 flex-1 basis-60 text-sm wrap-anywhere">
@@ -116,7 +151,31 @@ export function Questions({
                   ) : null}
                 </div>
                 {readOnly ? null : (
-                  <RemoveQuestion orgSlug={orgSlug} event={event} question={question} />
+                  <div className="flex gap-2">
+                    <MoveButtons
+                      ids={questions.map(({ id }) => id)}
+                      index={index}
+                      name={question.label}
+                      pending={reorder.isPending}
+                      onMove={(questionIds) => reorder.mutate({ orgSlug, code, questionIds })}
+                    />
+                    <QuestionDialog
+                      orgSlug={orgSlug}
+                      event={event}
+                      question={question}
+                      onOpenChange={(open) => setEditing(open ? question : null)}
+                      trigger={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={m.questions_edit_named({ label: question.label })}
+                        >
+                          {m.questions_edit()}
+                        </Button>
+                      }
+                    />
+                    <RemoveQuestion orgSlug={orgSlug} event={event} question={question} />
+                  </div>
                 )}
               </CardRow>
             </li>
@@ -186,51 +245,139 @@ function ReadyMade({ orgSlug, event, questions }: QuestionsProps & { questions: 
   )
 }
 
-/** Adds a question of the organizer's own, in a dialog. */
-function AddQuestion({ orgSlug, event }: QuestionsProps) {
+/** Whether a write was refused because the question changed, or was removed, since the page loaded it. */
+function isOutdated(error: unknown) {
+  return isCode(error, 'QUESTION_CONFLICT') || isCode(error, 'NOT_FOUND')
+}
+
+/** Offers the latest question after an outdated write; `onReloaded` gets none when it was removed. */
+function OutdatedAlert({
+  orgSlug,
+  event,
+  questionId,
+  onReloaded,
+}: QuestionsProps & { questionId: string; onReloaded: (latest: Question | undefined) => void }) {
+  const queryClient = useQueryClient()
+  const reload = useMutation({
+    mutationFn: () =>
+      queryClient.fetchQuery({ ...questionsQuery(orgSlug, event.shortCode), staleTime: 0 }),
+    onSuccess: (questions) => onReloaded(questions.find(({ id }) => id === questionId)),
+  })
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>
+        <p>{reload.isError ? m.auth_something_wrong() : m.questions_conflict()}</p>
+        <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
+          {m.events_reload()}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+/** Adds a question of the organizer's own, or edits `question`, in a dialog. */
+function QuestionDialog({
+  orgSlug,
+  event,
+  question,
+  trigger,
+  onOpenChange,
+}: QuestionsProps & {
+  question?: Question
+  trigger: ReactNode
+  onOpenChange?: (open: boolean) => void
+}) {
   const [open, setOpen] = useState(false)
+  const show = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
+  // The copy the form edits. A background refetch mustn't replace what is being typed.
+  const [loaded, setLoaded] = useState(question)
   const queryClient = useQueryClient()
   const code = event.shortCode
+  const refetch = () =>
+    queryClient.invalidateQueries({ queryKey: questionsQuery(orgSlug, code).queryKey })
   const add = useMutation(
     orpc.event.addQuestion.mutationOptions({
       onSuccess: (added) => {
         cacheQuestions(queryClient, orgSlug, code, (cached) => withAdded(cached, added))
-        setOpen(false)
+        show(false)
       },
     }),
   )
+  const update = useMutation(
+    orpc.event.updateQuestion.mutationOptions({
+      onSuccess: (saved) => {
+        cacheQuestions(queryClient, orgSlug, code, (cached) =>
+          cached.map((each) => (each.id === saved.id ? saved : each)),
+        )
+        show(false)
+      },
+    }),
+  )
+  const save = loaded ? update : add
+  const outdated = loaded && isOutdated(update.error)
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (add.isPending) return
-        add.reset()
-        setOpen(next)
+        if (save.isPending) return
+        save.reset()
+        setLoaded(question)
+        show(next)
+        // More tickets may have answered since the list was read, which fixes the type.
+        if (next && question) void refetch()
       }}
     >
-      <DialogTrigger asChild>
-        <Button>
-          <Plus aria-hidden />
-          {m.questions_add()}
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
         className="max-h-[95dvh] overflow-y-auto"
       >
         <DialogHeader>
-          <DialogTitle>{m.questions_add_title()}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">
+            {loaded ? m.questions_edit_named({ label: loaded.label }) : m.questions_add_title()}
+          </DialogTitle>
         </DialogHeader>
         <QuestionForm
-          pending={add.isPending}
-          error={errorMessage(add.error)}
-          onSave={(question) => add.mutate({ orgSlug, code, question })}
+          key={loaded?.version}
+          question={loaded}
+          answered={Boolean(question?.answeredCount)}
+          pending={save.isPending}
+          error={outdated ? null : errorMessage(save.error)}
+          onSave={(edit, putBack) => {
+            if (!loaded) return add.mutate({ orgSlug, code, question: withoutIds(edit) })
+            const { id: questionId, version } = loaded
+            update.mutate(
+              { orgSlug, code, questionId, version, question: edit },
+              {
+                onError: (error) => {
+                  if (!isDefinedError(error)) return
+                  if (error.code === 'QUESTION_CHOICE_PICKED') putBack(error.data.choiceId)
+                  if (error.code === 'QUESTION_ANSWERED') void refetch()
+                },
+              },
+            )
+          }}
         />
+        {outdated ? (
+          <OutdatedAlert
+            orgSlug={orgSlug}
+            event={event}
+            questionId={loaded.id}
+            onReloaded={(latest) => {
+              update.reset()
+              if (!latest) return show(false)
+              setLoaded(latest)
+            }}
+          />
+        ) : null}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost" pending={add.isPending}>
+            <Button variant="ghost" pending={save.isPending}>
               {m.dialog_close()}
             </Button>
           </DialogClose>
@@ -240,24 +387,36 @@ function AddQuestion({ orgSlug, event }: QuestionsProps) {
   )
 }
 
+/** A choice as typed; without an `id` it is new. */
+type TypedChoice = { id?: string; label: string }
+
 interface QuestionValues {
   label: string
   type: QuestionType
   required: boolean
-  choices: string[]
-}
-
-const newQuestion: QuestionValues = {
-  label: '',
-  type: 'short_text',
-  required: false,
-  choices: ['', ''],
+  choices: TypedChoice[]
 }
 
 /** The server's input; a choice left blank isn't one. */
-function toInput({ choices, type, ...asked }: QuestionValues): QuestionInput {
+function toEdit({ choices, type, ...asked }: QuestionValues): QuestionEdit {
   if (type === 'short_text') return { ...asked, type }
-  return { ...asked, type, choices: choices.filter((choice) => choice.trim()) }
+  return { ...asked, type, choices: choices.filter(({ label }) => label.trim()) }
+}
+
+/** `question` as a new one's input. */
+function withoutIds(question: QuestionEdit): QuestionInput {
+  if (question.type === 'short_text') return question
+  return { ...question, choices: question.choices.map(({ label }) => label) }
+}
+
+/** `typed` with the stored choice `id` as it was, at its place unless it is there, blank. */
+function withStored(typed: TypedChoice[], stored: Question['choices'], id: string) {
+  const at = stored.findIndex((choice) => choice.id === id)
+  const choice = stored[at]
+  if (!choice) return typed
+  if (typed.some((each) => each.id === id))
+    return typed.map((each) => (each.id === id ? choice : each))
+  return [...typed.slice(0, at), choice, ...typed.slice(at)]
 }
 
 const fieldAtPath = { label: 'label', choices: 'choices' } as const
@@ -268,24 +427,43 @@ const invalidMessage = {
 }
 
 function QuestionForm({
+  question,
+  answered,
   pending,
   error,
   onSave,
 }: {
+  /** The question to edit; undefined adds one. */
+  question: Question | undefined
+  /** A ticket has answered it, so its type is fixed, even when another was picked before that. */
+  answered: boolean
   pending: boolean
   error: string | null
-  onSave: (input: QuestionInput) => void
+  /** `putBack` restores a stored choice that can't be removed. */
+  onSave: (edit: QuestionEdit, putBack: (choiceId: string) => void) => void
 }) {
+  const stored = question?.choices ?? []
+  const defaultValues: QuestionValues = {
+    label: question?.label ?? '',
+    type: question?.type ?? 'short_text',
+    required: Boolean(question?.requiredSince),
+    choices: stored.length ? stored : [{ label: '' }, { label: '' }],
+  }
+  const fixedType = answered ? question?.type : undefined
+  const editOf = (value: QuestionValues) => toEdit({ ...value, type: fixedType ?? value.type })
   const form = useForm({
-    defaultValues: newQuestion,
+    defaultValues,
     validators: {
       onSubmit: ({ value }) => {
-        const result = questionInput.safeParse(toInput(value))
+        const result = questionEdit.safeParse(editOf(value))
         if (result.success) return undefined
         return { fields: issuesByField(result.error.issues, fieldAtPath, invalidMessage).fields }
       },
     },
-    onSubmit: ({ value }) => onSave(toInput(value)),
+    onSubmit: ({ value, formApi }) =>
+      onSave(editOf(value), (choiceId) =>
+        formApi.setFieldValue('choices', (typed) => withStored(typed, stored, choiceId)),
+      ),
   })
 
   return (
@@ -310,13 +488,21 @@ function QuestionForm({
       </form.Field>
       <form.Field name="type">
         {(field) => (
-          <Field {...fieldProps(field)} label={m.questions_field_type()}>
+          <Field
+            {...fieldProps(field)}
+            label={m.questions_field_type()}
+            hint={fixedType ? m.questions_type_fixed() : undefined}
+          >
             {(control) => (
               <NativeSelect
                 {...control}
                 onBlur={field.handleBlur}
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value as QuestionType)}
+                value={fixedType ?? field.state.value}
+                // `disabled` would drop the focus when an answer arrives.
+                aria-disabled={Boolean(fixedType)}
+                onChange={(e) => {
+                  if (!fixedType) field.handleChange(e.target.value as QuestionType)
+                }}
               >
                 {Object.entries(typeNames).map(([type, name]) => (
                   <NativeSelectOption key={type} value={type}>
@@ -328,7 +514,7 @@ function QuestionForm({
           </Field>
         )}
       </form.Field>
-      <form.Subscribe selector={(state) => state.values.type}>
+      <form.Subscribe selector={(state) => fixedType ?? state.values.type}>
         {(type) =>
           type === 'short_text' ? null : (
             <form.Field name="choices">
@@ -375,8 +561,8 @@ function Choices({
 }: {
   name: string
   error: string | null
-  choices: string[]
-  onChange: (choices: string[]) => void
+  choices: TypedChoice[]
+  onChange: (choices: TypedChoice[]) => void
 }) {
   const inputId = (index: number) => `${name}-${index}`
   const errorId = `${name}-error`
@@ -386,16 +572,20 @@ function Choices({
         {m.questions_field_choices()}
       </legend>
       {choices.map((choice, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a choice is only its text, held by the form.
+        // biome-ignore lint/suspicious/noArrayIndexKey: a new choice has no id, and the form holds its text.
         <div key={index} className="flex items-center gap-2">
           <Input
             id={inputId(index)}
             aria-label={m.questions_field_choice({ number: index + 1 })}
             aria-invalid={error ? true : undefined}
             maxLength={questionLimits.choice}
-            value={choice}
+            value={choice.label}
             onChange={(e) =>
-              onChange(choices.map((each, at) => (at === index ? e.target.value : each)))
+              onChange(
+                choices.map((each, at) =>
+                  at === index ? { ...each, label: e.target.value } : each,
+                ),
+              )
             }
           />
           {choices.length > questionLimits.minChoices ? (
@@ -418,7 +608,7 @@ function Choices({
           size="sm"
           onClick={() => {
             // The new input exists only once the form has it.
-            flushSync(() => onChange([...choices, '']))
+            flushSync(() => onChange([...choices, { label: '' }]))
             document.getElementById(inputId(choices.length))?.focus()
           }}
         >
@@ -443,15 +633,6 @@ function RemoveQuestion({ orgSlug, event, question }: QuestionsProps & { questio
   const [loaded, setLoaded] = useState(question)
   const query = questionsQuery(orgSlug, code)
   const remove = useMutation(orpc.event.removeQuestion.mutationOptions())
-  const outdated = isCode(remove.error, 'QUESTION_CONFLICT') || isCode(remove.error, 'NOT_FOUND')
-  const reload = useMutation({
-    mutationFn: () => queryClient.fetchQuery({ ...query, staleTime: 0 }),
-    onSuccess: (questions) => {
-      const latest = questions.find(({ id }) => id === question.id)
-      if (latest) setLoaded(latest)
-      remove.reset()
-    },
-  })
 
   return (
     <ConfirmCancel
@@ -481,15 +662,16 @@ function RemoveQuestion({ orgSlug, event, question }: QuestionsProps & { questio
       pendingLabel={m.questions_removing()}
       mutation={remove}
       alert={
-        outdated ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              <p>{reload.isError ? m.auth_something_wrong() : m.questions_conflict()}</p>
-              <Button variant="outline" pending={reload.isPending} onClick={() => reload.mutate()}>
-                {m.events_reload()}
-              </Button>
-            </AlertDescription>
-          </Alert>
+        isOutdated(remove.error) ? (
+          <OutdatedAlert
+            orgSlug={orgSlug}
+            event={event}
+            questionId={question.id}
+            onReloaded={(latest) => {
+              if (latest) setLoaded(latest)
+              remove.reset()
+            }}
+          />
         ) : null
       }
       onConfirm={(close) =>

@@ -706,7 +706,11 @@ export function addPresetQuestion(
   slug: string,
   preset: QuestionPreset,
 ) {
-  return manager.rpc<{ id: string; version: number }>('event/addPresetQuestion', {
+  return manager.rpc<{
+    id: string
+    version: number
+    choices: { id: string; label: string }[]
+  }>('event/addPresetQuestion', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     preset,

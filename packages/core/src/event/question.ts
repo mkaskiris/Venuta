@@ -2,8 +2,10 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as questions from '@venuta/db/event/question.repository'
 import { closedToEdits, type EventClosed } from './event.ts'
+import { namesEachOnce } from './names-each-once.ts'
 import {
   presetQuestions,
+  type QuestionEdit,
   type QuestionInput,
   type QuestionPreset,
   questionLimits,
@@ -85,6 +87,70 @@ async function addLast(
   )
 }
 
+/** The `choice` an edit left out though a ticket picked it. */
+export interface ChoicePicked {
+  ok: false
+  reason: 'QUESTION_CHOICE_PICKED'
+  choice: Question['choices'][number]
+}
+
+/**
+ * Changes the question `id` of the Org's Event with `shortCode`, if it is still at `version`,
+ * keeping every answer, or returns undefined when the Event has no such question. Callers
+ * check the Member may.
+ */
+export function updateQuestion(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  id: string,
+  version: number,
+  input: QuestionEdit,
+): Promise<
+  | Result<Question, 'QUESTION_CONFLICT' | 'QUESTION_ANSWERED' | EventClosed>
+  | ChoicePicked
+  | undefined
+> {
+  return withQuestion(db, orgId, shortCode, id, version, async (tx, event, before, now) => {
+    const { label, type, required } = input
+    if (type !== before.type && before.answeredCount) return fail('QUESTION_ANSWERED')
+    const choices = input.type === 'short_text' ? [] : input.choices
+    const stored = new Set(before.choices.map((choice) => choice.id))
+    if (choices.some((choice) => choice.id && !stored.has(choice.id)))
+      return fail('QUESTION_CONFLICT')
+    const kept = new Set(choices.map((choice) => choice.id))
+    const picked = await questions.pickedChoiceIds(tx, event, id)
+    const refused = before.choices.find((choice) => picked.has(choice.id) && !kept.has(choice.id))
+    if (refused) return { ok: false, reason: 'QUESTION_CHOICE_PICKED', choice: refused }
+    const updated = await questions.update(
+      tx,
+      event,
+      id,
+      version,
+      { label, type, requiredSince: required ? (before.requiredSince ?? now) : null },
+      choices.map((choice) => ({ id: choice.id ?? crypto.randomUUID(), label: choice.label })),
+    )
+    return updated && ok(updated)
+  })
+}
+
+/** Puts the Event's questions in the order of `ids`; of two at once the later wins. Callers check the Member may. */
+export function reorderQuestions(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  ids: string[],
+): Promise<Result<null, 'QUESTIONS_CHANGED' | EventClosed> | undefined> {
+  const now = new Date()
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const closed = closedToEdits(event, now)
+    if (closed) return fail(closed)
+    if (!namesEachOnce(ids, await questions.idsOnEvent(tx, event))) return fail('QUESTIONS_CHANGED')
+    await questions.reorder(tx, event, ids)
+    return ok(null)
+  })
+}
+
 /**
  * Deletes the question `id` of the Org's Event with `shortCode` with its answers, if it is
  * still at `version`, or returns undefined when the Event has no such question. Callers
@@ -97,14 +163,33 @@ export function removeQuestion(
   id: string,
   version: number,
 ): Promise<Result<null, 'QUESTION_CONFLICT' | EventClosed> | undefined> {
+  return withQuestion(db, orgId, shortCode, id, version, async (tx, event) => {
+    await questions.remove(tx, event, id, version)
+    return ok(null)
+  })
+}
+
+/** Runs `write` with the Event locked, once it takes edits and has the question `id` at `version`. */
+function withQuestion<T>(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  id: string,
+  version: number,
+  write: (
+    tx: events.EventTx,
+    event: events.LockedEvent,
+    before: Question,
+    now: Date,
+  ) => Promise<T | undefined>,
+): Promise<T | Result<never, 'QUESTION_CONFLICT' | EventClosed> | undefined> {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    const stored = await questions.findVersion(tx, event, id)
-    if (stored === undefined) return undefined
-    if (stored !== version) return fail('QUESTION_CONFLICT')
-    await questions.remove(tx, event, id, version)
-    return ok(null)
+    const before = await questions.find(tx, event, id)
+    if (!before) return undefined
+    if (before.version !== version) return fail('QUESTION_CONFLICT')
+    return write(tx, event, before, now)
   })
 }

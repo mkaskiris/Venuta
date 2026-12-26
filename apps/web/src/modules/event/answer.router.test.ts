@@ -169,7 +169,7 @@ describe('an answer that is refused', () => {
     ['a text over 500 characters', 'BAD_REQUEST', ({ required }) => required('a'.repeat(501))],
     [
       'a text for a pick one',
-      'QUESTIONS_CHANGED',
+      'ANSWERS_OUTDATED',
       ({ company, track }) => [
         { questionId: company.id, text: 'Acme' },
         { questionId: track.id, text: 'Code' },
@@ -177,7 +177,7 @@ describe('an answer that is refused', () => {
     ],
     [
       'two choices for a pick one',
-      'QUESTIONS_CHANGED',
+      'ANSWERS_OUTDATED',
       ({ company, track, design, code }) => [
         { questionId: company.id, text: 'Acme' },
         { questionId: track.id, choiceIds: [design.id, code.id] },
@@ -185,7 +185,7 @@ describe('an answer that is refused', () => {
     ],
     [
       "another Org's question",
-      'QUESTIONS_CHANGED',
+      'ANSWERS_OUTDATED',
       async ({ required }) => {
         const other = await ask(await orgWithPublishedEvent())
         return [...required('Acme'), { questionId: other.company.id, text: 'Acme' }]
@@ -193,7 +193,7 @@ describe('an answer that is refused', () => {
     ],
     [
       "another Org's choice",
-      'QUESTIONS_CHANGED',
+      'ANSWERS_OUTDATED',
       async ({ company, track }) => {
         const other = await ask(await orgWithPublishedEvent())
         return [
@@ -225,7 +225,7 @@ describe('an answer that is refused', () => {
 
     await expect(
       order(org.owner, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 1, answers }]),
-    ).rejects.toMatchObject({ code: 'QUESTIONS_CHANGED' })
+    ).rejects.toMatchObject({ code: 'ANSWERS_OUTDATED' })
   })
 
   it('is on more tickets than the Order has', async () => {
@@ -247,7 +247,7 @@ describe('an Order from an outdated form', () => {
   >([
     [
       'a question was removed',
-      'QUESTIONS_CHANGED',
+      'ANSWERS_OUTDATED',
       (org, { company }) =>
         call(
           event.removeQuestion,
@@ -262,7 +262,7 @@ describe('an Order from an outdated form', () => {
     ],
     [
       'a picked choice was removed',
-      'QUESTIONS_CHANGED',
+      'ANSWERS_OUTDATED',
       (org, { code }) =>
         org.owner
           .getDb()

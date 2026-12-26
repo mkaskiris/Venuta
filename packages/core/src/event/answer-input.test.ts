@@ -58,7 +58,7 @@ describe('the answers of an Order', () => {
   ])('are outdated with %s, before any that is missing', (_, answers) => {
     expect(answerIssue(questions, [[], answers])).toEqual({
       ok: false,
-      reason: 'QUESTIONS_CHANGED',
+      reason: 'ANSWERS_OUTDATED',
     })
   })
 
