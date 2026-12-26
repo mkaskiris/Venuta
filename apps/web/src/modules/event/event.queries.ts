@@ -53,7 +53,12 @@ export function questionsQuery(orgSlug: string, code: string) {
   return orpc.event.questions.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Caches the Event's questions after a write to one, and marks the public pages that ask them stale. */
+/** How many active tickets answered each question of the Org's Event with short code `code`. */
+export function answerCountsQuery(orgSlug: string, code: string) {
+  return orpc.event.answerCounts.queryOptions({ input: { orgSlug, code } })
+}
+
+/** Caches the Event's questions after a write to one, and marks their counts and the public pages that ask them stale. */
 export function cacheQuestions(
   queryClient: QueryClient,
   orgSlug: string,
@@ -64,6 +69,7 @@ export function cacheQuestions(
     cached ? update(cached) : cached,
   )
   restartFetch(queryClient, questionsQuery(orgSlug, code).queryKey)
+  void queryClient.invalidateQueries({ queryKey: answerCountsQuery(orgSlug, code).queryKey })
   invalidatePublicPages(queryClient, orgSlug, code)
 }
 
@@ -118,14 +124,16 @@ export function cacheSessions(
 
 /**
  * The Registrations for the Org's Event with short code `code`, newest first, those whose
- * Attendee or Buyer matches `search` when it isn't blank, and with `attendance` only the
- * active seats checked in or not.
+ * Attendee or Buyer matches `search` when it isn't blank, with `attendance` only the
+ * active seats checked in or not, and with `unanswered` only the active seats without an answer to
+ * that question.
  */
 export function eventRegistrationsQuery(
   orgSlug: string,
   code: string,
   search = '',
   attendance?: AttendanceFilter,
+  unanswered?: string,
 ) {
   return orpc.event.listRegistrations.infiniteOptions({
     input: (cursor: string | undefined) => ({
@@ -133,6 +141,7 @@ export function eventRegistrationsQuery(
       code,
       search: search.trim(),
       ...(attendance ? { attendance } : {}),
+      ...(unanswered ? { unanswered } : {}),
       cursor,
     }),
     ...paging,
@@ -156,13 +165,14 @@ export function eventAttendanceQuery(orgSlug: string, code: string) {
   return orpc.event.attendance.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Marks what shows the Event's seats stale, under every search and filter: its attendee list and attendance. */
+/** Marks what shows the Event's seats stale, under every search and filter: its attendee list, attendance and answer counts. */
 export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({
       queryKey: orpc.event.listRegistrations.key({ input: { orgSlug, code } }),
     }),
     queryClient.invalidateQueries({ queryKey: eventAttendanceQuery(orgSlug, code).queryKey }),
+    queryClient.invalidateQueries({ queryKey: answerCountsQuery(orgSlug, code).queryKey }),
   ])
 }
 
@@ -225,13 +235,14 @@ export function ticketCodesQuery(code: string) {
 
 /**
  * Marks what a Registration change shows stale: the Event's public page, its tickets, codes for the
- * door and My tickets.
+ * door, its answer counts and My tickets.
  */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
+    queryClient.invalidateQueries({ queryKey: orpc.event.answerCounts.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),
   ])

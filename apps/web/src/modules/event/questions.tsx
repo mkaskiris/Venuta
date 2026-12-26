@@ -1,6 +1,6 @@
 import { isDefinedError } from '@orpc/client'
 import { useForm } from '@tanstack/react-form'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { Question } from '@venuta/core'
 import {
   maxTicketsPerOrder,
@@ -45,7 +45,13 @@ import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { cacheQuestions, type Event, questionsQuery } from '#/modules/event/event.queries'
+import { AnswerCount } from '#/modules/event/answer-count'
+import {
+  answerCountsQuery,
+  cacheQuestions,
+  type Event,
+  questionsQuery,
+} from '#/modules/event/event.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -70,8 +76,8 @@ const presetNames: Record<QuestionPreset, () => string> = {
 }
 
 /**
- * What an Event asks about each ticket. Every Member sees it; owners and admins add, edit, move
- * and remove questions unless `readOnly` says why not.
+ * What an Event asks about each ticket, and how many active ones answered. Every Member sees it;
+ * owners and admins add, edit, move and remove questions unless `readOnly` says why not.
  */
 export function Questions({
   orgSlug,
@@ -97,6 +103,7 @@ export function Questions({
     }),
   )
   const reorderError = errorMessage(reorder.error)
+  const counts = useQuery(answerCountsQuery(orgSlug, code))
 
   return (
     <Card size="compact">
@@ -132,6 +139,11 @@ export function Questions({
             <AlertDescription>{reorderError}</AlertDescription>
           </Alert>
         ) : null}
+        {counts.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+          </Alert>
+        ) : null}
       </CardContent>
       {questions.length ? (
         <CardRows>
@@ -149,6 +161,12 @@ export function Questions({
                       {question.choices.map(({ label }) => label).join(' · ')}
                     </p>
                   ) : null}
+                  <AnswerCount
+                    orgSlug={orgSlug}
+                    slug={event.slug}
+                    question={question}
+                    counts={counts.data}
+                  />
                 </div>
                 {readOnly ? null : (
                   <div className="flex gap-2">

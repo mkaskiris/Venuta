@@ -20,8 +20,10 @@ export { setEventImage } from './event-image.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export { disconnectPayments } from './payment-account.ts'
 export {
+  type AnswerCounts,
   addPresetQuestion,
   addQuestion,
+  countAnswers,
   listQuestions,
   type Question,
   removeQuestion,

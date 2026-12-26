@@ -14,6 +14,7 @@ import {
   lte,
   ne,
   not,
+  notExists,
   or,
   type SQL,
   sql,
@@ -23,7 +24,15 @@ import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
-import { event, order, payment, refund, registration, ticketType } from './event.schema.ts'
+import {
+  event,
+  order,
+  payment,
+  refund,
+  registration,
+  registrationAnswer,
+  ticketType,
+} from './event.schema.ts'
 
 /** Joins a Registration to its Event, within its Org. */
 export const joinItsEvent: SQL | undefined = and(
@@ -1037,19 +1046,35 @@ export async function listBuyerIdsOfEvent(
 }
 
 /**
- * Seats whose Attendee name or email contains `text`, or that one of `buyerIds` bought, and
- * among active seats those checked in or not.
+ * Seats whose Attendee name or email contains `text`, or that one of `buyerIds` bought, among
+ * active seats those checked in or not, and the active seats without an answer to the question
+ * `unanswered`.
  */
 export type AttendeeFilter = {
   search?: { text: string; buyerIds: string[] } | undefined
   attendance?: 'checked_in' | 'not_checked_in' | undefined
+  unanswered?: string | undefined
 }
 
-function matching({ search, attendance }: AttendeeFilter): SQL | undefined {
+function matching(db: Db, { search, attendance, unanswered }: AttendeeFilter): SQL | undefined {
   return and(
     searching(search),
-    attendance && eq(registration.status, 'active'),
+    attendance || unanswered ? eq(registration.status, 'active') : undefined,
     attendance && (attendance === 'checked_in' ? checkedIn : not(checkedIn)),
+    unanswered
+      ? notExists(
+          db
+            .select({ id: registrationAnswer.id })
+            .from(registrationAnswer)
+            .where(
+              and(
+                eq(registrationAnswer.organizationId, registration.organizationId),
+                eq(registrationAnswer.registrationId, registration.id),
+                eq(registrationAnswer.questionId, unanswered),
+              ),
+            ),
+        )
+      : undefined,
   )
 }
 
@@ -1108,7 +1133,7 @@ export async function listOfEvent(
           gt(registration.priceCents, 0),
         ),
       )
-      .where(and(scope, eq(event.shortCode, shortCode), matching(filter), after(cursor, scope)))
+      .where(and(scope, eq(event.shortCode, shortCode), matching(db, filter), after(cursor, scope)))
       .orderBy(desc(registration.createdAt), desc(registration.id))
       .limit(limit + 1),
     countNeedingRefund(db, orgId, shortCode),

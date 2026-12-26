@@ -42,6 +42,7 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug')({
       throw redirect({
         to: '.',
         params: (current) => ({ ...current, slug: event.slug }),
+        search: true,
         replace: true,
       })
     }

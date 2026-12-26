@@ -742,7 +742,11 @@ export function addQuestion(
   slug: string,
   question: QuestionInput,
 ) {
-  return manager.rpc<{ id: string; version: number }>('event/addQuestion', {
+  return manager.rpc<{
+    id: string
+    version: number
+    choices: { id: string; label: string }[]
+  }>('event/addQuestion', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     question,

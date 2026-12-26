@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee } from '@venuta/core'
 import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
@@ -47,6 +48,7 @@ import {
   refreshSeats,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
+import { sections } from '#/modules/event/event-sections'
 import { checkInOpen, closedNotice } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
@@ -84,7 +86,8 @@ type OpenedTicket = { attendee: Attendee; editing: boolean; open: boolean; openi
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
  * the active count against capacity, how many active seats are checked in, and how many paid
  * Orders still need a refund. Every Member sees it, searches it by Attendee or Buyer, narrows
- * it to the active seats checked in or not, reads what a seat answered when the Event has
+ * it to the active seats checked in or not, and with `unanswered` to those without an answer to
+ * that question while the Event has it, reads what a seat answered when the Event has
  * questions, and checks seats in or undoes their Check-in;
  * owners and admins (`canManage`) correct a seat's details and cancel one until the Event ends, and
  * get the Stripe link of each one needing a refund, and of each invoice whose refund should have a credit note.
@@ -94,18 +97,21 @@ export function AttendeeList({
   orgSlug,
   event,
   canManage,
+  unanswered,
 }: {
   orgSlug: string
   event: Event
   canManage: boolean
+  unanswered: string | undefined
 }) {
   const queryClient = useQueryClient()
   const searchField = useRef<HTMLInputElement>(null)
+  const title = useRef<HTMLDivElement>(null)
   const [search, setSearch] = useState('')
   const [attendance, setAttendance] = useState<AttendanceFilter>()
   const searchBox = useSearchBox((text) => show({ search: text, attendance }))
   const registrations = useInfiniteQuery({
-    ...eventRegistrationsQuery(orgSlug, event.shortCode, search, attendance),
+    ...eventRegistrationsQuery(orgSlug, event.shortCode, search, attendance, unanswered),
     ...livePolling,
   })
   const totals = useQuery({ ...eventAttendanceQuery(orgSlug, event.shortCode), ...livePolling })
@@ -125,6 +131,8 @@ export function AttendeeList({
   const data = useMemo(() => pages?.flatMap((page) => page.items) ?? noAttendees, [pages])
   // Every page counts the whole Event; the first is always loaded.
   const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
+  // The server's answer, so the bar goes with the filter when the question is removed.
+  const question = pages?.[0]?.question
   const { shortCode, timeZone, currency } = event
   const canCheckIn = checkInOpen(event)
   const canChange = canManage && !closedNotice(event)
@@ -208,11 +216,15 @@ export function AttendeeList({
   }, [orgSlug, shortCode, timeZone, currency, canChange, canCheckIn, asks])
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
+  /** A revisited list would otherwise restore every page previously loaded. */
+  function startAfresh(...filters: [string, AttendanceFilter | undefined, string | undefined]) {
+    const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, ...filters)
+    void queryClient.resetQueries({ queryKey, exact: true })
+  }
+
   function show(next: { search: string; attendance: AttendanceFilter | undefined }) {
     if (next.search.trim() !== search.trim() || next.attendance !== attendance) {
-      // A revisited list would otherwise restore every page previously loaded.
-      const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, next.search, next.attendance)
-      void queryClient.resetQueries({ queryKey, exact: true })
+      startAfresh(next.search, next.attendance, unanswered)
     }
     setSearch(next.search)
     setAttendance(next.attendance)
@@ -221,7 +233,9 @@ export function AttendeeList({
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2">{m.attendees_title()}</CardTitle>
+        <CardTitle as="h2" ref={title} tabIndex={-1}>
+          {m.attendees_title()}
+        </CardTitle>
         <CardDescription>
           <div className="flex flex-wrap gap-x-4">
             <p>
@@ -258,6 +272,25 @@ export function AttendeeList({
           <Alert variant="destructive">
             <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
           </Alert>
+        ) : null}
+        {question && question.id === unanswered ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md bg-muted px-4 py-2.5 text-sm">
+            <p className="min-w-0 font-semibold wrap-anywhere">
+              {m.attendees_unanswered({ label: question.label })}
+            </p>
+            <Link
+              to={sections.attendees.to}
+              params={{ orgSlug, slug: event.slug }}
+              className="shrink-0 underline"
+              onClick={() => {
+                startAfresh(search, attendance, undefined)
+                // This link goes with the filter.
+                title.current?.focus()
+              }}
+            >
+              {m.attendees_show_everyone()}
+            </Link>
+          </div>
         ) : null}
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <div className="w-full sm:max-w-96">
@@ -309,7 +342,9 @@ export function AttendeeList({
               ? m.attendees_search_empty({ search: shown.search })
               : shown.attendance
                 ? m.attendees_attendance_empty()
-                : m.attendees_empty()}
+                : question
+                  ? m.attendees_unanswered_empty()
+                  : m.attendees_empty()}
           </p>
         ) : null}
         {data.length ? (

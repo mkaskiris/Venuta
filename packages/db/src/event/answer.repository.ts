@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, type SQL, sql } from 'drizzle-orm'
+import { and, asc, countDistinct, eq, isNull, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import {
   type EventTx,
@@ -14,7 +14,7 @@ import {
   registrationAnswer,
   registrationQuestion,
 } from './event.schema.ts'
-import { questionFields } from './question.repository.ts'
+import { joinEventOfQuestion, questionFields } from './question.repository.ts'
 import { checkedIn, heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
 
 // No answer or count: anyone reads these on the public page.
@@ -31,9 +31,10 @@ export type AskedQuestionRow = RowOf<typeof askedFields>
 
 const inOrder: SQL[] = [asc(registrationQuestion.position), asc(registrationQuestion.id)]
 
-const joinEventOfQuestion: SQL | undefined = and(
-  eq(event.id, registrationQuestion.eventId),
-  eq(event.organizationId, registrationQuestion.organizationId),
+const joinItsAnswers: SQL | undefined = and(
+  eq(registrationAnswer.organizationId, registration.organizationId),
+  eq(registrationAnswer.eventId, registration.eventId),
+  eq(registrationAnswer.registrationId, registration.id),
 )
 
 function listShown(db: Db, scope: SQL | undefined): Promise<AskedQuestionRow[]> {
@@ -110,14 +111,7 @@ export async function listOfPerson(
   const rows = await db
     .select(answerFields)
     .from(registrationAnswer)
-    .innerJoin(
-      registration,
-      and(
-        eq(registration.organizationId, registrationAnswer.organizationId),
-        eq(registration.eventId, registrationAnswer.eventId),
-        eq(registration.id, registrationAnswer.registrationId),
-      ),
-    )
+    .innerJoin(registration, joinItsAnswers)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
     .where(and(eq(event.shortCode, shortCode), eq(registration.status, 'active'), heldBy(personId)))
@@ -128,6 +122,45 @@ export async function listOfPerson(
     byTicket.set(registrationId, [...(byTicket.get(registrationId) ?? []), toAnswer(row)])
   }
   return byTicket
+}
+
+/**
+ * How many active tickets of the Org's Event with `shortCode` answered each question and picked
+ * each choice, and how many there are. `total` marks the row of all of them, and a null `choiceId`
+ * the row of a whole question; one that no active ticket answered has no row.
+ */
+export function countActive(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+): Promise<
+  { total: boolean; questionId: string | null; choiceId: string | null; count: number }[]
+> {
+  const { questionId, choiceId } = registrationAnswer
+  return (
+    db
+      .select({
+        total: sql<boolean>`grouping(${questionId}) = 1`,
+        questionId,
+        choiceId,
+        count: countDistinct(registration.id),
+      })
+      .from(registration)
+      .innerJoin(event, joinItsEvent)
+      .leftJoin(registrationAnswer, joinItsAnswers)
+      .where(
+        and(
+          eq(registration.organizationId, orgId),
+          eq(event.shortCode, shortCode),
+          eq(registration.status, 'active'),
+        ),
+      )
+      .groupBy(sql`grouping sets ((), (${questionId}), (${questionId}, ${choiceId}))`)
+      // A short text has no choice, and a ticket without an answer has no question.
+      .having(
+        sql`grouping(${questionId}) = 1 or (${questionId} is not null and (grouping(${choiceId}) = 1 or ${choiceId} is not null))`,
+      )
+  )
 }
 
 const closingFields = {
