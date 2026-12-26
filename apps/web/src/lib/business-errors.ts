@@ -31,6 +31,8 @@ export const businessErrors = {
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
   ATTENDEE_REQUIRED: { status: 422, message: m.registration_attendee_required() },
   ATTENDEE_DUPLICATE: { status: 409, message: m.registration_attendee_duplicate() },
+  ANSWER_REQUIRED: { status: 422, message: m.registration_answer_required() },
+  QUESTIONS_CHANGED: { status: 409, message: m.registration_questions_changed() },
   ALREADY_REGISTERED: { status: 409, message: m.registration_already() },
   TICKET_UNCLAIMED: { status: 409, message: m.registration_unclaimed() },
   TICKET_CHECKED_IN: { status: 409, message: m.registration_ticket_checked_in_error() },

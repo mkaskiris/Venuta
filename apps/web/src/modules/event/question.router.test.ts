@@ -1,5 +1,6 @@
 import { call } from '@orpc/server'
 import type { QuestionInput, QuestionPreset } from '@venuta/core'
+import type { TicketAnswer } from '@venuta/core/rules'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -12,7 +13,6 @@ import {
   orgWithPublishedEvent,
   past,
   register,
-  storeAnswers,
   summit,
   versionOf,
 } from '#/testing/event'
@@ -63,14 +63,11 @@ async function changesRefusedWith(context: ORPCContext, org: Org, question: Vers
   return results.map((result) => result.status === 'rejected' && result.reason.code)
 }
 
-/** The ticket of a newly registered Person, and their context. */
-async function ticketOf(org: Org, name: string) {
+/** Registers a new Person with `answers`. */
+async function registered(org: Org, name: string, answers: TicketAnswer[]) {
   const person = await signedInPerson(name)
-  await register(person, org.code)
-  const { tickets } = await call(event.getTickets, { code: org.code }, { context: person })
-  const [ticket] = tickets
-  if (!ticket) throw new Error('No ticket')
-  return { person, id: ticket.id }
+  await register(person, org.code, undefined, { answers })
+  return person
 }
 
 describe('event.questions', () => {
@@ -87,22 +84,21 @@ describe('event.questions', () => {
   it('counts each ticket that answered once, cancelled ones too', async () => {
     const org = await orgWithPublishedEvent()
     const dietary = await addPreset(org.owner, org, 'dietary')
-    const company = await addPreset(org.owner, org, 'company')
+    const accessibility = await addPreset(org.owner, org, 'accessibility')
     const [, vegetarian, vegan] = dietary.choices
     if (!vegetarian || !vegan) throw new Error('No choices')
-    const ada = await ticketOf(org, 'Ada')
-    const grace = await ticketOf(org, 'Grace')
-    await storeAnswers(org, ada.id, [
-      { questionId: dietary.id, choiceId: vegetarian.id },
-      { questionId: dietary.id, choiceId: vegan.id },
-      { questionId: company.id, text: 'Acme' },
+    await registered(org, 'Ada', [
+      { questionId: dietary.id, choiceIds: [vegetarian.id, vegan.id] },
+      { questionId: accessibility.id, text: 'Step-free' },
     ])
-    await storeAnswers(org, grace.id, [{ questionId: dietary.id, choiceId: vegan.id }])
-    await cancelOwnTicket(grace.person, org.code)
+    const grace = await registered(org, 'Grace', [
+      { questionId: dietary.id, choiceIds: [vegan.id] },
+    ])
+    await cancelOwnTicket(grace, org.code)
 
     expect(await list(org.owner, org)).toEqual([
       { ...dietary, answeredCount: 2 },
-      { ...company, answeredCount: 1 },
+      { ...accessibility, answeredCount: 1 },
     ])
   })
 })
@@ -245,9 +241,8 @@ describe('event.removeQuestion', () => {
     const kept = await addPreset(org.owner, org, 'company')
     const [design] = removed.choices
     if (!design) throw new Error('No choice')
-    const { id } = await ticketOf(org, 'Ada')
-    await storeAnswers(org, id, [
-      { questionId: removed.id, choiceId: design.id },
+    await registered(org, 'Ada', [
+      { questionId: removed.id, choiceIds: [design.id] },
       { questionId: kept.id, text: 'Acme' },
     ])
 
