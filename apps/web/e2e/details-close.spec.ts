@@ -90,9 +90,10 @@ test('an owner sees that a closing day in the past closes details at once', asyn
   await expect(days(page)).toHaveAccessibleDescription(
     /has passed, so details close as soon as you save\.$/,
   )
-  await days(page).scrollIntoViewIfNeeded()
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.scrollIntoViewIfNeeded()
   await shot('before-saving')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await save.click()
   await expect(days(page)).toHaveAccessibleDescription(/^Closed .*, end of day\.$/)
   await shot('closed-at-once')
 })
