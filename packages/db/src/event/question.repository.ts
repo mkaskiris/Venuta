@@ -34,6 +34,7 @@ const questionFields = {
       '[]')
     from ${registrationQuestionChoice}
     where ${choiceColumn(registrationQuestionChoice.questionId)} = ${questionColumn(registrationQuestion.id)}
+      and ${choiceColumn(registrationQuestionChoice.eventId)} = ${questionColumn(registrationQuestion.eventId)}
       and ${choiceColumn(registrationQuestionChoice.organizationId)} = ${questionColumn(registrationQuestion.organizationId)})`,
   /** Its tickets with an answer, cancelled ones too: removing the question deletes theirs as well. */
   answeredCount: sql<number>`(select count(distinct ${answerColumn(registrationAnswer.registrationId)})::int
