@@ -3,7 +3,7 @@ import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-tab
 import type { Attendee } from '@venuta/core'
 import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
 import { Check, X } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { CardLoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -16,6 +16,14 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { SearchInput } from '#/components/ui/search-input'
@@ -44,6 +52,8 @@ import {
   invalidateEventSeats,
   livePolling,
   publishedEventQuery,
+  questionsQuery,
+  ticketAnswersQuery,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { checkInOpen, hasEnded } from '#/modules/event/event-writer'
@@ -81,7 +91,8 @@ const attendanceLabels = {
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
  * the active count against capacity, how many active seats are checked in, and how many paid
  * Orders still need a refund. Every Member sees it, searches it by Attendee or Buyer, narrows
- * it to the active seats checked in or not, and checks seats in or undoes their Check-in;
+ * it to the active seats checked in or not, reads what a seat answered when the Event has
+ * questions, and checks seats in or undoes their Check-in;
  * owners and admins (`canCancel`) cancel one until the Event ends, and get the Stripe link of
  * each one needing a refund, and of each invoice whose refund should have a credit note.
  * Until a new search or filter answers, the last results stay on screen but can't be used.
@@ -124,12 +135,18 @@ export function AttendeeList({
   const { shortCode, timeZone, currency } = event
   const canCheckIn = checkInOpen(event)
   const ended = hasEnded(event)
+  const { data: questions } = useQuery(questionsQuery(orgSlug, shortCode))
+  const asks = Boolean(questions?.length)
   const columns = useMemo(
     () =>
       column.columns([
         column.accessor('name', {
           header: () => m.attendees_attendee(),
-          cell: ({ row: { original } }) => <Who attendee={original} />,
+          cell: ({ row: { original } }) => (
+            <Who attendee={original}>
+              {asks ? <Answers orgSlug={orgSlug} code={shortCode} attendee={original} /> : null}
+            </Who>
+          ),
         }),
         column.accessor('ticketType', {
           header: () => m.attendees_ticket(),
@@ -175,7 +192,7 @@ export function AttendeeList({
           ),
         }),
       ]),
-    [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn, ended],
+    [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn, ended, asks],
   )
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
@@ -316,7 +333,7 @@ export function AttendeeList({
 }
 
 /** Who the seat is for, how to reach them, and its Buyer unless they hold it. */
-function Who({ attendee }: { attendee: Attendee }) {
+function Who({ attendee, children }: { attendee: Attendee; children: ReactNode }) {
   const cancelled = attendee.status === 'cancelled'
   return (
     <>
@@ -332,7 +349,73 @@ function Who({ attendee }: { attendee: Attendee }) {
       {attendee.buyer ? (
         <p className="text-muted-foreground">{m.attendees_buyer(attendee.buyer)}</p>
       ) : null}
+      {children}
     </>
+  )
+}
+
+function Answers({
+  orgSlug,
+  code,
+  attendee,
+}: {
+  orgSlug: string
+  code: string
+  attendee: Attendee
+}) {
+  const name = attendeeName(attendee)
+  return (
+    <Dialog>
+      <DialogTrigger
+        aria-label={m.attendees_answers_label({ name })}
+        className="text-foreground underline"
+      >
+        {m.attendees_answers()}
+      </DialogTrigger>
+      <DialogContent className="max-h-[95dvh] overflow-y-auto">
+        <div className="min-w-0 px-6 wrap-anywhere sm:pl-0">
+          <DialogHeader>
+            <DialogTitle>{name}</DialogTitle>
+            <DialogDescription>{m.attendees_answers_description()}</DialogDescription>
+          </DialogHeader>
+        </div>
+        <AnswerList orgSlug={orgSlug} code={code} registrationId={attendee.id} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AnswerList({
+  orgSlug,
+  code,
+  registrationId,
+}: {
+  orgSlug: string
+  code: string
+  registrationId: string
+}) {
+  const { data, isError } = useQuery(ticketAnswersQuery(orgSlug, code, registrationId))
+  if (!data)
+    return isError ? (
+      <Alert variant="destructive">
+        <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+      </Alert>
+    ) : (
+      <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
+    )
+  return (
+    <dl className="min-w-0 space-y-3 text-sm wrap-anywhere">
+      {data.map(({ id, label, answers }) => (
+        <div key={id}>
+          <dt className="text-muted-foreground">{label}</dt>
+          {answers.length ? (
+            <dd className="whitespace-pre-line">{answers.join('\n')}</dd>
+          ) : (
+            <dd className="text-muted-foreground italic">{m.attendees_answers_none()}</dd>
+          )}
+        </div>
+      ))}
+    </dl>
   )
 }
 
