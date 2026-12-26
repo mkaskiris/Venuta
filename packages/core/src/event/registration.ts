@@ -1,4 +1,5 @@
 import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
+import * as answers from '@venuta/db/event/answer.repository'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
@@ -7,6 +8,7 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
+import { type AnswerIssue, answerIssue } from './answer-input.ts'
 import { type AttendanceFilter, admitsCheckIns } from './check-in.ts'
 import { startCheckout } from './checkout.ts'
 import { closedToRegistration, hasEnded, recipientOf, supportEmailOf, toEvent } from './event.ts'
@@ -136,9 +138,13 @@ type Registered =
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
   | AttendeeIssue
+  | AnswerIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
 
-/** `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. */
+/**
+ * `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. Its
+ * tickets keep their answers, unchecked: the Buyer can't answer a question added since here.
+ */
 async function register(
   db: Db,
   payments: Payments,
@@ -147,7 +153,12 @@ async function register(
   buyer: Buyer & { acceptedTermsUrl: string | null; additional: boolean },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
-  releasing?: { paymentId: string; checkoutId: string | null },
+  releasing?: {
+    paymentId: string
+    checkoutId: string | null
+    /** The held tickets of each line of `tickets`, in the same order. */
+    tickets: { registrationIds: string[] }[]
+  },
 ): Promise<Registered | undefined> {
   const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
   if (!shown) throw new Error(`Person ${buyer.id} not found`)
@@ -188,7 +199,7 @@ async function register(
     } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
     const lines = []
-    for (const { ticketTypeId, quantity, attendees } of tickets) {
+    for (const { ticketTypeId, quantity, attendees, answers: given = [] } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
       if (!type) return undefined
       if (type.capacity !== null && type.capacity - type.registeredCount < quantity) {
@@ -206,6 +217,7 @@ async function register(
           const first = !buyer.additional && lines.length === 0 && index === 0
           return {
             id: crypto.randomUUID(),
+            answers: given[index] ?? [],
             attendee: details
               ? { ...details, id: details.email === attendee.email ? buyer.id : null }
               : first
@@ -215,6 +227,14 @@ async function register(
         }),
         vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
       })
+    }
+    const seats = lines.flatMap((line) => line.registrations)
+    if (!releasing) {
+      const issue = answerIssue(
+        await answers.listAsked(tx, event),
+        seats.map((seat) => seat.answers),
+      )
+      if (issue) return issue
     }
     const items = lines.flatMap((line) =>
       line.priceCents === 0
@@ -244,6 +264,16 @@ async function register(
       }
     }
     await registrations.register(tx, event, lines, buyer.id, orderId, payment)
+    await answers.insert(
+      tx,
+      event,
+      seats.map((seat) => ({ registrationId: seat.id, answers: seat.answers })),
+    )
+    const heldIds = releasing?.tickets.flatMap((line) => line.registrationIds) ?? []
+    for (const [index, from] of heldIds.entries()) {
+      const to = seats[index]
+      if (to) await answers.move(tx, event, { from, to: to.id })
+    }
     const held = payment && {
       orderId,
       paymentId: payment.paymentId,

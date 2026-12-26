@@ -34,6 +34,8 @@ export async function findHeldOf(
         ticketTypeId: string
         quantity: number
         attendees: { name: string; email: string }[] | undefined
+        /** Its tickets, in the order of `attendees`. */
+        registrationIds: string[]
       }[]
     })
   | undefined
@@ -93,6 +95,9 @@ export async function findHeldOf(
             : [],
         )
       : undefined,
+    registrationIds: held.flatMap(({ ticketTypeId, registrationId }) =>
+      ticketTypeId === line.ticketTypeId ? [registrationId] : [],
+    ),
   }))
   return { ...first, tickets }
 }
