@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee } from '@venuta/core'
 import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
-import { Check, X } from 'lucide-react'
+import { Check, Pencil, X } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { CardLoadMore } from '#/components/load-more'
@@ -16,14 +16,6 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { SearchInput } from '#/components/ui/search-input'
@@ -44,19 +36,18 @@ import {
   canCancelAttendee,
   paymentLabel,
 } from '#/modules/event/attendee-status'
+import { AttendeeTicket } from '#/modules/event/attendee-ticket'
 import {
   type Event,
   eventAttendanceQuery,
-  eventQuery,
   eventRegistrationsQuery,
-  invalidateEventSeats,
   livePolling,
   publishedEventQuery,
   questionsQuery,
-  ticketAnswersQuery,
+  refreshSeats,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
-import { checkInOpen, hasEnded } from '#/modules/event/event-writer'
+import { checkInOpen, closedNotice } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketScanner } from '#/modules/event/ticket-scanner'
@@ -86,6 +77,8 @@ const attendanceLabels = {
   not_checked_in: () => m.attendees_attendance_not_checked_in(),
 } satisfies Record<AttendanceFilter, () => string>
 
+type OpenedTicket = { attendee: Attendee; editing: boolean; open: boolean; opening: number }
+
 /**
  * The Event's Registrations, newest first, each with its Ticket Type, its Buyer unless they
  * hold it, its status, price and where its payment stands after refunds made in Stripe, with
@@ -93,18 +86,18 @@ const attendanceLabels = {
  * Orders still need a refund. Every Member sees it, searches it by Attendee or Buyer, narrows
  * it to the active seats checked in or not, reads what a seat answered when the Event has
  * questions, and checks seats in or undoes their Check-in;
- * owners and admins (`canCancel`) cancel one until the Event ends, and get the Stripe link of
- * each one needing a refund, and of each invoice whose refund should have a credit note.
+ * owners and admins (`canManage`) correct a seat's details and cancel one until the Event ends, and
+ * get the Stripe link of each one needing a refund, and of each invoice whose refund should have a credit note.
  * Until a new search or filter answers, the last results stay on screen but can't be used.
  */
 export function AttendeeList({
   orgSlug,
   event,
-  canCancel,
+  canManage,
 }: {
   orgSlug: string
   event: Event
-  canCancel: boolean
+  canManage: boolean
 }) {
   const queryClient = useQueryClient()
   const searchField = useRef<HTMLInputElement>(null)
@@ -134,66 +127,85 @@ export function AttendeeList({
   const needsRefundCount = pages?.[0]?.needsRefundCount ?? 0
   const { shortCode, timeZone, currency } = event
   const canCheckIn = checkInOpen(event)
-  const ended = hasEnded(event)
+  const canChange = canManage && !closedNotice(event)
   const { data: questions } = useQuery(questionsQuery(orgSlug, shortCode))
   const asks = Boolean(questions?.length)
-  const columns = useMemo(
-    () =>
-      column.columns([
-        column.accessor('name', {
-          header: () => m.attendees_attendee(),
-          cell: ({ row: { original } }) => (
-            <Who attendee={original}>
-              {asks ? <Answers orgSlug={orgSlug} code={shortCode} attendee={original} /> : null}
-            </Who>
-          ),
-        }),
-        column.accessor('ticketType', {
-          header: () => m.attendees_ticket(),
-          cell: ({ row: { original } }) => (
-            <div className="flex items-center gap-3">
-              <TicketSwatch look={original.look} />
-              <div className="min-w-0">
-                <p>{original.ticketType}</p>
-                <p className="text-muted-foreground">
-                  <span className="sr-only">{m.attendees_price()} </span>
-                  {priceLabel(original.priceCents, currency)}
-                </p>
-              </div>
+  // Outside the table: a refresh can drop the row while its dialog holds what was typed.
+  const [ticket, setTicket] = useState<OpenedTicket>()
+  const columns = useMemo(() => {
+    const openTicket = (attendee: Attendee, editing: boolean) =>
+      setTicket((last) => ({ attendee, editing, open: true, opening: (last?.opening ?? 0) + 1 }))
+    return column.columns([
+      column.accessor('name', {
+        header: () => m.attendees_attendee(),
+        cell: ({ row: { original } }) => (
+          <Who attendee={original}>
+            {asks ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={m.attendees_answers_label({ name: attendeeName(original) })}
+                className="text-foreground underline"
+                onClick={(click) => {
+                  // Safari doesn't focus a pressed button, and the dialog returns the focus here.
+                  click.currentTarget.focus()
+                  openTicket(original, false)
+                }}
+              >
+                {m.attendees_answers()}
+              </button>
+            ) : null}
+          </Who>
+        ),
+      }),
+      column.accessor('ticketType', {
+        header: () => m.attendees_ticket(),
+        cell: ({ row: { original } }) => (
+          <div className="flex items-center gap-3">
+            <TicketSwatch look={original.look} />
+            <div className="min-w-0">
+              <p>{original.ticketType}</p>
+              <p className="text-muted-foreground">
+                <span className="sr-only">{m.attendees_price()} </span>
+                {priceLabel(original.priceCents, currency)}
+              </p>
             </div>
-          ),
-        }),
-        column.accessor('status', {
-          header: () => m.attendees_status(),
-          cell: ({ row: { original } }) => <Standing attendee={original} currency={currency} />,
-        }),
-        column.accessor('registeredAt', {
-          header: () => m.attendees_registered_at(),
-          cell: ({ getValue }) => (
-            <p className="text-muted-foreground">
-              {/* Where each row is a block, no visible header names the date. */}
-              <span className="lg:hidden">{m.attendees_registered_at()} </span>
-              {formatInZone(getValue(), timeZone)}
-            </p>
-          ),
-        }),
-        column.display({
-          id: 'actions',
-          header: () => <span className="sr-only">{m.attendees_actions()}</span>,
-          cell: ({ row }) => (
-            <SeatActions
-              orgSlug={orgSlug}
-              code={shortCode}
-              timeZone={timeZone}
-              attendee={row.original}
-              checkInOpen={canCheckIn}
-              canCancel={canCancel && !ended}
-            />
-          ),
-        }),
-      ]),
-    [orgSlug, shortCode, timeZone, currency, canCancel, canCheckIn, ended, asks],
-  )
+          </div>
+        ),
+      }),
+      column.accessor('status', {
+        header: () => m.attendees_status(),
+        cell: ({ row: { original } }) => <Standing attendee={original} currency={currency} />,
+      }),
+      column.accessor('registeredAt', {
+        header: () => m.attendees_registered_at(),
+        cell: ({ getValue }) => (
+          <p className="text-muted-foreground">
+            {/* Where each row is a block, no visible header names the date. */}
+            <span className="lg:hidden">{m.attendees_registered_at()} </span>
+            {formatInZone(getValue(), timeZone)}
+          </p>
+        ),
+      }),
+      column.display({
+        id: 'actions',
+        header: () => <span className="sr-only">{m.attendees_actions()}</span>,
+        cell: ({ row }) => (
+          <SeatActions
+            orgSlug={orgSlug}
+            code={shortCode}
+            timeZone={timeZone}
+            attendee={row.original}
+            checkInOpen={canCheckIn}
+            canChange={canChange}
+            onEdit={
+              asks || row.original.name !== null ? () => openTicket(row.original, true) : null
+            }
+          />
+        ),
+      }),
+    ])
+  }, [orgSlug, shortCode, timeZone, currency, canChange, canCheckIn, asks])
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
   function show(next: { search: string; attendance: AttendanceFilter | undefined }) {
@@ -328,6 +340,24 @@ export function AttendeeList({
         ) : null}
       </div>
       <CardLoadMore query={registrations} />
+      {ticket ? (
+        <AttendeeTicket
+          key={ticket.opening}
+          orgSlug={orgSlug}
+          code={shortCode}
+          attendee={ticket.attendee}
+          canEdit={canChange}
+          editing={ticket.editing}
+          open={ticket.open}
+          onClose={() => setTicket({ ...ticket, open: false })}
+          onCloseAutoFocus={(close) => {
+            if (data.some(({ id }) => id === ticket.attendee.id)) return
+            // The row that opened it is gone, such as after correcting the name searched for.
+            close.preventDefault()
+            searchField.current?.focus()
+          }}
+        />
+      ) : null}
     </Card>
   )
 }
@@ -351,71 +381,6 @@ function Who({ attendee, children }: { attendee: Attendee; children: ReactNode }
       ) : null}
       {children}
     </>
-  )
-}
-
-function Answers({
-  orgSlug,
-  code,
-  attendee,
-}: {
-  orgSlug: string
-  code: string
-  attendee: Attendee
-}) {
-  const name = attendeeName(attendee)
-  return (
-    <Dialog>
-      <DialogTrigger
-        aria-label={m.attendees_answers_label({ name })}
-        className="text-foreground underline"
-      >
-        {m.attendees_answers()}
-      </DialogTrigger>
-      <DialogContent className="max-h-[95dvh] overflow-y-auto">
-        <div className="min-w-0 px-6 wrap-anywhere sm:pl-0">
-          <DialogHeader>
-            <DialogTitle>{name}</DialogTitle>
-            <DialogDescription>{m.attendees_answers_description()}</DialogDescription>
-          </DialogHeader>
-        </div>
-        <AnswerList orgSlug={orgSlug} code={code} registrationId={attendee.id} />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function AnswerList({
-  orgSlug,
-  code,
-  registrationId,
-}: {
-  orgSlug: string
-  code: string
-  registrationId: string
-}) {
-  const { data, isError } = useQuery(ticketAnswersQuery(orgSlug, code, registrationId))
-  if (!data)
-    return isError ? (
-      <Alert variant="destructive">
-        <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
-      </Alert>
-    ) : (
-      <p className="text-sm text-muted-foreground">{m.load_more_loading()}</p>
-    )
-  return (
-    <dl className="min-w-0 space-y-3 text-sm wrap-anywhere">
-      {data.map(({ id, label, answers }) => (
-        <div key={id}>
-          <dt className="text-muted-foreground">{label}</dt>
-          {answers.length ? (
-            <dd className="whitespace-pre-line">{answers.join('\n')}</dd>
-          ) : (
-            <dd className="text-muted-foreground italic">{m.attendees_answers_none()}</dd>
-          )}
-        </div>
-      ))}
-    </dl>
   )
 }
 
@@ -468,20 +433,11 @@ function Standing({ attendee, currency }: { attendee: Attendee; currency: Event[
   )
 }
 
-/** Refreshes what a change to one of the Event's seats shows, even after a refusal. */
-function useRefreshSeats(orgSlug: string, code: string) {
-  const queryClient = useQueryClient()
-  return () =>
-    Promise.all([
-      invalidateEventSeats(queryClient, orgSlug, code),
-      queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
-    ])
-}
-
 /**
  * A seat's Check-in time in the Event's time zone with Undo while the seat is active, or Check
  * in while the Event admits Check-ins, with the refusal of the last attempt. Every Member checks
- * seats in; `canCancel` adds a menu with Cancel to an active seat not checked in.
+ * seats in; `canChange` adds a menu to an active seat not checked in, with Cancel and, given
+ * `onEdit`, Edit details.
  */
 function SeatActions({
   orgSlug,
@@ -489,17 +445,20 @@ function SeatActions({
   timeZone,
   attendee,
   checkInOpen,
-  canCancel,
+  canChange,
+  onEdit,
 }: {
   orgSlug: string
   code: string
   timeZone: string
   attendee: Attendee
   checkInOpen: boolean
-  canCancel: boolean
+  canChange: boolean
+  onEdit: (() => void) | null
 }) {
   const name = attendeeName(attendee)
-  const refresh = useRefreshSeats(orgSlug, code)
+  const queryClient = useQueryClient()
+  const refresh = () => refreshSeats(queryClient, orgSlug, code)
   const checkIn = useMutation(orpc.event.checkIn.mutationOptions({ onSettled: refresh }))
   const undo = useMutation(orpc.event.undoCheckIn.mutationOptions({ onSettled: refresh }))
   const input = { orgSlug, code, registrationId: attendee.id, version: attendee.version }
@@ -519,7 +478,7 @@ function SeatActions({
           {checkIn.data?.alreadyCheckedIn ? (
             <p className="text-muted-foreground">{m.attendees_already_checked_in()}</p>
           ) : null}
-          {canCancel && active ? (
+          {canChange && active ? (
             <p className="text-muted-foreground">{m.attendees_checked_in()}</p>
           ) : null}
         </div>
@@ -551,8 +510,8 @@ function SeatActions({
             {m.attendees_check_in()}
           </Button>
         ) : null}
-        {canCancel && !checkedInAt && canCancelAttendee(status) ? (
-          <AttendeeMenu orgSlug={orgSlug} code={code} attendee={attendee} />
+        {canChange && !checkedInAt && canCancelAttendee(status) ? (
+          <AttendeeMenu orgSlug={orgSlug} code={code} attendee={attendee} onEdit={onEdit} />
         ) : null}
       </div>
       {failed ? (
@@ -565,7 +524,7 @@ function SeatActions({
 }
 
 /**
- * An attendee's menu, which cancels their Registration once the organizer confirms, saying whom
+ * An attendee's menu, which opens their details with `onEdit`, and cancels their Registration once the organizer confirms, saying whom
  * it emails: the Attendee of a named ticket, else its Buyer. For a paid one the confirm says to
  * refund in Stripe and links to the payment there.
  */
@@ -573,21 +532,22 @@ function AttendeeMenu({
   orgSlug,
   code,
   attendee,
+  onEdit,
 }: {
   orgSlug: string
   code: string
   attendee: Attendee
+  onEdit: (() => void) | null
 }) {
   const name = attendeeName(attendee)
   const queryClient = useQueryClient()
-  const refresh = useRefreshSeats(orgSlug, code)
   const [confirming, setConfirming] = useState(false)
   const cancel = useMutation(
     orpc.event.cancelAttendeeRegistration.mutationOptions({
       // On failure too: the list may be stale, e.g. the attendee already cancelled.
       onSettled: () =>
         Promise.all([
-          refresh(),
+          refreshSeats(queryClient, orgSlug, code),
           queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
           queryClient.invalidateQueries({ queryKey: ticketTypesQuery(orgSlug, code).queryKey }),
         ]),
@@ -597,6 +557,12 @@ function AttendeeMenu({
   return (
     <>
       <Menu label={m.menu_label({ name })}>
+        {onEdit ? (
+          <MenuItem onSelect={onEdit}>
+            <Pencil aria-hidden />
+            {m.attendees_edit_details()}
+          </MenuItem>
+        ) : null}
         <MenuItem variant="destructive" onSelect={() => setConfirming(true)}>
           <X aria-hidden />
           {m.attendees_cancel_confirm()}

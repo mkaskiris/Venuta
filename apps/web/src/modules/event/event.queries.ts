@@ -139,9 +139,9 @@ export function eventRegistrationsQuery(
   })
 }
 
-/** What the ticket `registrationId` answered. Not cached past its use: the answers are sensitive. */
-export function ticketAnswersQuery(orgSlug: string, code: string, registrationId: string) {
-  return orpc.event.ticketAnswers.queryOptions({
+/** The details of the ticket `registrationId`. Not cached past their use: the answers are sensitive. */
+export function ticketDetailsQuery(orgSlug: string, code: string, registrationId: string) {
+  return orpc.event.ticketDetails.queryOptions({
     input: { orgSlug, code, registrationId },
     gcTime: 0,
     staleTime: 0,
@@ -163,6 +163,14 @@ export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, 
       queryKey: orpc.event.listRegistrations.key({ input: { orgSlug, code } }),
     }),
     queryClient.invalidateQueries({ queryKey: eventAttendanceQuery(orgSlug, code).queryKey }),
+  ])
+}
+
+/** Refreshes what a change to one of the Event's seats shows, even after a refusal. */
+export function refreshSeats(queryClient: QueryClient, orgSlug: string, code: string) {
+  return Promise.all([
+    invalidateEventSeats(queryClient, orgSlug, code),
+    queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
   ])
 }
 

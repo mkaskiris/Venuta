@@ -6,10 +6,11 @@ import { ConfirmCancel } from '#/components/confirm-cancel'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { type AskedQuestion, answerText, toAnswers, toDrafts } from '#/modules/event/answer-fields'
+import { type AskedQuestion, answerTexts, toAnswers, toDrafts } from '#/modules/event/answer-fields'
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
+import { TicketConflict } from '#/modules/event/ticket-conflict'
 import { formatDay } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -194,7 +195,7 @@ function ClosedDetails({
     ...questions.map((question) => ({
       id: question.id,
       label: question.label,
-      value: answerText(question, answers) ?? m.attendees_answers_none(),
+      value: answerTexts(question, answers).join(', ') || m.attendees_answers_none(),
     })),
   ]
   if (!details.length) return null
@@ -331,10 +332,6 @@ function DetailsForm({
     }),
   )
   const conflict = isCode(save.error, 'REGISTRATION_CONFLICT')
-  const reload = useMutation({
-    mutationFn: () => queryClient.fetchQuery({ ...ticketsQuery(code, orderId), staleTime: 0 }),
-    onSuccess: onReload,
-  })
   const error = conflict ? null : errorMessage(save.error)
   const answers = toAnswers(questions, drafts)
   const nameLater =
@@ -394,19 +391,12 @@ function DetailsForm({
         </Alert>
       ) : null}
       {conflict ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <p>{reload.isError ? m.auth_something_wrong() : m.registration_conflict()}</p>
-            <Button
-              type="button"
-              variant="outline"
-              pending={reload.isPending}
-              onClick={() => reload.mutate()}
-            >
-              {m.events_reload()}
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <TicketConflict
+          reload={async () => {
+            await queryClient.fetchQuery({ ...ticketsQuery(code, orderId), staleTime: 0 })
+            onReload()
+          }}
+        />
       ) : null}
       <div className="flex gap-2">
         <Button type="submit" size="sm" pending={save.isPending || conflict}>

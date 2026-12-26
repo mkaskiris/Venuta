@@ -657,16 +657,21 @@ test('an owner keeps the old rows on screen, out of reach, until a search or fil
     await page.clock.runFor(250)
   }
 
+  // Held as it starts, or a slow machine reaches its end before the checks below.
+  await page.evaluate(() => {
+    document.addEventListener('transitionrun', function hold({ target }) {
+      if (!(target instanceof Element && target.matches('[inert]'))) return
+      document.removeEventListener('transitionrun', hold)
+      for (const animation of target.getAnimations()) animation.pause()
+    })
+  })
   const answerNobody = await keepsRowsDuring(type('nobody here'), 20)
   await expect(nobody).toHaveCount(0)
   // The fade holds off for 200 ms, then runs.
   const fade = page.locator('[inert]')
   const opacityAt = (ms: number) =>
     fade.evaluate((el, at) => {
-      for (const animation of el.getAnimations()) {
-        animation.pause()
-        animation.currentTime = at
-      }
+      for (const animation of el.getAnimations()) animation.currentTime = at
       return Number(getComputedStyle(el).opacity)
     }, ms)
   expect(await opacityAt(199)).toBe(1)

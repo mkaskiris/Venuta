@@ -36,14 +36,12 @@ export function toAnswers(questions: AskedQuestion[], drafts: AnswerDrafts): Tic
   })
 }
 
-export function answerText({ id, choices }: AskedQuestion, answers: TicketAnswer[]) {
+/** The text, or the label of each choice picked in the question's order; none when unanswered. */
+export function answerTexts({ id, choices }: AskedQuestion, answers: TicketAnswer[]) {
   const answer = answers.find(({ questionId }) => questionId === id)
-  if (!answer) return undefined
-  if ('text' in answer) return answer.text
-  return choices
-    .filter((choice) => answer.choiceIds.includes(choice.id))
-    .map(({ label }) => label)
-    .join(', ')
+  if (!answer) return []
+  if ('text' in answer) return [answer.text]
+  return choices.filter((choice) => answer.choiceIds.includes(choice.id)).map(({ label }) => label)
 }
 
 export function toDrafts(answers: TicketAnswer[]): AnswerDrafts {
