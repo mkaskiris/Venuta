@@ -4,9 +4,12 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   addPresetQuestion,
   addQuestion,
+  addTicketType,
+  connectStripe,
   createEvent,
   createOrg,
   newEmail,
+  priceTicketTypes,
   publishEvent,
   signedInPerson,
   signInPage,
@@ -167,6 +170,50 @@ test('a Buyer of unnamed tickets sees a row for each only when an answer is requ
   }
   await submit(page).click()
   await registered(page)
+})
+
+test('a Buyer of paid unnamed tickets answers before paying and keeps their answers when adding another', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request, { presets: ['company', 'dietary'] })
+  await connectStripe(org, 'acct_e2e')
+  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
+  // Adding a paid one asks Stripe about the account.
+  await priceTicketTypes(slug, 5000, 'VIP')
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  const pay = button(page, 'Pay €50.00')
+  const goOn = button(page, 'Continue · €50.00')
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 0)
+  await chooseTickets(page, 'VIP', 1)
+  await goOn.click()
+  await expect(pay).toBeEnabled()
+  await field(page, 'Vegan').check()
+  await pay.click()
+  await expect(field(page, 'Company')).toBeFocused()
+  await field(page, 'Company').fill('Acme')
+  await panel(page).scrollIntoViewIfNeeded()
+  await shot('before-paying')
+
+  await button(page, 'Back').click()
+  await chooseTickets(page, 'General admission', 1)
+  await goOn.click()
+  await expect(button(page, /^Ticket 2 VIP.*Ready$/)).toHaveAttribute('aria-expanded', 'true')
+  await expect(field(page, 'Company')).toHaveValue('Acme')
+  await button(page, /^Your ticket General admission.*1 to fill in$/).click()
+  await expect(field(page, 'Vegan')).toBeChecked()
+  await field(page, 'Vegan').uncheck()
+  await field(page, 'Halal').check()
+
+  await button(page, 'Back').click()
+  await chooseTickets(page, 'General admission', 0)
+  await goOn.click()
+  await expect(field(page, 'Company')).toHaveValue('Acme')
+  await expect(field(page, 'Vegan')).not.toBeChecked()
+  await expect(field(page, 'Halal')).toBeChecked()
+  await shot('kept-after-changing-types')
 })
 
 test('a registered Buyer adds tickets from the first step when nothing is required of them', async ({

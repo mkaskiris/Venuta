@@ -23,6 +23,9 @@ export function hasHistory({ registered, paymentPending, cancelled, hasTickets }
   return registered || paymentPending || cancelled || hasTickets
 }
 
+/** Where the Buyer's own answers are drafted, besides under their ticket's key. */
+const ownDrafts = 'own'
+
 export type TicketOrder = ReturnType<typeof useTicketOrder>
 
 /**
@@ -102,6 +105,13 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       )
     : []
   const untouched = !viewer?.registered && seats.every(({ key }) => !details[key])
+  // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
+  const ownOptional = Object.fromEntries(
+    event.questions.flatMap(({ id, required }) => {
+      const draft = drafts[ownDrafts]?.[id]
+      return draft && !required ? [[id, draft]] : []
+    }),
+  )
   const tickets = seats.map((seat, index) => {
     const prefill = untouched && index === 0 ? buyer : null
     const attendee = event.namedTickets
@@ -115,7 +125,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       own,
       attendee,
       questions: event.questions.filter(({ required }) => own || required),
-      drafts: drafts[seat.key] ?? {},
+      drafts: { ...drafts[seat.key], ...(own ? ownOptional : null) },
     }
   })
   const toFill = tickets.filter(({ attendee, questions }) => attendee || questions.length)
@@ -291,7 +301,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       settleRefusal()
     },
     answer(key: string, answered: AnswerDrafts) {
-      setDrafts((all) => ({ ...all, [key]: { ...all[key], ...answered } }))
+      const own = tickets.some((ticket) => ticket.key === key && ticket.own)
+      setDrafts((all) => ({
+        ...all,
+        [key]: { ...all[key], ...answered },
+        ...(own ? { [ownDrafts]: { ...all[ownDrafts], ...answered } } : null),
+      }))
       settleRefusal()
     },
     attendeeRefusal: registerError,
