@@ -2,6 +2,7 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as questions from '@venuta/db/event/question.repository'
 import { closedToEdits, type EventClosed } from './event.ts'
+import { namesEachOnce } from './names-each-once.ts'
 import {
   presetQuestions,
   type QuestionEdit,
@@ -144,10 +145,7 @@ export function reorderQuestions(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    const onEvent = await questions.idsOnEvent(tx, event)
-    const sent = new Set(ids)
-    const eachOnce = ids.length === sent.size && sent.size === onEvent.size
-    if (!eachOnce || !ids.every((id) => onEvent.has(id))) return fail('QUESTIONS_CHANGED')
+    if (!namesEachOnce(ids, await questions.idsOnEvent(tx, event))) return fail('QUESTIONS_CHANGED')
     await questions.reorder(tx, event, ids)
     return ok(null)
   })

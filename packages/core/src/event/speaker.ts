@@ -8,6 +8,7 @@ import { copyImage, discardImage, storeImage } from '../images/stored-image.ts'
 import type { PageInput } from '../page.ts'
 import { byAgendaOrder } from './agenda-order.ts'
 import { closedToEdits, type EventClosed, orgOfEvent } from './event.ts'
+import { namesEachOnce } from './names-each-once.ts'
 import { eventSlug } from './short-code.ts'
 import type { SpeakerInput } from './speaker-input.ts'
 
@@ -169,10 +170,7 @@ export function reorderSpeakers(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    const onEvent = await speakers.idsOnEvent(tx, event)
-    const sent = new Set(ids)
-    const eachOnce = ids.length === sent.size && sent.size === onEvent.size
-    if (!eachOnce || !ids.every((id) => onEvent.has(id))) return fail('SPEAKERS_CHANGED')
+    if (!namesEachOnce(ids, await speakers.idsOnEvent(tx, event))) return fail('SPEAKERS_CHANGED')
     await speakers.reorder(tx, event, ids)
     return ok(null)
   })
