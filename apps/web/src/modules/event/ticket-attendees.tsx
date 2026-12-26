@@ -33,6 +33,10 @@ export type OrderedTicket = {
   drafts: AnswerDrafts
 }
 
+/** The ready-made Company question, unless the organizer turned it into one with choices. */
+export const companyOf = (questions: AskedQuestion[]) =>
+  questions.find(({ preset, type }) => preset === 'company' && type === 'short_text')
+
 const attendeeFields = ['name', 'email'] as const
 
 /** Every field of the ticket in order: its Attendee's, then a question's by its id. */
@@ -130,10 +134,20 @@ export function TicketAttendees({
   onAnswer: (key: string, answered: AnswerDrafts) => void
 }) {
   const single = tickets.length === 1
+  const [first, ...others] = tickets
+  const canCopyCompany = others.some(({ questions }) => companyOf(questions))
+
+  function copyCompany(questionId: string, company: string) {
+    for (const { key, questions } of tickets) {
+      if (companyOf(questions)) onAnswer(key, { [questionId]: { text: company, choiceIds: [] } })
+    }
+  }
 
   function fields(ticket: OrderedTicket, index: number) {
     const { key, type, attendee, questions, drafts } = ticket
     const problems = checked ? unfinishedFields(ticket) : []
+    const copied = ticket === first && canCopyCompany ? companyOf(questions) : undefined
+    const company = copied ? (drafts[copied.id]?.text ?? '') : ''
     return (
       <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
         <legend className={single ? 'pb-3 text-sm font-semibold wrap-anywhere' : 'sr-only'}>
@@ -165,17 +179,35 @@ export function TicketAttendees({
             />
           </>
         ) : null}
-        {questions.map((question) => (
-          <AnswerField
-            key={question.id}
-            id={fieldId(key, question.id)}
-            question={question}
-            draft={drafts[question.id]}
-            missing={problems.includes(question.id)}
-            pending={pending}
-            onChange={(draft) => onAnswer(key, { [question.id]: draft })}
-          />
-        ))}
+        {questions.map((question) => {
+          const field = (
+            <AnswerField
+              key={question.id}
+              id={fieldId(key, question.id)}
+              question={question}
+              draft={drafts[question.id]}
+              missing={problems.includes(question.id)}
+              pending={pending}
+              onChange={(draft) => onAnswer(key, { [question.id]: draft })}
+            />
+          )
+          if (question !== copied) return field
+          return (
+            <div key={question.id} className="grid min-w-0 content-start justify-items-start gap-2">
+              <div className="w-full">{field}</div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!company.trim()}
+                pending={pending}
+                onClick={() => copyCompany(question.id, company)}
+              >
+                {m.registration_company_for_all()}
+              </Button>
+            </div>
+          )
+        })}
       </fieldset>
     )
   }

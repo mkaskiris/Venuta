@@ -161,6 +161,7 @@ test('a Buyer of unnamed tickets sees a row for each only when an answer is requ
   await expect(button(page, /^Ticket [23].*1 to fill in$/)).toHaveCount(2)
   await expect(field(page, 'Accessibility needs (optional)')).toBeVisible()
   await panel(page).scrollIntoViewIfNeeded()
+  await expect(field(page, 'Company')).toHaveValue('')
   await shot('rows')
   await field(page, 'Company').fill('Acme')
   for (const company of ['Globex', 'Initech']) {
@@ -340,4 +341,107 @@ test('a Buyer registering in one step is told why once every ticket needs a name
   await shot('taken-to-the-name')
   await submit(page).click()
   await registered(page)
+})
+
+/** Signs `page` in as Ada King of Acme. */
+async function signInFromAcme(page: Page) {
+  const buyer = await signInPage(page, 'Ada King')
+  await buyer.rpc('profile/update', { company: 'Acme' })
+}
+
+const copy = (page: Page) => button(page, 'Use this company for all tickets')
+
+test("a Buyer's own ticket starts with their Profile's company until they clear it", async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request, { presets: ['company'] })
+  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
+  await signInFromAcme(page)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 0)
+  await chooseTickets(page, 'VIP', 1)
+  await next(page).click()
+  await expect(field(page, 'Company')).toHaveValue('Acme')
+  await expect(copy(page)).toHaveCount(0)
+  await panel(page).scrollIntoViewIfNeeded()
+  await shot('filled-in')
+
+  await field(page, 'Company').fill('')
+  await button(page, 'Back').click()
+  await next(page).click()
+  await expect(field(page, 'Company')).toHaveValue('')
+  await button(page, 'Back').click()
+  await chooseTickets(page, 'General admission', 1)
+  await next(page).click()
+  await expect(button(page, /^Your ticket General admission.*1 to fill in$/)).toBeVisible()
+  await expect(button(page, /^Ticket 2 VIP.*1 to fill in$/)).toBeVisible()
+  await expect(field(page, 'Company')).toHaveValue('')
+  await expect(copy(page)).toBeDisabled()
+  await shot('cleared')
+
+  await field(page, 'Company').fill('Globex')
+  await button(page, /^Ticket 2/).click()
+  await field(page, 'Company').fill('Initech')
+  await submit(page).click()
+  await registered(page)
+})
+
+test('a Buyer of three named tickets uses one company for all of them, then changes one', async ({
+  page,
+  request,
+}) => {
+  const { slug } = await summit(request, { presets: ['company'], namedTickets: true })
+  await signInFromAcme(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Get ticket' }).click()
+  await chooseTickets(panel(page), 'General admission', 3)
+  await next(page).click()
+  await expect(button(page, /^Ada King.*Ready$/)).toBeVisible()
+  await expect(field(page, 'Company')).toHaveValue('Acme')
+
+  await button(page, 'Next ticket').click()
+  await expect(field(page, 'Company')).toHaveValue('')
+  await expect(copy(page)).toHaveCount(0)
+  await field(page, 'Name').fill('Grace Hopper')
+  await field(page, 'Email').fill(newEmail())
+  await field(page, 'Company').fill('Globex')
+
+  await button(page, /^Ada King/).click()
+  await fitsViewport(page)
+  await shot('copy-button')
+  await copy(page).click()
+  await expect(button(page, /^Ticket 3.*2 to fill in$/)).toBeVisible()
+  await button(page, /^Grace Hopper/).click()
+  await expect(field(page, 'Company')).toHaveValue('Acme')
+  await shot('copied')
+
+  await field(page, 'Company').fill('Initech')
+  await button(page, 'Next ticket').click()
+  await expect(field(page, 'Company')).toHaveValue('Acme')
+  await field(page, 'Name').fill('Alan Turing')
+  await field(page, 'Email').fill(newEmail())
+  await button(page, /^Grace Hopper.*Ready$/).click()
+  await expect(field(page, 'Company')).toHaveValue('Initech')
+  await shot('one-changed')
+  await submit(page).click()
+  await registered(page)
+})
+
+test("nothing is filled in for an organizer's own Company question", async ({ page, request }) => {
+  const { owner, org, slug } = await summit(request, { presets: [] })
+  await addQuestion(owner, org, slug, { label: 'Company', type: 'short_text', required: true })
+  await signInFromAcme(page)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 2)
+  await next(page).click()
+  await expect(button(page, /^Your ticket.*1 to fill in$/)).toBeVisible()
+  await expect(field(page, 'Company')).toHaveValue('')
+  await expect(copy(page)).toHaveCount(0)
+  await panel(page).scrollIntoViewIfNeeded()
+  await shot('own-question')
 })

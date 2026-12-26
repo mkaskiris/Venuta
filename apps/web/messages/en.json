@@ -321,6 +321,7 @@
   "registration_ticket_ready": "Ready",
   "registration_ticket_left": "{count} to fill in",
   "registration_ticket_next": "Next ticket",
+  "registration_company_for_all": "Use this company for all tickets",
   "registration_question_optional": "{label} (optional)",
   "registration_answer_choose": "Choose one",
   "registration_answer_missing": "This one needs an answer.",
