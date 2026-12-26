@@ -4,7 +4,7 @@ import {
   type TicketLook,
   ticketAttendee,
 } from '@venuta/core/rules'
-import { useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { EmailField } from '#/components/email-field'
 import { TextField } from '#/components/text-field'
@@ -32,6 +32,10 @@ export type OrderedTicket = {
   questions: AskedQuestion[]
   drafts: AnswerDrafts
 }
+
+/** The ready-made Company question, unless the organizer turned it into one with choices. */
+export const companyOf = (questions: AskedQuestion[]) =>
+  questions.find(({ preset, type }) => preset === 'company' && type === 'short_text')
 
 const attendeeFields = ['name', 'email'] as const
 
@@ -121,6 +125,7 @@ export function TicketFields({
   drafts,
   problems,
   nameLater = false,
+  below,
   pending,
   fieldId,
   onChange,
@@ -128,6 +133,7 @@ export function TicketFields({
 }: Pick<OrderedTicket, 'attendee' | 'questions' | 'drafts'> & {
   problems: string[]
   nameLater?: boolean
+  below?: { questionId: string; content: ReactNode } | undefined
   pending: boolean
   fieldId: (field: string) => string
   onChange: (attendee: TicketAttendee) => void
@@ -161,17 +167,26 @@ export function TicketFields({
           />
         </>
       ) : null}
-      {questions.map((question) => (
-        <AnswerField
-          key={question.id}
-          id={fieldId(question.id)}
-          question={question}
-          draft={drafts[question.id]}
-          missing={problems.includes(question.id)}
-          pending={pending}
-          onChange={(draft) => onAnswer({ [question.id]: draft })}
-        />
-      ))}
+      {questions.map((question) => {
+        const field = (
+          <AnswerField
+            key={question.id}
+            id={fieldId(question.id)}
+            question={question}
+            draft={drafts[question.id]}
+            missing={problems.includes(question.id)}
+            pending={pending}
+            onChange={(draft) => onAnswer({ [question.id]: draft })}
+          />
+        )
+        if (question.id !== below?.questionId) return field
+        return (
+          <div key={question.id} className="grid min-w-0 content-start justify-items-start gap-2">
+            <div className="w-full">{field}</div>
+            {below.content}
+          </div>
+        )
+      })}
     </>
   )
 }
@@ -194,6 +209,33 @@ export function TicketAttendees({
   onAnswer: (key: string, answered: AnswerDrafts) => void
 }) {
   const single = tickets.length === 1
+  const [first, ...others] = tickets
+
+  function copyCompany(ticket: OrderedTicket) {
+    const asked = ticket === first ? companyOf(ticket.questions) : undefined
+    if (!asked || !others.some(({ questions }) => companyOf(questions))) return undefined
+    const company = ticket.drafts[asked.id]?.text ?? ''
+    return {
+      questionId: asked.id,
+      content: (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!company.trim()}
+          pending={pending}
+          onClick={() => {
+            for (const { key, questions } of tickets) {
+              if (companyOf(questions))
+                onAnswer(key, { [asked.id]: { text: company, choiceIds: [] } })
+            }
+          }}
+        >
+          {m.registration_company_for_all()}
+        </Button>
+      ),
+    }
+  }
 
   function fields(ticket: OrderedTicket, index: number) {
     const { key, type } = ticket
@@ -206,6 +248,7 @@ export function TicketAttendees({
         <TicketFields
           {...ticket}
           problems={problems}
+          below={copyCompany(ticket)}
           pending={pending}
           fieldId={(field) => fieldId(key, field)}
           onChange={(attendee) => onChange(key, attendee)}

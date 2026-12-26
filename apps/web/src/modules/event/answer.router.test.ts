@@ -34,6 +34,7 @@ import {
   running,
   summit,
 } from '#/testing/event'
+import { profile } from '../identity/profile.router'
 import { event } from './event.router'
 
 type AskingOrg = Pick<PublishedOrg, 'owner' | 'slug' | 'code' | 'id'>
@@ -390,6 +391,20 @@ describe('a paid Order', () => {
   })
 })
 
+it("leaves the Buyer's Profile as it was when they answer another company", async () => {
+  const org = await orgWithPublishedEvent()
+  const { required } = await ask(org)
+  const ada = await signedInPerson('Ada')
+  const saved = await call(profile.update, { company: 'Acme' }, { context: ada })
+
+  await order(ada, org.code, [
+    { ticketTypeId: org.ticketTypeId, quantity: 1, answers: [required('Globex')] },
+  ])
+
+  expect(await answersOf(org)).toEqual([['Design', 'Globex']])
+  expect(await call(profile.get, undefined, { context: ada })).toEqual(saved)
+})
+
 describe('what the public page shows of the questions', () => {
   it('is how to answer them, and never an answer or a count', async () => {
     const org = await orgWithPublishedEvent()
@@ -403,9 +418,17 @@ describe('what the public page shows of the questions', () => {
     const page = await call(event.getPublished, { code: org.code }, { context: ada })
 
     expect(page.event.questions).toEqual([
-      { id: company.id, label: 'Company', type: 'short_text', required: true, choices: [] },
+      {
+        id: company.id,
+        preset: 'company',
+        label: 'Company',
+        type: 'short_text',
+        required: true,
+        choices: [],
+      },
       {
         id: asked.id,
+        preset: null,
         label: 'Which track?',
         type: 'pick_one',
         required: true,
@@ -413,6 +436,7 @@ describe('what the public page shows of the questions', () => {
       },
       {
         id: dietary.id,
+        preset: 'dietary',
         label: 'Dietary needs',
         type: 'pick_several',
         required: false,
@@ -432,7 +456,14 @@ describe('what the public page shows of the questions', () => {
     const preview = await call(event.preview, { orgSlug: slug, code: org.code }, { context: owner })
 
     expect(preview.event.questions).toEqual([
-      { id, label: 'Accessibility needs', type: 'short_text', required: false, choices: [] },
+      {
+        id,
+        preset: 'accessibility',
+        label: 'Accessibility needs',
+        type: 'short_text',
+        required: false,
+        choices: [],
+      },
     ])
   })
 })

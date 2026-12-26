@@ -7,7 +7,7 @@ import { type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
-import { useTicketAttendees } from '#/modules/event/ticket-attendees'
+import { companyOf, useTicketAttendees } from '#/modules/event/ticket-attendees'
 import type { Stack } from '#/modules/event/ticket-stack'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -49,7 +49,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const termsBox = useRef<HTMLInputElement>(null)
   const { data: buyer } = useQuery({
     ...orpc.me.queryOptions(),
-    enabled: !!viewer && event.namedTickets,
+    enabled: !!viewer,
   })
 
   // Refused or not, the page may be out of date, so it refetches either way.
@@ -112,6 +112,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       return draft && !required ? [[id, draft]] : []
     }),
   )
+  // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
+  const company = companyOf(event.questions)
+  const ownCompany =
+    company && buyer?.company && !drafts[ownDrafts]?.[company.id]
+      ? { [company.id]: { text: buyer.company, choiceIds: [] } }
+      : null
   const tickets = seats.map((seat, index) => {
     const prefill = untouched && index === 0 ? buyer : null
     const attendee = event.namedTickets
@@ -125,7 +131,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       own,
       attendee,
       questions: event.questions.filter(({ required }) => own || required),
-      drafts: { ...drafts[seat.key], ...(own ? ownOptional : null) },
+      drafts: {
+        ...(own ? ownCompany : null),
+        ...drafts[seat.key],
+        ...(own ? ownOptional : null),
+      },
     }
   })
   const toFill = tickets.filter(({ attendee, questions }) => attendee || questions.length)

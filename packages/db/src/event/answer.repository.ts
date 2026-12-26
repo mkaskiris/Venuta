@@ -21,6 +21,7 @@ import { heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts
 // No answer or count: anyone reads these on the public page.
 const askedFields = {
   id: registrationQuestion.id,
+  preset: registrationQuestion.preset,
   label: registrationQuestion.label,
   type: registrationQuestion.type,
   required: sql<boolean>`${registrationQuestion.requiredSince} is not null`,
