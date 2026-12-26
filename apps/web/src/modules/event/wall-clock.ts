@@ -32,7 +32,7 @@ function instantOf(wallClock: string, timeZone: string) {
   }
 }
 
-/** What to say under an Event's start and end, wall-clock times in `timeZone`. */
+/** What is wrong with an Event's start and end, wall-clock times in `timeZone`. */
 export function timeProblems(
   { startsAt, endsAt, timeZone }: { startsAt: string; endsAt: string; timeZone: string },
   now = new Date(),
@@ -40,11 +40,9 @@ export function timeProblems(
   const start = instantOf(startsAt, timeZone)
   const end = instantOf(endsAt, timeZone)
   const problems: { startsAt?: string; endsAt?: string } = {}
-  if (!startsAt) problems.startsAt = m.events_starts_at_missing()
-  else if (start && !eventInput.shape.startsAt.safeParse(start).success)
+  if (start && !eventInput.shape.startsAt.safeParse(start).success)
     problems.startsAt = m.events_time_out_of_range()
-  if (!endsAt) problems.endsAt = m.events_ends_at_missing()
-  else if (end && !eventInput.shape.endsAt.safeParse(end).success)
+  if (end && !eventInput.shape.endsAt.safeParse(end).success)
     problems.endsAt = m.events_time_out_of_range()
   else if (start && end && end <= start) problems.endsAt = m.events_ends_before_start()
   else if (end && end <= now) problems.endsAt = m.events_ends_in_past()

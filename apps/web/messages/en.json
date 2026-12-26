@@ -233,7 +233,7 @@
   "events_address_invalid": "Add an address",
   "events_url_invalid": "Use a link starting with https://",
   "events_url_missing": "Add a join link",
-  "events_capacity_invalid": "Use 1 or more, or leave it empty",
+  "events_capacity_invalid": "Use a whole number above 0, or leave it empty",
   "events_location_invalid": "Choose in person or online",
   "events_invalid": "Check the Event's details and try again.",
   "events_conflict": "This Event changed since you opened it. Reload to see the latest version.",

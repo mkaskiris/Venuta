@@ -80,6 +80,11 @@ test('an owner who presses Next on an incomplete Event sees what is missing, and
   await ends.fill('2020-05-20T10:00')
   await expect(ends).toHaveAccessibleDescription('This is in the past')
   await shot('end-in-the-past')
+  for (const year of ['0202', '20266', '202610']) {
+    await ends.fill(`${year}-05-20T10:00`)
+    await expect(ends).toHaveAccessibleDescription('Use a year from 1900 to 9000')
+  }
+  await ends.fill('2020-05-20T10:00')
   await next.click()
   await expect(ends).toBeFocused()
 
@@ -211,7 +216,7 @@ test('an owner is told which capacity and VAT rate a Ticket Type takes', async (
   await expect(errors(dialog)).toHaveText([
     'Add a price',
     'Use 0 to 100, with up to 2 decimals',
-    'Use 1 or more, or leave it empty',
+    'Use a whole number above 0, or leave it empty',
   ])
   await expect(dialog.getByLabel('Price')).toBeFocused()
 })

@@ -106,8 +106,8 @@ const invalidMessage = {
   title: m.events_title_invalid,
   category: m.events_category_invalid,
   description: m.events_description_invalid,
-  startsAt: m.events_starts_at_missing,
-  endsAt: m.events_ends_at_missing,
+  startsAt: blankOr(m.events_starts_at_missing, m.events_time_out_of_range),
+  endsAt: blankOr(m.events_ends_at_missing, m.events_time_out_of_range),
   timeZone: m.events_time_zone_invalid,
   locationKind: m.events_location_invalid,
   venueName: m.events_venue_name_invalid,
@@ -141,7 +141,7 @@ function checkEvent(values: EventFormValues, defaultCurrency: Currency) {
   const { fields, unplaced } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
   return {
     form: unplaced ? m.events_invalid() : undefined,
-    // The schema checks the times only once every other field is valid.
+    // The schema reads the times, but compares them only once every other field is valid.
     fields: { ...fields, ...timeProblems(values) },
   }
 }

@@ -71,7 +71,7 @@ describe('timeProblems: what the Event form says under its start and end', () =>
   it.each([
     ['nothing for an end in the future after the start', '2026-07-01T10:30', soon, {}],
     ['nothing for a start that has passed', '2026-06-30T10:00', '2026-07-01T10:01', {}],
-    ['both blank', '', '', { startsAt: 'Add a start', endsAt: 'Add an end' }],
+    ['nothing for blank times, which the schema refuses', '', '', {}],
     ['an end before the start', soon, '2026-07-02T09:00', { endsAt: 'Must be after the start' }],
     ['an end at the start', soon, soon, { endsAt: 'Must be after the start' }],
     [
