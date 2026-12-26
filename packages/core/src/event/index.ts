@@ -22,6 +22,7 @@ export {
   addPresetQuestion,
   addQuestion,
   listQuestions,
+  listTicketAnswers,
   type Question,
   removeQuestion,
   reorderQuestions,

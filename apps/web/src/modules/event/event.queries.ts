@@ -139,6 +139,15 @@ export function eventRegistrationsQuery(
   })
 }
 
+/** What the ticket `registrationId` answered. Not cached past its use: the answers are sensitive. */
+export function ticketAnswersQuery(orgSlug: string, code: string, registrationId: string) {
+  return orpc.event.ticketAnswers.queryOptions({
+    input: { orgSlug, code, registrationId },
+    gcTime: 0,
+    staleTime: 0,
+  })
+}
+
 /** How often a page showing seats rechecks those another Member changed; TanStack Query skips hidden tabs. */
 export const livePolling = { refetchInterval: 5_000 }
 

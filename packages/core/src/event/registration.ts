@@ -378,7 +378,7 @@ export async function editTicket(
     if (found.version !== version) return fail('REGISTRATION_CONFLICT')
     const issue = answerEditIssue(
       await answers.listAsked(tx, event),
-      await answers.listOfTicket(tx, event, found.id),
+      await answers.listForEdit(tx, event, found.id),
       details.answers,
     )
     if (issue) return issue

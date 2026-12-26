@@ -13,6 +13,7 @@ import {
   registration,
   registrationAnswer,
   registrationQuestion,
+  registrationQuestionChoice,
 } from './event.schema.ts'
 import { questionFields } from './question.repository.ts'
 import { heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
@@ -87,7 +88,8 @@ function toAnswer({ questionId, text, choiceIds }: RowOf<typeof answerFields>): 
   return text === null ? { questionId, choiceIds } : { questionId, text }
 }
 
-export async function listOfTicket(
+/** What a ticket of the locked Event has answered, in the shape `replace` takes. */
+export async function listForEdit(
   tx: EventTx,
   of: LockedEvent,
   registrationId: string,
@@ -127,6 +129,69 @@ export async function listOfPerson(
     byTicket.set(registrationId, [...(byTicket.get(registrationId) ?? []), toAnswer(row)])
   }
   return byTicket
+}
+
+const answeredFields = {
+  id: registrationQuestion.id,
+  label: registrationQuestion.label,
+  /** The text, or the label of each choice picked in the question's order; none when unanswered. */
+  answers: sql<string[]>`coalesce(
+    json_agg(coalesce(${registrationAnswer.text}, ${registrationQuestionChoice.label})
+      order by ${registrationQuestionChoice.position}, ${registrationQuestionChoice.id})
+      filter (where ${registrationAnswer.id} is not null),
+    '[]')`,
+} as const
+
+type AnsweredQuestionRow = RowOf<typeof answeredFields>
+
+/**
+ * Every question of the Org's Event with `shortCode`, in order, with what its Registration
+ * `registrationId`, active or not, answered, or undefined when the Event has no such one.
+ */
+export async function listOfTicket(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+): Promise<AnsweredQuestionRow[] | undefined> {
+  const [ticket] = await db
+    .select({ eventId: registration.eventId })
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .where(
+      and(
+        eq(registration.organizationId, orgId),
+        eq(event.shortCode, shortCode),
+        eq(registration.id, registrationId),
+      ),
+    )
+  if (!ticket) return undefined
+  return db
+    .select(answeredFields)
+    .from(registrationQuestion)
+    .leftJoin(
+      registrationAnswer,
+      and(
+        eq(registrationAnswer.organizationId, registrationQuestion.organizationId),
+        eq(registrationAnswer.questionId, registrationQuestion.id),
+        eq(registrationAnswer.registrationId, registrationId),
+      ),
+    )
+    .leftJoin(
+      registrationQuestionChoice,
+      and(
+        eq(registrationQuestionChoice.organizationId, registrationAnswer.organizationId),
+        eq(registrationQuestionChoice.id, registrationAnswer.choiceId),
+      ),
+    )
+    .where(
+      and(
+        eq(registrationQuestion.organizationId, orgId),
+        eq(registrationQuestion.eventId, ticket.eventId),
+      ),
+    )
+    .groupBy(registrationQuestion.id)
+    .orderBy(...inOrder)
 }
 
 /** Stores the answers of tickets of the locked Event, checked against its questions under the lock. */

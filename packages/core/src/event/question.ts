@@ -1,4 +1,5 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
+import * as answers from '@venuta/db/event/answer.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as questions from '@venuta/db/event/question.repository'
 import { closedToEdits, type EventClosed } from './event.ts'
@@ -19,6 +20,16 @@ export type Question = questions.QuestionRow
  */
 export function listQuestions(db: Db, orgId: string, shortCode: string) {
   return questions.listOfEvent(db, orgId, shortCode)
+}
+
+/** Callers check the reader is a Member: answers can be about health or religion. */
+export function listTicketAnswers(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+) {
+  return answers.listOfTicket(db, orgId, shortCode, registrationId)
 }
 
 /**
