@@ -106,10 +106,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     : []
   const untouched = !viewer?.registered && seats.every(({ key }) => !details[key])
   // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
+  // One made required since still does, until some ticket has its own.
   const ownOptional = Object.fromEntries(
     event.questions.flatMap(({ id, required }) => {
       const draft = drafts[ownDrafts]?.[id]
-      return draft && !required ? [[id, draft]] : []
+      const follows = !required || seats.every(({ key }) => !drafts[key]?.[id])
+      return draft && follows ? [[id, draft]] : []
     }),
   )
   // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
@@ -130,7 +132,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       ...seat,
       own,
       attendee,
-      questions: event.questions.filter(({ required }) => own || required),
+      // Once details are closed, an optional answer can't be added later.
+      questions: event.questions.filter(({ required }) => own || required || event.detailsClosed),
       drafts: {
         ...(own ? ownCompany : null),
         ...drafts[seat.key],
@@ -298,6 +301,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     asksRestLater:
       step === 'details' &&
       tickets.some(({ questions }) => questions.length < event.questions.length),
+    /** Whether the form shows details that can, or once closed can't, be changed afterwards. */
+    asksDetails: step === 'details' && toFill.length > 0,
     /** The open ticket's Attendee, for its ticket in the stack. */
     shownAttendee:
       step === 'details' && attendees.openTicket
@@ -312,9 +317,14 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     },
     answer(key: string, answered: AnswerDrafts) {
       const own = tickets.some((ticket) => ticket.key === key && ticket.own)
+      const optional = new Set(event.questions.flatMap((each) => (each.required ? [] : each.id)))
+      // The Buyer's own optional answers leave with them, so they are never sent for someone else.
+      const ofTicket = own
+        ? Object.fromEntries(Object.entries(answered).filter(([id]) => !optional.has(id)))
+        : answered
       setDrafts((all) => ({
         ...all,
-        [key]: { ...all[key], ...answered },
+        [key]: { ...all[key], ...ofTicket },
         ...(own ? { [ownDrafts]: { ...all[ownDrafts], ...answered } } : null),
       }))
       settleRefusal()

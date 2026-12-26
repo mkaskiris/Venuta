@@ -18,6 +18,7 @@ import {
   createEvent,
   deleteSession,
   deleteTicketType,
+  detailsCloseDays,
   editTicket,
   eventImageSlots,
   findDraftPreview,
@@ -53,6 +54,7 @@ import {
   searchInput,
   sessionInput,
   setAgendaShown,
+  setDetailsClose,
   setEventImage,
   setSpeakerPhoto,
   speakerInput,
@@ -217,6 +219,7 @@ export const event = {
           slug: published.slug,
           currency: published.currency,
           questions: published.questions,
+          detailsLastDay: published.detailsLastDay,
         },
         /** The Event as `listPersonal` lists it, or null when the Person has no ticket for it. */
         item: item ? withImageUrls(context, item, 'card') : null,
@@ -317,6 +320,7 @@ export const event = {
         'TICKET_CHECKED_IN',
         'TICKET_NOT_EDITABLE',
         'REGISTRATION_CLOSED',
+        'DETAILS_CLOSED',
         'REGISTRATION_CONFLICT',
         'ATTENDEE_EMAIL_LIMIT',
         'ATTENDEE_DUPLICATE',
@@ -959,6 +963,25 @@ export const event = {
         input.code,
         input.version,
         input.shown,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return withImageUrls(context, orThrow(result, errors))
+    }),
+
+  /**
+   * Closes the details of the tickets for the Org's Event with short code `code` to their Buyers
+   * and Attendees `daysBefore` days before it starts, or with null when it ends.
+   */
+  setDetailsClose: orgScopedWith({ code, version, daysBefore: detailsCloseDays })
+    .errors(errorsFor('EVENT_CANCELLED', 'EVENT_ENDED', 'EVENT_CONFLICT'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await setDetailsClose(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.version,
+        input.daysBefore,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return withImageUrls(context, orThrow(result, errors))

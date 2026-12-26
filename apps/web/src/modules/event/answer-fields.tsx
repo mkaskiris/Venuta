@@ -36,6 +36,17 @@ export function toAnswers(questions: AskedQuestion[], drafts: AnswerDrafts): Tic
   })
 }
 
+/** What `answers` say to `question`, or undefined when they leave it blank. */
+export function answerText({ id, choices }: AskedQuestion, answers: TicketAnswer[]) {
+  const answer = answers.find(({ questionId }) => questionId === id)
+  if (!answer) return undefined
+  if ('text' in answer) return answer.text
+  return choices
+    .filter((choice) => answer.choiceIds.includes(choice.id))
+    .map(({ label }) => label)
+    .join(', ')
+}
+
 export function toDrafts(answers: TicketAnswer[]): AnswerDrafts {
   return Object.fromEntries(
     answers.map(({ questionId, ...answer }) => [questionId, { ...blank, ...answer }]),

@@ -21,6 +21,7 @@ import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { byAgendaOrder } from './agenda-order.ts'
 import { currency } from './currency.ts'
+import { detailsDayPassed, detailsLastDay } from './details-close.ts'
 import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
@@ -66,8 +67,14 @@ export function closedToRegistration(
 }
 
 /** Whether a ticket's name, email and answers are closed to its Buyer and its Attendee at `now`. */
-export function detailsClosed(event: Pick<events.EventDetails, 'status' | 'endsAt'>, now: Date) {
-  return closedToRegistration(event, now)
+export function detailsClosed(
+  event: Pick<
+    events.EventDetails,
+    'status' | 'startsAt' | 'endsAt' | 'timeZone' | 'detailsCloseDaysBefore'
+  >,
+  now: Date,
+) {
+  return event.status === 'cancelled' || hasEnded(event, now) || detailsDayPassed(event, now)
 }
 
 export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
@@ -285,14 +292,39 @@ export function setAgendaShown(
   shortCode: string,
   version: number,
   shown: boolean,
+) {
+  return updateSetting(db, orgId, shortCode, version, {
+    agendaPublishedAt: shown ? new Date() : null,
+  })
+}
+
+/**
+ * Closes details `daysBefore` days before the start day, or with null when the Event ends, if
+ * `updateEvent` could change the Event. Opens them again when that is still ahead.
+ */
+export function setDetailsClose(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  version: number,
+  daysBefore: number | null,
+) {
+  return updateSetting(db, orgId, shortCode, version, { detailsCloseDaysBefore: daysBefore })
+}
+
+function updateSetting(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  version: number,
+  setting: events.EventSetting,
 ): Promise<Result<Event, EventClosed | 'EVENT_CONFLICT'> | undefined> {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
     if (event.version !== version) return fail('EVENT_CONFLICT')
-    const agendaPublishedAt = shown ? now : null
-    const updated = await events.update(tx, event, version, { agendaPublishedAt })
+    const updated = await events.update(tx, event, version, setting)
     return updated && ok(toManagedEvent(updated))
   })
 }
@@ -398,7 +430,7 @@ async function toPublicPage(
   agenda: sessions.PublicSessionRow[],
   questions: answers.AskedQuestionRow[],
 ) {
-  const { venueName, venueAddress, organizationId, ...event } = row
+  const { venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
   const org = await orgOfEvent(db, organizationId)
   // The schema's CHECK guarantees a venue or a join link; no venue means online.
   const location =
@@ -414,6 +446,8 @@ async function toPublicPage(
     speakers: listed,
     sessions: agenda.sort(byAgendaOrder),
     questions,
+    detailsLastDay: detailsLastDay(row),
+    detailsClosed: detailsClosed(row, new Date()),
     ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
       const limit = quantityLimit({ capacity, registeredCount })
       return {

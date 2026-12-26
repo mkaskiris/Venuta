@@ -16,6 +16,6 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/questions')({
 })
 
 function QuestionsSection() {
-  const { writer, readOnly } = useEventWorkspace()
-  return <Questions orgSlug={writer.orgSlug} event={writer.event} readOnly={readOnly} />
+  const { writer, reloads, readOnly } = useEventWorkspace()
+  return <Questions writer={writer} reloads={reloads} readOnly={readOnly} />
 }

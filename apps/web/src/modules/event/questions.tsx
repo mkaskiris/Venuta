@@ -45,7 +45,9 @@ import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { issuesByField } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { DetailsClose } from '#/modules/event/details-close'
 import { cacheQuestions, type Event, questionsQuery } from '#/modules/event/event.queries'
+import type { EventWriter } from '#/modules/event/event-writer'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -74,10 +76,15 @@ const presetNames: Record<QuestionPreset, () => string> = {
  * and remove questions unless `readOnly` says why not.
  */
 export function Questions({
-  orgSlug,
-  event,
+  writer,
+  reloads,
   readOnly,
-}: QuestionsProps & { readOnly: string | null }) {
+}: {
+  writer: EventWriter
+  reloads: number
+  readOnly: string | null
+}) {
+  const { orgSlug, event } = writer
   const { data: latest } = useSuspenseQuery(questionsQuery(orgSlug, event.shortCode))
   // Keeps the row of the question being edited when a refetch finds it removed: its dialog
   // holds what was typed.
@@ -98,91 +105,100 @@ export function Questions({
   )
   const reorderError = errorMessage(reorder.error)
 
+  // One already set shows alone too, or nobody could clear it.
+  const showsClose =
+    event.namedTickets || latest.length > 0 || event.detailsCloseDaysBefore !== null
+
   return (
-    <Card size="compact">
-      <CardHeader>
-        <CardTitle as="h2">{m.questions_title()}</CardTitle>
-        <CardDescription>{readOnly ?? m.questions_description()}</CardDescription>
-        {readOnly || full ? null : (
-          <CardAction>
-            <QuestionDialog
-              orgSlug={orgSlug}
-              event={event}
-              trigger={
-                <Button>
-                  <Plus aria-hidden />
-                  {m.questions_add()}
-                </Button>
-              }
-            />
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        {readOnly ? null : full ? (
-          <p>{m.questions_limit()}</p>
-        ) : (
-          <ReadyMade orgSlug={orgSlug} event={event} questions={latest} />
-        )}
-        <p className="text-muted-foreground">
-          {latest.length ? requiredCost(latest) : m.questions_none()}
-        </p>
-        {reorderError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{reorderError}</AlertDescription>
-          </Alert>
-        ) : null}
-      </CardContent>
-      {questions.length ? (
-        <CardRows>
-          {questions.map((question, index) => (
-            <li key={question.id}>
-              <CardRow className="flex-wrap">
-                <div className="min-w-0 flex-1 basis-60 text-sm wrap-anywhere">
-                  <p className="font-semibold">{question.label}</p>
-                  <p className="text-muted-foreground">
-                    {typeNames[question.type]()} ·{' '}
-                    {question.requiredSince ? m.questions_required() : m.questions_optional()}
-                  </p>
-                  {question.choices.length ? (
-                    <p className="mt-1 max-w-[60ch]">
-                      {question.choices.map(({ label }) => label).join(' · ')}
+    <div className="space-y-6">
+      <Card size="compact">
+        <CardHeader>
+          <CardTitle as="h2">{m.questions_title()}</CardTitle>
+          <CardDescription>{readOnly ?? m.questions_description()}</CardDescription>
+          {readOnly || full ? null : (
+            <CardAction>
+              <QuestionDialog
+                orgSlug={orgSlug}
+                event={event}
+                trigger={
+                  <Button>
+                    <Plus aria-hidden />
+                    {m.questions_add()}
+                  </Button>
+                }
+              />
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          {readOnly ? null : full ? (
+            <p>{m.questions_limit()}</p>
+          ) : (
+            <ReadyMade orgSlug={orgSlug} event={event} questions={latest} />
+          )}
+          <p className="text-muted-foreground">
+            {latest.length ? requiredCost(latest) : m.questions_none()}
+          </p>
+          {reorderError ? (
+            <Alert variant="destructive">
+              <AlertDescription>{reorderError}</AlertDescription>
+            </Alert>
+          ) : null}
+        </CardContent>
+        {questions.length ? (
+          <CardRows>
+            {questions.map((question, index) => (
+              <li key={question.id}>
+                <CardRow className="flex-wrap">
+                  <div className="min-w-0 flex-1 basis-60 text-sm wrap-anywhere">
+                    <p className="font-semibold">{question.label}</p>
+                    <p className="text-muted-foreground">
+                      {typeNames[question.type]()} ·{' '}
+                      {question.requiredSince ? m.questions_required() : m.questions_optional()}
                     </p>
-                  ) : null}
-                </div>
-                {readOnly ? null : (
-                  <div className="flex gap-2">
-                    <MoveButtons
-                      ids={questions.map(({ id }) => id)}
-                      index={index}
-                      name={question.label}
-                      pending={reorder.isPending}
-                      onMove={(questionIds) => reorder.mutate({ orgSlug, code, questionIds })}
-                    />
-                    <QuestionDialog
-                      orgSlug={orgSlug}
-                      event={event}
-                      question={question}
-                      onOpenChange={(open) => setEditing(open ? question : null)}
-                      trigger={
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={m.questions_edit_named({ label: question.label })}
-                        >
-                          {m.questions_edit()}
-                        </Button>
-                      }
-                    />
-                    <RemoveQuestion orgSlug={orgSlug} event={event} question={question} />
+                    {question.choices.length ? (
+                      <p className="mt-1 max-w-[60ch]">
+                        {question.choices.map(({ label }) => label).join(' · ')}
+                      </p>
+                    ) : null}
                   </div>
-                )}
-              </CardRow>
-            </li>
-          ))}
-        </CardRows>
+                  {readOnly ? null : (
+                    <div className="flex gap-2">
+                      <MoveButtons
+                        ids={questions.map(({ id }) => id)}
+                        index={index}
+                        name={question.label}
+                        pending={reorder.isPending}
+                        onMove={(questionIds) => reorder.mutate({ orgSlug, code, questionIds })}
+                      />
+                      <QuestionDialog
+                        orgSlug={orgSlug}
+                        event={event}
+                        question={question}
+                        onOpenChange={(open) => setEditing(open ? question : null)}
+                        trigger={
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={m.questions_edit_named({ label: question.label })}
+                          >
+                            {m.questions_edit()}
+                          </Button>
+                        }
+                      />
+                      <RemoveQuestion orgSlug={orgSlug} event={event} question={question} />
+                    </div>
+                  )}
+                </CardRow>
+              </li>
+            ))}
+          </CardRows>
+        ) : null}
+      </Card>
+      {showsClose ? (
+        <DetailsClose key={reloads} writer={writer} readOnly={readOnly !== null} />
       ) : null}
-    </Card>
+    </div>
   )
 }
 

@@ -2214,6 +2214,7 @@ describe('event.getPublished for an attendee', () => {
         cancelled: false,
         checkedIn: false,
         edit: null,
+        closed: null,
       },
     ])
   })

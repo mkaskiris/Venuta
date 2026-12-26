@@ -23,6 +23,11 @@ export {
   parseVatRate,
   vatRateText,
 } from './event/currency.ts'
+export {
+  detailsCloseDays,
+  detailsDayPassed,
+  detailsLastDay,
+} from './event/details-close.ts'
 export { type EventImageSlot, eventImageSlots } from './event/event-image-slot.ts'
 export { eventInput, eventLimits, type ValidEventInput } from './event/event-input.ts'
 export {

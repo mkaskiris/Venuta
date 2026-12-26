@@ -40,8 +40,7 @@ const button = (page: Page, name: string | RegExp) => panel(page).getByRole('but
 const next = (page: Page) => button(page, 'Continue · Free')
 const submit = (page: Page) => button(page, /^Register$/)
 const field = (page: Page, label: string) => panel(page).getByLabel(label, { exact: true })
-const later = (page: Page) =>
-  panel(page).getByText('You can add the rest later, until the Event ends.')
+const later = (page: Page) => panel(page).getByText('You can add the rest later in My tickets.')
 const registered = (page: Page) => expect(panel(page).getByText("You're registered")).toBeVisible()
 
 test('a Buyer of one ticket answers every question in one form', async ({ page, request }) => {

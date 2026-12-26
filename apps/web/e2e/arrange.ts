@@ -306,6 +306,24 @@ export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string
   })
 }
 
+/** `manager` closes the details of the Org's Event at URL segment `slug` `daysBefore` days before it starts. */
+export async function closeDetails(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  daysBefore: number | null,
+) {
+  const { version } = await getEvent(manager, org, slug)
+  const input = { orgSlug: org.slug, code: shortCodeOf(slug), version, daysBefore }
+  await manager.rpc('event/setDetailsClose', input)
+}
+
+/** Times 3 days from now, so that details closing 7 days before are closed already. */
+export function inThreeDays() {
+  const day = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  return { startsAt: `${day}T09:00`, endsAt: `${day}T17:00` }
+}
+
 /** `manager` cancels the Org's Published Event at URL segment `slug`. */
 export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string) {
   const { version } = await getEvent(manager, org, slug)
@@ -461,7 +479,7 @@ export async function editEvent(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  event: { title: string; endsAt?: string; namedTickets?: boolean },
+  event: { title: string; startsAt?: string; endsAt?: string; namedTickets?: boolean },
 ) {
   const { version } = await getEvent(manager, org, slug)
   await manager.rpc('event/update', {

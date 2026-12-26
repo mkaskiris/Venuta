@@ -67,6 +67,7 @@ describe('event.create', () => {
       currency: 'EUR',
       namedTickets: false,
       agendaPublishedAt: null,
+      detailsCloseDaysBefore: null,
       capacity: null,
       registeredCount: 0,
       hasOrders: false,
@@ -749,6 +750,8 @@ describe('event.getPublished', () => {
     expect(page).toEqual({
       event: {
         title: 'Tech Summit',
+        detailsLastDay: null,
+        detailsClosed: false,
         coverUrl: null,
         bannerUrl: null,
         category: 'Conference',

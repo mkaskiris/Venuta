@@ -167,7 +167,7 @@ function PastTicket({
             >
               <EventTickets
                 tickets={details?.tickets ?? []}
-                questions={details?.event.questions ?? []}
+                event={details?.event}
                 code={item.shortCode}
                 orderId={undefined}
                 canEdit={false}
