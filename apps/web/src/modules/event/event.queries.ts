@@ -57,6 +57,53 @@ export function promoCodesQuery(orgSlug: string, code: string) {
   })
 }
 
+/** Caches a saved promo code in its place, and marks what visitors see of it stale. */
+export function cacheChangedPromoCode(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  saved: PromoCode,
+) {
+  const { queryKey } = promoCodesQuery(orgSlug, code)
+  queryClient.setQueryData(
+    queryKey,
+    (cached) =>
+      cached && {
+        ...cached,
+        pages: cached.pages.map((page) => ({
+          ...page,
+          items: page.items.map((each) => (each.id === saved.id ? saved : each)),
+        })),
+      },
+  )
+  restartFetch(queryClient, queryKey)
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+}
+
+/** Takes a deleted promo code out of the cache, and marks what visitors see of it stale. */
+export function uncachePromoCode(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  promoCodeId: string,
+) {
+  const { queryKey } = promoCodesQuery(orgSlug, code)
+  queryClient.setQueryData(
+    queryKey,
+    (cached) =>
+      cached && {
+        ...cached,
+        pages: cached.pages.map((page) => ({
+          ...page,
+          items: page.items.filter(({ id }) => id !== promoCodeId),
+        })),
+      },
+  )
+  // Read again whole: the next page may start after the one deleted.
+  void queryClient.invalidateQueries({ queryKey })
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+}
+
 /** Caches a promo code just added to the Event, on top and once: a refetch may have brought it already. */
 export function cacheAddedPromoCode(
   queryClient: QueryClient,

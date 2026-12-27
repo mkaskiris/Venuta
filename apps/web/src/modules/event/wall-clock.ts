@@ -33,10 +33,10 @@ export function instantOf(wallClock: string, timeZone: string) {
   }
 }
 
-/** What is wrong with an Event's start and end, wall-clock times in `timeZone`. */
+/** What is wrong with a start and end, wall-clock times in `timeZone`. With `now` null, the end may have passed. */
 export function timeProblems(
   { startsAt, endsAt, timeZone }: { startsAt: string; endsAt: string; timeZone: string },
-  now = new Date(),
+  now: Date | null = new Date(),
 ) {
   const start = instantOf(startsAt, timeZone)
   const end = instantOf(endsAt, timeZone)
@@ -46,7 +46,7 @@ export function timeProblems(
   if (end && !eventInput.shape.endsAt.safeParse(end).success)
     problems.endsAt = m.events_time_out_of_range()
   else if (start && end && end <= start) problems.endsAt = m.events_ends_before_start()
-  else if (end && end <= now) problems.endsAt = m.events_ends_in_past()
+  else if (end && now && end <= now) problems.endsAt = m.events_ends_in_past()
   return problems
 }
 

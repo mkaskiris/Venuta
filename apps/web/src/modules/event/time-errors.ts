@@ -9,18 +9,22 @@ export type Times = Record<TimeField, string>
 
 /**
  * What is wrong with the start and end, in `timeZone`. An error about a time as a whole marks its
- * date too. When `optional`, either may be left blank, its date and time both.
+ * date too. When `optional`, either may be left blank, its date and time both. When `mayHaveEnded`,
+ * the end may be in the past.
  */
 export function timeErrors(
   { startDate, startTime, endDate, endTime }: Times,
   timeZone: string,
-  { optional = false } = {},
+  { optional = false, mayHaveEnded = false } = {},
 ): Partial<Record<TimeField, string | null>> {
-  const { startsAt, endsAt } = timeProblems({
-    startsAt: `${startDate}T${startTime}`,
-    endsAt: `${endDate}T${endTime}`,
-    timeZone,
-  })
+  const { startsAt, endsAt } = timeProblems(
+    {
+      startsAt: `${startDate}T${startTime}`,
+      endsAt: `${endDate}T${endTime}`,
+      timeZone,
+    },
+    mayHaveEnded ? null : undefined,
+  )
   const errorsOf = (date: string, time: string, dateMissing: string) =>
     optional && !date.trim() && !time.trim()
       ? { date: null, time: null }

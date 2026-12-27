@@ -249,20 +249,22 @@ export async function eventWithFreeTicketTypes(
 
 /**
  * Tech Summit of an Org with terms, whose Stripe account exists only in the database: free General
- * admission, and `types` each at its price.
+ * admission, and `types` each at its price. A new Person owns it unless `organizer` does.
  */
 export async function summit(
   request: APIRequestContext,
   {
     types = { Standard: { priceCents: 3500 }, Gold: { priceCents: 6000 } },
+    organizer,
     ...event
   }: {
+    organizer?: ApiPerson
     types?: Record<string, { priceCents: number; capacity?: number }>
     namedTickets?: boolean
     capacity?: number
   } = {},
 ) {
-  const owner = await signedInPerson(request, 'Olive Owner')
+  const owner = organizer ?? (await signedInPerson(request, 'Olive Owner'))
   const org = await createOrg(owner, { name: 'Acme', termsUrl: 'https://acme.example/terms' })
   await connectStripe(org, 'acct_e2e')
   const slug = await createEvent(owner, org, { title: 'Tech Summit', ...event })
