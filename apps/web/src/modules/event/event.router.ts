@@ -19,6 +19,7 @@ import {
   correctTicket,
   countAnswers,
   createEvent,
+  deletePromoCode,
   deleteSession,
   deleteTicketType,
   detailsCloseDays,
@@ -67,8 +68,10 @@ import {
   ticketAnswers,
   ticketAttendee,
   ticketTypeInput,
+  turnPromoCode,
   undoCheckIn,
   updateEvent,
+  updatePromoCode,
   updateQuestion,
   updateSession,
   updateSpeaker,
@@ -80,7 +83,7 @@ import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
 import { calendarFile } from '#/modules/event/calendar-file'
 import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
-import { promoCodeFormInput } from '#/modules/event/promo-code-input'
+import { promoCodeFormEdit, promoCodeFormInput } from '#/modules/event/promo-code-input'
 import {
   claimWaitingTickets,
   sendAfterCommit,
@@ -91,11 +94,13 @@ import { withPhotoUrl } from '#/modules/identity/photo-url'
 import { logoUrl } from '#/modules/organization/logo-url'
 import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
 import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
 
 const code = z.string()
 /** The `version` of the Event, Ticket Type, question, Speaker or Session the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
+const promoCodeId = z.string()
 /** The Speaker's `id` on its Event, never the one its copies on other Events share. */
 const speakerId = z.string()
 const sessionId = z.string()
@@ -775,6 +780,7 @@ export const event = {
       errorsFor(
         'TICKET_TYPE_HAS_REGISTRATIONS',
         'LAST_TICKET_TYPE',
+        'TICKET_TYPE_HAS_PROMO_CODES',
         'EVENT_CANCELLED',
         'EVENT_ENDED',
       ),
@@ -788,6 +794,13 @@ export const event = {
         input.ticketTypeId,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'TICKET_TYPE_HAS_PROMO_CODES') {
+        const { length: count } = result.codes
+        const codes = new Intl.ListFormat(getLocale()).format(result.codes)
+        throw errors.TICKET_TYPE_HAS_PROMO_CODES({
+          message: m.ticket_types_has_promo_codes({ count, codes }),
+        })
+      }
       orThrow(result, errors)
     }),
 
@@ -809,6 +822,72 @@ export const event = {
       const result = await addPromoCode(getDb(), org.id, input.code, input.promoCode)
       if (!result) throw new ORPCError('NOT_FOUND')
       return orThrow(result, errors)
+    }),
+
+  /** Changes the promo code `promoCodeId` of the Org's Event with short code `code`. */
+  updatePromoCode: orgScopedWith({ code, promoCodeId, version, promoCode: promoCodeFormEdit })
+    .errors(
+      errorsFor(
+        'PROMO_CODE_CONFLICT',
+        'PROMO_CODE_TEXT_FIXED',
+        'PROMO_CODE_TAKEN',
+        'PROMO_CODE_LIMIT_BELOW_USED',
+        'TICKET_TYPE_NOT_ON_EVENT',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updatePromoCode(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.promoCodeId,
+        input.version,
+        input.promoCode,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'PROMO_CODE_LIMIT_BELOW_USED') {
+        throw errors.PROMO_CODE_LIMIT_BELOW_USED({
+          message: m.promo_codes_limit_below_used({ count: result.usedCount }),
+        })
+      }
+      return orThrow(result, errors)
+    }),
+
+  /** Turns the promo code `promoCodeId` of the Org's Event with short code `code` on or off. */
+  turnPromoCode: orgScopedWith({ code, promoCodeId, on: z.boolean() })
+    .errors(errorsFor('EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const result = await turnPromoCode(getDb(), org.id, input.code, input.promoCodeId, input.on)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** Deletes the promo code `promoCodeId` of the Org's Event with short code `code`. */
+  deletePromoCode: orgScopedWith({ code, promoCodeId, version })
+    .errors(
+      errorsFor(
+        'PROMO_CODE_CONFLICT',
+        'PROMO_CODE_HAS_REGISTRATIONS',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await deletePromoCode(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.promoCodeId,
+        input.version,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      orThrow(result, errors)
     }),
 
   /** The questions the Org's Event with short code `code` asks, in order; an Event has at most 20. */

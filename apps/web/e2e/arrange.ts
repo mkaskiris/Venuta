@@ -249,20 +249,22 @@ export async function eventWithFreeTicketTypes(
 
 /**
  * Tech Summit of an Org with terms, whose Stripe account exists only in the database: free General
- * admission, and `types` each at its price.
+ * admission, and `types` each at its price. A new Person owns it unless `organizer` does.
  */
 export async function summit(
   request: APIRequestContext,
   {
     types = { Standard: { priceCents: 3500 }, Gold: { priceCents: 6000 } },
+    organizer,
     ...event
   }: {
+    organizer?: ApiPerson
     types?: Record<string, { priceCents: number; capacity?: number }>
     namedTickets?: boolean
     capacity?: number
   } = {},
 ) {
-  const owner = await signedInPerson(request, 'Olive Owner')
+  const owner = organizer ?? (await signedInPerson(request, 'Olive Owner'))
   const org = await createOrg(owner, { name: 'Acme', termsUrl: 'https://acme.example/terms' })
   await connectStripe(org, 'acct_e2e')
   const slug = await createEvent(owner, org, { title: 'Tech Summit', ...event })
@@ -363,25 +365,30 @@ export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string
   })
 }
 
+type PromoCodeEntry = Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>
+
+/** What the promo code form sends for `promoCode`: no discount or limits unless it has them. */
+export const promoCodeEntry = (promoCode: PromoCodeEntry): PromoCodeFormInput => ({
+  discount: null,
+  ticketTypeIds: null,
+  maxTickets: null,
+  startsAt: null,
+  endsAt: null,
+  timeZone: defaultEvent.timeZone,
+  ...promoCode,
+})
+
 /** `manager` adds a promo code to the Org's Event at URL segment `slug`: no discount or limits unless `promoCode` has them. */
 export async function addPromoCode(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  promoCode: Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>,
+  promoCode: PromoCodeEntry,
 ) {
   await manager.rpc('event/addPromoCode', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
-    promoCode: {
-      discount: null,
-      ticketTypeIds: null,
-      maxTickets: null,
-      startsAt: null,
-      endsAt: null,
-      timeZone: defaultEvent.timeZone,
-      ...promoCode,
-    },
+    promoCode: promoCodeEntry(promoCode),
   })
 }
 

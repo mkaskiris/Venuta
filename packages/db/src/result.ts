@@ -70,6 +70,8 @@ export type BusinessErrorCode =
   | 'TICKET_TYPE_CONFLICT'
   /** The Ticket Type has Registrations, so it can't be deleted. */
   | 'TICKET_TYPE_HAS_REGISTRATIONS'
+  /** Promo codes are limited to the Ticket Type, so it can't be deleted. */
+  | 'TICKET_TYPE_HAS_PROMO_CODES'
   /** The Ticket Type's capacity can't drop below its active Registrations. */
   | 'CAPACITY_BELOW_REGISTERED'
   /** An Event keeps at least one Ticket Type. */
@@ -98,6 +100,14 @@ export type BusinessErrorCode =
   | 'QUESTION_LIMIT'
   /** The Event has a promo code with the same text already. */
   | 'PROMO_CODE_TAKEN'
+  /** The promo code changed since the write's copy (docs/adr/0005). */
+  | 'PROMO_CODE_CONFLICT'
+  /** A Registration carries the promo code, so its text can't change. */
+  | 'PROMO_CODE_TEXT_FIXED'
+  /** A Registration carries the promo code, so it can't be deleted. */
+  | 'PROMO_CODE_HAS_REGISTRATIONS'
+  /** The promo code's ticket limit can't drop below its pending and active Registrations. */
+  | 'PROMO_CODE_LIMIT_BELOW_USED'
   /** The promo code is off or isn't the Event's: alike, so nobody learns which codes exist. */
   | 'PROMO_CODE_INVALID'
   | 'PROMO_CODE_ENDED'

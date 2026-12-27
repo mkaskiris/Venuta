@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseMoney, parsePercentage } from './currency.ts'
-import { promoCodeInput } from './promo-code-input.ts'
+import { promoCodeEdit, promoCodeInput } from './promo-code-input.ts'
 
 const valid = {
   code: 'NEWSLETTER20',
@@ -77,5 +77,14 @@ describe('promoCodeInput', () => {
   ])('refuses %s', (_, change, path) => {
     const { error } = promoCodeInput.safeParse({ ...valid, ...change })
     expect(error?.issues.map((issue) => issue.path.join('.'))).toEqual([path])
+  })
+})
+
+describe('promoCodeEdit', () => {
+  it('accepts an end in the past, but not at the start', () => {
+    const ended = { ...valid, endsAt: new Date('2020-01-01T00:00Z') }
+
+    expect(promoCodeEdit.parse(ended)).toEqual(ended)
+    expect(promoCodeEdit.safeParse({ ...ended, startsAt: ended.endsAt }).success).toBe(false)
   })
 })

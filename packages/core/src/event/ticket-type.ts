@@ -1,5 +1,6 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
+import * as promoCodes from '@venuta/db/event/promo-code.repository'
 import * as ticketTypes from '@venuta/db/event/ticket-type.repository'
 import type { Payments } from '../payments/payments.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
@@ -86,9 +87,11 @@ export async function updateTicketType(
   })
 }
 
+type HasPromoCodes = { ok: false; reason: 'TICKET_TYPE_HAS_PROMO_CODES'; codes: string[] }
+
 /**
  * Deletes the Org's Ticket Type `id` at its Event with `shortCode`, if it has
- * no Registrations and isn't the Event's last, or returns undefined when the
+ * no Registrations, isn't the Event's last and no promo code is limited to it, or returns undefined when the
  * Org has no such Ticket Type. Callers check the Member may.
  */
 export async function deleteTicketType(
@@ -97,7 +100,9 @@ export async function deleteTicketType(
   shortCode: string,
   id: string,
 ): Promise<
-  Result<null, 'TICKET_TYPE_HAS_REGISTRATIONS' | 'LAST_TICKET_TYPE' | EventClosed> | undefined
+  | Result<null, 'TICKET_TYPE_HAS_REGISTRATIONS' | 'LAST_TICKET_TYPE' | EventClosed>
+  | HasPromoCodes
+  | undefined
 > {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
@@ -107,6 +112,8 @@ export async function deleteTicketType(
     if (!stored) return undefined
     if (stored.hasRegistrations) return fail('TICKET_TYPE_HAS_REGISTRATIONS')
     if (!stored.hasSibling) return fail('LAST_TICKET_TYPE')
+    const codes = await promoCodes.codesLimitedTo(tx, event, id)
+    if (codes.length) return { ok: false, reason: 'TICKET_TYPE_HAS_PROMO_CODES', codes }
     await ticketTypes.remove(tx, event, id)
     return ok(null)
   })

@@ -4,7 +4,7 @@ import { promoCodesQuery, ticketTypesQuery } from '#/modules/event/event.queries
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 import { PromoCodes } from '#/modules/event/promo-codes'
 
-/** An Event's promo codes, which owners and admins add while it takes edits. */
+/** An Event's promo codes, which owners and admins add and change while it takes edits. */
 export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/promo-codes')({
   ssr: 'data-only',
   loader: async ({ context, params: { orgSlug, slug } }) => {

@@ -124,26 +124,43 @@ export function addPresetQuestion(context: ORPCContext, org: AskingOrg, preset: 
   return call(event.addPresetQuestion, { orgSlug: org.slug, code: org.code, preset }, { context })
 }
 
+type PromoCodeEntry = Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>
+
+/** What the promo code form sends for `promoCode`: no discount or limits unless it has them. */
+const promoCodeEntry = (promoCode: PromoCodeEntry): PromoCodeFormInput => ({
+  discount: null,
+  ticketTypeIds: null,
+  maxTickets: null,
+  startsAt: null,
+  endsAt: null,
+  timeZone: summit.timeZone,
+  ...promoCode,
+})
+
 /** Adds a promo code to the Org's Event, as the context's Person: no discount or limits unless `promoCode` has them. */
-export function addPromoCode(
-  context: ORPCContext,
-  org: AskingOrg,
-  promoCode: Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>,
-) {
+export function addPromoCode(context: ORPCContext, org: AskingOrg, promoCode: PromoCodeEntry) {
   return call(
     event.addPromoCode,
+    { orgSlug: org.slug, code: org.code, promoCode: promoCodeEntry(promoCode) },
+    { context },
+  )
+}
+
+/** Replaces the promo code `stored` with `promoCode`, as the context's Person: no discount or limits unless it has them. */
+export function updatePromoCode(
+  context: ORPCContext,
+  org: AskingOrg,
+  { id, version }: { id: string; version: number },
+  promoCode: PromoCodeEntry,
+) {
+  return call(
+    event.updatePromoCode,
     {
       orgSlug: org.slug,
       code: org.code,
-      promoCode: {
-        discount: null,
-        ticketTypeIds: null,
-        maxTickets: null,
-        startsAt: null,
-        endsAt: null,
-        timeZone: summit.timeZone,
-        ...promoCode,
-      },
+      promoCodeId: id,
+      version,
+      promoCode: promoCodeEntry(promoCode),
     },
     { context },
   )
