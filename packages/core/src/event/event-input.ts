@@ -26,7 +26,7 @@ const timeZone = z.string().refine((zone) => {
 })
 
 /** An instant from 1900 through 9000: wide enough for any Event, and within what Postgres stores. */
-const instant = z
+export const instant = z
   .date()
   .min(new Date('1900-01-01T00:00:00Z'))
   .max(new Date('9000-12-31T23:59:59.999Z'))
