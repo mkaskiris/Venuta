@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { and, count, eq, gt, inArray, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { verification } from './auth.schema.ts'
 
@@ -37,17 +37,11 @@ export async function insert(
     .values(values.map((value) => ({ ...value, id: crypto.randomUUID() })))
 }
 
-/** Deletes one value of `identifier`, the last to expire. */
-export async function deleteLatest(
-  db: Pick<Queries, 'select' | 'delete'>,
-  identifier: string,
+export async function remove(
+  db: Pick<Queries, 'delete'>,
+  { identifier, value }: Pick<typeof verification.$inferSelect, 'identifier' | 'value'>,
 ): Promise<void> {
-  const latest = db
-    .select({ id: verification.id })
-    .from(verification)
-    .where(eq(verification.identifier, identifier))
-    .orderBy(desc(verification.expiresAt))
-    .limit(1)
-    .for('update', { skipLocked: true })
-  await db.delete(verification).where(inArray(verification.id, latest))
+  await db
+    .delete(verification)
+    .where(and(eq(verification.identifier, identifier), eq(verification.value, value)))
 }

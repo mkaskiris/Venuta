@@ -201,13 +201,13 @@ async function register(
     const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
     if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
     const named = releasing ? supplied : event.namedTickets
-    const guests = emailsOn(tickets).filter((email) => email !== attendee.email)
+    const guestEmails = emailsOn(tickets).filter((email) => email !== attendee.email)
     const { existing, types } = await registrations.findRegisterState(
       tx,
       event,
       tickets.map((ticket) => ticket.ticketTypeId),
       buyer.id,
-      [attendee.email, ...guests],
+      [attendee.email, ...guestEmails],
     )
     if (existing.some((row) => row.personId === null && row.attendeeEmail === attendee.email))
       return fail('TICKET_UNCLAIMED')
@@ -298,7 +298,14 @@ async function register(
       }
     }
     // A paid Order emails its guests only once it is paid, and counts them then.
-    const refused = await (payment ? findGuestAtLimit : takeGuestEmails)(tx, guests)
+    const refused = payment
+      ? await findGuestAtLimit(tx, guestEmails)
+      : await takeGuestEmails(
+          tx,
+          seats.flatMap(({ id, attendee: guest }) =>
+            guest && guest.email !== attendee.email ? [{ email: guest.email, emailId: id }] : [],
+          ),
+        )
     if (refused) return guestEmailIssue(tickets, refused)
     await registrations.register(tx, event, lines, buyer.id, orderId, payment)
     await answers.insert(
@@ -384,6 +391,7 @@ export async function editTicket(
   const now = new Date()
   const { attendee } = details
   const ownEmail = person.email.toLowerCase()
+  const emailId = crypto.randomUUID()
   return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
     const found = await registrations.findOfPerson(tx, event, registrationId, person.id)
     if (!found) return undefined
@@ -414,8 +422,8 @@ export async function editTicket(
       )
       if (others.some((other) => other.attendeeEmail === attendee.email))
         return fail('ATTENDEE_DUPLICATE')
-      if (attendee.email !== ownEmail && (await takeGuestEmails(tx, [attendee.email])))
-        return fail('GUEST_EMAIL_LIMIT')
+      const guests = attendee.email === ownEmail ? [] : [{ email: attendee.email, emailId }]
+      if (await takeGuestEmails(tx, guests)) return fail('GUEST_EMAIL_LIMIT')
       const holdsOne = others.some((other) => other.personId === person.id)
       if (attendee.email === ownEmail && !holdsOne) personId = person.id
     }
@@ -440,7 +448,7 @@ export async function editTicket(
             email: attendee.email,
             ...(attendee.email === ownEmail
               ? { recipientId: person.id }
-              : { invitedBy: person.id }),
+              : { invitedBy: person.id, emailId }),
           }
         : null,
     })
@@ -512,7 +520,7 @@ export type TicketChange = {
   id: string
   checkInToken: string
   email: string
-} & ({ invitedBy: string } | { recipientId: string })
+} & ({ invitedBy: string; emailId: string } | { recipientId: string })
 
 /**
  * Undefined unless the ticket has a question left to answer and details are open; `lastDay` is

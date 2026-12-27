@@ -12,14 +12,17 @@ export function recentSends(db: Pick<Db, 'select'>, identifiers: string[]) {
   return verifications.countUnexpired(db, identifiers, new Date())
 }
 
-export function countSends(db: Pick<Db, 'insert'>, identifiers: string[], windowMs: number) {
+/** `emailId` tells the email apart from others under its `identifier`. */
+type Send = { identifier: string; emailId: string }
+
+export function countSends(db: Pick<Db, 'insert'>, sends: Send[], windowMs: number) {
   const expiresAt = new Date(Date.now() + windowMs)
   return verifications.insert(
     db,
-    identifiers.map((identifier) => ({ identifier, value: 'sent', expiresAt })),
+    sends.map(({ identifier, emailId }) => ({ identifier, value: emailId, expiresAt })),
   )
 }
 
-export function uncountSend(db: Pick<Db, 'select' | 'delete'>, identifier: string) {
-  return verifications.deleteLatest(db, identifier)
+export function uncountSend(db: Pick<Db, 'delete'>, { identifier, emailId }: Send) {
+  return verifications.remove(db, { identifier, value: emailId })
 }

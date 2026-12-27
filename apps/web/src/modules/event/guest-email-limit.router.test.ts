@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { call } from '@orpc/server'
+import type { EmailMessage } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -274,6 +275,32 @@ describe('the limit on guest ticket emails to one address', () => {
     await order(buyer, await namedEvent(), [guest])
 
     expect(sentTo(buyer.mailer, guest.email)).toHaveLength(1)
+  })
+
+  it('takes back the count of the email that failed, not of a later one that was sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-01T10:00:00Z') })
+    const guest = newGuest()
+    const later = await newBuyer('Bob')
+    const laterOrg = await namedEvent()
+    const failing = await newBuyer()
+    // While the first Order's email fails, another one's is sent.
+    const mailer = new (class extends InMemoryMailer {
+      override async send(message: EmailMessage) {
+        if (message.to[0]?.email !== guest.email) return super.send(message)
+        vi.setSystemTime(new Date('2030-01-01T10:10:00Z'))
+        await order(later, laterOrg, [guest])
+        throw new Error('Mailer unavailable')
+      }
+    })()
+    await order({ ...failing, mailer }, await namedEvent(), [guest])
+    expect(sentTo(later.mailer, guest.email)).toHaveLength(1)
+    await orderAndCancel(await newBuyer(), await namedEvent(), guest, 4)
+
+    vi.setSystemTime(new Date('2030-01-01T11:05:00Z'))
+    await expect(order(await newBuyer(), await namedEvent(), [guest])).rejects.toMatchObject(
+      refusedFor(1),
+    )
   })
 
   it('emails the address again an hour after the oldest of the 5', async () => {

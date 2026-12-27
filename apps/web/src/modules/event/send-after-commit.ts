@@ -3,6 +3,7 @@ import {
   claimTickets,
   countGuestEmails,
   type FailedRecipient,
+  type GuestEmail,
   type ImageUrl,
   loggableFailure,
   type Mailer,
@@ -53,7 +54,7 @@ export async function sendAfterCommit(
 async function sendToGuest(
   db: Db,
   what: string,
-  { ticketId, email, counted }: { ticketId: string; email: string; counted: boolean },
+  { ticketId, counted, ...guest }: GuestEmail & { ticketId: string; counted: boolean },
   deliver: (emails: typeof registrationEmails) => Promise<boolean>,
 ) {
   let sent = false
@@ -62,7 +63,7 @@ async function sendToGuest(
   })
   if (sent === counted) return
   await sendAfterCommit(`${what} count`, ticketId, async () => {
-    await (sent ? countGuestEmails(db, [email]) : uncountGuestEmail(db, email))
+    await (sent ? countGuestEmails(db, [guest]) : uncountGuestEmail(db, guest))
   })
 }
 
@@ -111,7 +112,7 @@ export async function sendOrderEmails(
     )
   })
   for (const { ticket, email } of guests) {
-    const guest = { ticketId: ticket.id, email, counted: !payment }
+    const guest = { ticketId: ticket.id, email, emailId: ticket.id, counted: !payment }
     await sendToGuest(db, what, guest, async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
       const seat = codes?.get(ticket.id)
@@ -156,7 +157,7 @@ export async function sendChangedTicket(context: Delivery, change: TicketChange)
     return true
   }
   if ('invitedBy' in change) {
-    const guest = { ticketId: change.id, email: change.email, counted: true }
+    const guest = { ...change, ticketId: change.id, counted: true }
     return sendToGuest(db, what, guest, deliver)
   }
   await sendAfterCommit(what, change.id, async (emails) => {

@@ -5,36 +5,42 @@ import type { AttendeeIssue, OrderTickets } from './order-input.ts'
 /** Anyone can type a stranger's address on a ticket, so one address gets only a few emails an hour. */
 const limit = { max: 5, windowMs: 60 * 60 * 1000 }
 
-const identifierOf = (guest: string) => `guest-ticket-email:${guest}`
+/** An email to the guest at `email`; `emailId` finds its count again. */
+export type GuestEmail = { email: string; emailId: string }
 
-/** The first of the addresses `guests` that can't be emailed for now. */
-export async function findGuestAtLimit(db: Pick<Db, 'select'>, guests: string[]) {
-  if (!guests.length) return undefined
-  const sends = await recentSends(db, guests.map(identifierOf))
-  return guests.find((guest) => (sends.get(identifierOf(guest)) ?? 0) >= limit.max)
+const identifierOf = (email: string) => `guest-ticket-email:${email}`
+
+const sendOf = ({ email, emailId }: GuestEmail) => ({ identifier: identifierOf(email), emailId })
+
+/** The first of the guests' `emails` that can't be emailed for now. */
+export async function findGuestAtLimit(db: Pick<Db, 'select'>, emails: string[]) {
+  if (!emails.length) return undefined
+  const sends = await recentSends(db, emails.map(identifierOf))
+  return emails.find((email) => (sends.get(identifierOf(email)) ?? 0) >= limit.max)
 }
 
 /**
- * Counts an email to each of `guests` in the transaction that will cause it, or none when one of
- * them is at the limit, which it returns. `uncountGuestEmail` takes back one that isn't sent.
+ * Counts emails to `guests` in the transaction that will cause them, or none when one is at the
+ * limit, whose address it returns. `uncountGuestEmail` takes back one that isn't sent.
  */
 export async function takeGuestEmails(
   tx: Pick<Db, 'select' | 'insert' | 'execute'>,
-  guests: string[],
+  guests: GuestEmail[],
 ) {
   if (!guests.length) return undefined
-  await lockSends(tx, guests.map(identifierOf))
-  const refused = await findGuestAtLimit(tx, guests)
+  const emails = guests.map(({ email }) => email)
+  await lockSends(tx, emails.map(identifierOf))
+  const refused = await findGuestAtLimit(tx, emails)
   if (!refused) await countGuestEmails(tx, guests)
   return refused
 }
 
-export function countGuestEmails(db: Pick<Db, 'insert'>, guests: string[]) {
-  return countSends(db, guests.map(identifierOf), limit.windowMs)
+export function countGuestEmails(db: Pick<Db, 'insert'>, guests: GuestEmail[]) {
+  return countSends(db, guests.map(sendOf), limit.windowMs)
 }
 
-export function uncountGuestEmail(db: Pick<Db, 'select' | 'delete'>, guest: string) {
-  return uncountSend(db, identifierOf(guest))
+export function uncountGuestEmail(db: Pick<Db, 'delete'>, guest: GuestEmail) {
+  return uncountSend(db, sendOf(guest))
 }
 
 export const emailsOn = (tickets: Pick<OrderTickets[number], 'attendees'>[]) =>
