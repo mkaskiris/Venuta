@@ -26,7 +26,6 @@ const qrPanel = { x: 50, y: 44, size: 198, padding: 21.4 }
 const perforation = 286
 const left = 30
 const width = page.width - 2 * left
-/** Where the text under the perforation starts, and the most room it has. */
 const details = { y: 300, height: 98 }
 
 /** A ticket as a one-page PDF, to show at the door or pass on without signing in. */
@@ -38,7 +37,6 @@ export async function ticketPdf({
 }: {
   event: Pick<RegisteredEvent, 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'>
   ticket: Pick<OrderTicket, 'ticketType' | 'look'> & { number: number; token: string }
-  /** How many tickets the Order has. */
   total: number
   buyer: string
 }): Promise<EmailAttachment> {
@@ -100,7 +98,6 @@ function capitals(text: string) {
   return drawable(text.toLocaleUpperCase('el'))
 }
 
-/** The card in its Ticket Type's look, with a notch at each end of the perforation. */
 function drawCard(doc: Doc, look: OrderTicket['look']) {
   const { x, y, width, height } = card
   const { flat, glows } = ticketLookColors[look]
@@ -143,7 +140,6 @@ function drawQrCode(doc: Doc, token: string) {
   doc.fill('black')
 }
 
-/** The Org and the Ticket Type on one line, or on two when they don't fit beside each other. */
 function drawHeader(doc: Doc, org: string, ticketType: string) {
   doc.font(extraBold).fontSize(8).fillColor(ink)
   if (doc.widthOfString(org) + 12 + doc.widthOfString(ticketType) <= width) {

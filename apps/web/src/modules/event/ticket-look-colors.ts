@@ -2,8 +2,7 @@ import type { TicketLook } from '@venuta/core/rules'
 
 /**
  * The looks of a ticket as in `styles.css`, for emails and PDFs, which can't use its variables.
- * Over the flat colour lie elliptical glows, the first on top: each has its centre at `x`% `y`% and
- * is gone `fade`% of the way to the farthest corner.
+ * Each glow, the first on top, is centred at `x`% `y`% and gone `fade`% of the way to the farthest corner.
  */
 export const ticketLookColors: Record<
   TicketLook,

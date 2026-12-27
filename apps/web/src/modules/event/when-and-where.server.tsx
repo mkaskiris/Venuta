@@ -116,7 +116,6 @@ export function WhereRow({
   )
 }
 
-/** Where an Event is, on one line. */
 export function placeOf(location: Event['location']) {
   return location.kind === 'online'
     ? `${m.event_email_online()}, ${location.url}`
