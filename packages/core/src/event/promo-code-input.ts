@@ -24,8 +24,8 @@ export const promoCodeText = z
   .regex(/^[A-Za-z0-9_-]{2,40}$/)
   .toUpperCase()
 
-/** What an owner or admin enters for a promo code. Its start and end are instants. */
-export const promoCodeInput = z
+/** What an owner or admin changes a promo code to. Unlike a new one, it may have ended already. */
+export const promoCodeEdit = z
   .object({
     code: promoCodeText,
     discount: discount.nullable(),
@@ -43,6 +43,10 @@ export const promoCodeInput = z
   .refine(({ startsAt, endsAt }) => !startsAt || !endsAt || endsAt > startsAt, {
     path: ['endsAt'],
   })
-  .refine(({ endsAt }) => !endsAt || endsAt > new Date(), { path: ['endsAt'] })
+
+/** What an owner or admin enters for a new promo code. Its start and end are instants. */
+export const promoCodeInput = promoCodeEdit.refine(({ endsAt }) => !endsAt || endsAt > new Date(), {
+  path: ['endsAt'],
+})
 
 export type PromoCodeInput = z.output<typeof promoCodeInput>

@@ -21,7 +21,14 @@ export { setEventImage } from './event-image.ts'
 export { countGuestEmails, type GuestEmail, uncountGuestEmail } from './guest-email-limit.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export { disconnectPayments } from './payment-account.ts'
-export { addPromoCode, listPromoCodes, type PromoCode } from './promo-code.ts'
+export {
+  addPromoCode,
+  deletePromoCode,
+  listPromoCodes,
+  type PromoCode,
+  turnPromoCode,
+  updatePromoCode,
+} from './promo-code.ts'
 export {
   type AnswerCounts,
   addPresetQuestion,

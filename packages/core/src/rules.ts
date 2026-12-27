@@ -42,7 +42,12 @@ export {
   type TicketAttendee,
   ticketAttendee,
 } from './event/order-input.ts'
-export { type PromoCodeInput, promoCodeInput, promoCodeLimits } from './event/promo-code-input.ts'
+export {
+  type PromoCodeInput,
+  promoCodeEdit,
+  promoCodeInput,
+  promoCodeLimits,
+} from './event/promo-code-input.ts'
 export { type Discount, discountedPrice, type PromoCodeState } from './event/promo-code-rules.ts'
 export {
   type QuestionEdit,

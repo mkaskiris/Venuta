@@ -663,6 +663,17 @@
   "ticket_types_conflict": "This ticket type changed since you opened it. Reload to see the latest version.",
   "ticket_types_gone": "This ticket type was deleted since you opened it. Reload to see the current list.",
   "ticket_types_has_registrations": "This ticket type has registrations, so it can't be deleted.",
+  "ticket_types_has_promo_codes_error": "A promo code is limited to this ticket type. Edit or delete it first.",
+  "ticket_types_has_promo_codes": [
+    {
+      "declarations": ["input count", "input codes", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The promo code {codes} is limited to this ticket type. Edit or delete it first.",
+        "countPlural=other": "The promo codes {codes} are limited to this ticket type. Edit or delete them first."
+      }
+    }
+  ],
   "ticket_types_capacity_below_registered": "Capacity can't be lower than the number already registered.",
   "ticket_types_last": "An Event needs at least one ticket type.",
   "details_close_title": "When details close",
@@ -804,6 +815,34 @@
   "promo_codes_max_tickets_invalid": "Use a whole number from 1 to 1,000,000, or leave it empty",
   "promo_codes_cancel": "Cancel",
   "promo_codes_taken": "This Event already has this code. Use another one.",
+  "promo_codes_edit": "Edit",
+  "promo_codes_edit_title": "Edit {code}",
+  "promo_codes_save": "Save code",
+  "promo_codes_field_code_fixed": "This code has been used, so its text can't change: links already shared would stop working.",
+  "promo_codes_text_fixed_error": "Someone has used this code since you opened it, so its text can't change. Reload to see the latest version.",
+  "promo_codes_conflict": "This promo code changed since you opened it. Reload to see the latest version.",
+  "promo_codes_gone": "This promo code was deleted since you opened it. Reload to see the current list.",
+  "promo_codes_limit_below_used_error": "The number of tickets can't be lower than the number this code is used for.",
+  "promo_codes_limit_below_used": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "This code is used for {count} ticket, so its number of tickets can't be lower.",
+        "countPlural=other": "This code is used for {count} tickets, so its number of tickets can't be lower."
+      }
+    }
+  ],
+  "promo_codes_turn_off": "Turn off",
+  "promo_codes_turning_off": "Turning off…",
+  "promo_codes_turn_on": "Turn on",
+  "promo_codes_turning_on": "Turning on…",
+  "promo_codes_delete": "Delete",
+  "promo_codes_deleting": "Deleting…",
+  "promo_codes_delete_title": "Delete {code}?",
+  "promo_codes_delete_description": "Its link and code stop working. This can't be undone.",
+  "promo_codes_delete_keep": "Keep it",
+  "promo_codes_has_registrations": "Someone has used this code, so it can't be deleted. Turn it off instead.",
   "promo_codes_ticket_type_gone": "A ticket type was deleted since you opened this. Check the ticket types and try again.",
   "speakers_title": "Speakers",
   "speakers_public_other_events": "Other events by {org}",
