@@ -49,7 +49,7 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
   for (const [address, subject, label] of [
     [
       buyer.email,
-      "You're going to Tech Summit",
+      'Your 2 tickets for Tech Summit',
       'QR code for ticket 1: General admission, Your ticket',
     ],
     [
@@ -78,7 +78,7 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
   }
 })
 
-test('the Buyer can scan a separate code for every unnamed seat in one confirmation, and in its PDF', async ({
+test('the Buyer can scan the code of their own ticket in the confirmation, and of each unnamed one in its PDF', async ({
   page,
   request,
 }) => {
@@ -88,26 +88,16 @@ test('the Buyer can scan a separate code for every unnamed seat in one confirmat
   await publishEvent(buyer, org, slug)
   await register(buyer, slug, 3)
   const tokens = await tokensOnMyTickets(buyer, slug)
-  const email = await emailTo(buyer.email, "You're going to Tech Summit")
-  expect(email.Inline.map((part) => part.ContentType)).toEqual([
-    'image/png',
-    'image/png',
-    'image/png',
-  ])
+  const email = await emailTo(buyer.email, 'Your 3 tickets for Tech Summit')
+  expect(email.Inline.map((part) => part.ContentType)).toEqual(['image/png'])
   expect(email.Attachments.map((part) => part.FileName)).toEqual([
     `${slug}.ics`,
     'Ticket 2 - General admission.pdf',
     'Ticket 3 - General admission.pdf',
   ])
   await page.goto(`${mailpitUrl}/view/${email.ID}.html`)
-  for (const [index, holder] of ['Your ticket', 'Unnamed', 'Unnamed'].entries()) {
-    const token = await scan(
-      page.getByAltText(`QR code for ticket ${index + 1}: General admission, ${holder}`, {
-        exact: true,
-      }),
-    )
-    expect(token).toBe(tokens[index])
-  }
+  const own = page.getByAltText('QR code for ticket 1: General admission, Your ticket')
+  expect(await scan(own)).toBe(tokens[0])
   expect(new Set(tokens).size).toBe(3)
   const shot = screenshots(page, { fullPage: true })
   await shot('group-confirmation')

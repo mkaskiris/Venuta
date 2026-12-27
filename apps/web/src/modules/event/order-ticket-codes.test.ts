@@ -2,7 +2,7 @@ import { call } from '@orpc/server'
 import { claimTickets, completeCheckout, type EmailMessage, editTicket } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createTestAuth,
@@ -17,11 +17,14 @@ import {
   addFreeTicketType,
   buy,
   cancelTicket,
+  closeDetails,
+  inThreeDays,
   moveEvent,
   orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   past,
+  register,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { readPdf } from '#/testing/pdf'
@@ -52,6 +55,194 @@ async function pdfsIn(message: EmailMessage | undefined) {
   }
   return names
 }
+
+/** A group Order's plain text from its heading down to when the Event is, links left out. */
+function groupTextOf(message: EmailMessage | undefined) {
+  const text = message?.text?.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ')
+  return text?.match(/(Your \d+ tickets for .*?) When /)?.[1]
+}
+
+const naming =
+  'Forward each PDF to the person it is for. Or name them on Venuta: they get their own ticket by email, and we tell them if the time or place changes.'
+const namingOnline =
+  'Name your guests on Venuta: they get their own ticket by email, and we tell them if the time or place changes.'
+
+describe('the list of tickets in a group Order’s confirmation', () => {
+  it('shows only the Buyer’s own ticket in full, then each named one and the unnamed by Ticket Type', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Ada')
+    const { checkoutId } = await buy(buyer, org, {
+      tickets: [
+        { ticketTypeId: org.ticketTypeId, quantity: 6 },
+        { ticketTypeId: org.paidTicketTypeId, quantity: 4 },
+      ],
+    })
+    // No procedure makes an Order with both named and unnamed tickets.
+    const db = buyer.getDb()
+    const seats = await db
+      .select()
+      .from(schema.registration)
+      .where(eq(schema.registration.eventId, org.id))
+      .orderBy(asc(schema.registration.id))
+    const name = (index: number, attendeeName: string, attendeeEmail: string) =>
+      db
+        .update(schema.registration)
+        .set({ attendeeName, attendeeEmail })
+        .where(eq(schema.registration.id, seats[index]?.id ?? ''))
+    await name(2, 'Grace', 'grace@example.com')
+    await name(7, 'Lin', 'lin@example.com')
+    const mailer = new InMemoryMailer()
+
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), mailer)
+
+    expect(mailer.sent).toHaveLength(3)
+    const [confirmation] = sentTo(mailer, await emailOf(buyer))
+    expect(confirmation?.subject).toBe('Your 10 tickets for Tech Summit')
+    expect(labelsIn(confirmation)).toEqual(['QR code for ticket 1: General admission, Your ticket'])
+    const text = groupTextOf(confirmation)
+    expect(text).toContain('This one is yours. Show its code at the entrance.')
+    expect(text?.slice(text.indexOf('Your other'))).toBe(
+      [
+        'Your other 9 tickets',
+        'Grace General admission · We emailed them their ticket',
+        'Lin VIP · We emailed them their ticket',
+        '4 General admission tickets No names yet · Attached as PDFs',
+        '3 VIP tickets No names yet · Attached as PDFs',
+        naming,
+        'Name and send tickets',
+      ].join(' '),
+    )
+    expect(await pdfsIn(confirmation)).toHaveLength(7)
+  })
+
+  const joinLink = 'https://meet.example.com/summit'
+  const online = { location: { kind: 'online' as const, url: joinLink } }
+  const attendees = [
+    { name: 'Grace', email: 'grace@example.com' },
+    { name: 'Lin', email: 'lin@example.com' },
+  ]
+
+  it.each([
+    {
+      order: 'unnamed tickets',
+      input: {},
+      shows: [
+        '2 General admission tickets No names yet · Attached as PDFs',
+        naming,
+        'Name and send tickets',
+      ],
+    },
+    {
+      order: 'every ticket named',
+      input: { namedTickets: true },
+      shows: [
+        'Grace General admission · We emailed them their ticket',
+        'Lin General admission · We emailed them their ticket',
+        'View your tickets',
+      ],
+    },
+    {
+      order: 'unnamed tickets once details have closed',
+      input: { closed: true },
+      shows: ['2 General admission tickets No names yet · Attached as PDFs', 'View your tickets'],
+    },
+    {
+      order: 'unnamed tickets for an online Event',
+      input: online,
+      shows: ['2 General admission tickets No names yet', namingOnline, 'Name and send tickets'],
+    },
+  ])('shows only the list for $order, none the Buyer’s', async ({ order, input, shows }) => {
+    const { closed, ...settings } = { closed: false, ...input }
+    const named = 'namedTickets' in settings
+    const org = await orgWithPublishedEvent(settings)
+    if (closed) {
+      await closeDetails(org, 7)
+      await moveEvent(org.owner, org.id, inThreeDays())
+    }
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const line = { ticketTypeId: org.ticketTypeId, quantity: 2 }
+    if (!named) await register(buyer, org.code)
+    mailer.clear()
+
+    await call(
+      event.register,
+      {
+        code: org.code,
+        tickets: [named ? { ...line, attendees } : line],
+        additional: !named,
+      },
+      { context: buyer },
+    )
+
+    const [confirmation] = sentTo(mailer, await emailOf(buyer))
+    expect(labelsIn(confirmation), order).toEqual([])
+    expect(groupTextOf(confirmation)).toBe(['Your 2 tickets for Tech Summit', ...shows].join(' '))
+  })
+
+  it('doesn’t say it emailed someone else a ticket named with the Buyer’s own email', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const buyer = await signedInPerson('Ada')
+    const email = await emailOf(buyer)
+    const { checkoutId } = await buy(buyer, org, {
+      tickets: [
+        {
+          ticketTypeId: org.paidTicketTypeId,
+          quantity: 2,
+          attendees: [{ name: 'Ada', email }, ...attendees.slice(0, 1)],
+        },
+      ],
+    })
+    await buyer
+      .getDb()
+      .update(schema.registration)
+      .set({ personId: null })
+      .where(eq(schema.registration.attendeeEmail, email))
+    const mailer = new InMemoryMailer()
+
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), mailer)
+
+    expect(mailer.sent).toHaveLength(2)
+    expect(groupTextOf(sentTo(mailer, email)[0])).toBe(
+      'Your 2 tickets for Tech Summit Ada VIP Grace VIP · We emailed them their ticket View your tickets',
+    )
+  })
+
+  it('has the join link with the Buyer’s own ticket and the button to name the other', async () => {
+    const org = await orgWithPublishedEvent(online)
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+
+    const [confirmation] = mailer.sent
+    const text = groupTextOf(confirmation)
+    expect(text).toContain('This one is yours. Join from the link below when it starts.')
+    expect(text?.slice(text.indexOf('Join online'))).toBe(
+      `Join online Your other ticket 1 General admission ticket No name yet ${namingOnline} Name and send tickets`,
+    )
+    expect(confirmation?.html).toMatch(
+      new RegExp(`<a href="${joinLink}"(?:(?!</a>)[^])*Join online`),
+    )
+  })
+
+  it('shows the code of an Order’s only ticket, unnamed, and attaches its PDF', async () => {
+    const org = await orgWithPublishedEvent()
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    mailer.clear()
+
+    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+
+    const [confirmation] = mailer.sent
+    expect(confirmation?.subject).toBe("You're going to Tech Summit")
+    expect(labelsIn(confirmation)).toEqual(['QR code for ticket 1: General admission, Unnamed'])
+    expect(await pdfsIn(confirmation)).toEqual(['Ticket 1 - General admission.pdf'])
+  })
+})
 
 describe('ticket codes in Order emails', () => {
   afterEach(() => {
@@ -103,7 +294,7 @@ describe('ticket codes in Order emails', () => {
       'Ticket 2 - VIP.pdf',
       'Ticket 3 - General admission.pdf',
     ])
-    expect(confirmation?.inlineImages).toHaveLength(3)
+    expect(labelsIn(confirmation)).toEqual(['QR code for ticket 1: VIP, Your ticket'])
     const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
     expect(tickets.map((ticket) => ticket.ticketType)).toEqual(['VIP', 'VIP', 'General admission'])
     expect(mailer.sent).toHaveLength(1)

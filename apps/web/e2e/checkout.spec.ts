@@ -185,8 +185,8 @@ test('a guest buys three paid tickets with an emailed code and one Stripe Checko
   ])
   await tickets.locator('ol').scrollIntoViewIfNeeded()
   await shot('registered')
-  const confirmation = await emailTo(email, "You're going to Tech Summit")
-  expect(confirmation.Text.match(/VIP/g)).toHaveLength(3)
+  const confirmation = await emailTo(email, 'Your 3 tickets for Tech Summit')
+  expect(confirmation.Text).toContain('2 VIP tickets')
 })
 
 test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout with a test card and is registered', async ({

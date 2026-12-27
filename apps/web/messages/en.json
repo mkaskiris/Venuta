@@ -828,16 +828,63 @@
   "ticket_email_join_inside": "Your join link is inside.",
   "order_email_title": "You're going to {title}",
   "order_email_title_guests": "Your tickets for {title}",
-  "order_email_codes": [
+  "order_email_title_group": "Your {count} tickets for {title}",
+  "order_email_code": "Show this code at the entrance.",
+  "order_email_own": "This one is yours.",
+  "order_email_own_code": "Show its code at the entrance.",
+  "order_email_others": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Show this code at the entrance.",
-        "countPlural=other": "Show these codes at the entrance, one for each person."
+        "countPlural=one": "Your other ticket",
+        "countPlural=other": "Your other {count} tickets"
       }
     }
   ],
+  "order_email_emailed": "{type} · We emailed them their ticket",
+  "order_email_unnamed": [
+    {
+      "declarations": ["input count", "input type", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} {type} ticket",
+        "countPlural=other": "{count} {type} tickets"
+      }
+    }
+  ],
+  "order_email_no_names": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "No name yet",
+        "countPlural=other": "No names yet"
+      }
+    }
+  ],
+  "order_email_no_names_pdfs": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "No name yet · Attached as a PDF",
+        "countPlural=other": "No names yet · Attached as PDFs"
+      }
+    }
+  ],
+  "order_email_name_pdfs": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Forward the PDF to the person it is for. Or name them on Venuta: they get their own ticket by email, and we tell them if the time or place changes.",
+        "countPlural=other": "Forward each PDF to the person it is for. Or name them on Venuta: they get their own ticket by email, and we tell them if the time or place changes."
+      }
+    }
+  ],
+  "order_email_name_online": "Name your guests on Venuta: they get their own ticket by email, and we tell them if the time or place changes.",
+  "order_email_name_and_send": "Name and send tickets",
   "order_email_guests": "Each of your guests gets their own ticket by email.",
   "order_email_join_intro": "Join from the link below when it starts.",
   "order_email_join": "Join online",
