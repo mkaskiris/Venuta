@@ -9,7 +9,7 @@ import { errorMessage } from '#/lib/orpc-errors'
 import { publishedEventQuery } from '#/modules/event/event.queries'
 import { discountText } from '#/modules/event/price'
 import { promoCodeProblem, workingCodeOf } from '#/modules/event/shown-promo-code'
-import type { PublishedEventPage } from '#/modules/event/ticket-order'
+import type { PublishedEventPage, TicketOrder } from '#/modules/event/ticket-order'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
@@ -98,20 +98,20 @@ export function usePromoCode(
 /** What the page's promo code gives, with a way to remove it, or why it gives nothing. */
 export function PromoCodeLine({
   event: { promoCode, currency, timeZone },
+  order: { canChoose, error },
   change,
   pending,
-  refusal,
 }: {
   event: PublicEvent
+  order: Pick<TicketOrder, 'canChoose' | 'error'>
   change: PromoCodeChange
   pending: boolean
-  /** What the Order was refused with, not to say it twice. */
-  refusal: string | null
 }) {
   if (!promoCode) return null
   if (promoCode.state !== 'working') {
     const problem = promoCodeProblem(promoCode, timeZone)
-    if (problem === null || problem === refusal) return null
+    // An unpaid Checkout keeps its code, and can itself be what used it up. A refused Order says it below.
+    if (problem === null || !canChoose || problem === error) return null
     return (
       <p className="mx-6 mb-4 rounded-md bg-warning/14 px-3.5 py-2.5 text-sm wrap-anywhere">
         {problem}

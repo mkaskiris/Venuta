@@ -18,7 +18,7 @@ const checkoutMinutes = 30
 /** A pending Order's rows, with the lines Stripe charges for it. */
 type Held = Pick<CheckoutRequest, 'accountId' | 'orderId' | 'items' | 'termsAgreement'> & {
   paymentId: string
-  /** The code its Buyer's page had, for the way back to it. */
+  /** The code on the page that leaving Checkout returns to. */
   promoCode: string | null
 }
 

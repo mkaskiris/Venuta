@@ -75,6 +75,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   )
   const pending = register.isPending || startAgain.isPending
 
+  const promoCode = event.promoCode && workingCodeOf(event.promoCode)
   const canChoose = !viewer?.paymentPending
   const available = event.ticketTypes.filter(
     (type) => !type.soldOut && (!viewer?.registered || type.priceCents === 0),
@@ -242,7 +243,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         additional: viewer.registered,
         acceptedTermsUrl: termsUrl,
         needsInvoice: paid && needsInvoice,
-        promoCode: event.promoCode && workingCodeOf(event.promoCode),
+        promoCode,
       },
       {
         onError: (refused) => {
@@ -364,7 +365,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       isPending: startAgain.isPending,
       start() {
         register.reset()
-        startAgain.mutate({ code: event.shortCode, needsInvoice })
+        startAgain.mutate({ code: event.shortCode, needsInvoice, promoCode })
       },
     },
     error,

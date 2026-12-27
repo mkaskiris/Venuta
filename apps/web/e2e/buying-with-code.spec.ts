@@ -3,6 +3,7 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   addPromoCode,
   addSpeaker,
+  arrangePendingCheckout,
   endPromoCode,
   register,
   signedInPerson,
@@ -244,6 +245,9 @@ test("a code for one Ticket Type leaves the others at full price, and stays appl
   await page.getByRole('main').getByRole('link', { name: 'Tech Summit' }).click()
   await expect(applied).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=SPEAKER$`))
+  await settled(page)
+  await applied.scrollIntoViewIfNeeded()
+  await shot('back-from-the-speaker')
 })
 
 test('a Buyer who needs more places than a code has left removes it and goes on at full price', async ({
@@ -264,6 +268,25 @@ test('a Buyer who needs more places than a code has left removes it and goes on 
   await button(page, 'Remove GUEST').click()
   await expect(button(page, 'Pay €70.00')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a Buyer back from an unpaid Checkout still sees the working code, and can remove it', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'EARLY', discount: fifthOff })
+  await arrangePendingCheckout(await signInPage(page, 'Ada King'), slug, 2800)
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=EARLY`)
+
+  await expect(panel(page).getByText('Payment pending').first()).toBeVisible()
+  await expect(panel(page).getByText('EARLY · 20% off')).toBeVisible()
+  await expect(row(page, 'Standard')).toContainText('€28.00, was €35.00')
+  await shot('unpaid-checkout')
+
+  await button(page, 'Remove EARLY').click()
+  await expect(row(page, 'Standard').locator('s')).toHaveCount(0)
 })
 
 test.describe('on a phone', () => {

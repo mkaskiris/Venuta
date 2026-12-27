@@ -585,4 +585,31 @@ describe("the address Stripe's page returns a leaving Buyer to", () => {
     expect(org.payments.checkouts).toHaveLength(2)
     expect(returnsTo(org)).toBe(page)
   })
+
+  it("has the page's code when it covers none of the tickets, also when the Checkout is started again", async () => {
+    const org = await orgWithPaidTicketType()
+    await addPromoCode(org.owner, org, {
+      code: 'EARLY',
+      discount: quarterOff,
+      ticketTypeIds: [org.ticketTypeId],
+    })
+    const buyer = await buyerOf(org)
+    const page = `http://localhost:3000/events/${org.eventSlug}?code=EARLY`
+
+    await buy(buyer, org, { promoCode: 'EARLY' })
+    expect(returnsTo(org)).toBe(page)
+
+    await call(event.startCheckoutAgain, { code: org.code, promoCode: 'EARLY' }, { context: buyer })
+    expect(org.payments.checkouts).toHaveLength(2)
+    expect(returnsTo(org)).toBe(page)
+  })
+
+  it('has a code without a discount that is short of places for the Order', async () => {
+    const org = await orgWithPaidTicketType()
+    await addPromoCode(org.owner, org, { code: 'MARIA', maxTickets: 1 })
+
+    await buy(await buyerOf(org), org, { tickets: vips(org, 2), promoCode: 'MARIA' })
+
+    expect(returnsTo(org)).toBe(`http://localhost:3000/events/${org.eventSlug}?code=MARIA`)
+  })
 })

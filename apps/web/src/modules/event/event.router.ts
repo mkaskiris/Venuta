@@ -106,6 +106,7 @@ const needsInvoice = z.boolean().default(false)
 
 /** Any text: one that can't be a code is just invalid, and must not fail the page. */
 const promoCode = z.string()
+const pagePromoCode = promoCode.nullable().default(null)
 
 /** Which of the Order's tickets a refusal is about, counted from 1 across its Ticket Types. */
 const refusedTicket = z.object({ ticket: z.number().int().positive() })
@@ -276,7 +277,7 @@ export const event = {
         additional: z.boolean().default(false),
         acceptedTermsUrl: z.string().nullable().default(null),
         needsInvoice,
-        promoCode: promoCode.nullable().default(null),
+        promoCode: pagePromoCode,
       }),
     )
     .errors(registeringErrors)
@@ -306,14 +307,14 @@ export const event = {
    * TERMS_NOT_ACCEPTED when the Org's terms URL has changed since.
    */
   startCheckoutAgain: authed
-    .input(z.object({ code, needsInvoice }))
+    .input(z.object({ code, needsInvoice, promoCode: pagePromoCode }))
     .errors(registeringErrors)
     .handler(async ({ context, input, errors }) => {
       const result = await startCheckoutAgain(
         context.getDb(),
         context.payments,
         input.code,
-        { ...context.person, needsInvoice: input.needsInvoice },
+        { ...context.person, needsInvoice: input.needsInvoice, promoCode: input.promoCode },
         context.baseUrl,
         (url) => m.checkout_terms_agreement({ url }),
       )

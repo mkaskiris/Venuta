@@ -124,9 +124,8 @@ export function BuyTickets({
       <p aria-live="polite" className="sr-only">
         {promoCode.announcement}
       </p>
-      {/* An unpaid Checkout keeps its code, and can itself be what used it up. */}
-      {step === 'tickets' && order.canChoose ? (
-        <PromoCodeLine event={event} change={promoCode} pending={pending} refusal={order.error} />
+      {step === 'tickets' ? (
+        <PromoCodeLine event={event} order={order} change={promoCode} pending={pending} />
       ) : null}
       {asksPromoCode ? <PromoCodeForm change={promoCode} pending={pending} /> : null}
       {step === 'details' ? (

@@ -103,6 +103,11 @@ const usedUp = (row: promoCodes.PromoCodeRow): UsedUp => ({
   remaining: placesLeft(row),
 })
 
+/** `typed` as the page's URL has it, or null when no code can be that. */
+export function pageCode(typed: string | null): string | null {
+  return promoCodeText.safeParse(typed).data ?? null
+}
+
 /** One without a discount never refuses the Order: null when it can't count every ticket it covers. */
 function withPlaces(
   row: promoCodes.PromoCodeRow,
