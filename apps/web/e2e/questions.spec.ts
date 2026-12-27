@@ -11,7 +11,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, refusalIsInView } from './layout'
 import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
@@ -188,13 +188,13 @@ test('an owner whose question or list another organizer changed loses nothing of
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  const { id: questionId } = await addPresetQuestion(owner, org, slug, 'company')
+  const { id: questionId } = await addPresetQuestion(owner, org, slug, 'dietary')
   await addPresetQuestion(owner, org, slug, 'job_title')
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/questions`)
-  await page.getByRole('button', { name: 'Edit Company' }).click()
+  await page.getByRole('button', { name: 'Edit Dietary needs' }).click()
   await dialog.getByLabel('Question').fill('Second save')
   await owner.rpc('event/updateQuestion', {
     orgSlug: org.slug,
@@ -203,20 +203,21 @@ test('an owner whose question or list another organizer changed loses nothing of
     version: 0,
     question: { label: 'First save', type: 'short_text', required: false },
   })
-  await dialog.getByRole('button', { name: 'Save question' }).click()
+  const save = dialog.getByRole('button', { name: 'Save question' })
+  await refusalIsInView(page, save, shot, 'edit-refused')
   await expect(dialog.getByRole('alert')).toContainText(
     'This question changed since you opened it.',
   )
-  await shot('edit-refused')
+  await expect(dialog.getByLabel('Question')).toHaveValue('Second save')
   await dialog.getByRole('button', { name: 'Reload' }).click()
   await expect(dialog.getByLabel('Question')).toHaveValue('First save')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close' }).click()
 
-  await addPresetQuestion(owner, org, slug, 'dietary')
+  await addPresetQuestion(owner, org, slug, 'company')
   await page.getByRole('button', { name: 'Move Job title up' }).click()
   await expect(main(page).getByRole('alert')).toContainText('This is the current list.')
-  await expect(questions(page)).toHaveText([/^First save/, /^Job title/, /^Dietary needs/])
+  await expect(questions(page)).toHaveText([/^First save/, /^Job title/, /^Company/])
   await shot('order-refused')
 })
 

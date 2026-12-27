@@ -18,6 +18,36 @@ export async function fitsViewport(page: Page) {
   }
 }
 
+/**
+ * Presses `save` on a laptop, then on a phone, where the dialog says each time why it was refused:
+ * all of that and its Reload in view, with nothing scrolled but the dialog. Leaves a laptop viewport.
+ */
+export async function refusalIsInView(
+  page: Page,
+  save: Locator,
+  shot: ReturnType<typeof screenshots>,
+  name: string,
+) {
+  const laptop = { width: 1280, height: 720 }
+  const refusal = page.getByRole('dialog').getByRole('alert')
+  for (const [still, viewport] of [
+    [name, laptop],
+    [`${name}-phone`, { width: 390, height: 844 }],
+  ] as const) {
+    await page.setViewportSize(viewport)
+    const scrolled = await page.evaluate(() => window.scrollY)
+    const refused = page.waitForResponse('**/api/rpc/event/update*')
+    await save.click()
+    // The message of the press before goes once this one is sent, so what shows next is new.
+    await refused
+    await expect(refusal.getByRole('button', { name: 'Reload' })).toBeInViewport({ ratio: 1 })
+    await expect(refusal).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+    await shot(still)
+  }
+  await page.setViewportSize(laptop)
+}
+
 /** The text of `element` isn't broken over two lines. */
 export async function isOnOneLine(element: Locator) {
   const tops = await element.evaluate((el) => {

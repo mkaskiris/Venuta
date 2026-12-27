@@ -14,7 +14,7 @@ import {
 } from './arrange'
 import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, refusalIsInView } from './layout'
 import { gotoHydrated, holdRequest, refocus } from './session'
 import { screenshots } from './shots'
 
@@ -146,11 +146,9 @@ test('an owner whose Session or Speaker changed elsewhere reloads and saves', as
   const session = { ...keynote, title: 'Closing keynote' }
   await owner.rpc('event/updateSession', { ...event, sessionId, version: 0, session })
   await dialog.getByLabel('Room').fill('Hall B')
-  await save(dialog).click()
+  await refusalIsInView(page, save(dialog), shot, 'edit-refused')
   await expect(dialog.getByRole('alert')).toContainText(changed)
   await expect(dialog.getByLabel('Room')).toHaveValue('Hall B')
-  await dialog.getByRole('button', { name: 'Reload' }).scrollIntoViewIfNeeded()
-  await shot('edit-refused')
   await dialog.getByRole('button', { name: 'Reload' }).click()
   await expect(dialog.getByLabel('Title')).toHaveValue('Closing keynote')
 

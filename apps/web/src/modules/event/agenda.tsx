@@ -24,6 +24,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogMessage,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
@@ -299,18 +300,20 @@ function SessionDialog({
             } else add.mutate({ orgSlug, code, session: input })
           }}
         />
-        {outdated ? (
-          <OutdatedAlert
-            orgSlug={orgSlug}
-            event={event}
-            sessionId={outdated.id}
-            onReloaded={(latest) => {
-              update.reset()
-              if (latest) setLoaded(latest)
-              else show(false)
-            }}
-          />
-        ) : null}
+        <DialogMessage>
+          {outdated ? (
+            <OutdatedAlert
+              orgSlug={orgSlug}
+              event={event}
+              sessionId={outdated.id}
+              onReloaded={(latest) => {
+                update.reset()
+                if (latest) setLoaded(latest)
+                else show(false)
+              }}
+            />
+          ) : null}
+        </DialogMessage>
       </DialogContent>
     </Dialog>
   )
@@ -460,11 +463,13 @@ function SessionForm({
           />
         )}
       </form.Field>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <DialogMessage>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </DialogMessage>
       <div className="flex justify-end">
         <Button type="submit" working={pending}>
           {pending ? m.events_saving() : m.agenda_save()}

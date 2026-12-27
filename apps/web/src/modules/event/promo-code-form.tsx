@@ -25,6 +25,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogMessage,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
@@ -275,9 +276,6 @@ function checkPromoCode(values: PromoCodeValues, input: PromoCodeFormInput, edit
   return { fields: { ...fields, ...times } }
 }
 
-/** The dialog scrolls, and what appears at its end would stay out of sight. */
-const showInDialog = (alert: HTMLElement | null) => alert?.scrollIntoView({ block: 'nearest' })
-
 function PromoCodeForm({
   orgSlug,
   event,
@@ -458,11 +456,7 @@ function PromoCodeForm({
           )
         }}
       </form.Subscribe>
-      {alert ? (
-        <div ref={showInDialog} className="scroll-m-4">
-          {alert}
-        </div>
-      ) : null}
+      <DialogMessage>{alert}</DialogMessage>
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="outline" pending={pending}>

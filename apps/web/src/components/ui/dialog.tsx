@@ -110,6 +110,20 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+const scrollToMessage = (message: HTMLElement | null) => message?.scrollIntoView({ block: "nearest" })
+
+/**
+ * Holds what a dialog says after a press, such as why a save was refused, and scrolls the dialog
+ * just far enough to show it. Empty while there is nothing to say.
+ */
+function DialogMessage({ children }: { children: React.ReactNode }) {
+  return children ? (
+    <div ref={scrollToMessage} data-slot="dialog-message" className="scroll-m-4">
+      {children}
+    </div>
+  ) : null
+}
+
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -156,6 +170,7 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogMessage,
   DialogOverlay,
   DialogPortal,
   DialogTitle,

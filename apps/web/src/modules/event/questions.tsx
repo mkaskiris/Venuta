@@ -36,6 +36,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogMessage,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
@@ -375,18 +376,20 @@ function QuestionDialog({
             )
           }}
         />
-        {outdated ? (
-          <OutdatedAlert
-            orgSlug={orgSlug}
-            event={event}
-            questionId={loaded.id}
-            onReloaded={(latest) => {
-              update.reset()
-              if (!latest) return show(false)
-              setLoaded(latest)
-            }}
-          />
-        ) : null}
+        <DialogMessage>
+          {outdated ? (
+            <OutdatedAlert
+              orgSlug={orgSlug}
+              event={event}
+              questionId={loaded.id}
+              onReloaded={(latest) => {
+                update.reset()
+                if (!latest) return show(false)
+                setLoaded(latest)
+              }}
+            />
+          ) : null}
+        </DialogMessage>
       </DialogContent>
     </Dialog>
   )
@@ -534,11 +537,13 @@ function QuestionForm({
           </Label>
         )}
       </form.Field>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <DialogMessage>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </DialogMessage>
       <div className="flex justify-end">
         <Button type="submit" working={pending}>
           {pending ? m.events_saving() : m.questions_save()}

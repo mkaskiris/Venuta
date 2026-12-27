@@ -15,7 +15,7 @@ import {
   summit,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, refusalIsInView } from './layout'
 import { choose, menuOf } from './menu'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -241,12 +241,11 @@ test('an owner whose copy is outdated reloads it before saving, and it stays lim
   await edit(page, 'SPEAKER').click()
   await form.getByLabel('Number of tickets').fill('7')
   await owner.rpc('event/turnPromoCode', { ...at, promoCodeId: items[0]?.id, on: false })
-  await form.getByRole('button', { name: 'Save code' }).click()
+  await refusalIsInView(page, form.getByRole('button', { name: 'Save code' }), shot, 'outdated')
   await expect(form.getByRole('alert')).toContainText(
     'This promo code changed since you opened it. Reload to see the latest version.',
   )
-  await expect(form.getByRole('button', { name: 'Reload' })).toBeInViewport({ ratio: 1 })
-  await shot('outdated')
+  await expect(form.getByLabel('Number of tickets')).toHaveValue('7')
   await form.getByRole('button', { name: 'Reload' }).click()
   await expect(form.getByRole('alert')).toHaveCount(0)
   await expect(form.getByLabel('Number of tickets')).toHaveValue('')
