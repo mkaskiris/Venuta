@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core'
 import {
   cancelEvent,
   createEvent,
@@ -99,7 +100,7 @@ test('the email about a ticket the Org cancelled links to the Event page', async
   request,
 }) => {
   const { owner, org, slug, guest } = await eventWithGuest(request, 4500)
-  const target = { orgSlug: org.slug, code: slug.slice(slug.lastIndexOf('-') + 1) }
+  const target = { orgSlug: org.slug, code: shortCodeOf(slug) }
   const { items } = await owner.rpc<{ items: { id: string }[] }>('event/listRegistrations', target)
   await owner.rpc('event/cancelAttendeeRegistration', { ...target, registrationId: items[0]?.id })
 
