@@ -150,6 +150,7 @@ export const promoCode = pgTable(
     startsAt: timestamp('starts_at', { withTimezone: true }),
     endsAt: timestamp('ends_at', { withTimezone: true }),
     turnedOffAt: timestamp('turned_off_at', { withTimezone: true }),
+    /** `event.version` says why it needs `$defaultFn` and the qualified name. */
     version: integer('version')
       .notNull()
       .default(0)
@@ -199,8 +200,7 @@ export const promoCodeTicketType = pgTable(
       foreignColumns: [promoCode.organizationId, promoCode.eventId, promoCode.id],
     }).onDelete('cascade'),
     // No cascade: losing its last row would make a limited code cover every Ticket Type.
-    // The migration defers it to commit, which Drizzle can't express: deleting an Event
-    // deletes its Ticket Types before the rows here.
+    // Deferred to commit in the migration (Drizzle can't say so), or deleting an Event fails.
     foreignKey({
       name: 'promo_code_ticket_type_org_id_event_id_ticket_type_id_fk',
       columns: [table.organizationId, table.eventId, table.ticketTypeId],

@@ -85,6 +85,30 @@ function insertOrder(values: { id?: string; total_cents?: number; status?: strin
   )
 }
 
+/** An Event `<id>` with a Ticket Type `<id>-tt` and an Order `<id>-order`. Adds the Org if it is new. */
+async function insertEvent(id: string, org = `${id}-org`) {
+  await pool.query(
+    `insert into organization (id, name, slug, support_email)
+      values ($1, 'Org', $1, 'help@org.example') on conflict do nothing`,
+    [org],
+  )
+  await pool.query(
+    `insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+      values ($2, $1, 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+        'Europe/Athens', 'https://example.com/join', $3, 'EUR')`,
+    [org, id, `e${String(next++).padStart(7, '0')}`],
+  )
+  await pool.query(
+    `insert into ticket_type (id, org_id, event_id, name) values ($3, $1, $2, 'General')`,
+    [org, id, `${id}-tt`],
+  )
+  await pool.query(
+    `insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+      values ($3, $1, $2, 'ada', 0, 'EUR', 'completed')`,
+    [org, id, `${id}-order`],
+  )
+}
+
 async function applyMigrations(db: Db, from: number, to?: number) {
   const migrations = readMigrationFiles({ migrationsFolder })
   for (const { sql } of migrations.slice(from, to)) await db.$client.query(sql.join('\n'))
@@ -692,23 +716,9 @@ describe('Registration questions', () => {
    * An Event with a ticket `<id>-ticket`, a short text question `<id>-text` and a
    * pick several `<id>-pick` with the choices `<id>-a` and `<id>-b`.
    */
-  async function insertEvent(id: string, orgId = 'org') {
+  async function insertEventWithQuestions(id: string, orgId = 'org') {
     const values = (...suffixes: string[]) => [orgId, id, ...suffixes.map((s) => `${id}-${s}`)]
-    await pool.query(
-      `insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
-        values ($2, $1, 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
-          'Europe/Athens', 'https://example.com/join', $3, 'EUR')`,
-      [orgId, id, `q${String(next++).padStart(7, '0')}`],
-    )
-    await pool.query(
-      `insert into ticket_type (id, org_id, event_id, name) values ($3, $1, $2, 'General')`,
-      values('tt'),
-    )
-    await pool.query(
-      `insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
-        values ($3, $1, $2, 'ada', 0, 'EUR', 'completed')`,
-      values('order'),
-    )
+    await insertEvent(id, orgId)
     await pool.query(
       `insert into registration
         (org_id, event_id, id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
@@ -764,17 +774,13 @@ describe('Registration questions', () => {
   }
 
   beforeAll(async () => {
-    await pool.query(`
-      insert into organization (id, name, slug, support_email)
-        values ('rival', 'Rival', 'rival', 'help@rival.example')
-    `)
-    await insertEvent('asks')
-    await insertEvent('sibling')
-    await insertEvent('foreign', 'rival')
+    await insertEventWithQuestions('asks')
+    await insertEventWithQuestions('sibling')
+    await insertEventWithQuestions('foreign', 'rival')
   })
 
   it('take several choices from one ticket but each only once, and one text', async () => {
-    await insertEvent('once')
+    await insertEventWithQuestions('once')
     const pick = (choice: string) =>
       insertAnswer({ event: 'once', question: 'once-pick', choice: `once-${choice}` })
     const write = (text: string) => insertAnswer({ event: 'once', question: 'once-text', text })
@@ -844,7 +850,7 @@ describe('Registration questions', () => {
   })
 
   it('keep a picked choice until their whole question goes, with its choices and answers', async () => {
-    await insertEvent('removal')
+    await insertEventWithQuestions('removal')
     await insertAnswer({ event: 'removal', question: 'removal-pick', choice: 'removal-a' })
     await insertAnswer({ event: 'removal', question: 'removal-text', text: 'Nuts' })
     const deleteChoice = (id: string) =>
@@ -870,11 +876,7 @@ describe('Registration questions', () => {
     ['Org', 'organization', 'gone-3', 'gone-3-org'],
   ])('lose their answers when the %s is deleted', async (_case, table, event, id) => {
     const org = `${event}-org`
-    await pool.query(
-      `insert into organization (id, name, slug, support_email) values ($1, 'Gone', $1, 'help@gone.example')`,
-      [org],
-    )
-    await insertEvent(event, org)
+    await insertEventWithQuestions(event, org)
     await insertAnswer({ org, event, question: `${event}-pick`, choice: `${event}-a` })
     await insertAnswer({ org, event, question: `${event}-text`, text: 'Nuts' })
 
@@ -1005,30 +1007,6 @@ describe('Promo codes', () => {
       await upgrade.drop()
     }
   })
-
-  /** An Org `<id>-org` with an Event `<id>` that has a Ticket Type `<id>-tt` and an Order `<id>-order`. */
-  async function insertEvent(id: string, org = `${id}-org`) {
-    await pool.query(
-      `insert into organization (id, name, slug, support_email)
-        values ($1, 'Org', $1, 'help@org.example') on conflict do nothing`,
-      [org],
-    )
-    await pool.query(
-      `insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
-        values ($2, $1, 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
-          'Europe/Athens', 'https://example.com/join', $3, 'EUR')`,
-      [org, id, `p${String(next++).padStart(7, '0')}`],
-    )
-    await pool.query(
-      `insert into ticket_type (id, org_id, event_id, name) values ($3, $1, $2, 'General')`,
-      [org, id, `${id}-tt`],
-    )
-    await pool.query(
-      `insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
-        values ($3, $1, $2, 'ada', 0, 'EUR', 'completed')`,
-      [org, id, `${id}-order`],
-    )
-  }
 
   interface PromoCode {
     id?: string
