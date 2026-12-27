@@ -545,6 +545,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       own: !inviting,
       number: 1,
       token: admits ? change.checkInToken : null,
+      claimed: !inviting,
     },
   }
 }
@@ -890,7 +891,7 @@ export async function findHeldEvent(db: Db, shortCode: string, personId: string)
 }
 
 /**
- * Recheck the recipient after commit. Skip a stale address entirely. A null code still
+ * Recheck the recipient after commit. Skip a stale address entirely. A null `token` still
  * allows the invitation, e.g. for an online Event.
  */
 export async function orderEmailCodes(
@@ -914,13 +915,16 @@ export async function orderEmailCodes(
     const current = (await findPersonsAsShown(db, [recipientId])).get(recipientId)
     if (current?.email.toLowerCase() !== recipient) return undefined
   }
-  const codes = new Map<string, string | null>()
+  const codes = new Map<string, { token: string | null; claimed: boolean }>()
   const now = new Date()
   for (const seat of seats) {
     const ticket = tickets.find((ticket) => ticket.id === seat.id)
     if (ticket?.attendeeEmail !== seat.attendeeEmail) continue
     const admits = admitsCheckIns({ ...seat.event, inPerson: seat.event.onlineUrl === null }, now)
-    codes.set(seat.id, admits ? seat.checkInToken : null)
+    codes.set(seat.id, {
+      token: admits ? seat.checkInToken : null,
+      claimed: seat.personId !== null,
+    })
   }
   return codes
 }

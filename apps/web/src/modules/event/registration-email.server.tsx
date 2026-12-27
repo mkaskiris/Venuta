@@ -77,7 +77,7 @@ export async function registrationEmail({
   to: string
   event: Omit<RegisteredEvent, 'coverKey'> & { coverUrl: string | null }
   tickets: OrderTicket[]
-  codes: ReadonlyMap<string, string | null>
+  codes: ReadonlyMap<string, { token: string | null }>
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
@@ -91,7 +91,7 @@ export async function registrationEmail({
   const coded = await Promise.all(
     tickets.map(async (ticket, index) => ({
       ticket,
-      code: await codeOf(ticket, index + 1, codes.get(ticket.id)),
+      code: await codeOf(ticket, index + 1, codes.get(ticket.id)?.token),
     })),
   )
   const images = coded.flatMap(({ code }) => (code ? [code.image] : []))
@@ -187,7 +187,8 @@ export async function namedTicketEmail({
   /** Set while the guest has questions to answer, with the last day they can, if one is set. */
   questions: { lastDay: string | null } | undefined
   baseUrl: string
-  ticket: OrderTicket & { number: number; token: string | null }
+  /** `claimed` once its holder signed in, which they may do while its Order is being paid. */
+  ticket: OrderTicket & { number: number; token: string | null; claimed: boolean }
 }): Promise<EmailMessage> {
   const { title, location, org } = event
   const code = await codeOf(ticket, ticket.number, ticket.token)
@@ -223,12 +224,10 @@ export async function namedTicketEmail({
       <EmailTicket ticket={ticket} event={event} code={code} />
       <WhenRow times={event} />
       <WhereRow location={location} hideJoinLink />
-      {buyer === null ? (
-        <EmailButton href={url} margin="24px 0 0">
-          {m.event_changed_email_view()}
+      {online || ticket.claimed ? (
+        <EmailButton href={url}>
+          {online ? m.named_ticket_email_join() : m.event_changed_email_view()}
         </EmailButton>
-      ) : online ? (
-        <EmailButton href={url}>{m.named_ticket_email_join()}</EmailButton>
       ) : null}
       {questions ? (
         <EmailBox style={{ padding: '18px 18px 4px' }}>
@@ -245,7 +244,7 @@ export async function namedTicketEmail({
           </EmailButton>
         </EmailBox>
       ) : null}
-      {buyer !== null && code ? (
+      {code && !ticket.claimed ? (
         <EmailSmallText margin="16px 0 0">
           {withMarkup(m.named_ticket_email_claim.parts(), url)}
         </EmailSmallText>

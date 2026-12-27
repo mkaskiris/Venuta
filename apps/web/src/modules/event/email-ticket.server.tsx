@@ -79,6 +79,7 @@ export function EmailTicket({
         ) : null}
         <EmailTable width="100%">
           <td
+            className={code ? undefined : 'date'}
             style={{
               padding: code ? '14px 0 8px 20px' : '4px 0 8px 20px',
               fontSize: code ? 26 : 44,

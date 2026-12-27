@@ -99,6 +99,9 @@ describe('ticket codes in Order emails', () => {
       attending ? [expect.stringMatching(/VIP, Your ticket$/)] : [],
     )
     expect(labelsIn(sentTo(mailer, grace.email)[0])).toEqual([expect.stringMatching(/VIP, Grace$/)])
+    // Hers is claimed already, so signing in won't replace its code.
+    expect(sentTo(mailer, grace.email)[0]?.text).not.toContain('this one stops working')
+    expect(sentTo(mailer, 'lin@example.com')[0]?.text).toContain('this one stops working')
     expect(labelsIn(sentTo(mailer, 'lin@example.com')[0])).toEqual([
       expect.stringMatching(/VIP, Lin$/),
     ])

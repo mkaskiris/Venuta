@@ -67,14 +67,13 @@ export async function sendOrderEmails(
   },
 ) {
   const { db, mailer, baseUrl } = context
-  const shown = withCoverUrl(context, event, 'page')
   await sendAfterCommit(what, buyer.id, async (emails) => {
     const codes = await orderEmailCodes(db, event, buyer, tickets, null)
     if (!codes) return
     await mailer.send(
       await emails.registrationEmail({
         to: buyer.email,
-        event: shown,
+        event: withCoverUrl(context, event, 'page'),
         tickets,
         codes,
         paid: !!payment,
@@ -88,12 +87,12 @@ export async function sendOrderEmails(
     if (ticket.own || !email || email === buyer.email.toLowerCase()) continue
     await sendAfterCommit(what, ticket.id, async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
-      const token = codes?.get(ticket.id)
-      if (token === undefined) return
+      const seat = codes?.get(ticket.id)
+      if (!seat) return
       await mailer.send(
         await emails.namedTicketEmail({
           to: email,
-          event: shown,
+          event: withCoverUrl(context, event, 'page'),
           buyer: buyer.name,
           questions: await openQuestionsOf(db, {
             organizationId: event.organizationId,
@@ -101,7 +100,7 @@ export async function sendOrderEmails(
             id: ticket.id,
           }),
           baseUrl,
-          ticket: { ...ticket, number: index + 1, token },
+          ticket: { ...ticket, number: index + 1, ...seat },
         }),
       )
     })

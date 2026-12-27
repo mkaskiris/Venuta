@@ -21,7 +21,7 @@ const styles = `
 .was{color:#8d949c!important}
 }
 @media (max-width:480px){.pad{padding:26px 20px!important}}
-@media (max-width:370px){.ticket,.ticket img{width:100%!important;height:auto!important}}
+@media (max-width:370px){.ticket,.ticket img{width:100%!important;height:auto!important}.date{font-size:36px!important}}
 `
 
 const ink = '#1a2029'

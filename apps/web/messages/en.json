@@ -832,7 +832,7 @@
       }
     }
   ],
-  "order_email_guests": "We emailed each of your guests their ticket.",
+  "order_email_guests": "Each of your guests gets their own ticket by email.",
   "order_email_join_intro": "Join from the link below when it starts.",
   "order_email_join": "Join online",
   "order_email_invoice": "Invoice",
