@@ -306,7 +306,8 @@ async function register(
       items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
-    const ordered = await registrations.listOfOrder(tx, event, orderId, buyer.id)
+    // A paid Order's tickets become active, and are emailed, once its payment arrives.
+    const ordered = held ? [] : await registrations.listOfOrder(tx, event, orderId, buyer.id)
     return ok({ event: toEvent<events.EventRow>(event), held, ordered })
   })
   if (!taken?.ok) return taken

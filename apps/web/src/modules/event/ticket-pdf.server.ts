@@ -1,22 +1,32 @@
 import mediumFile from '@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf?inline'
 import extraBoldFile from '@expo-google-fonts/inter/800ExtraBold/Inter_800ExtraBold.ttf?inline'
 import type { EmailAttachment, OrderTicket, RegisteredEvent } from '@venuta/core'
-import { create as openFont } from 'fontkit'
+import { create, type Font } from 'fontkit'
 import PDFDocument from 'pdfkit'
-import { create as createQrCode } from 'qrcode'
 import { cityOf } from '#/lib/time-zones'
+import { ticketCode } from '#/modules/event/ticket-code'
 import { ticketLookColors } from '#/modules/event/ticket-look-colors'
 import { placeOf, rangeOf, ticketDate } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
-const bytesOf = (dataUrl: string) =>
-  Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (char) => char.charCodeAt(0))
-const medium = bytesOf(mediumFile)
-const extraBold = bytesOf(extraBoldFile)
-const opened = openFont(medium)
-if ('fonts' in opened) throw new Error('Expected one font, not a collection')
-/** Tells which characters the font has: the same ones in both weights. */
-const inter = opened
+declare global {
+  namespace PDFKit.Mixins {
+    interface PDFFont {
+      // pdfkit also takes an opened font, which its types leave out.
+      font(src: Font): this
+    }
+  }
+}
+
+function openFont(dataUrl: string) {
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+  const font = create(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)))
+  if ('fonts' in font) throw new Error('Expected one font, not a collection')
+  return font
+}
+// Opened once: given the bytes, pdfkit would open them again for every PDF, which is most of the work.
+const medium = openFont(mediumFile)
+const extraBold = openFont(extraBoldFile)
 
 const ink = '#090f1c'
 // Points, on an A6 page.
@@ -87,7 +97,7 @@ type Doc = InstanceType<typeof PDFDocument>
 /** `text` without the characters the font lacks, such as emoji, which would print as empty boxes. */
 function drawable(text: string) {
   return Array.from(text.normalize('NFC').replace(/\p{Default_Ignorable_Code_Point}/gu, ''))
-    .filter((char) => /\s/.test(char) || inter.hasGlyphForCodePoint(char.codePointAt(0) ?? 0))
+    .filter((char) => /\s/.test(char) || medium.hasGlyphForCodePoint(char.codePointAt(0) ?? 0))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
@@ -128,16 +138,11 @@ function drawCard(doc: Doc, look: OrderTicket['look']) {
 function drawQrCode(doc: Doc, token: string) {
   const { x, y, size, padding } = qrPanel
   doc.roundedRect(x, y, size, size, 8).fill('white')
-  const { modules } = createQrCode(token)
-  const side = (size - 2 * padding) / modules.size
-  for (let row = 0; row < modules.size; row++) {
-    for (let column = 0; column < modules.size; column++) {
-      if (!modules.get(row, column)) continue
-      doc.rect(x + padding + column * side, y + padding + row * side, side, side)
-    }
-  }
-  // One fill for them all, so no hairlines show between neighbours.
-  doc.fill('black')
+  const code = ticketCode(token)
+  doc.save()
+  doc.translate(x + padding, y + padding).scale((size - 2 * padding) / code.size)
+  doc.path(code.path).fill('black')
+  doc.restore()
 }
 
 function drawHeader(doc: Doc, org: string, ticketType: string) {

@@ -656,7 +656,7 @@ export async function listOfPerson(
       when bool_or(${registration.status} = 'pending') then 'pending'
       else 'ticket_cancelled' end`
   // The Person's own ticket, or else the first of their Orders, as `listVisibleTickets` orders them.
-  const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${ticketType.name}, ${registration.id}`
+  const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${registration.id}`
   const direction = past ? desc : asc
   const after = past ? lt : gt
   const at = cursor
