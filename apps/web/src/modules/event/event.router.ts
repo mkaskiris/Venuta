@@ -116,6 +116,7 @@ const registeringErrors = {
   ),
   ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
   ATTENDEE_DUPLICATE: { ...businessErrors.ATTENDEE_DUPLICATE, data: refusedTicket },
+  GUEST_EMAIL_LIMIT: { ...businessErrors.GUEST_EMAIL_LIMIT, data: refusedTicket },
   ANSWER_REQUIRED: {
     ...businessErrors.ANSWER_REQUIRED,
     data: refusedTicket.extend({ questionId: z.string() }),
@@ -326,6 +327,7 @@ export const event = {
         'REGISTRATION_CONFLICT',
         'ATTENDEE_EMAIL_LIMIT',
         'ATTENDEE_DUPLICATE',
+        'GUEST_EMAIL_LIMIT',
         'ANSWERS_OUTDATED',
         'ANSWER_REQUIRED',
       ),
@@ -1098,6 +1100,12 @@ async function sendCancelledEmail(
   )
 }
 
+const ticketRefusals = {
+  ATTENDEE_REQUIRED: m.registration_ticket_required,
+  ATTENDEE_DUPLICATE: m.registration_ticket_duplicate,
+  GUEST_EMAIL_LIMIT: m.registration_ticket_guest_email_limit,
+}
+
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
 async function answerRegistration(
   context: ORPCContext,
@@ -1118,11 +1126,7 @@ async function answerRegistration(
   }
   if (!result.ok && 'ticket' in result) {
     const { reason, ticket } = result
-    const message =
-      reason === 'ATTENDEE_REQUIRED'
-        ? m.registration_ticket_required({ ticket })
-        : m.registration_ticket_duplicate({ ticket })
-    throw errors[reason]({ message, data: { ticket } })
+    throw errors[reason]({ message: ticketRefusals[reason]({ ticket }), data: { ticket } })
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }

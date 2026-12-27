@@ -1,6 +1,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
+  cancelTicket,
   checkIn,
   createEvent,
   createOrg,
@@ -394,6 +395,55 @@ test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads af
   await expect(reloaded.getByLabel('Name')).toHaveValue('Grace B. Hopper')
   await expect(reloaded.getByRole('alert')).toHaveCount(0)
   await shot('reloaded')
+})
+
+test('a Buyer is told which ticket names an address that was emailed too often, and uses another', async ({
+  page,
+  request,
+}) => {
+  const event = { title: 'Tech Summit', namedTickets: true }
+  const guest = newEmail()
+  const flooder = await signedInPerson(request, 'Mallory')
+  const flooded = await publishedEvent(request, event)
+  for (let round = 0; round < 5; round++) {
+    await register(flooder, flooded, [{ name: 'Grace Hopper', email: guest }])
+    await cancelTicket(flooder, flooded)
+  }
+  const slug = await publishedEvent(request, event)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 2)
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
+  const second = page.getByRole('group', { name: /Ticket 2/ })
+  await page.getByRole('button', { name: 'Next ticket' }).click()
+  await second.getByLabel('Name').fill('Grace Hopper')
+  await second.getByLabel('Email').fill(guest)
+  const submit = page.getByRole('button', { name: 'Register', exact: true })
+  await submit.click()
+  const refused = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  await expect(refused.getByRole('alert')).toHaveText(
+    "Ticket 2's email address was sent too many tickets in the last hour. Try again later.",
+  )
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(second.getByLabel('Email')).toBeFocused()
+  await shot('emailed-too-often')
+  const other = newEmail()
+  await second.getByLabel('Email').fill(other)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await submit.click()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
+
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const named = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
+  await named.getByRole('button', { name: /Edit the details/ }).click()
+  await named.getByLabel('Email').fill(guest)
+  await named.getByRole('button', { name: 'Save' }).click()
+  await expect(named.getByRole('alert')).toHaveText(
+    "This ticket's email address was sent too many tickets in the last hour. Try again later.",
+  )
+  await named.getByRole('alert').scrollIntoViewIfNeeded()
+  await shot('edit-refused')
 })
 
 test('a Buyer cancels one ticket of their Order, which emails its Attendee, and keeps the rest', async ({

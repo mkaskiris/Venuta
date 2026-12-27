@@ -25,6 +25,7 @@ import {
   running,
   versionOf,
 } from '#/testing/event'
+import { guestEmail } from '#/testing/guests'
 import { buyAndPay } from '#/testing/payments'
 import { event } from './event.router'
 
@@ -149,7 +150,7 @@ describe('event.checkIn', () => {
     },
     'an unclaimed named seat': async () => {
       const org = await orgWithPublishedEvent({ namedTickets: true })
-      await orderNamedTickets(org, [{ name: 'Lin', email: 'lin@example.com' }])
+      await orderNamedTickets(org, [{ name: 'Lin', email: guestEmail('lin') }])
       const seat = await seatOf(org.owner, org, 'Lin')
       expect(seat).toMatchObject({ unclaimed: true })
       return { org, seat }
@@ -286,9 +287,9 @@ describe('event.checkIn', () => {
 
   it('refuses a stale selection of a seat its Buyer has since named for someone else', async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
-    await orderNamedTickets(org, [{ name: 'Lin', email: 'lin@example.com' }])
+    await orderNamedTickets(org, [{ name: 'Lin', email: guestEmail('lin') }])
     const stale = await seatOf(org.owner, org, 'Lin')
-    const attendee = { name: 'Max', email: 'max@example.com' }
+    const attendee = { name: 'Max', email: guestEmail('max') }
     await call(
       event.editTicket,
       { code: org.code, registrationId: stale.id, version: stale.version, attendee, answers: [] },

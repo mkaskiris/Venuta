@@ -42,6 +42,7 @@ export const businessErrors = {
   TICKET_NOT_EDITABLE: { status: 409, message: m.registration_ticket_not_editable() },
   REGISTRATION_CONFLICT: { status: 409, message: m.registration_conflict() },
   ATTENDEE_EMAIL_LIMIT: { status: 409, message: m.registration_attendee_email_limit() },
+  GUEST_EMAIL_LIMIT: { status: 429, message: m.registration_guest_email_limit() },
   TERMS_NOT_ACCEPTED: { status: 409, message: m.registration_terms_not_accepted_error() },
   REGISTRATION_NOT_ACTIVE: { status: 409, message: m.registration_not_active_error() },
   REGISTRATION_PAID: { status: 409, message: m.registration_paid_error() },

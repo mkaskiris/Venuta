@@ -26,6 +26,7 @@ import {
   past,
   register,
 } from '#/testing/event'
+import { guestEmail, guestNamed } from '#/testing/guests'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { readPdf } from '#/testing/pdf'
 import { event } from './event.router'
@@ -89,8 +90,8 @@ describe('the list of tickets in a group Order’s confirmation', () => {
         .update(schema.registration)
         .set({ attendeeName, attendeeEmail })
         .where(eq(schema.registration.id, seats[index]?.id ?? ''))
-    await name(2, 'Grace', 'grace@example.com')
-    await name(7, 'Lin', 'lin@example.com')
+    await name(2, 'Grace', guestEmail('grace'))
+    await name(7, 'Lin', guestEmail('lin'))
     const mailer = new InMemoryMailer()
 
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), mailer)
@@ -118,8 +119,8 @@ describe('the list of tickets in a group Order’s confirmation', () => {
   const joinLink = 'https://meet.example.com/summit'
   const online = { location: { kind: 'online' as const, url: joinLink } }
   const attendees = [
-    { name: 'Grace', email: 'grace@example.com' },
-    { name: 'Lin', email: 'lin@example.com' },
+    { name: 'Grace', email: guestEmail('grace') },
+    { name: 'Lin', email: guestEmail('lin') },
   ]
 
   it.each([
@@ -280,8 +281,8 @@ describe('ticket codes in Order emails', () => {
     const buyerEmail = await emailOf(buyer)
     const attendees = [
       { name: 'Ada', email: buyerEmail },
-      { name: 'Grace', email: 'grace@example.com' },
-      { name: 'Lin', email: 'lin@example.com' },
+      { name: 'Grace', email: guestEmail('grace') },
+      { name: 'Lin', email: guestEmail('lin') },
     ]
     const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }]
 
@@ -290,10 +291,10 @@ describe('ticket codes in Order emails', () => {
     expect(labelsIn(sentTo(mailer, buyerEmail)[0])).toEqual([
       'QR code for ticket 1: General admission, Your ticket',
     ])
-    expect(labelsIn(sentTo(mailer, 'grace@example.com')[0])).toEqual([
+    expect(labelsIn(sentTo(mailer, guestEmail('grace'))[0])).toEqual([
       'QR code for ticket 2: General admission, Grace',
     ])
-    expect(labelsIn(sentTo(mailer, 'lin@example.com')[0])).toEqual([
+    expect(labelsIn(sentTo(mailer, guestEmail('lin'))[0])).toEqual([
       'QR code for ticket 3: General admission, Lin',
     ])
     expect(mailer.sent).toHaveLength(3)
@@ -396,7 +397,7 @@ describe('ticket codes in Order emails', () => {
     const grace = newSignUp('Grace')
     const attendees = [
       { name: 'Grace', email: grace.email },
-      { name: 'Lin', email: 'lin@example.com' },
+      { name: 'Lin', email: guestEmail('lin') },
     ]
     if (attending) attendees.push({ name: 'Ada', email: await emailOf(buyer) })
     const checkout = await buy({ ...buyer, mailer }, org, {
@@ -420,8 +421,8 @@ describe('ticket codes in Order emails', () => {
     expect(labelsIn(sentTo(mailer, grace.email)[0])).toEqual([expect.stringMatching(/VIP, Grace$/)])
     // Hers is claimed already, so signing in won't replace its code.
     expect(sentTo(mailer, grace.email)[0]?.text).not.toContain('this one stops working')
-    expect(sentTo(mailer, 'lin@example.com')[0]?.text).toContain('this one stops working')
-    expect(labelsIn(sentTo(mailer, 'lin@example.com')[0])).toEqual([
+    expect(sentTo(mailer, guestEmail('lin'))[0]?.text).toContain('this one stops working')
+    expect(labelsIn(sentTo(mailer, guestEmail('lin'))[0])).toEqual([
       expect.stringMatching(/VIP, Lin$/),
     ])
     expect(mailer.sent).toHaveLength(3)
@@ -447,7 +448,7 @@ describe('ticket codes in Order emails', () => {
       .where(eq(schema.person.id, registered.buyer.id))
     const mailer = new InMemoryMailer()
 
-    await sendOrderEmails({ ...buyer, db, mailer }, 'Registration email', registered)
+    await sendOrderEmails({ ...buyer, db: buyer.getDb(), mailer }, 'Registration email', registered)
 
     expect(mailer.sent).toHaveLength(0)
   })
@@ -474,8 +475,8 @@ describe('ticket codes in Order emails', () => {
     expect(labelsIn(sentTo(mailer, await emailOf(buyer))[0])).toEqual([])
   })
 
-  const original = { name: 'Grace', email: 'grace@example.com' }
-  const other = { name: 'Lin', email: 'lin@example.com' }
+  const original = guestNamed('Grace')
+  const other = guestNamed('Lin')
   it.each([
     { change: 'cancellation', replacements: [] },
     { change: 'reassignment', replacements: [other] },
@@ -550,7 +551,7 @@ describe('ticket codes in Order emails', () => {
       const buyer = { ...(await signedInPerson('Ada')), mailer }
       const attendees = [
         { name: 'Ada', email: await emailOf(buyer) },
-        { name: 'Grace', email: 'grace@example.com' },
+        { name: 'Grace', email: guestEmail('grace') },
       ]
       await call(
         event.register,
@@ -593,7 +594,7 @@ describe('ticket codes in Order emails', () => {
     const email = await emailOf(buyer)
     const attendees = [
       { name: 'Ada', email },
-      { name: 'Grace', email: 'grace@example.com' },
+      { name: 'Grace', email: guestEmail('grace') },
     ]
     const checkout = await buy(buyer, org, {
       tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 2, attendees }],
@@ -614,7 +615,7 @@ describe('ticket codes in Order emails', () => {
     const { viewer } = await call(event.getPublished, { code: org.code }, { context: buyer })
     expect(viewer?.registered).toBe(true)
     expect(viewer?.paid).toBe(true)
-    expect(sentTo(mailer, 'grace@example.com').map(labelsIn)).toEqual([
+    expect(sentTo(mailer, guestEmail('grace')).map(labelsIn)).toEqual([
       [expect.stringMatching(/VIP, Grace$/)],
     ])
     expect(log).toHaveBeenCalledOnce()
@@ -625,8 +626,8 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
-    mailer.failFor('grace@example.com')
+    const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
+    mailer.failFor(guestEmail('grace'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     await call(

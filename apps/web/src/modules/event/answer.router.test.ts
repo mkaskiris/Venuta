@@ -39,6 +39,7 @@ import {
   summit,
   versionOf,
 } from '#/testing/event'
+import { guestEmail, guestNamed } from '#/testing/guests'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { profile } from '../identity/profile.router'
 import { event } from './event.router'
@@ -109,7 +110,7 @@ function order(context: ORPCContext, code: string, tickets: OrderTickets) {
   return call(event.register, { code, tickets }, { context })
 }
 
-const guest = { name: 'Grace', email: 'grace@example.com' }
+const guest = guestNamed('Grace')
 
 describe.each([
   ['with', true],
@@ -336,7 +337,7 @@ describe('a paid Order', () => {
     const { all, required } = await ask(org)
     const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
     const own = { name: 'Ada', email: await emailOf(buyer) }
-    const lin = { name: 'Lin', email: 'lin@example.com' }
+    const lin = { name: 'Lin', email: guestEmail('lin') }
     const tickets = [
       {
         ticketTypeId: org.ticketTypeId,
@@ -621,7 +622,7 @@ describe("a ticket's details, for the organizers", () => {
     const owner = { ...org.owner, mailer }
 
     // A client that sends an email too has it ignored.
-    const extra = { email: 'max@example.com' }
+    const extra = { email: guestEmail('max') }
     const details = { name: 'Ada Lovelace', answers: questions.required('Umbrella'), ...extra }
     await correct(owner, org, own.id, details)
 
@@ -757,7 +758,7 @@ describe('answering after registering', () => {
         attendees: [
           { name: 'Ada', email: await emailOf(buyer) },
           { name: 'Grace', email: graceSignUp.email },
-          { name: 'Lin', email: 'lin@example.com' },
+          { name: 'Lin', email: guestEmail('lin') },
         ],
         answers: ['Acme', 'Globex', 'Initech'].map(questions.required),
       },
@@ -819,7 +820,7 @@ describe('answering after registering', () => {
     expect(await save(buyer, org, lin, questions.all('Umbrella'))).toEqual({ version: 1 })
 
     const saved = await ticketNamed(buyer, org, 'Lin')
-    expect(saved.edit).toMatchObject({ version: 1, email: 'lin@example.com' })
+    expect(saved.edit).toMatchObject({ version: 1, email: guestEmail('lin') })
     expect(byQuestion(saved.edit?.answers)).toEqual(byQuestion(questions.all('Umbrella')))
     expect(await rowOf(org, lin.id)).toEqual({ ...before, version: 1, updatedAt: expect.any(Date) })
     expect(mailer.sent).toEqual([])
@@ -853,12 +854,12 @@ describe('answering after registering', () => {
   it('keeps the answers of a ticket whose email changes, for its Buyer to see', async () => {
     const { org, buyer, mailer, lin } = await adasOrder()
 
-    await save(buyer, org, lin, lin.edit?.answers ?? [], { name: 'Max', email: 'max@example.com' })
+    await save(buyer, org, lin, lin.edit?.answers ?? [], { name: 'Max', email: guestEmail('max') })
 
     const { edit } = await ticketNamed(buyer, org, 'Max')
-    expect(edit).toMatchObject({ version: 1, email: 'max@example.com' })
+    expect(edit).toMatchObject({ version: 1, email: guestEmail('max') })
     expect(byQuestion(edit?.answers)).toEqual(byQuestion(lin.edit?.answers))
-    expect(mailer.sent.map(({ to }) => to)).toEqual([[{ email: 'max@example.com' }]])
+    expect(mailer.sent.map(({ to }) => to)).toEqual([[{ email: guestEmail('max') }]])
     expect(JSON.stringify(mailer.sent)).not.toContain('Initech')
   })
 
@@ -872,7 +873,7 @@ describe('answering after registering', () => {
 
     const own = await ticketNamed(attendee, org, 'Grace')
     expect(byQuestion(own.edit?.answers)).toEqual(byQuestion(questions.all('Wayne')))
-    const renamed = { name: 'Max', email: 'max@example.com' }
+    const renamed = { name: 'Max', email: guestEmail('max') }
     await expect(save(attendee, org, own, [], renamed)).rejects.toMatchObject({
       code: 'TICKET_NOT_EDITABLE',
       defined: true,
@@ -894,7 +895,7 @@ describe('answering after registering', () => {
     const { org, questions, buyer, ada } = await adasOrder()
 
     await expect(
-      save(buyer, org, ada, questions.all('Umbrella'), { name: 'Max', email: 'max@example.com' }),
+      save(buyer, org, ada, questions.all('Umbrella'), { name: 'Max', email: guestEmail('max') }),
     ).rejects.toMatchObject({ code: 'TICKET_NOT_EDITABLE' })
     await save(buyer, org, ada, questions.all('Umbrella'))
 
@@ -986,7 +987,7 @@ describe('answering after registering', () => {
     const { org, questions, buyer, lin } = await adasOrder()
     await moveEvent(org.owner, org.id, running)
     const late = await signedInPerson('Late')
-    const zoe = { name: 'Zoe', email: 'zoe@example.com' }
+    const zoe = { name: 'Zoe', email: guestEmail('zoe') }
     const answers = [questions.required('Hooli')]
     await order(late, org.code, [
       { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [zoe], answers },
@@ -994,11 +995,11 @@ describe('answering after registering', () => {
 
     await save(buyer, org, lin, questions.all('Umbrella'), {
       name: 'Max',
-      email: 'max@example.com',
+      email: guestEmail('max'),
     })
     await save(late, org, await ticketNamed(late, org, 'Zoe'), questions.all('Stark'), {
       name: 'Yan',
-      email: 'yan@example.com',
+      email: guestEmail('yan'),
     })
 
     await ticketNamed(buyer, org, 'Max')
@@ -1063,7 +1064,7 @@ describe('answering after registering', () => {
 
 describe("the questions in a guest's ticket email", () => {
   const line = 'Acme has questions for you'
-  const grace = { name: 'Grace', email: 'grace@example.com' }
+  const grace = guestNamed('Grace')
 
   /** Ada's named ticket for Grace, bought with `answers` once `arrange` ran on the Event. */
   async function namedWhileBuying(
@@ -1180,8 +1181,8 @@ describe("the questions in a guest's ticket email", () => {
     const { org, mailer, buyer } = await namedWhileBuying(({ all }) => all('Globex'))
 
     mailer.clear()
-    await rename(buyer, org, 'Grace', { name: 'Lin', email: 'lin@example.com' })
-    expect(bodiesTo(mailer, 'lin@example.com').text).not.toContain(line)
+    await rename(buyer, org, 'Grace', { name: 'Lin', email: guestEmail('lin') })
+    expect(bodiesTo(mailer, guestEmail('lin')).text).not.toContain(line)
 
     // Required, and asked after the ticket was bought.
     await addPresetQuestion(org.owner, org, 'job_title')

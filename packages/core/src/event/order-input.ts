@@ -37,7 +37,7 @@ export type TicketAttendee = z.infer<typeof ticketAttendee>
 
 export type AttendeeIssue = {
   ok: false
-  reason: 'ATTENDEE_REQUIRED' | 'ATTENDEE_DUPLICATE'
+  reason: 'ATTENDEE_REQUIRED' | 'ATTENDEE_DUPLICATE' | 'GUEST_EMAIL_LIMIT'
   ticket: number
 }
 

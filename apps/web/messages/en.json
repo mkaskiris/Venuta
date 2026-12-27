@@ -409,6 +409,8 @@
   "registration_ticket_not_editable": "This ticket can't be changed any more. It was claimed or cancelled, or its payment isn't complete.",
   "registration_conflict": "This ticket changed since you opened it. Reload to see the latest version.",
   "registration_attendee_email_limit": "This ticket's email can't be changed again. You can still change the name.",
+  "registration_guest_email_limit": "This ticket's email address was sent too many tickets in the last hour. Try again later.",
+  "registration_ticket_guest_email_limit": "Ticket {ticket}'s email address was sent too many tickets in the last hour. Try again later.",
   "registration_ticket_edit": "Edit",
   "registration_ticket_edit_label": "Edit the details of this {type} ticket",
   "registration_ticket_can_add": "You can still add: {questions}",

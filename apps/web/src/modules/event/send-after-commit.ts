@@ -1,7 +1,9 @@
 import {
   changedTicketEmail,
   claimTickets,
+  countGuestEmails,
   type FailedRecipient,
+  type GuestEmail,
   type ImageUrl,
   loggableFailure,
   type Mailer,
@@ -10,6 +12,7 @@ import {
   orderEmailCodes,
   type RegisteredEvent,
   type TicketChange,
+  uncountGuestEmail,
 } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { withCoverUrl } from '#/modules/event/event-image-url'
@@ -42,6 +45,26 @@ export async function sendAfterCommit(
     const failure = loggableFailure(error)
     console.error(`${what} failed`, [recipientId ? { id: recipientId, ...failure } : failure])
   }
+}
+
+/**
+ * Sends a guest's ticket email; `deliver` says whether it did. A free Order or a ticket change was
+ * `counted` toward the address's limit when it was saved, a paid Order counts only what it sent.
+ */
+async function sendToGuest(
+  db: Db,
+  what: string,
+  { ticketId, counted, ...guest }: GuestEmail & { ticketId: string; counted: boolean },
+  deliver: (emails: typeof registrationEmails) => Promise<boolean>,
+) {
+  let sent = false
+  await sendAfterCommit(what, ticketId, async (emails) => {
+    sent = await deliver(emails)
+  })
+  if (sent === counted) return
+  await sendAfterCommit(`${what} count`, ticketId, async () => {
+    await (sent ? countGuestEmails(db, [guest]) : uncountGuestEmail(db, guest))
+  })
 }
 
 type Delivery = { db: Db; mailer: Mailer; imageUrl: ImageUrl; baseUrl: string }
@@ -89,10 +112,11 @@ export async function sendOrderEmails(
     )
   })
   for (const { ticket, email } of guests) {
-    await sendAfterCommit(what, ticket.id, async (emails) => {
+    const guest = { ticketId: ticket.id, email, emailId: ticket.id, counted: !payment }
+    await sendToGuest(db, what, guest, async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
       const seat = codes?.get(ticket.id)
-      if (!seat) return
+      if (!seat) return false
       await mailer.send(
         await emails.namedTicketEmail({
           to: email,
@@ -107,6 +131,7 @@ export async function sendOrderEmails(
           ticket: { ...ticket, ...seat },
         }),
       )
+      return true
     })
   }
 }
@@ -122,12 +147,20 @@ export async function claimWaitingTickets(
 }
 
 export async function sendChangedTicket(context: Delivery, change: TicketChange) {
-  await sendAfterCommit('Ticket replacement email', change.id, async (emails) => {
-    const changed = await changedTicketEmail(context.db, change)
-    if (!changed) return
+  const what = 'Ticket replacement email'
+  const { db, mailer, baseUrl } = context
+  async function deliver(emails: typeof registrationEmails) {
+    const changed = await changedTicketEmail(db, change)
+    if (!changed) return false
     const event = withCoverUrl(context, changed.event, 'page')
-    await context.mailer.send(
-      await emails.namedTicketEmail({ ...changed, event, baseUrl: context.baseUrl }),
-    )
+    await mailer.send(await emails.namedTicketEmail({ ...changed, event, baseUrl }))
+    return true
+  }
+  if ('invitedBy' in change) {
+    const guest = { ...change, ticketId: change.id, counted: true }
+    return sendToGuest(db, what, guest, deliver)
+  }
+  await sendAfterCommit(what, change.id, async (emails) => {
+    await deliver(emails)
   })
 }

@@ -17,6 +17,7 @@ import {
   signUpVerifiedAndSignIn,
   testContext,
 } from './auth'
+import { guestEmail } from './guests'
 import { connectStripe } from './organization'
 
 /** An Org with one Draft Event, created by its owner. */
@@ -197,7 +198,7 @@ export async function orderForOthers(org: PublishedOrg) {
   const attendees = [
     { name: 'Ada', email: buyerEmail },
     { name: 'Grace', email: grace.email },
-    { name: 'Lin', email: 'lin@example.com' },
+    { name: 'Lin', email: guestEmail('lin') },
   ]
   await call(
     event.register,

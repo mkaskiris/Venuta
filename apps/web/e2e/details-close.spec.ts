@@ -10,6 +10,7 @@ import {
   editEvent,
   endEvent,
   inThreeDays,
+  newEmail,
   publishEvent,
   register,
   signedInPerson,
@@ -201,6 +202,7 @@ test('a Buyer reads the details in My tickets once they close', async ({ page, r
   const { owner, org, slug, dietary } = await summit(request, { namedTickets: true })
   const buyer = await signInPage(page, 'Ada King')
   const tickets = page.getByRole('region', { name: 'Tickets' })
+  const guestEmail = newEmail()
   const guest = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   const edits = tickets.getByRole('button', { name: /^Edit the details/ })
   const shot = screenshots(page)
@@ -210,7 +212,7 @@ test('a Buyer reads the details in My tickets once they close', async ({ page, r
     slug,
     [
       { name: 'Ada King', email: buyer.email },
-      { name: 'Grace Hopper', email: 'grace@example.com' },
+      { name: 'Grace Hopper', email: guestEmail },
     ],
     [{ questionId: dietary.id, choiceIds: [vegetarian?.id ?? '', vegan?.id ?? ''] }],
   )
@@ -233,7 +235,7 @@ test('a Buyer reads the details in My tickets once they close', async ({ page, r
   await expect(tickets).not.toContainText('You can still add')
   for (const [label, value] of [
     ['Name', 'Grace Hopper'],
-    ['Email', 'grace@example.com'],
+    ['Email', guestEmail],
     ['Company', 'No answer'],
     ['Dietary needs', 'Vegetarian, Vegan'],
   ] as const) {

@@ -244,15 +244,15 @@ export function TicketAttendees({
   }
 
   function fields(ticket: OrderedTicket, index: number) {
-    const { key, type } = ticket
+    const { key, ...ticketFields } = ticket
     const problems = checked ? unfinishedFields(ticket) : []
     return (
       <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
         <legend className={single ? 'pb-3 text-sm font-semibold wrap-anywhere' : 'sr-only'}>
-          {m.registration_ticket_heading({ ticket: index + 1, type })}
+          {m.registration_ticket_heading({ ticket: index + 1, type: ticket.type })}
         </legend>
         <TicketFields
-          {...ticket}
+          {...ticketFields}
           problems={problems}
           mustAnswer={ticket.questions.filter(({ required }) => required)}
           below={copyCompany(ticket)}

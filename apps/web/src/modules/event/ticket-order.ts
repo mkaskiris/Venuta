@@ -242,6 +242,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           if (
             refused.code !== 'ATTENDEE_DUPLICATE' &&
             refused.code !== 'ATTENDEE_REQUIRED' &&
+            refused.code !== 'GUEST_EMAIL_LIMIT' &&
             refused.code !== 'ANSWER_REQUIRED'
           )
             return
