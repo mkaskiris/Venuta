@@ -33,6 +33,9 @@ const productNight = {
 const designHour = {
   ...productNight,
   title: 'Remote Design Hour',
+  // Among the widest dates a ticket shows.
+  startsAt: '2099-03-25T19:00',
+  endsAt: '2099-03-25T20:00',
   location: { kind: 'online', url: 'https://meet.example.com/design-hour' },
 } as const
 
@@ -141,6 +144,8 @@ test('the confirmation for an online Event has the join link as its main button'
 
   await openEmailTo(page, buyer.email, "You're going to Remote Design Hour")
   await layoutShots(page, screenshots(page), 'online')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await fitsViewport(page)
   await expect(page.locator('img')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Join online' })).toHaveAttribute(
     'href',

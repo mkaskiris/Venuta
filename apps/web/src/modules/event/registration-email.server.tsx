@@ -225,7 +225,7 @@ export async function namedTicketEmail({
       <WhenRow times={event} />
       <WhereRow location={location} hideJoinLink />
       {online || ticket.claimed ? (
-        <EmailButton href={url}>
+        <EmailButton href={url} margin={buyer === null ? '24px 0 0' : '24px 0'}>
           {online ? m.named_ticket_email_join() : m.event_changed_email_view()}
         </EmailButton>
       ) : null}
