@@ -34,3 +34,17 @@ export async function setTermsUrl(
   )
   if (!response.ok) throw new Error(`Terms URL not set: ${response.status}`)
 }
+
+/** Invites `email` to the Org as the context's Person, through Better Auth's endpoint. */
+export function invite(
+  context: ORPCContext,
+  organizationId: string,
+  email: string,
+  role: string | string[] = 'staff',
+) {
+  return context.getAuth().api.createInvitation({
+    // The plugin's types only know its default roles (admin, member, owner).
+    body: { email, role: role as 'admin', organizationId },
+    headers: context.headers,
+  })
+}

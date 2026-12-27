@@ -86,7 +86,7 @@ describe('event.promoCodes', () => {
 
   it('lists only the codes of that Event, last created first, a page at a time', async () => {
     const [org, other] = await Promise.all([orgWithPublishedEvent(), orgWithPublishedEvent()])
-    const foreign = await addPromoCode(other.owner, other, { code: 'FIRST' })
+    await addPromoCode(other.owner, other, { code: 'FIRST' })
     for (const code of ['FIRST', 'SECOND', 'THIRD']) await addPromoCode(org.owner, org, { code })
 
     const first = await page(org.owner, org, { limit: 2 })
@@ -94,7 +94,6 @@ describe('event.promoCodes', () => {
 
     expect(first.items.map(({ code }) => code)).toEqual(['THIRD', 'SECOND'])
     expect(second).toMatchObject({ items: [{ code: 'FIRST' }], nextCursor: null })
-    expect(await page(org.owner, org, { cursor: foreign.id })).toMatchObject({ items: [] })
   })
 
   it("doesn't find another Org's Event under the Member's own Org", async () => {

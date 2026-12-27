@@ -416,14 +416,28 @@ export async function cancelEvent(manager: ApiPerson, org: ApiOrg, slug: string)
   await manager.rpc('event/cancel', { orgSlug: org.slug, code: shortCodeOf(slug), version })
 }
 
+type AppDb = ReturnType<typeof openRequestDb>['db']
+
 /** Runs `write` on the app's database, for state no procedure arranges. */
-async function inAppDb<T>(write: (db: ReturnType<typeof openRequestDb>['db']) => Promise<T>) {
+async function inAppDb<T>(write: (db: AppDb) => Promise<T>) {
   const { db, close } = openRequestDb(process.env.DATABASE_URL ?? '')
   try {
     return await write(db)
   } finally {
     await close()
   }
+}
+
+/** As `inAppDb`, with the id of the Event at URL segment `slug`. */
+function onEventInAppDb<T>(slug: string, write: (db: AppDb, eventId: string) => Promise<T>) {
+  return inAppDb(async (db) => {
+    const [found] = await db
+      .select({ id: schema.event.id })
+      .from(schema.event)
+      .where(eq(schema.event.shortCode, shortCodeOf(slug) ?? ''))
+    if (!found) throw new Error(`No Event at ${slug}`)
+    return write(db, found.id)
+  })
 }
 
 /**
@@ -440,36 +454,21 @@ export function startEvent(slug: string) {
 }
 
 async function moveEvent(slug: string, day: string, endsAt?: Date) {
-  const code = shortCodeOf(slug)
-  if (!code) throw new Error(`No short code in ${slug}`)
-  await inAppDb((db) =>
+  await onEventInAppDb(slug, (db, eventId) =>
     db
       .update(schema.event)
       .set({ startsAt: new Date(`${day}T06:00:00Z`), endsAt })
-      .where(eq(schema.event.shortCode, code)),
+      .where(eq(schema.event.id, eventId)),
   )
 }
 
 /** Ends the promo code `promoCode` of the Event at URL segment `slug`, straight in the app's database: no procedure accepts an end that has passed. */
 export async function endPromoCode(slug: string, promoCode: string) {
-  const code = shortCodeOf(slug)
-  if (!code) throw new Error(`No short code in ${slug}`)
-  await inAppDb((db) =>
+  await onEventInAppDb(slug, (db, eventId) =>
     db
       .update(schema.promoCode)
       .set({ endsAt: new Date('2026-01-01T00:00:00Z') })
-      .where(
-        and(
-          eq(schema.promoCode.code, promoCode),
-          inArray(
-            schema.promoCode.eventId,
-            db
-              .select({ id: schema.event.id })
-              .from(schema.event)
-              .where(eq(schema.event.shortCode, code)),
-          ),
-        ),
-      ),
+      .where(and(eq(schema.promoCode.code, promoCode), eq(schema.promoCode.eventId, eventId))),
   )
 }
 
@@ -478,21 +477,13 @@ export async function endPromoCode(slug: string, promoCode: string) {
  * straight in the app's database: a paid price needs a Stripe account.
  */
 export async function priceTicketTypes(slug: string, priceCents: number, name?: string) {
-  const code = shortCodeOf(slug)
-  if (!code) throw new Error(`No short code in ${slug}`)
-  await inAppDb((db) =>
+  await onEventInAppDb(slug, (db, eventId) =>
     db
       .update(schema.ticketType)
       .set({ priceCents })
       .where(
         and(
-          inArray(
-            schema.ticketType.eventId,
-            db
-              .select({ id: schema.event.id })
-              .from(schema.event)
-              .where(eq(schema.event.shortCode, code)),
-          ),
+          eq(schema.ticketType.eventId, eventId),
           name === undefined ? undefined : eq(schema.ticketType.name, name),
         ),
       ),
@@ -630,21 +621,13 @@ export async function setRegistrations(
   slug: string,
   sold: { status: 'pending' | 'active' | 'cancelled'; priceCents: number },
 ) {
-  const code = shortCodeOf(slug)
-  if (!code) throw new Error(`No short code in ${slug}`)
-  await inAppDb((db) =>
+  await onEventInAppDb(slug, (db, eventId) =>
     db
       .update(schema.registration)
       .set({ ...sold, cancelledAt: sold.status === 'cancelled' ? new Date() : null })
       .where(
         and(
-          inArray(
-            schema.registration.eventId,
-            db
-              .select({ id: schema.event.id })
-              .from(schema.event)
-              .where(eq(schema.event.shortCode, code)),
-          ),
+          eq(schema.registration.eventId, eventId),
           inArray(
             schema.registration.orderId,
             db

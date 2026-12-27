@@ -88,7 +88,7 @@ export {
 } from './organization/org-contact.ts'
 export { orgName, orgNameLimits } from './organization/org-name.ts'
 export { orgSlug, orgSlugLimits, orgSlugPattern } from './organization/org-slug.ts'
-export { type PageInput, pageInput, searchInput, searchLimits } from './page.ts'
+export { type PageInput, pageByDate, pageByName, searchInput, searchLimits } from './page.ts'
 export {
   type PaymentCountry,
   paymentCountries,

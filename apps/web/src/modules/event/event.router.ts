@@ -47,7 +47,8 @@ import {
   listVisibleTickets,
   type Mailer,
   orderTickets,
-  pageInput,
+  pageByDate,
+  pageByName,
   questionEdit,
   questionInput,
   questionPresets,
@@ -159,7 +160,7 @@ function withPublicImageUrls(context: ORPCContext, event: PublicPage) {
  */
 export const event = {
   /** The Org's Events, latest start first, a page at a time. */
-  listOfOrg: orgScopedWith(pageInput.shape).handler(async ({ context, input }) => {
+  listOfOrg: orgScopedWith(pageByDate.shape).handler(async ({ context, input }) => {
     const { items, nextCursor } = await listEventsOfOrg(context.getDb(), context.org.id, input)
     return { items: items.map((item) => withCoverUrl(context, item, 'card')), nextCursor }
   }),
@@ -426,7 +427,7 @@ export const event = {
     search: searchInput.optional(),
     attendance: z.enum(attendanceFilters).optional(),
     unanswered: questionId.optional(),
-    ...pageInput.shape,
+    ...pageByDate.shape,
   }).handler(({ context, input }) =>
     listRegistrationsOfEvent(
       context.getDb(),
@@ -572,7 +573,7 @@ export const event = {
   }),
 
   listPersonal: authed
-    .input(pageInput.extend({ section: z.enum(['upcoming', 'collection', 'otherPast']) }))
+    .input(pageByDate.extend({ section: z.enum(['upcoming', 'collection', 'otherPast']) }))
     .handler(async ({ context, input }) => {
       const db = context.getDb()
       if (!input.cursor) await claimWaitingTickets({ ...context, db }, context.person)
@@ -807,7 +808,7 @@ export const event = {
     }),
 
   /** The promo codes of the Org's Event with short code `code`, last created first, a page at a time. */
-  promoCodes: orgScopedWith({ code, ...pageInput.shape }).handler(async ({ context, input }) => {
+  promoCodes: orgScopedWith({ code, ...pageByDate.shape }).handler(async ({ context, input }) => {
     const listed = await listPromoCodes(context.getDb(), context.org.id, input.code, input)
     if (!listed) throw new ORPCError('NOT_FOUND')
     return listed
@@ -1004,7 +1005,7 @@ export const event = {
     }),
 
   /** The Org's Speakers named like `search` who aren't on its Event with short code `code` yet. */
-  speakerMatches: orgScopedWith({ code, search: searchInput, ...pageInput.shape }).handler(
+  speakerMatches: orgScopedWith({ code, search: searchInput, ...pageByName.shape }).handler(
     async ({ context, input }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const { org, getDb } = context

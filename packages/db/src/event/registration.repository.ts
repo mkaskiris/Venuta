@@ -3,7 +3,6 @@ import {
   asc,
   type Column,
   count,
-  desc,
   eq,
   gt,
   gte,
@@ -21,7 +20,7 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
-import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import {
@@ -661,17 +660,7 @@ export async function listOfPerson(
       else 'ticket_cancelled' end`
   // The Person's own ticket, or else the first of their Orders, as `listVisibleTickets` orders them.
   const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${registration.id}`
-  const direction = past ? desc : asc
-  const after = past ? lt : gt
-  const at = cursor
-    ? db
-        .select({ startsAt: event.startsAt })
-        .from(registration)
-        .innerJoin(event, joinItsEvent)
-        .innerJoin(order, joinItsOrder)
-        .where(and(scope, eq(event.id, cursor)))
-        .limit(1)
-    : undefined
+  const { sortValue, after, orderBy } = pageOrder(event.startsAt, event.id, past ? 'desc' : 'asc')
   const rows = await db
     .select({
       ...listedFields,
@@ -686,19 +675,13 @@ export async function listOfPerson(
         typeof ticketType.$inferSelect.look
       >`(array_agg(${ticketType.look} order by ${inFront}))[1]`,
       status,
+      sortValue,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
     .innerJoin(ticketType, joinItsTicketType)
-    .where(
-      and(
-        scope,
-        cursor && at
-          ? or(after(event.startsAt, at), and(eq(event.startsAt, at), after(event.id, cursor)))
-          : undefined,
-      ),
-    )
+    .where(and(scope, after(cursor)))
     .groupBy(event.id)
     .having(
       past
@@ -707,7 +690,7 @@ export async function listOfPerson(
           : ne(status, 'attending')
         : undefined,
     )
-    .orderBy(direction(event.startsAt), direction(event.id))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }
@@ -1081,20 +1064,6 @@ async function countNeedingRefund(db: Db, orgId: string, shortCode: string): Pro
   return counted?.count ?? 0
 }
 
-/**
- * Rows after the Registration `cursor` in newest-first order, among the rows
- * `scope` allows. A cursor outside the scope matches nothing, so it ends the
- * list instead of reaching into another Org's rows.
- */
-function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefined {
-  if (!cursor) return undefined
-  const at = sql`(select ${registration.createdAt} from ${registration} where ${and(eq(registration.id, cursor), scope)})`
-  return or(
-    lt(registration.createdAt, at),
-    and(eq(registration.createdAt, at), lt(registration.id, cursor)),
-  )
-}
-
 /** The Persons who bought tickets for the Org's Event with `shortCode`. */
 export async function listBuyerIdsOfEvent(
   db: Db,
@@ -1167,11 +1136,12 @@ export async function listOfEvent(
   { cursor, limit }: PageRequest,
   filter: AttendeeFilter = {},
 ): Promise<Page<AttendeeRow> & { needsRefundCount: number }> {
-  const scope = eq(registration.organizationId, orgId)
+  const { sortValue, after, orderBy } = pageOrder(registration.createdAt, registration.id, 'desc')
   const [rows, needsRefundCount] = await Promise.all([
     db
       .select({
         ...attendeeFields,
+        sortValue,
         payment: {
           accountId: payment.providerAccountId,
           paymentId: payment.providerPaymentId,
@@ -1200,8 +1170,15 @@ export async function listOfEvent(
           gt(registration.priceCents, 0),
         ),
       )
-      .where(and(scope, eq(event.shortCode, shortCode), matching(db, filter), after(cursor, scope)))
-      .orderBy(desc(registration.createdAt), desc(registration.id))
+      .where(
+        and(
+          eq(registration.organizationId, orgId),
+          eq(event.shortCode, shortCode),
+          matching(db, filter),
+          after(cursor),
+        ),
+      )
+      .orderBy(...orderBy)
       .limit(limit + 1),
     countNeedingRefund(db, orgId, shortCode),
   ])

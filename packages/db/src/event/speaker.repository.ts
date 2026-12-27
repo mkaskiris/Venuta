@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, gt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, ne, notInArray, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
 import {
   type EventTx,
@@ -187,16 +187,19 @@ export async function listMatching(
     .where(and(ofOrg, notInArray(eventSpeaker.speakerId, alreadyAdded)))
     .orderBy(eventSpeaker.speakerId, desc(eventSpeaker.createdAt), desc(eventSpeaker.id))
     .as('latest')
-  // Scoped to the Org, so another Org's cursor matches nothing.
-  const at = sql`(select ${eventSpeaker.name} from ${eventSpeaker} where ${and(ofOrg, eq(eventSpeaker.id, cursor ?? ''))})`
-  const after = cursor
-    ? or(gt(latest.name, at), and(eq(latest.name, at), gt(latest.id, cursor)))
-    : undefined
+  const { sortValue, after, orderBy } = pageOrder(latest.name, latest.id, 'asc')
   const rows = await db
-    .select()
+    .select({
+      id: latest.id,
+      name: latest.name,
+      headline: latest.headline,
+      company: latest.company,
+      photoKey: latest.photoKey,
+      sortValue,
+    })
     .from(latest)
-    .where(and(contains(latest.name, text), after))
-    .orderBy(asc(latest.name), asc(latest.id))
+    .where(and(contains(latest.name, text), after(cursor)))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }

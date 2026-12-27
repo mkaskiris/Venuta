@@ -2373,9 +2373,16 @@ describe('event.listPersonal', () => {
     })
     await moveEvent(now.owner, now.id, { startsAt: past.startsAt, endsAt: new Date('2099-01-02') })
     const first = await call(event.listPersonal, { section: 'collection', limit: 1 }, { context })
-    expect(first).toMatchObject({ items: [{ shortCode: recent.code }], nextCursor: recent.id })
+    expect(first).toMatchObject({
+      items: [{ shortCode: recent.code }],
+      nextCursor: expect.any(String),
+    })
     expect(
-      await call(event.listPersonal, { section: 'collection', cursor: recent.id }, { context }),
+      await call(
+        event.listPersonal,
+        { section: 'collection', cursor: first.nextCursor ?? '' },
+        { context },
+      ),
     ).toMatchObject({ items: [{ shortCode: older.code }], nextCursor: null })
     expect(await call(event.listPersonal, { section: 'upcoming' }, { context })).toMatchObject({
       items: [{ shortCode: now.code }],

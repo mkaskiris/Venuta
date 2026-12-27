@@ -17,7 +17,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
-import { timestamps } from '../columns.ts'
+import { bumpedVersion, timestamps } from '../columns.ts'
 import { person } from '../identity/tables.ts'
 import { organization } from '../organization/tables.ts'
 
@@ -55,14 +55,7 @@ export const event = pgTable(
     agendaPublishedAt: timestamp('agenda_published_at', { withTimezone: true }),
     /** How many days before the start day details close; null for when the Event ends. */
     detailsCloseDaysBefore: integer('details_close_days_before'),
-    /** Bumped by every update, so a write from an outdated copy is refused (docs/adr/0005). */
-    version: integer('version')
-      .notNull()
-      .default(0)
-      // Without it Drizzle runs $onUpdate on insert too, and `"event"."version"` fails there.
-      .$defaultFn(() => 0)
-      // Qualified: an UPDATE ... FROM ticket_type would make a bare `version` ambiguous.
-      .$onUpdate(() => sql`"event"."version" + 1`),
+    version: bumpedVersion('event'),
     ...timestamps,
   },
   (table) => [
@@ -150,12 +143,7 @@ export const promoCode = pgTable(
     startsAt: timestamp('starts_at', { withTimezone: true }),
     endsAt: timestamp('ends_at', { withTimezone: true }),
     turnedOffAt: timestamp('turned_off_at', { withTimezone: true }),
-    /** `event.version` says why it needs `$defaultFn` and the qualified name. */
-    version: integer('version')
-      .notNull()
-      .default(0)
-      .$defaultFn(() => 0)
-      .$onUpdate(() => sql`"promo_code"."version" + 1`),
+    version: bumpedVersion('promo_code'),
     ...timestamps,
   },
   (table) => [

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authClient } from '#/auth/auth-client'
 import { isMemberRole, type MemberRole } from '#/auth/roles'
-import { paging } from '#/lib/paging'
+import { paging, updateItems } from '#/lib/paging'
 import { invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -51,16 +51,8 @@ export function useAnswerInvitation() {
     },
     // Drop it from the cached list now, so the home page doesn't show it while refetching.
     onSuccess: (_data, { invitationId }) => {
-      queryClient.setQueryData(
-        myInvitationsQuery().queryKey,
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              items: page.items.filter((invitation) => invitation.id !== invitationId),
-            })),
-          },
+      queryClient.setQueryData(myInvitationsQuery().queryKey, (cached) =>
+        updateItems(cached, (items) => items.filter(({ id }) => id !== invitationId)),
       )
     },
     // On failure too: the invitation may have expired or been revoked. An accepted
