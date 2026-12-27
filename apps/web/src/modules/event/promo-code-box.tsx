@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import type { ShownPromoCode } from '@venuta/core'
 import { promoCodeText } from '@venuta/core/rules'
 import { useId, useState } from 'react'
+import { FieldError } from '#/components/text-field'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { errorMessage } from '#/lib/orpc-errors'
@@ -28,7 +29,6 @@ export function usePromoCode(
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const formId = useId()
-  const [announcement, setAnnouncement] = useState('')
 
   function show(code: string | undefined) {
     onChange()
@@ -42,68 +42,63 @@ export function usePromoCode(
   }
 
   const apply = useMutation({
-    mutationFn: async (typed: string) => {
-      const refused = { problem: m.registration_promo_code_invalid(), added: null }
+    mutationFn: async (typed: string): Promise<ShownPromoCode> => {
       const code = promoCodeText.safeParse(typed)
-      if (!code.success) return refused
+      if (!code.success) return { state: 'invalid' }
       const { event: after } = await queryClient.fetchQuery({
         ...publishedEventQuery(event.shortCode, code.data),
         staleTime: 0,
       })
       const found = after.promoCode
-      if (!found) return refused
-      if (!workingCodeOf(found)) {
-        return { ...refused, problem: promoCodeProblem(found, event.timeZone) ?? refused.problem }
-      }
-      await show(code.data)
-      return { problem: null, added: found }
+      if (found && workingCodeOf(found)) await show(code.data)
+      else if (!found || found.state === 'without_discount') return { state: 'invalid' }
+      return found
     },
-    onSuccess: ({ added }) => {
-      if (added?.state === 'working') {
-        setAnnouncement(m.registration_promo_code_applied(added))
-        onRepriced()
-      } else if (added?.state === 'without_discount') {
-        setAnnouncement(m.registration_promo_code_added(added))
-      }
+    onSuccess: ({ state }) => {
+      if (state === 'working') onRepriced()
     },
   })
   const remove = useMutation({
     mutationFn: (_code: string) => show(undefined),
-    onSuccess: (_, code) => {
+    onSuccess: () => {
       apply.reset()
-      setAnnouncement(m.registration_promo_code_removed({ code }))
       onRepriced()
     },
   })
+  const typed = apply.data
+
+  function announcement() {
+    if (typed?.state === 'working') return m.registration_promo_code_applied(typed)
+    if (typed?.state === 'without_discount') return m.registration_promo_code_added(typed)
+    return remove.isSuccess ? m.registration_promo_code_removed({ code: remove.variables }) : null
+  }
 
   return {
     formId,
-    /** For screen readers. */
-    announcement,
+    announcement: announcement(),
     pending: apply.isPending || remove.isPending,
-    apply: (typed: string) => {
-      setAnnouncement('')
-      apply.mutate(typed)
+    apply: (code: string) => {
+      remove.reset()
+      apply.mutate(code)
     },
     applying: apply.isPending,
-    problem: errorMessage(apply.error) ?? apply.data?.problem ?? null,
+    problem: errorMessage(apply.error) ?? (typed ? promoCodeProblem(typed, event.timeZone) : null),
     /** The code just typed that lowers no price. */
-    addedCode: apply.data?.added?.state === 'without_discount' ? apply.data.added.code : null,
+    addedCode: typed?.state === 'without_discount' ? typed.code : null,
     typeAgain: apply.reset,
     remove: remove.mutate,
     removing: remove.isPending,
   }
 }
 
-/** What the page's promo code gives, with a way to remove it, or why it gives nothing. */
 export function PromoCodeLine({
   event: { promoCode, currency, timeZone },
-  order: { canChoose, error },
+  order: { canChoose, promoCodeRefused },
   change,
   pending,
 }: {
   event: PublicEvent
-  order: Pick<TicketOrder, 'canChoose' | 'error'>
+  order: Pick<TicketOrder, 'canChoose' | 'promoCodeRefused'>
   change: PromoCodeChange
   pending: boolean
 }) {
@@ -111,7 +106,7 @@ export function PromoCodeLine({
   if (promoCode.state !== 'working') {
     const problem = promoCodeProblem(promoCode, timeZone)
     // An unpaid Checkout keeps its code, and can itself be what used it up. A refused Order says it below.
-    if (problem === null || !canChoose || problem === error) return null
+    if (problem === null || !canChoose || promoCodeRefused) return null
     return (
       <p className="mx-6 mb-4 rounded-md bg-warning/14 px-3.5 py-2.5 text-sm wrap-anywhere">
         {problem}
@@ -226,9 +221,9 @@ export function PromoCodeBox({ change, pending }: { change: PromoCodeChange; pen
         </div>
       </div>
       {problem === null ? null : (
-        <p id={problemId} role="alert" className="text-destructive wrap-anywhere">
-          {problem}
-        </p>
+        <div role="alert" className="wrap-anywhere">
+          <FieldError id={problemId}>{problem}</FieldError>
+        </div>
       )}
       {addedCode === null ? null : (
         <p className="wrap-anywhere">{m.registration_promo_code_added({ code: addedCode })}</p>

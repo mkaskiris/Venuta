@@ -58,6 +58,11 @@ export function toWallClock(instant: Date, timeZone: string) {
     .toString({ smallestUnit: 'minute' })
 }
 
+/** The clock time of `instant` in `timeZone`, as "19:00" whatever the locale: for emails and promo codes. */
+export function clockOf(instant: Date, timeZone: string) {
+  return toWallClock(instant, timeZone).slice(-5)
+}
+
 /** `instant` as a date and time in `timeZone`, with the zone's name, in the page's locale. */
 export function formatInZone(instant: Date, timeZone: string) {
   return new Date(instant).toLocaleString(getLocale(), {

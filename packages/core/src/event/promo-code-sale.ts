@@ -39,16 +39,14 @@ export type ShownPromoCode =
   | { state: 'invalid' }
   | { state: 'without_discount'; code: string; works: boolean }
 
-/** What the Published Event's page shows for the promo code `typed`, and its sale while its discount works. */
 export async function findShownPromoCode(
   db: Db,
   shortCode: string,
   typed: string,
 ): Promise<{ shown: ShownPromoCode; sale?: SalePromoCode }> {
-  const typedCode = promoCodeText.safeParse(typed)
-  const row = typedCode.success
-    ? await promoCodes.findOfPublished(db, shortCode, typedCode.data)
-    : undefined
+  const typedCode = pageCode(typed)
+  const row =
+    typedCode === null ? undefined : await promoCodes.findOfPublished(db, shortCode, typedCode)
   if (!row) return { shown: { state: 'invalid' } }
   const { code } = row
   const sale = toSale(row)
@@ -86,7 +84,6 @@ export type PromoCodeIssue =
       reason: 'PROMO_CODE_NOT_STARTED'
       code: string
       startsAt: Date
-      /** The Event's, which the start is told in. */
       timeZone: string
     }
   | UsedUp

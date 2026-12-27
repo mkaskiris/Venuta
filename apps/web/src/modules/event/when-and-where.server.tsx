@@ -2,16 +2,11 @@ import type { Event } from '@venuta/core'
 import { EmailLink, EmailRow, EmailRowDetail } from '#/lib/email.server'
 import { cityOf, offsetAt } from '#/lib/time-zones'
 import { addressLine, directionsUrl } from '#/modules/event/directions'
-import { formatFullDay, toWallClock } from '#/modules/event/wall-clock'
+import { clockOf, formatFullDay, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 type Times = Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
-
-/** "19:00": emails use the 24-hour clock whatever the locale. */
-function clockOf(instant: Date, timeZone: string) {
-  return toWallClock(instant, timeZone).slice(-5)
-}
 
 function dayAndTime(instant: Date, timeZone: string) {
   return m.event_email_day_time({

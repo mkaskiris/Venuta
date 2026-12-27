@@ -1,5 +1,5 @@
 import type { ShownPromoCode } from '@venuta/core'
-import { formatLongDate, toWallClock } from '#/modules/event/wall-clock'
+import { clockOf, formatLongDate } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 /** The code to send with an Order, or null: one that doesn't work would refuse it. */
@@ -18,8 +18,11 @@ export function promoCodeStarts(
   { code, startsAt }: { code: string; startsAt: Date },
   timeZone: string,
 ) {
-  const [, time = ''] = toWallClock(startsAt, timeZone).split('T')
-  return m.registration_promo_code_starts({ code, day: formatLongDate(startsAt, timeZone), time })
+  return m.registration_promo_code_starts({
+    code,
+    day: formatLongDate(startsAt, timeZone),
+    time: clockOf(startsAt, timeZone),
+  })
 }
 
 /**

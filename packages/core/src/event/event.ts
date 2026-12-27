@@ -457,7 +457,6 @@ async function toPublicPage(
     detailsClosed: detailsClosed(row, new Date()),
     /** Null when the page has none. */
     promoCode: promo?.shown ?? null,
-    /** Whether some code would lower a price now, so a visitor is asked for one only then. */
     offersPromoCode: promo?.offersPromoCode ?? false,
     ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
       const limit = quantityLimit({ capacity, registeredCount })
