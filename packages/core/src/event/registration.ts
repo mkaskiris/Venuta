@@ -6,7 +6,7 @@ import * as questions from '@venuta/db/event/question.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import { z } from 'zod'
 import { findPersonsAsShown } from '../identity/index.ts'
-import { connectedPaymentAccountId, findOrg, orgNamesOf } from '../organization/index.ts'
+import { connectedPaymentAccountId, findOrg, type Org, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import {
@@ -27,6 +27,7 @@ import {
   type EventClosed,
   type findPublishedEvent,
   hasEnded,
+  orgOfEvent,
   recipientOf,
   supportEmailOf,
   toEvent,
@@ -633,11 +634,19 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
     return ok({
       ticket,
       paid,
-      event: { title, startsAt, endsAt, timeZone, shortCode: event.shortCode },
+      orgId: event.organizationId,
+      event: {
+        title,
+        startsAt,
+        endsAt,
+        timeZone,
+        shortCode: event.shortCode,
+        inPerson: event.onlineUrl === null,
+      },
     })
   })
   if (!cancelled?.ok) return cancelled
-  const { ticket, paid, event } = cancelled.value
+  const { ticket, paid, orgId, event } = cancelled.value
   const buyers = await findPersonsAsShown(db, [ticket.buyerId])
   const buyer = buyers.get(ticket.buyerId)
   const to = recipientOf(ticket, buyers)
@@ -648,19 +657,21 @@ async function cancelTicket<R extends BusinessErrorCode = never>(
     paid,
     // Only a Buyer cancels a ticket held by someone else, short of the organizers.
     cancelledBy: holder ? buyer.name : null,
+    org: await orgOfEvent(db, orgId),
     event: { ...event, slug: eventSlug(event.title, event.shortCode) },
   })
 }
 
 /**
- * A cancelled ticket's holder to tell, and about which Event; `cancelledBy` names the Buyer
- * who cancelled it, null when the organizers did.
+ * A cancelled ticket's holder to tell, and about which Event of which Org; `cancelledBy` names
+ * the Buyer who cancelled it, null when the Org did.
  */
 export type CancelledRegistration = {
   to: NonNullable<ReturnType<typeof recipientOf>>
   paid: boolean
   cancelledBy: string | null
-  event: registrations.ListedEventRow & { slug: string }
+  org: Pick<Org, 'name' | 'supportEmail'>
+  event: registrations.ListedEventRow & { slug: string; inPerson: boolean }
 }
 
 /** A seat's Check-in: when it was admitted, its `version`, and whether that was earlier. */

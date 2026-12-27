@@ -103,8 +103,8 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   await expect(page.getByText('0 of 50 registered')).toBeVisible()
   await shot('cancelled')
 
-  const email = await emailTo(attendee.email, 'Your registration for Tech Summit was cancelled')
-  expect(email.Text).toContain(`/my-tickets?event=${slug}`)
+  const email = await emailTo(attendee.email, 'Your ticket for Tech Summit was cancelled')
+  expect(email.Text).toContain(`/events/${slug}`)
 
   await register(attendee, slug)
   await page.reload()
@@ -214,8 +214,8 @@ test('an admin cancels a paid Registration, told to refund it in Stripe, and the
   await expect(page.getByText('0 of 50 registered')).toBeVisible()
   await shot('cancelled-paid')
 
-  const email = await emailTo(attendee.email, 'Your registration for Tech Summit was cancelled')
-  expect(email.Text).toContain('The organizer handles refunds')
+  const email = await emailTo(attendee.email, 'Your ticket for Tech Summit was cancelled')
+  expect(email.Text).toContain('Acme handles refunds')
 })
 
 test('staff see the attendee list but cannot cancel a Registration', async ({ page, request }) => {

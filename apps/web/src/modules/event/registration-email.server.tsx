@@ -8,7 +8,7 @@ import type {
   RegisteredEvent,
 } from '@venuta/core'
 import { toBuffer } from 'qrcode'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import {
   Body,
   Button,
@@ -22,9 +22,20 @@ import {
   render,
   Text,
 } from 'react-email'
+import {
+  EmailButton,
+  EmailFrame,
+  EmailHeading,
+  type EmailOrg,
+  EmailSmallText,
+  EmailText,
+  renderEmail,
+  withMarkup,
+} from '#/lib/email.server'
 import { sender } from '#/lib/email-sender'
 import { calendarFile, placeOf, ticketsUrl } from '#/modules/event/calendar-file'
-import { formatDay, formatInZone } from '#/modules/event/wall-clock'
+import { formatDay, formatFullDay, formatInZone } from '#/modules/event/wall-clock'
+import { startOf, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
 function eventUrl(slug: string, baseUrl: string) {
@@ -274,130 +285,141 @@ export async function namedTicketEmail({
   }
 }
 
-/**
- * Tells a ticket's holder that the organizers, or the Buyer `cancelledBy`, cancelled it,
- * and for a paid one that the organizer handles refunds.
- */
+/** Tells a ticket's holder that the Org, or the Buyer `cancelledBy`, cancelled it. */
 export async function registrationCancelledEmail({
   to,
   event,
+  org,
   paid,
   cancelledBy,
   baseUrl,
 }: CancelledRegistration & { baseUrl: string }): Promise<EmailMessage> {
-  const url = to.hasTickets ? ticketsUrl(event.slug, baseUrl) : eventUrl(event.slug, baseUrl)
-  const intro =
-    cancelledBy === null
-      ? m.registration_cancelled_email_intro({ title: event.title })
-      : m.registration_cancelled_email_by_buyer({ buyer: cancelledBy, title: event.title })
-  const email = (
-    <EventEmailFrame event={event} intro={intro}>
-      <EventStart event={event} />
-      {paid ? <Text>{m.registration_cancelled_email_refund()}</Text> : null}
-      <Text>{m.registration_cancelled_email_again()}</Text>
-      <Button href={url}>
-        {to.hasTickets ? m.registration_view_tickets() : m.registration_email_view()}
-      </Button>
-      <Text>{url}</Text>
-    </EventEmailFrame>
+  const intro = m.ticket_cancelled_email_intro({
+    by: cancelledBy ?? org.name,
+    title: event.title,
+    day: formatFullDay(event.startsAt, event.timeZone),
+  })
+  const message = await eventMessage(
+    org,
+    m.ticket_cancelled_email_subject({ title: event.title }),
+    <EmailFrame
+      preview={
+        event.inPerson
+          ? m.ticket_cancelled_email_preview()
+          : m.ticket_cancelled_email_preview_online()
+      }
+      org={org}
+    >
+      <EmailHeading>{m.ticket_cancelled_email_title()}</EmailHeading>
+      <EmailText>
+        {intro}
+        {event.inPerson ? ` ${m.ticket_cancelled_email_code()}` : null}
+      </EmailText>
+      {paid ? <RefundText org={org} refund={m.ticket_cancelled_email_refund} /> : null}
+      <EmailSmallText>
+        {withMarkup(
+          cancelledBy === null
+            ? m.ticket_cancelled_email_mistake.parts()
+            : m.ticket_cancelled_email_mistake_by_buyer.parts({ buyer: cancelledBy }),
+          eventUrl(event.slug, baseUrl),
+        )}
+      </EmailSmallText>
+    </EmailFrame>,
   )
-  return {
-    from: sender,
-    to: [{ email: to.email }],
-    subject: m.registration_cancelled_email_subject({ title: event.title }),
-    html: await render(email),
-    text: await render(email, { plainText: true }),
-  }
+  return { ...message, to: [{ email: to.email }] }
 }
 
-/**
- * Tells attendees the organizers cancelled the Event, and with it their
- * Registration, and holders of a `paid` one that the organizer handles refunds.
- */
-export async function eventCancelledEmail({
+/** Tells attendees the Org cancelled the Event, and with it their tickets. */
+export function eventCancelledEmail({
   event,
+  org,
   paid,
-  hasTickets,
-  baseUrl,
 }: {
   event: Event
+  org: EmailOrg
   paid: boolean
-  hasTickets: boolean
-  baseUrl: string
 }): Promise<MessageToEach> {
-  const url = hasTickets ? ticketsUrl(event.slug, baseUrl) : eventUrl(event.slug, baseUrl)
-  const intro = m.event_cancelled_email_intro({ title: event.title })
-  const email = (
-    <EventEmailFrame event={event} intro={intro}>
-      <EventStart event={event} />
-      <Text>{m.event_cancelled_email_registration()}</Text>
-      {paid ? <Text>{m.registration_cancelled_email_refund()}</Text> : null}
-      <Button href={url}>
-        {hasTickets ? m.registration_view_tickets() : m.registration_email_view()}
-      </Button>
-      <Text>{url}</Text>
-    </EventEmailFrame>
+  const title = m.event_cancelled_email_title({ title: event.title })
+  const day = formatFullDay(event.startsAt, event.timeZone)
+  return eventMessage(
+    org,
+    title,
+    <EmailFrame preview={m.event_cancelled_email_preview({ day })} org={org}>
+      <EmailHeading>{title}</EmailHeading>
+      <EmailText>{m.event_cancelled_email_intro({ org: org.name, day })}</EmailText>
+      {paid ? <RefundText org={org} refund={m.event_cancelled_email_refund} /> : null}
+      <EmailSmallText>{m.event_cancelled_email_calendar()}</EmailSmallText>
+    </EmailFrame>,
   )
-  return {
-    from: sender,
-    subject: m.event_cancelled_email_subject({ title: event.title }),
-    html: await render(email),
-    text: await render(email, { plainText: true }),
-  }
 }
 
-/** `times` as a range in their zone, named by its IANA id: an offset alone can't tell zones apart. */
-function timeRange(times: { startsAt: Date; endsAt: Date; timeZone: string }) {
-  return m.event_email_time_range({
-    starts: formatInZone(times.startsAt, times.timeZone),
-    ends: formatInZone(times.endsAt, times.timeZone),
-    zone: times.timeZone,
-  })
+/** Who refunds a paid ticket, and how to reach them. */
+function RefundText({
+  org,
+  refund,
+}: {
+  org: EmailOrg
+  refund: typeof m.event_cancelled_email_refund | typeof m.ticket_cancelled_email_refund
+}) {
+  return (
+    <EmailText>
+      {withMarkup(
+        refund.parts({ org: org.name, email: org.supportEmail }),
+        `mailto:${org.supportEmail}`,
+      )}
+    </EmailText>
+  )
 }
 
 /**
- * Tells attendees how the Event's times or location changed, old and new, with
+ * Tells attendees how the Event's times or location changed, new and old, with
  * a calendar file that updates the entry their Registration email added.
  */
 export async function eventUpdatedEmail({
   event,
-  change,
+  org,
+  change: { timesBefore, locationBefore },
   baseUrl,
 }: {
-  event: Event
+  event: Omit<Event, 'coverKey' | 'bannerKey'> & { coverUrl: string | null }
+  org: EmailOrg
   change: EventChange
   baseUrl: string
 }): Promise<MessageToEach> {
-  const url = ticketsUrl(event.slug, baseUrl)
-  const intro = m.event_updated_email_intro({ title: event.title })
-  const email = (
-    <EventEmailFrame event={event} intro={intro}>
-      {change.timesBefore ? (
-        <Text>
-          {m.event_updated_email_when({
-            before: timeRange(change.timesBefore),
-            after: timeRange(event),
-          })}
-        </Text>
-      ) : null}
-      {change.locationBefore ? (
-        <Text>
-          {m.event_updated_email_where({
-            before: placeOf(change.locationBefore),
-            after: placeOf(event.location),
-          })}
-        </Text>
-      ) : null}
-      <Button href={url}>{m.registration_view_tickets()}</Button>
-      <Text>{url}</Text>
-      <Text>{m.event_updated_email_calendar()}</Text>
-    </EventEmailFrame>
+  const { title, location } = event
+  const changed = timesBefore && locationBefore ? 'both' : timesBefore ? 'time' : 'place'
+  const time = startOf(event)
+  const message = await eventMessage(
+    org,
+    m.event_changed_email_subject({ changed, title }),
+    <EmailFrame
+      preview={
+        location.kind === 'online'
+          ? m.event_changed_email_preview_online({ changed, time })
+          : m.event_changed_email_preview({ changed, time, place: location.venueName })
+      }
+      coverUrl={event.coverUrl}
+      org={org}
+    >
+      <EmailHeading>{m.event_changed_email_title({ changed, title })}</EmailHeading>
+      <EmailText>{m.event_changed_email_intro()}</EmailText>
+      {timesBefore ? <WhenRow times={event} before={timesBefore} /> : null}
+      {locationBefore ? <WhereRow location={location} before={locationBefore} /> : null}
+      <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
+        {m.event_changed_email_view()}
+      </EmailButton>
+      <EmailSmallText>{m.event_changed_email_calendar()}</EmailSmallText>
+    </EmailFrame>,
   )
+  return { ...message, attachments: [calendarFile(event, baseUrl)] }
+}
+
+/** A message about one of the Org's Events, which replies to the Org. */
+async function eventMessage(org: EmailOrg, subject: string, email: ReactElement) {
   return {
     from: sender,
-    subject: m.event_updated_email_subject({ title: event.title }),
-    html: await render(email),
-    text: await render(email, { plainText: true }),
-    attachments: [calendarFile(event, baseUrl)],
+    replyTo: { email: org.supportEmail },
+    subject,
+    ...(await renderEmail(email)),
   }
 }

@@ -38,6 +38,7 @@ export class LocalMailer implements Mailer {
       body: JSON.stringify({
         From: toMailpit(message.from),
         To: message.to.map(toMailpit),
+        ReplyTo: message.replyTo && [toMailpit(message.replyTo)],
         Subject: message.subject,
         HTML: message.html,
         Text: message.text ?? '',

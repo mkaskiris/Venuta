@@ -150,6 +150,10 @@ export async function changeRole(
 
 type TicketType = { id: string; name: string; version: number }
 
+type EventLocation =
+  | { kind: 'online'; url: string }
+  | { kind: 'in_person'; venueName: string; address: string }
+
 /**
  * `manager` (an owner or admin) creates a Draft Event in the Org, its free
  * Ticket Type holding `capacity`, no limit by default, and described as
@@ -174,7 +178,7 @@ export async function createEvent(
     startsAt?: string
     endsAt?: string
     timeZone?: string
-    location?: { kind: 'online'; url: string }
+    location?: EventLocation
   },
 ) {
   const created = await manager.rpc<{ slug: string; shortCode: string }>('event/create', {
@@ -489,7 +493,13 @@ export async function editEvent(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  event: { title: string; startsAt?: string; endsAt?: string; namedTickets?: boolean },
+  event: {
+    title: string
+    startsAt?: string
+    endsAt?: string
+    namedTickets?: boolean
+    location?: EventLocation
+  },
 ) {
   const { version } = await getEvent(manager, org, slug)
   await manager.rpc('event/update', {

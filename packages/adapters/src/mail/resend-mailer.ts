@@ -43,6 +43,7 @@ export class ResendMailer implements Mailer {
     const body = JSON.stringify({
       from: toResend(message.from),
       to: message.to.map(toResend),
+      reply_to: message.replyTo && toResend(message.replyTo),
       subject: message.subject,
       html: message.html,
       text: message.text,

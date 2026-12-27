@@ -56,9 +56,8 @@ test('an admin cancels an Event, its attendee is emailed and its public page say
   await expect(page.getByRole('row', { name: /Ada Attendee/ })).toContainText('Cancelled')
   await expect(page.getByText(/need(s)? a refund/)).toHaveCount(0)
 
-  const email = await emailTo(attendee.email, 'Tech Summit was cancelled')
-  expect(email.Text).toContain(`/my-tickets?event=${slug}`)
-  expect(email.Text).not.toContain('The organizer handles refunds')
+  const email = await emailTo(attendee.email, 'Tech Summit is cancelled')
+  expect(email.Text).not.toContain('refunds')
 
   await gotoHydrated(page, `/events/${slug}`)
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()

@@ -26,7 +26,11 @@ describe('ResendMailer', () => {
   it('posts the message to the Resend API, unchanged when it has no attachments', async () => {
     const { mailer, sent } = setup()
 
-    await mailer.send({ ...message, to: [{ email: 'ada@example.com', name: 'Ada "A" L' }] })
+    await mailer.send({
+      ...message,
+      to: [{ email: 'ada@example.com', name: 'Ada "A" L' }],
+      replyTo: { email: 'help@acme.example' },
+    })
 
     expect(sent().url).toBe('https://api.resend.com/emails')
     expect(sent().headers).toMatchObject({
@@ -36,6 +40,7 @@ describe('ResendMailer', () => {
     expect(sent().body).toEqual({
       from: '"Venuta, Events" <events@venuta.test>',
       to: ['"Ada \\"A\\" L" <ada@example.com>'],
+      reply_to: 'help@acme.example',
       subject: 'Your ticket',
       html: '<p>See you there</p>',
     })
@@ -59,6 +64,7 @@ describe('ResendMailer', () => {
 
     await mailer.send(messageWithInlineImages)
 
+    expect(sent().body).not.toHaveProperty('reply_to')
     expect(sent().body.text).toBe('See you there')
     expect(sent().body.attachments).toEqual([
       {

@@ -51,11 +51,10 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   await expect(note).toHaveCount(0)
   await shot('saved')
 
-  const email = await emailTo(attendee.email, 'Tech Summit 2027 has changed')
-  expect(email.Text).toContain(
-    'Where: Megaron, Vasilissis Sofias, Athens → Onassis Stegi, Vasilissis Sofias, Athens',
-  )
-  expect(email.Text).not.toContain('When:')
+  const email = await emailTo(attendee.email, 'New place for Tech Summit 2027')
+  expect(email.Text).toContain('Onassis Stegi')
+  expect(email.Text).toContain('Was: Megaron, Vasilissis Sofias, Athens')
+  expect(email.Text).not.toContain('When')
   expect(email.Attachments).toEqual([expect.objectContaining({ ContentType: 'text/calendar' })])
 })
 
