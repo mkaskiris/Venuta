@@ -19,7 +19,7 @@ import { emailOTP } from 'better-auth/plugins/email-otp'
 import { organization } from 'better-auth/plugins/organization'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { z } from 'zod'
-import { canEditOrgContact, invitableRoles, memberRoles } from '#/auth/roles'
+import { canEditOrgContact, isInvitableRole, memberRoles } from '#/auth/roles'
 import { claimWaitingTickets } from '#/modules/event/send-after-commit'
 import { invitationEmail, passwordResetEmail, signInCodeEmail } from './emails.server'
 import { maxPasswordLength, minPasswordLength } from './password'
@@ -247,6 +247,8 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
         // runInBackgroundOrAwait catches it), and the invite still succeeds.
         // The invitation exists and the invitee sees it on the home page.
         sendInvitationEmail: async ({ id, email, role }) => {
+          // beforeCreateInvitation refuses every other role; the plugin types it as a string.
+          if (!isInvitableRole(role)) throw new Error(`Can't email an invitation as ${role}`)
           await sendWithinLimit(
             'invitation-email',
             email.toLowerCase(),
@@ -273,7 +275,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           // The plugin lets the owner invite another owner; Venuta doesn't. Runs
           // after the plugin's permission checks.
           beforeCreateInvitation: async ({ invitation }) => {
-            if (!(invitableRoles as readonly string[]).includes(invitation.role)) {
+            if (!isInvitableRole(invitation.role)) {
               throw hookError(
                 'INVITATION_ROLE_NOT_ALLOWED',
                 'An invitation can make someone an admin or staff.',

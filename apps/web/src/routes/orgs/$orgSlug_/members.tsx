@@ -8,7 +8,7 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { Mail, UserMinus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { type AuthClientError, authClient, authErrorCode } from '#/auth/auth-client'
-import { assignableRoles, canInvite, invitableRoles } from '#/auth/roles'
+import { assignableRoles, canInvite, type InvitableRole, invitableRoles } from '#/auth/roles'
 import { EmailField } from '#/components/email-field'
 import { CardLoadMore } from '#/components/load-more'
 import { OrganizerPage, PageHeader, SideColumn } from '#/components/page-section'
@@ -218,7 +218,7 @@ function InviteForm({ organizationId, orgSlug }: { organizationId: string; orgSl
     const email = String(data.get('email'))
     const { error } = await authClient.organization.inviteMember({
       email,
-      role: String(data.get('role')) as (typeof invitableRoles)[number],
+      role: String(data.get('role')) as InvitableRole,
       organizationId,
     })
     if (error) return inviteError(error)
