@@ -1,16 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { shortCodeOf } from '@venuta/core/rules'
-import {
-  addPromoCode,
-  addTicketType,
-  connectStripe,
-  createEvent,
-  createOrg,
-  priceTicketTypes,
-  publishEvent,
-  signedInPerson,
-  signInPage,
-} from './arrange'
+import { addPromoCode, register, signedInPerson, signInPage, summit } from './arrange'
 import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
@@ -20,27 +9,14 @@ import { screenshots } from './shots'
 
 const desktop = { width: 1280, height: 900 }
 
-/**
- * A Published Event of an Org with terms: free General admission, Standard at 35.00 and Supporter
- * at 75.00. Its Stripe account exists only in the database.
- */
+/** Tech Summit with `promoCode`: free General admission, Standard at 35.00 and Supporter at 75.00. */
 async function eventWithCode(
   request: APIRequestContext,
   promoCode: Parameters<typeof addPromoCode>[3],
 ) {
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme', termsUrl: 'https://acme.example/terms' })
-  await connectStripe(org, 'acct_e2e')
-  const slug = await createEvent(owner, org, { title: 'Pricing in a Downturn' })
-  const prices = { Standard: 3500, Supporter: 7500 }
-  for (const name of Object.keys(prices)) {
-    await addTicketType(owner, org, slug, { name, priceCents: 0, vatRateBp: 0 })
-  }
-  await publishEvent(owner, org, slug)
-  // Adding or publishing a paid one asks Stripe about the account.
-  for (const [name, priceCents] of Object.entries(prices)) {
-    await priceTicketTypes(slug, priceCents, name)
-  }
+  const { owner, org, slug } = await summit(request, {
+    types: { Standard: { priceCents: 3500 }, Supporter: { priceCents: 7500 } },
+  })
   await addPromoCode(owner, org, slug, promoCode)
   return slug
 }
@@ -75,11 +51,7 @@ test('a visitor opens the link of a 100% code and registers without a payment pa
 
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await button(page, 'Register').click()
-  await expect(
-    panel(page)
-      .getByText('You’re registered')
-      .or(panel(page).getByText(/registered/)),
-  ).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=GUEST$`))
   await shot('registered')
 })
@@ -95,18 +67,7 @@ test('a Buyer whose code ran out while choosing is told so, and sees the full pr
   await gotoHydrated(page, `/events/${slug}?code=GUEST`)
   await chooseTickets(page, 'Standard', 1)
 
-  const other = await signedInPerson(request, 'Grace Hopper')
-  const code = shortCodeOf(slug)
-  const { event } = await other.rpc<{ event: { ticketTypes: { id: string; name: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
-  const ticketTypeId = event.ticketTypes.find(({ name }) => name === 'Standard')?.id
-  await other.rpc('event/register', {
-    code,
-    tickets: [{ ticketTypeId, quantity: 1 }],
-    promoCode: 'GUEST',
-  })
+  await register(await signedInPerson(request, 'Grace Hopper'), slug, 1, [], false, 'GUEST')
 
   await button(page, 'Register').click()
   await expect(page.getByRole('alert')).toHaveText(

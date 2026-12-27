@@ -13,8 +13,7 @@ import { PublicEvent } from '#/modules/event/public-event'
 export const Route = createFileRoute('/events/$slug')({
   ssr: true,
   validateSearch: ({ code }): { code?: string | undefined } => ({
-    // The router reads `2027` as a number.
-    code: code === undefined || code === '' ? undefined : String(code),
+    code: typeof code === 'string' && code ? code : undefined,
   }),
   loaderDeps: ({ search }) => ({ promoCode: search.code }),
   loader: async ({ context, params: { slug }, deps: { promoCode } }) => {

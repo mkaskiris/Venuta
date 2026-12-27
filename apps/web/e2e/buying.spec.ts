@@ -1,18 +1,14 @@
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import {
-  addTicketType,
   arrangePendingCheckout,
-  connectStripe,
-  createEvent,
-  createOrg,
   endEvent,
   newEmail,
   priceTicketTypes,
-  publishEvent,
   publishedEvent,
   register,
   signedInPerson,
   signInPage,
+  summit,
 } from './arrange'
 import { chooseTickets, motionOnClick, oneLess, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
@@ -23,42 +19,6 @@ import { screenshots } from './shots'
 
 const desktop = { width: 1280, height: 900 }
 const phone = { width: 390, height: 844 }
-const terms = 'https://acme.example/terms'
-
-/**
- * Tech Summit of an Org with terms, whose Stripe account exists only in the database: free General
- * admission, and `types` each at its price.
- */
-async function summit(
-  request: APIRequestContext,
-  {
-    types = { Standard: { priceCents: 3500 }, Gold: { priceCents: 6000 } },
-    ...event
-  }: {
-    types?: Record<string, { priceCents: number; capacity?: number }>
-    namedTickets?: boolean
-    capacity?: number
-  } = {},
-) {
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme', termsUrl: terms })
-  await connectStripe(org, 'acct_e2e')
-  const slug = await createEvent(owner, org, { title: 'Tech Summit', ...event })
-  for (const [name, { capacity }] of Object.entries(types)) {
-    await addTicketType(owner, org, slug, {
-      name,
-      priceCents: 0,
-      vatRateBp: 0,
-      ...(capacity && { capacity }),
-    })
-  }
-  await publishEvent(owner, org, slug)
-  // Adding or publishing a paid one asks Stripe about the account.
-  for (const [name, { priceCents }] of Object.entries(types)) {
-    await priceTicketTypes(slug, priceCents, name)
-  }
-  return { owner, org, slug }
-}
 
 const button = (page: Page, name: string | RegExp) => panel(page).getByRole('button', { name })
 const heading = (page: Page, name: string) => panel(page).getByRole('heading', { name })

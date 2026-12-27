@@ -46,23 +46,43 @@ export async function findWorkingPromoCode(db: Db, shortCode: string, typed: str
 
 type UsedUp = { ok: false; reason: 'PROMO_CODE_USED_UP'; code: string; remaining: number }
 
+export type PromoCodeIssue =
+  | { ok: false; reason: 'PROMO_CODE_INVALID' | 'PROMO_CODE_ENDED' | 'PROMO_CODE_NOT_STARTED' }
+  | UsedUp
+
+type OrderLines = { ticketTypeId: string; quantity: number }[]
+
 const placesLeft = ({ maxTickets, usedCount }: promoCodes.PromoCodeRow) =>
   maxTickets === null ? Infinity : Math.max(0, maxTickets - usedCount)
 
+const usedUp = (row: promoCodes.PromoCodeRow): UsedUp => ({
+  ok: false,
+  reason: 'PROMO_CODE_USED_UP',
+  code: row.code,
+  remaining: placesLeft(row),
+})
+
 /** One without a discount never refuses the Order: null when it can't count every ticket it covers. */
+function withPlaces(
+  row: promoCodes.PromoCodeRow,
+  sale: SalePromoCode,
+  lines: OrderLines,
+): Result<SalePromoCode | null> | UsedUp {
+  const needed = lines.reduce(
+    (sum, { ticketTypeId, quantity }) => sum + (sale.covers(ticketTypeId) ? quantity : 0),
+    0,
+  )
+  if (needed <= placesLeft(row)) return ok(sale)
+  return sale.discount ? usedUp(row) : ok(null)
+}
+
 export async function promoCodeForOrder(
   tx: EventTx,
   event: LockedEvent,
   typed: string,
-  tickets: { ticketTypeId: string; quantity: number }[],
+  lines: OrderLines,
   now: Date,
-): Promise<
-  | Result<
-      SalePromoCode | null,
-      'PROMO_CODE_INVALID' | 'PROMO_CODE_ENDED' | 'PROMO_CODE_NOT_STARTED'
-    >
-  | UsedUp
-> {
+): Promise<Result<SalePromoCode | null> | PromoCodeIssue> {
   const code = promoCodeText.safeParse(typed)
   const row = code.success
     ? await promoCodes.findOnEvent(tx, event, { code: code.data })
@@ -70,12 +90,7 @@ export async function promoCodeForOrder(
   if (!row) return fail('PROMO_CODE_INVALID')
   const sale = toSale(row)
   const state = promoCodeState(row, now)
-  const needed = tickets.reduce(
-    (sum, { ticketTypeId, quantity }) => sum + (sale.covers(ticketTypeId) ? quantity : 0),
-    0,
-  )
-  const remaining = placesLeft(row)
-  if (!sale.discount) return ok(state === 'working' && needed <= remaining ? sale : null)
+  if (!sale.discount && state !== 'working') return ok(null)
   switch (state) {
     case 'off':
       return fail('PROMO_CODE_INVALID')
@@ -84,10 +99,9 @@ export async function promoCodeForOrder(
     case 'scheduled':
       return fail('PROMO_CODE_NOT_STARTED')
     case 'used_up':
+      return usedUp(row)
     case 'working':
-      return state === 'used_up' || needed > remaining
-        ? { ok: false, reason: 'PROMO_CODE_USED_UP', code: row.code, remaining }
-        : ok(sale)
+      return withPlaces(row, sale, lines)
   }
 }
 
@@ -98,9 +112,9 @@ export async function promoCodeForOrder(
 export async function promoCodeOfHeld(
   tx: EventTx,
   event: LockedEvent,
-  held: { ticketTypeId: string; quantity: number; promoCodeId?: string | null }[],
+  held: (OrderLines[number] & { promoCodeId?: string | null })[],
   stillHeld: boolean,
-): Promise<Result<SalePromoCode | null, never> | UsedUp> {
+): Promise<Result<SalePromoCode | null> | UsedUp> {
   const carrying = held.filter(({ promoCodeId }) => promoCodeId)
   const id = carrying[0]?.promoCodeId
   if (!id) return ok(null)
@@ -110,10 +124,5 @@ export async function promoCodeOfHeld(
     ...toSale(row),
     covers: (ticketTypeId: string) => carrying.some((line) => line.ticketTypeId === ticketTypeId),
   }
-  const needed = carrying.reduce((sum, { quantity }) => sum + quantity, 0)
-  const remaining = placesLeft(row)
-  if (stillHeld || needed <= remaining) return ok(sale)
-  return sale.discount
-    ? { ok: false, reason: 'PROMO_CODE_USED_UP', code: row.code, remaining }
-    : ok(null)
+  return stillHeld ? ok(sale) : withPlaces(row, sale, carrying)
 }

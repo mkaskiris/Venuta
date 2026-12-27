@@ -46,7 +46,7 @@ import {
 } from './order-input.ts'
 import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
 import { discountedPrice } from './promo-code-rules.ts'
-import { promoCodeForOrder, promoCodeOfHeld } from './promo-code-sale.ts'
+import { type PromoCodeIssue, promoCodeForOrder, promoCodeOfHeld } from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { vatAmountCents } from './vat.ts'
@@ -171,11 +171,8 @@ type Registered =
       | 'TICKET_UNCLAIMED'
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
-      | 'PROMO_CODE_INVALID'
-      | 'PROMO_CODE_ENDED'
-      | 'PROMO_CODE_NOT_STARTED'
     >
-  | { ok: false; reason: 'PROMO_CODE_USED_UP'; code: string; remaining: number }
+  | PromoCodeIssue
   | AttendeeIssue
   | AnswerIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
