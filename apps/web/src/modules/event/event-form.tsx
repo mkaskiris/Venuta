@@ -5,7 +5,7 @@ import { type ReactNode, useRef } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
 import { ChoiceField } from '#/components/choice-field'
-import { DateTimeField, dateMistake, timeMistake } from '#/components/date-time-field'
+import { DateTimeField } from '#/components/date-time-field'
 import { TextAreaField, TextField } from '#/components/text-field'
 import { TimeZoneField } from '#/components/time-zone-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -19,7 +19,8 @@ import { heldDate, movedEnd, readTime } from '#/lib/typed-date'
 import type { Event } from '#/modules/event/event.queries'
 import { EventCard, EventGroup } from '#/modules/event/event-groups'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
-import { timeProblems, toWallClock } from '#/modules/event/wall-clock'
+import { type TimeField, type Times, timeErrors, timeFields } from '#/modules/event/time-errors'
+import { toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 const blankValues = {
@@ -47,9 +48,6 @@ export type EventFormValues = typeof blankValues
 const currencySymbols: Record<Currency, string> = { EUR: '€', GBP: '£', USD: '$' }
 
 type FieldName = keyof EventFormValues
-const timeFields = ['startDate', 'startTime', 'endDate', 'endTime'] as const
-type TimeField = (typeof timeFields)[number]
-type Times = Pick<EventFormValues, TimeField>
 
 const sameTimes = (a: Times, b: Times) => timeFields.every((field) => a[field] === b[field])
 
@@ -180,21 +178,6 @@ const fieldAtPath: Partial<Record<string, Exclude<FieldName, TimeField>>> = {
   namedTickets: 'namedTickets',
 }
 
-/** What is wrong with the start and end. An error about a time as a whole marks its date too. */
-function timeErrors(values: EventFormValues) {
-  const { startDate, startTime, endDate, endTime } = values
-  const { startsAt, endsAt } = timeProblems(toInput(values))
-  const errors: Partial<Record<TimeField, string | null>> = {
-    startDate: startDate.trim() ? dateMistake(startDate) : m.events_starts_at_missing(),
-    startTime: startTime.trim() ? timeMistake(startTime) : m.time_missing(),
-    endDate: endDate.trim() ? dateMistake(endDate) : m.events_ends_at_missing(),
-    endTime: endTime.trim() ? timeMistake(endTime) : m.time_missing(),
-  }
-  if (startsAt) errors.startDate = errors.startTime = startsAt
-  if (endsAt) errors.endDate = errors.endTime = endsAt
-  return errors
-}
-
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
 function checkEvent(values: EventFormValues, defaultCurrency: Currency) {
   const { error } = eventFormInput.safeParse(toEventInput(values, defaultCurrency))
@@ -208,7 +191,7 @@ function checkEvent(values: EventFormValues, defaultCurrency: Currency) {
   )
   return {
     form: unplaced ? m.events_invalid() : undefined,
-    fields: { ...fields, ...timeErrors(values) },
+    fields: { ...fields, ...timeErrors(values, values.timeZone) },
   }
 }
 

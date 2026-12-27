@@ -4,8 +4,8 @@ import {
   defaultCurrencyOf,
   formatMoney,
   parseMoney,
-  parseVatRate,
-  vatRateText,
+  parsePercentage,
+  percentageText,
 } from './currency.ts'
 
 describe('parseMoney', () => {
@@ -49,7 +49,7 @@ describe('formatMoney', () => {
   })
 })
 
-describe('VAT rate as a percentage', () => {
+describe('a percentage', () => {
   it.each([
     ['21', 2100],
     ['19.5', 1950],
@@ -57,11 +57,11 @@ describe('VAT rate as a percentage', () => {
     ['0', 0],
     ['100', 10000],
   ])('reads %j%% as %i basis points', (text, bp) => {
-    expect(parseVatRate(text)).toBe(bp)
+    expect(parsePercentage(text)).toBe(bp)
   })
 
   it.each(['', '21.555', '-5', 'x'])('refuses %j', (text) => {
-    expect(parseVatRate(text)).toBeUndefined()
+    expect(parsePercentage(text)).toBeUndefined()
   })
 
   it.each([
@@ -71,7 +71,7 @@ describe('VAT rate as a percentage', () => {
     [0, '0'],
     [1, '0.01'],
   ])('writes %i basis points as %j', (bp, text) => {
-    expect(vatRateText(bp)).toBe(text)
+    expect(percentageText(bp)).toBe(text)
   })
 })
 

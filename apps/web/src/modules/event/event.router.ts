@@ -1,6 +1,7 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
   addPresetQuestion,
+  addPromoCode,
   addQuestion,
   addSession,
   addSpeaker,
@@ -34,6 +35,7 @@ import {
   findSpeakerMatches,
   findTicketDetails,
   listEventsOfOrg,
+  listPromoCodes,
   listQuestions,
   listRegisteredEvents,
   listRegistrationsOfEvent,
@@ -78,6 +80,7 @@ import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
 import { calendarFile } from '#/modules/event/calendar-file'
 import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
+import { promoCodeFormInput } from '#/modules/event/promo-code-input'
 import {
   claimWaitingTickets,
   sendAfterCommit,
@@ -774,6 +777,26 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
+    }),
+
+  /** The promo codes of the Org's Event with short code `code`, last created first, a page at a time. */
+  promoCodes: orgScopedWith({ code, ...pageInput.shape }).handler(async ({ context, input }) => {
+    const listed = await listPromoCodes(context.getDb(), context.org.id, input.code, input)
+    if (!listed) throw new ORPCError('NOT_FOUND')
+    return listed
+  }),
+
+  /** Adds a promo code to the Org's Event with short code `code`. */
+  addPromoCode: orgScopedWith({ code, promoCode: promoCodeFormInput })
+    .errors(
+      errorsFor('PROMO_CODE_TAKEN', 'TICKET_TYPE_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'),
+    )
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const result = await addPromoCode(getDb(), org.id, input.code, input.promoCode)
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
     }),
 
   /** The questions the Org's Event with short code `code` asks, in order; an Event has at most 20. */

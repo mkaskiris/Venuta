@@ -56,6 +56,12 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
       current: ['Tickets', 'Questions'],
       shows: 'Questions',
     },
+    {
+      name: 'Promo codes',
+      path: '/promo-codes',
+      current: ['Tickets', 'Promo codes'],
+      shows: 'Promo codes',
+    },
     { name: 'Attendees', path: '/attendees', current: ['Attendees'], shows: 'Attendees' },
     { name: 'Overview', path: '', current: ['Overview'], shows: 'Check-in is open' },
   ]) {
@@ -108,6 +114,7 @@ test('an owner of a Draft can preview and publish it from every section, and see
     ['Agenda'],
     ['Tickets', 'Ticket types'],
     ['Questions'],
+    ['Promo codes'],
     ['Attendees'],
   ] as const) {
     await tab(page, name).click()
@@ -208,6 +215,7 @@ test.describe('on a phone', () => {
       'Agenda',
       'Ticket types',
       'Questions',
+      'Promo codes',
       'Attendees',
     ])
     await expect(sheet.getByText('Event', { exact: true })).toBeVisible()
@@ -247,6 +255,7 @@ test.describe('on a phone', () => {
       '/agenda',
       '/tickets',
       '/questions',
+      '/promo-codes',
       '/attendees',
     ]) {
       await gotoHydrated(page, `${url}${path}`)

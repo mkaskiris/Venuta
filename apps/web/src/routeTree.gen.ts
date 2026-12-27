@@ -40,6 +40,7 @@ import { Route as OrgsOrgSlugEventsSlugAttendeesRouteImport } from './routes/org
 import { Route as OrgsOrgSlugEventsSlugDetailsRouteImport } from './routes/orgs/$orgSlug_/events/$slug/details'
 import { Route as OrgsOrgSlugEventsSlugMediaRouteImport } from './routes/orgs/$orgSlug_/events/$slug/media'
 import { Route as OrgsOrgSlugEventsSlugPreviewRouteImport } from './routes/orgs/$orgSlug_/events/$slug/preview'
+import { Route as OrgsOrgSlugEventsSlugPromoCodesRouteImport } from './routes/orgs/$orgSlug_/events/$slug/promo-codes'
 import { Route as OrgsOrgSlugEventsSlugQuestionsRouteImport } from './routes/orgs/$orgSlug_/events/$slug/questions'
 import { Route as OrgsOrgSlugEventsSlugSpeakersRouteImport } from './routes/orgs/$orgSlug_/events/$slug/speakers'
 import { Route as OrgsOrgSlugEventsSlugTicketsRouteImport } from './routes/orgs/$orgSlug_/events/$slug/tickets'
@@ -207,6 +208,12 @@ const OrgsOrgSlugEventsSlugPreviewRoute =
     path: '/preview',
     getParentRoute: () => OrgsOrgSlugEventsSlugRoute,
   } as any)
+const OrgsOrgSlugEventsSlugPromoCodesRoute =
+  OrgsOrgSlugEventsSlugPromoCodesRouteImport.update({
+    id: '/promo-codes',
+    path: '/promo-codes',
+    getParentRoute: () => OrgsOrgSlugEventsSlugRoute,
+  } as any)
 const OrgsOrgSlugEventsSlugQuestionsRoute =
   OrgsOrgSlugEventsSlugQuestionsRouteImport.update({
     id: '/questions',
@@ -257,6 +264,7 @@ export interface FileRoutesByFullPath {
   '/orgs/$orgSlug/events/$slug/details': typeof OrgsOrgSlugEventsSlugDetailsRoute
   '/orgs/$orgSlug/events/$slug/media': typeof OrgsOrgSlugEventsSlugMediaRoute
   '/orgs/$orgSlug/events/$slug/preview': typeof OrgsOrgSlugEventsSlugPreviewRoute
+  '/orgs/$orgSlug/events/$slug/promo-codes': typeof OrgsOrgSlugEventsSlugPromoCodesRoute
   '/orgs/$orgSlug/events/$slug/questions': typeof OrgsOrgSlugEventsSlugQuestionsRoute
   '/orgs/$orgSlug/events/$slug/speakers': typeof OrgsOrgSlugEventsSlugSpeakersRoute
   '/orgs/$orgSlug/events/$slug/tickets': typeof OrgsOrgSlugEventsSlugTicketsRoute
@@ -292,6 +300,7 @@ export interface FileRoutesByTo {
   '/orgs/$orgSlug/events/$slug/details': typeof OrgsOrgSlugEventsSlugDetailsRoute
   '/orgs/$orgSlug/events/$slug/media': typeof OrgsOrgSlugEventsSlugMediaRoute
   '/orgs/$orgSlug/events/$slug/preview': typeof OrgsOrgSlugEventsSlugPreviewRoute
+  '/orgs/$orgSlug/events/$slug/promo-codes': typeof OrgsOrgSlugEventsSlugPromoCodesRoute
   '/orgs/$orgSlug/events/$slug/questions': typeof OrgsOrgSlugEventsSlugQuestionsRoute
   '/orgs/$orgSlug/events/$slug/speakers': typeof OrgsOrgSlugEventsSlugSpeakersRoute
   '/orgs/$orgSlug/events/$slug/tickets': typeof OrgsOrgSlugEventsSlugTicketsRoute
@@ -329,6 +338,7 @@ export interface FileRoutesById {
   '/orgs/$orgSlug_/events/$slug/details': typeof OrgsOrgSlugEventsSlugDetailsRoute
   '/orgs/$orgSlug_/events/$slug/media': typeof OrgsOrgSlugEventsSlugMediaRoute
   '/orgs/$orgSlug_/events/$slug/preview': typeof OrgsOrgSlugEventsSlugPreviewRoute
+  '/orgs/$orgSlug_/events/$slug/promo-codes': typeof OrgsOrgSlugEventsSlugPromoCodesRoute
   '/orgs/$orgSlug_/events/$slug/questions': typeof OrgsOrgSlugEventsSlugQuestionsRoute
   '/orgs/$orgSlug_/events/$slug/speakers': typeof OrgsOrgSlugEventsSlugSpeakersRoute
   '/orgs/$orgSlug_/events/$slug/tickets': typeof OrgsOrgSlugEventsSlugTicketsRoute
@@ -367,6 +377,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug/events/$slug/details'
     | '/orgs/$orgSlug/events/$slug/media'
     | '/orgs/$orgSlug/events/$slug/preview'
+    | '/orgs/$orgSlug/events/$slug/promo-codes'
     | '/orgs/$orgSlug/events/$slug/questions'
     | '/orgs/$orgSlug/events/$slug/speakers'
     | '/orgs/$orgSlug/events/$slug/tickets'
@@ -402,6 +413,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug/events/$slug/details'
     | '/orgs/$orgSlug/events/$slug/media'
     | '/orgs/$orgSlug/events/$slug/preview'
+    | '/orgs/$orgSlug/events/$slug/promo-codes'
     | '/orgs/$orgSlug/events/$slug/questions'
     | '/orgs/$orgSlug/events/$slug/speakers'
     | '/orgs/$orgSlug/events/$slug/tickets'
@@ -438,6 +450,7 @@ export interface FileRouteTypes {
     | '/orgs/$orgSlug_/events/$slug/details'
     | '/orgs/$orgSlug_/events/$slug/media'
     | '/orgs/$orgSlug_/events/$slug/preview'
+    | '/orgs/$orgSlug_/events/$slug/promo-codes'
     | '/orgs/$orgSlug_/events/$slug/questions'
     | '/orgs/$orgSlug_/events/$slug/speakers'
     | '/orgs/$orgSlug_/events/$slug/tickets'
@@ -691,6 +704,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgsOrgSlugEventsSlugPreviewRouteImport
       parentRoute: typeof OrgsOrgSlugEventsSlugRoute
     }
+    '/orgs/$orgSlug_/events/$slug/promo-codes': {
+      id: '/orgs/$orgSlug_/events/$slug/promo-codes'
+      path: '/promo-codes'
+      fullPath: '/orgs/$orgSlug/events/$slug/promo-codes'
+      preLoaderRoute: typeof OrgsOrgSlugEventsSlugPromoCodesRouteImport
+      parentRoute: typeof OrgsOrgSlugEventsSlugRoute
+    }
     '/orgs/$orgSlug_/events/$slug/questions': {
       id: '/orgs/$orgSlug_/events/$slug/questions'
       path: '/questions'
@@ -721,6 +741,7 @@ interface OrgsOrgSlugEventsSlugRouteChildren {
   OrgsOrgSlugEventsSlugDetailsRoute: typeof OrgsOrgSlugEventsSlugDetailsRoute
   OrgsOrgSlugEventsSlugMediaRoute: typeof OrgsOrgSlugEventsSlugMediaRoute
   OrgsOrgSlugEventsSlugPreviewRoute: typeof OrgsOrgSlugEventsSlugPreviewRoute
+  OrgsOrgSlugEventsSlugPromoCodesRoute: typeof OrgsOrgSlugEventsSlugPromoCodesRoute
   OrgsOrgSlugEventsSlugQuestionsRoute: typeof OrgsOrgSlugEventsSlugQuestionsRoute
   OrgsOrgSlugEventsSlugSpeakersRoute: typeof OrgsOrgSlugEventsSlugSpeakersRoute
   OrgsOrgSlugEventsSlugTicketsRoute: typeof OrgsOrgSlugEventsSlugTicketsRoute
@@ -733,6 +754,7 @@ const OrgsOrgSlugEventsSlugRouteChildren: OrgsOrgSlugEventsSlugRouteChildren = {
   OrgsOrgSlugEventsSlugDetailsRoute: OrgsOrgSlugEventsSlugDetailsRoute,
   OrgsOrgSlugEventsSlugMediaRoute: OrgsOrgSlugEventsSlugMediaRoute,
   OrgsOrgSlugEventsSlugPreviewRoute: OrgsOrgSlugEventsSlugPreviewRoute,
+  OrgsOrgSlugEventsSlugPromoCodesRoute: OrgsOrgSlugEventsSlugPromoCodesRoute,
   OrgsOrgSlugEventsSlugQuestionsRoute: OrgsOrgSlugEventsSlugQuestionsRoute,
   OrgsOrgSlugEventsSlugSpeakersRoute: OrgsOrgSlugEventsSlugSpeakersRoute,
   OrgsOrgSlugEventsSlugTicketsRoute: OrgsOrgSlugEventsSlugTicketsRoute,

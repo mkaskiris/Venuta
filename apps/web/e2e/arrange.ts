@@ -4,6 +4,7 @@ import { type OrderTickets, shortCodeOf } from '@venuta/core'
 import type { QuestionInput, QuestionPreset, TicketAnswer, TicketLook } from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
+import type { PromoCodeFormInput } from '../src/modules/event/promo-code-input'
 import { newClientIp, setOwnClientIp } from './session'
 
 // Arranges a test through Better Auth's /api/auth endpoints instead of the UI,
@@ -322,6 +323,28 @@ export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string
     code: shortCodeOf(slug),
     version,
     status: 'published',
+  })
+}
+
+/** `manager` adds a promo code to the Org's Event at URL segment `slug`: no discount or limits unless `promoCode` has them. */
+export async function addPromoCode(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  promoCode: Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>,
+) {
+  await manager.rpc('event/addPromoCode', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    promoCode: {
+      discount: null,
+      ticketTypeIds: null,
+      maxTickets: null,
+      startsAt: null,
+      endsAt: null,
+      timeZone: defaultEvent.timeZone,
+      ...promoCode,
+    },
   })
 }
 

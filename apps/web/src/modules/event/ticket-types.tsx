@@ -5,13 +5,13 @@ import {
   amountText,
   nextTicketLook,
   parseMoney,
-  parseVatRate,
+  parsePercentage,
+  percentageText,
   type TicketLook,
   type TicketTypeInput,
   ticketLooks,
   ticketTypeInput,
   ticketTypeLimits,
-  vatRateText,
 } from '@venuta/core/rules'
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -97,7 +97,7 @@ export function TicketTypes({
                 <p className="text-muted-foreground">
                   {priceLabel(ticketType.priceCents, event.currency)}
                   {ticketType.priceCents > 0
-                    ? ` · ${m.ticket_types_vat({ rate: vatRateText(ticketType.vatRateBp) })}`
+                    ? ` · ${m.ticket_types_vat({ rate: percentageText(ticketType.vatRateBp) })}`
                     : null}
                 </p>
               </div>
@@ -242,7 +242,7 @@ function toInput(values: TicketTypeValues) {
     name: values.name,
     description: values.ticketDescription,
     priceCents: parseMoney(values.price) ?? Number.NaN,
-    vatRateBp: parseVatRate(values.vatRate) ?? Number.NaN,
+    vatRateBp: parsePercentage(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
     look: values.look,
   } satisfies TicketTypeInput
@@ -295,7 +295,7 @@ function TicketTypeForm({
     name: ticketType?.name ?? '',
     ticketDescription: ticketType?.description ?? '',
     price: ticketType ? amountText(ticketType.priceCents) : '',
-    vatRate: ticketType ? vatRateText(ticketType.vatRateBp) : '0',
+    vatRate: ticketType ? percentageText(ticketType.vatRateBp) : '0',
     capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
     look: ticketType?.look,
   }

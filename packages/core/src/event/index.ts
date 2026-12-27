@@ -1,4 +1,4 @@
-// The event module's public API (Event, Ticket Type, Question, Speaker, Session). Other modules and apps
+// The event module's public API (Event, Ticket Type, Promo code, Question, Speaker, Session). Other modules and apps
 // import event only through this file. Its browser-safe rules are in ../rules.ts.
 
 export { completeCheckout, expireCheckout, findInvoiceUrl } from './checkout.ts'
@@ -21,6 +21,7 @@ export { setEventImage } from './event-image.ts'
 export { countGuestEmails, type GuestEmail, uncountGuestEmail } from './guest-email-limit.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export { disconnectPayments } from './payment-account.ts'
+export { addPromoCode, listPromoCodes, type PromoCode } from './promo-code.ts'
 export {
   type AnswerCounts,
   addPresetQuestion,

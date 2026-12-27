@@ -51,12 +51,12 @@ export function formatMoney(minor: number, code: Currency, locale?: string): str
   return format.format(minor / minorPerMajor[code])
 }
 
-/** A VAT rate typed as a percentage, such as "19.5", in basis points; undefined when it isn't one. */
-export function parseVatRate(text: string): number | undefined {
+/** A percentage typed, such as "19.5", in basis points; undefined when it isn't one. */
+export function parsePercentage(text: string): number | undefined {
   return parseDecimal(text, 2)
 }
 
-/** A VAT rate in basis points as a percentage without trailing zeros, such as "19.5". */
-export function vatRateText(bp: number): string {
+/** Basis points as a percentage without trailing zeros, such as "19.5". */
+export function percentageText(bp: number): string {
   return decimalText(bp, 2).replace(/\.?0+$/, '')
 }

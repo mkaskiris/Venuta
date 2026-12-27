@@ -96,6 +96,10 @@ export type BusinessErrorCode =
   | 'QUESTION_ALREADY_ADDED'
   /** The Event has as many questions as it may. */
   | 'QUESTION_LIMIT'
+  /** The Event has a promo code with the same text already. */
+  | 'PROMO_CODE_TAKEN'
+  /** A promo code names a Ticket Type that was deleted from its Event, or was never on it. */
+  | 'TICKET_TYPE_NOT_ON_EVENT'
   /** The Event has Orders in its currency, so the currency can't change. */
   | 'CURRENCY_LOCKED'
   | 'IMAGE_TOO_LARGE'

@@ -20,8 +20,8 @@ export {
   defaultCurrencyOf,
   formatMoney,
   parseMoney,
-  parseVatRate,
-  vatRateText,
+  parsePercentage,
+  percentageText,
 } from './event/currency.ts'
 export {
   detailsCloseDays,
@@ -42,6 +42,8 @@ export {
   type TicketAttendee,
   ticketAttendee,
 } from './event/order-input.ts'
+export { type PromoCodeInput, promoCodeInput, promoCodeLimits } from './event/promo-code-input.ts'
+export { type Discount, discountedPrice, type PromoCodeState } from './event/promo-code-rules.ts'
 export {
   type QuestionEdit,
   type QuestionInput,

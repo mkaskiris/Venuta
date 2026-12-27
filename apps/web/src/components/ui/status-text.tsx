@@ -9,6 +9,11 @@ const statuses = {
   paymentPending: { label: m.status_payment_pending, icon: Clock, color: "text-warning" },
   cancelled: { label: m.events_status_cancelled, icon: X, color: "text-destructive" },
   draft: { label: m.events_status_draft, icon: null, color: "text-muted-foreground" },
+  working: { label: m.promo_codes_state_working, icon: null, color: "text-success" },
+  scheduled: { label: m.promo_codes_state_scheduled, icon: Clock, color: "text-warning" },
+  used_up: { label: m.promo_codes_state_used_up, icon: null, color: "text-muted-foreground" },
+  ended: { label: m.promo_codes_state_ended, icon: null, color: "text-muted-foreground" },
+  off: { label: m.promo_codes_state_off, icon: null, color: "text-muted-foreground" },
   published: { label: m.events_status_published, icon: null, color: "text-success" },
 }
 
