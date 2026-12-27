@@ -58,17 +58,19 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await shot('named')
 
   const inbox = await page.context().newPage()
-  async function emailCode(subject: string) {
+  async function emailCode(subject: string, link: string) {
     const email = await emailTo(guest, subject)
     expect(email.Inline.map((part) => part.ContentType)).toEqual(['image/png'])
     await inbox.goto(`${mailpitUrl}/view/${email.ID}.html`)
-    await expect(inbox.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
+    await expect(inbox.getByRole('link', { name: link })).toHaveAttribute(
       'href',
       new RegExp(`/my-tickets[?]event=${slug}$`),
     )
     return scan(inbox.getByRole('img', { name: /^QR code for ticket/ }))
   }
-  expect(await emailCode('You have a ticket for Tech Summit')).toBe(namedToken)
+  expect(
+    await emailCode('got you a ticket for Tech Summit', 'Sign in with this email address'),
+  ).toBe(namedToken)
   await shot('assignment-email', inbox)
 
   // Signing up with the named address claims the ticket.
@@ -92,7 +94,9 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   const claimedToken = await codeOf(0, 'QR code for ticket 1: General admission, Your ticket')
   expect(claimedToken).not.toBe(namedToken)
   await shot('claimant-code')
-  expect(await emailCode('Your new ticket code for Tech Summit')).toBe(claimedToken)
+  expect(await emailCode('Your new ticket code for Tech Summit', 'View your ticket')).toBe(
+    claimedToken,
+  )
   await shot('claim-email', inbox)
   expect(await messagesTo(guest, 'Tech Summit')).toHaveLength(2)
 })

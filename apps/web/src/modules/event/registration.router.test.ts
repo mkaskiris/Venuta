@@ -213,7 +213,13 @@ describe('Name every ticket', () => {
       expect(message?.subject).toContain('Tech Summit')
       expect(message?.text).toContain('Ada King')
       expect(message?.text).toContain(`${buyer.baseUrl}/my-tickets?event=${org.eventSlug}`)
-      expect(message?.html).not.toContain(joinLink)
+      expect(spaced(message?.text)).toContain(
+        'Sign in with this email address to get the join link.',
+      )
+      expect(message?.text).toContain('Wednesday 20 May 2099, 09:00')
+      expect(message?.text).toContain('help@acme.example')
+      expect(message?.replyTo).toEqual({ email: 'help@acme.example' })
+      expect(JSON.stringify(message)).not.toContain(joinLink)
       expect(message?.attachments).toBeUndefined()
     }
   })
@@ -379,9 +385,17 @@ describe('editing an unclaimed ticket', () => {
     expect(mailer.sent).toHaveLength(1)
     const [message] = sentTo(mailer, guest.email)
     expect(message?.inlineImages).toHaveLength(1)
-    expect(message?.subject).toBe('You have a ticket for Tech Summit')
-    expect(message?.text).toContain('Ada King')
-    expect(message?.text).toContain(`${buyer.baseUrl}/my-tickets?event=${org.eventSlug}`)
+    expect(message?.subject).toBe('Ada King got you a ticket for Tech Summit')
+    const text = spaced(message?.text)
+    expect(text).toContain(
+      "Ada King got it for you. Show this code at the entrance; you don't need an account.",
+    )
+    expect(text).toContain('Wednesday 20 May 2099, 09:00')
+    expect(text).toContain('Megaron')
+    expect(text).toContain('https://www.google.com/maps/search/')
+    expect(text).toContain('help@acme.example')
+    expect(message?.replyTo).toEqual({ email: 'help@acme.example' })
+    expect(text).toContain(`${buyer.baseUrl}/my-tickets?event=${org.eventSlug}`)
   })
 
   it('moves a named ticket to a new address, which alone can claim it', async () => {
@@ -1368,7 +1382,7 @@ describe('event.register', () => {
       expect(additional?.text).toContain('VIP')
       expect(additional?.text).toContain('Unnamed')
       expect(additional?.text).not.toContain('General admission')
-      expect(additional?.text).not.toContain('Cancel your registration')
+      expect(additional?.text).not.toContain('Cancel on your tickets page')
     })
 
     it('goes to the attendee with an .ics file and, for an online Event, the join link', async () => {
@@ -1381,13 +1395,15 @@ describe('event.register', () => {
 
       expect(mailer.sent).toHaveLength(1)
       const [sent] = sentTo(mailer, email)
-      expect(sent?.subject).toBe("You're registered for Tech Summit")
+      expect(sent?.subject).toBe("You're going to Tech Summit")
       expect(sent?.text).toContain(joinLink)
       expect(sent?.html).toContain(joinLink)
       expect(sent?.text).toContain(`http://localhost:3000/my-tickets?event=${org.eventSlug}`)
       expect(sent?.text).toContain('help@acme.example')
       expect(sent?.html).toContain('mailto:help@acme.example')
-      expect(sent?.text).toContain('Cancel your registration on your tickets page')
+      expect(spaced(sent?.text)).toContain('or cancel it on your tickets page')
+      expect(sent?.html).toMatch(new RegExp(`<a href="${joinLink}"(?:(?!</a>)[^])*Join online`))
+      expect(sent?.replyTo).toEqual({ email: 'help@acme.example' })
       expect(sent?.attachments).toEqual([
         {
           filename: `${org.eventSlug}.ics`,
@@ -1467,7 +1483,7 @@ describe('event.cancelRegistration', () => {
     ])
     expect(await registeredCountOf(org.owner, org.id)).toBe(0)
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: false })
-    expect(mailer.sent.map((sent) => sent.subject)).toEqual(["You're registered for Tech Summit"])
+    expect(mailer.sent.map((sent) => sent.subject)).toEqual(["You're going to Tech Summit"])
 
     await register(attendee, org.code)
 

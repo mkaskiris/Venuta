@@ -257,9 +257,11 @@ describe('choosing a paid Ticket Type', () => {
     const messages = sentTo(org.mailer, await emailOf(buyer))
     expect(messages).toHaveLength(1)
     expect(messages[0]?.inlineImages).toHaveLength(3)
-    const text = messages[0]?.text
-    expect(text).toContain('General admission · Your ticket')
-    expect(text?.match(/VIP · Unnamed/g)).toHaveLength(2)
+    const { text, html } = messages[0] ?? {}
+    expect(text?.match(/Acme\s+General admission\s+20 May\s+Wed · 09:00\s+Buyer/g)).toHaveLength(1)
+    expect(text?.match(/Acme\s+VIP\s+20 May\s+Wed · 09:00\s+Unnamed/g)).toHaveLength(2)
+    // Their looks' colours: aurora, then gold for both VIP tickets.
+    expect(html?.match(/#3bcabb|#f1b638/g)?.sort()).toEqual(['#3bcabb', '#f1b638', '#f1b638'])
     expect(text).toContain(`/registrations/${registrationId}/invoice`)
   })
 
@@ -1262,10 +1264,10 @@ describe('the Stripe webhook', () => {
     })
     const [sent, ...more] = sentTo(mailer, await emailOf(buyer))
     expect(more).toEqual([])
-    expect(sent?.subject).toBe("You're registered for Tech Summit")
+    expect(sent?.subject).toBe("You're going to Tech Summit")
     expect(sent?.text).toContain('help@acme.example')
-    expect(sent?.text).toContain('To cancel a paid registration, write to the organizers.')
-    expect(sent?.text).not.toContain('Cancel your registration on your tickets page')
+    expect(sent?.text).toContain('To cancel a paid ticket, write to Acme.')
+    expect(sent?.text).not.toContain('Cancel on your tickets page')
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       registered: true,
       paymentPending: false,

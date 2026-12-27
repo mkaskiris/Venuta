@@ -40,6 +40,7 @@ import {
 } from './order-input.ts'
 import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
 import { eventSlug } from './short-code.ts'
+import type { TicketLook } from './ticket-look.ts'
 import { vatAmountCents } from './vat.ts'
 
 export async function claimTickets(db: Db, personId: string, verifiedEmail: string) {
@@ -306,6 +307,7 @@ async function register(
       line.registrations.map((ticket) => ({
         id: ticket.id,
         ticketType: line.name,
+        look: line.look,
         own: ticket.attendee?.id === buyer.id,
         attendeeName: ticket.attendee?.name ?? null,
         attendeeEmail: ticket.attendee?.email ?? null,
@@ -323,20 +325,21 @@ async function register(
     checkoutUrl: null,
     buyer: { ...shown, id: buyer.id },
     tickets: taken.value.ordered,
-    event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
+    event: { ...event, org: await orgOfEvent(db, event.organizationId) },
   })
 }
 
 export type OrderTicket = {
   id: string
   ticketType: string
+  look: TicketLook
   own: boolean
   attendeeName: string | null
   attendeeEmail: string | null
 }
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
-  supportEmail: string
+  org: Pick<Org, 'name' | 'supportEmail'>
 }
 
 /** Each email change can email an address the Buyer typed, so a ticket allows only a few. */
@@ -521,25 +524,28 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   if (!person || (!inviting && person.email.toLowerCase() !== change.email)) return
   const seat = await registrations.changedTicketForEmail(db, change)
   if (!seat) return
-  const { event, ticketType, attendeeName } = seat
+  const { ticketType, look, attendeeName } = seat
+  const event = toEvent(seat.event)
   const now = new Date()
-  const admits = admitsCheckIns({ ...event, inPerson: event.onlineUrl === null }, now)
-  const onlineInvite =
-    inviting && event.onlineUrl !== null && event.status === 'published' && now < event.endsAt
+  const inPerson = event.location.kind === 'in_person'
+  const admits = admitsCheckIns({ ...event, inPerson }, now)
+  const onlineInvite = inviting && !inPerson && event.status === 'published' && now < event.endsAt
   if (!admits && !onlineInvite) return
   return {
     to: change.email,
     buyer: inviting ? person.name : null,
     questions: inviting ? await openQuestionsOf(db, change) : undefined,
-    event: { ...event, slug: eventSlug(event.title, event.shortCode) },
+    event: { ...event, org: await orgOfEvent(db, change.organizationId) },
     ticket: {
       id: change.id,
       attendeeEmail: change.email,
       attendeeName,
       ticketType,
+      look,
       own: !inviting,
       number: 1,
       token: admits ? change.checkInToken : null,
+      claimed: !inviting,
     },
   }
 }
@@ -885,7 +891,7 @@ export async function findHeldEvent(db: Db, shortCode: string, personId: string)
 }
 
 /**
- * Recheck the recipient after commit. Skip a stale address entirely. A null code still
+ * Recheck the recipient after commit. Skip a stale address entirely. A null `token` still
  * allows the invitation, e.g. for an online Event.
  */
 export async function orderEmailCodes(
@@ -909,13 +915,16 @@ export async function orderEmailCodes(
     const current = (await findPersonsAsShown(db, [recipientId])).get(recipientId)
     if (current?.email.toLowerCase() !== recipient) return undefined
   }
-  const codes = new Map<string, string | null>()
+  const codes = new Map<string, { token: string | null; claimed: boolean }>()
   const now = new Date()
   for (const seat of seats) {
     const ticket = tickets.find((ticket) => ticket.id === seat.id)
     if (ticket?.attendeeEmail !== seat.attendeeEmail) continue
     const admits = admitsCheckIns({ ...seat.event, inPerson: seat.event.onlineUrl === null }, now)
-    codes.set(seat.id, admits ? seat.checkInToken : null)
+    codes.set(seat.id, {
+      token: admits ? seat.checkInToken : null,
+      claimed: seat.personId !== null,
+    })
   }
   return codes
 }

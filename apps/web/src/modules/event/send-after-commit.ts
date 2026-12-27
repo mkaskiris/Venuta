@@ -2,6 +2,7 @@ import {
   changedTicketEmail,
   claimTickets,
   type FailedRecipient,
+  type ImageUrl,
   loggableFailure,
   type Mailer,
   type OrderTicket,
@@ -11,6 +12,7 @@ import {
   type TicketChange,
 } from '@venuta/core'
 import type { Db } from '@venuta/db'
+import { withCoverUrl } from '#/modules/event/event-image-url'
 import type * as registrationEmails from '#/modules/event/registration-email.server'
 
 /**
@@ -42,13 +44,15 @@ export async function sendAfterCommit(
   }
 }
 
+type Delivery = { db: Db; mailer: Mailer; imageUrl: ImageUrl; baseUrl: string }
+
 /**
  * Confirms an Order that became active to its Buyer, and tells each named guest about their
  * ticket. Each seat's code goes only to its holder: a guest's to that guest, the Buyer's own
  * and unnamed ones to the Buyer.
  */
 export async function sendOrderEmails(
-  { db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
+  context: Delivery,
   what: string,
   {
     buyer,
@@ -62,13 +66,14 @@ export async function sendOrderEmails(
     payment?: { invoicedRegistrationId: string | null }
   },
 ) {
+  const { db, mailer, baseUrl } = context
   await sendAfterCommit(what, buyer.id, async (emails) => {
     const codes = await orderEmailCodes(db, event, buyer, tickets, null)
     if (!codes) return
     await mailer.send(
       await emails.registrationEmail({
         to: buyer.email,
-        event,
+        event: withCoverUrl(context, event, 'page'),
         tickets,
         codes,
         paid: !!payment,
@@ -82,12 +87,12 @@ export async function sendOrderEmails(
     if (ticket.own || !email || email === buyer.email.toLowerCase()) continue
     await sendAfterCommit(what, ticket.id, async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
-      const token = codes?.get(ticket.id)
-      if (token === undefined) return
+      const seat = codes?.get(ticket.id)
+      if (!seat) return
       await mailer.send(
         await emails.namedTicketEmail({
           to: email,
-          event,
+          event: withCoverUrl(context, event, 'page'),
           buyer: buyer.name,
           questions: await openQuestionsOf(db, {
             organizationId: event.organizationId,
@@ -95,7 +100,7 @@ export async function sendOrderEmails(
             id: ticket.id,
           }),
           baseUrl,
-          ticket: { ...ticket, number: index + 1, token },
+          ticket: { ...ticket, number: index + 1, ...seat },
         }),
       )
     })
@@ -104,7 +109,7 @@ export async function sendOrderEmails(
 
 /** Links the tickets waiting for the Person's verified email to them, and emails each new code. */
 export async function claimWaitingTickets(
-  context: { db: Db; mailer: Mailer; baseUrl: string },
+  context: Delivery,
   person: { id: string; email: string; emailVerified: boolean },
 ) {
   if (!person.emailVerified) return
@@ -112,12 +117,13 @@ export async function claimWaitingTickets(
   for (const change of changes) await sendChangedTicket(context, change)
 }
 
-export async function sendChangedTicket(
-  { db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
-  change: TicketChange,
-) {
+export async function sendChangedTicket(context: Delivery, change: TicketChange) {
   await sendAfterCommit('Ticket replacement email', change.id, async (emails) => {
-    const delivery = await changedTicketEmail(db, change)
-    if (delivery) await mailer.send(await emails.namedTicketEmail({ ...delivery, baseUrl }))
+    const changed = await changedTicketEmail(context.db, change)
+    if (!changed) return
+    const event = withCoverUrl(context, changed.event, 'page')
+    await context.mailer.send(
+      await emails.namedTicketEmail({ ...changed, event, baseUrl: context.baseUrl }),
+    )
   })
 }

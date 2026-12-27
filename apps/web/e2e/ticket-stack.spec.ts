@@ -96,6 +96,46 @@ test('only the pull moves a hidden ticket to the front, while it fades in and th
   await expect(slotOf(page, 'Press')).toHaveCSS('opacity', '1')
 })
 
+test('a ticket being pulled takes no presses from the controls it passes over', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithFreeTicketTypes(request, { names: ['VIP'] })
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}`)
+
+  const pull = await slotOf(page, 'VIP').evaluate(async (slot) => {
+    const list = document.querySelector('section[aria-label="Tickets"]')
+    slot.querySelector('input')?.click()
+    await new Promise(requestAnimationFrame)
+    const animation = slot
+      .getAnimations()
+      .find((one) => one instanceof CSSAnimation && one.animationName === 'ticket-pull')
+    if (!animation || !list) throw new Error('The ticket is not being pulled')
+    animation.pause()
+    const { left, top, bottom } = list.getBoundingClientRect()
+    let furthest = 0
+    let taken = 0
+    for (let time = 0; time < 680; time += 20) {
+      animation.currentTime = time
+      furthest = Math.max(furthest, slot.getBoundingClientRect().right - left)
+      for (let y = top + 30; y < Math.min(bottom, innerHeight); y += 20)
+        for (let x = left + 10; x < left + 200; x += 10)
+          if (!list.contains(document.elementFromPoint(x, y))) taken++
+    }
+    animation.play()
+    return { furthest, taken }
+  })
+  expect(pull.furthest).toBeGreaterThan(40)
+  expect(pull.taken).toBe(0)
+
+  await expect(stack(page)).not.toHaveAttribute('data-pulling')
+  // Landed, the stack takes presses again.
+  const box = await boxOf(stack(page))
+  await page.mouse.click(box.x + box.width + 6, box.y + 60)
+  await expectChosen(page, 'General admission')
+})
+
 test('the stack and the list work by keyboard', async ({ page, request }) => {
   const slug = await eventWithFreeTicketTypes(request, { names: ['VIP', 'Student'] })
   const shot = screenshots(page)

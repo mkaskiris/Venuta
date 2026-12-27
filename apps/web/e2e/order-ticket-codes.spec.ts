@@ -30,12 +30,12 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
   for (const [address, subject, label] of [
     [
       buyer.email,
-      "You're registered for Tech Summit",
+      "You're going to Tech Summit",
       'QR code for ticket 1: General admission, Your ticket',
     ],
     [
       guest,
-      'You have a ticket for Tech Summit',
+      'got you a ticket for Tech Summit',
       'QR code for ticket 2: General admission, Grace Hopper',
     ],
   ] as const) {
@@ -45,11 +45,12 @@ test('the Buyer and their guest can each scan their own ticket in Mailpit withou
     expect(email.Attachments.map((part) => part.FileName)).toEqual(own ? [`${slug}.ics`] : [])
     expect(email.Inline.map((part) => part.ContentType)).toEqual(['image/png'])
     await page.goto(`${mailpitUrl}/view/${email.ID}.html`)
-    await expect(page.getByRole('link', { name: 'View your tickets' })).toHaveAttribute(
+    const link = own ? 'View your tickets' : 'Sign in with this email address'
+    await expect(page.getByRole('link', { name: link })).toHaveAttribute(
       'href',
       new RegExp(`/my-tickets[?]event=${slug}$`),
     )
-    if (!own) await expect(page.getByText('General admission · Grace Hopper')).toBeVisible()
+    if (!own) await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible()
     const token = await scan(page.getByAltText(label, { exact: true }))
     const seat = viewer.tickets.find((ticket) => ticket.own === own)
     expect(codes.some((item) => item.id === seat?.id && item.checkInToken === token)).toBe(true)
@@ -70,7 +71,7 @@ test('the Buyer can scan a separate code for every unnamed seat in one confirmat
   const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
     code: shortCodeOf(slug),
   })
-  const email = await emailTo(buyer.email, "You're registered for Tech Summit")
+  const email = await emailTo(buyer.email, "You're going to Tech Summit")
   expect(email.Inline.map((part) => part.ContentType)).toEqual([
     'image/png',
     'image/png',

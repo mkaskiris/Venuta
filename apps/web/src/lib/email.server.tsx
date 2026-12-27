@@ -21,6 +21,7 @@ const styles = `
 .was{color:#8d949c!important}
 }
 @media (max-width:480px){.pad{padding:26px 20px!important}}
+@media (max-width:370px){.ticket,.ticket img{width:100%!important;height:auto!important}.date{font-size:36px!important}}
 `
 
 const ink = '#1a2029'
@@ -54,7 +55,7 @@ export function EmailFrame({
       </Head>
       <body className="page" style={{ margin: 0, backgroundColor: page }}>
         <Preview>{preview}</Preview>
-        <Table width="100%">
+        <EmailTable width="100%">
           <td
             className="page glow"
             align="center"
@@ -70,12 +71,12 @@ export function EmailFrame({
                 'radial-gradient(420px 220px at 15% 0,#69d98d59,transparent 70%),radial-gradient(420px 240px at 85% 0,#80adff4d,transparent 70%)',
             }}
           >
-            <Table width="100%" style={{ maxWidth: 560 }}>
+            <EmailTable width="100%" style={{ maxWidth: 560 }}>
               <td data-skip-in-text={true} style={{ padding: '0 8px 18px' }}>
                 <VenutaMark />
               </td>
-            </Table>
-            <Table width="100%" style={{ maxWidth: 560 }}>
+            </EmailTable>
+            <EmailTable width="100%" style={{ maxWidth: 560 }}>
               <td
                 className="card"
                 style={{
@@ -98,13 +99,13 @@ export function EmailFrame({
                     }}
                   />
                 ) : null}
-                <Table width="100%">
+                <EmailTable width="100%">
                   <td className="pad" style={{ padding: '34px 36px' }}>
                     {children}
                   </td>
-                </Table>
+                </EmailTable>
               </td>
-            </Table>
+            </EmailTable>
             <p className="muted" style={{ ...small, margin: '20px 12px 0', fontSize: 13 }}>
               {org ? (
                 <>
@@ -120,7 +121,7 @@ export function EmailFrame({
               )}
             </p>
           </td>
-        </Table>
+        </EmailTable>
       </body>
     </Html>
   )
@@ -144,26 +145,47 @@ export function EmailHeading({ children }: { children: ReactNode }) {
   )
 }
 
-export function EmailText({ children }: { children: ReactNode }) {
+/** `margin` replaces the space around it, as on the parts below. */
+export function EmailText({
+  margin = '0 0 16px',
+  children,
+}: {
+  margin?: string
+  children: ReactNode
+}) {
   return (
-    <p className="fg" style={{ margin: '0 0 16px', fontSize: 16, lineHeight: 1.55, color: ink }}>
+    <p className="fg" style={{ margin, fontSize: 16, lineHeight: 1.55, color: ink }}>
       {children}
     </p>
   )
 }
 
-export function EmailSmallText({ children }: { children: ReactNode }) {
+export function EmailSmallText({
+  margin = '0',
+  children,
+}: {
+  margin?: string
+  children: ReactNode
+}) {
   return (
-    <p className="muted" style={{ ...small, margin: 0 }}>
+    <p className="muted" style={{ ...small, margin }}>
       {children}
     </p>
   )
 }
 
 /** The email's one main action. The plain-text version writes `href` out after the label. */
-export function EmailButton({ href, children }: { href: string; children: string }) {
+export function EmailButton({
+  href,
+  margin = '24px 0',
+  children,
+}: {
+  href: string
+  margin?: string
+  children: string
+}) {
   return (
-    <Table style={{ margin: '24px 0' }}>
+    <EmailTable style={{ margin }}>
       <td
         style={{
           borderRadius: 999,
@@ -178,21 +200,21 @@ export function EmailButton({ href, children }: { href: string; children: string
           {children}
         </Button>
       </td>
-    </Table>
+    </EmailTable>
   )
 }
 
 /** A grey box; `style` sets its padding and text. */
 export function EmailBox({ style, children }: { style: CSSProperties; children: ReactNode }) {
   return (
-    <Table width="100%" style={{ margin: '22px 0' }}>
+    <EmailTable width="100%" style={{ margin: '22px 0' }}>
       <td
         className="box fg"
         style={{ backgroundColor: '#eef2f7', borderRadius: 14, color: ink, ...style }}
       >
         {children}
       </td>
-    </Table>
+    </EmailTable>
   )
 }
 
@@ -200,14 +222,14 @@ export function EmailBox({ style, children }: { style: CSSProperties; children: 
 export function EmailRow({ label, children }: { label: string; children: ReactNode }) {
   const cell = { padding: '14px 0', borderTop: '1px solid #e6e9ed', lineHeight: 1.5 }
   return (
-    <Table width="100%">
+    <EmailTable width="100%">
       <td className="muted line" valign="top" style={{ ...small, ...cell, width: 76 }}>
         {label}
       </td>
       <td className="fg line" style={{ ...cell, fontSize: 15, fontWeight: 700, color: ink }}>
         {children}
       </td>
-    </Table>
+    </EmailTable>
   )
 }
 
@@ -236,7 +258,7 @@ export function EmailLink({ href, children }: { href: string; children: ReactNod
 
 function VenutaMark() {
   return (
-    <Table>
+    <EmailTable>
       <td
         style={{
           width: 24,
@@ -262,22 +284,28 @@ function VenutaMark() {
       >
         venuta
       </td>
-    </Table>
+    </EmailTable>
   )
 }
 
 /** A one-row table for layout; `children` are its cells. */
-function Table({
+export function EmailTable({
+  className,
+  align,
   width,
   style,
   children,
 }: {
+  className?: string
+  align?: 'center'
   width?: string
   style?: CSSProperties
   children: ReactNode
 }) {
   return (
     <table
+      className={className}
+      align={align}
       role="presentation"
       cellPadding={0}
       cellSpacing={0}

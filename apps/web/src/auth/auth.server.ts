@@ -4,6 +4,7 @@
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
 import {
   createProfile,
+  type ImageUrl,
   type Mailer,
   orgName,
   orgNameLimits,
@@ -36,6 +37,7 @@ const codeHistoryKey = (email: string) => `sign-in-code-history:${email.toLowerC
 export interface CreateAuthOptions {
   db: Db
   mailer: Mailer
+  imageUrl: ImageUrl
   baseUrl: string
   secret: string
 }
@@ -44,7 +46,7 @@ export interface CreateAuthOptions {
  * Better Auth's user is our Person (table `person`). If creating its Profile fails, the error is
  * logged and the Person is still signed in; `getOrCreateProfile` creates it on first read.
  */
-export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
+export function createAuth({ db, mailer, imageUrl, baseUrl, secret }: CreateAuthOptions) {
   async function recentSends(identifier: string): Promise<number> {
     const { adapter } = await auth.$context
     return adapter.count({
@@ -106,7 +108,7 @@ export function createAuth({ db, mailer, baseUrl, secret }: CreateAuthOptions) {
           after: async (session) => {
             const { internalAdapter } = await auth.$context
             const person = await internalAdapter.findUserById(session.userId)
-            if (person) await claimWaitingTickets({ db, mailer, baseUrl }, person)
+            if (person) await claimWaitingTickets({ db, mailer, imageUrl, baseUrl }, person)
           },
         },
       },

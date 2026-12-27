@@ -23,6 +23,7 @@ import { codeFor, emailTo } from './mailpit'
 import { choose } from './menu'
 import { gotoHydrated, holdRequest, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
+import { inStack, qrCode } from './stack'
 import { deliverCheckoutCompleted, deliverEvent, refundInStripe } from './stripe'
 
 // Stripe's card form is an Elements iframe on its hosted page.
@@ -184,7 +185,7 @@ test('a guest buys three paid tickets with an emailed code and one Stripe Checko
   ])
   await tickets.locator('ol').scrollIntoViewIfNeeded()
   await shot('registered')
-  const confirmation = await emailTo(email, "You're registered for Tech Summit")
+  const confirmation = await emailTo(email, "You're going to Tech Summit")
   expect(confirmation.Text.match(/VIP/g)).toHaveLength(3)
 })
 
@@ -231,7 +232,7 @@ test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout 
   await expect(acceptTerms).toHaveCount(0)
   await shot('registered')
 
-  const email = await emailTo(buyer.email, "You're registered for Tech Summit")
+  const email = await emailTo(buyer.email, "You're going to Tech Summit")
   expect(email.Text).toContain(supportEmail)
 })
 
@@ -404,7 +405,7 @@ async function expectPaidInvoice(page: Page) {
 
 /** The invoice address in the confirmation email to `email`. */
 async function invoiceLinkInEmailTo(email: string) {
-  const { Text } = await emailTo(email, "You're registered for Tech Summit")
+  const { Text } = await emailTo(email, "You're going to Tech Summit")
   const link = Text.match(/https?:\/\/\S+\/registrations\/[^/\s]+\/invoice/)?.[0]
   if (!link) throw new Error('No invoice link')
   return link
@@ -847,3 +848,27 @@ for (const [answer, day] of [
     await expect(page.getByRole('heading', { name: 'Design Assembly' })).toBeVisible()
   })
 }
+
+test('opening an Event whose Checkout expired since the list loaded leaves the other ticket pressable', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  const other = await publishedEvent(request, { title: 'Design Assembly' })
+  const buyer = await signInPage(page, 'Ada King')
+  const { accountId, checkoutId } = await arrangePendingCheckout(buyer, slug, 12100)
+  await register(buyer, other)
+  await gotoHydrated(page, `/my-tickets?event=${other}`)
+  // So the ticket is gone before it lands.
+  await page.addStyleTag({
+    content: '.ticket-slot[data-pulled] { animation-duration: 60s !important }',
+  })
+  await expect(inStack(page, 'Tech Summit')).toBeVisible()
+  await deliverEvent(request, 'checkout.session.expired', accountId, { id: checkoutId })
+  await inStack(page, 'Tech Summit').press('Space')
+  await expect(page.getByText('This account has no tickets for this Event.')).toBeVisible()
+  await expect(inStack(page, 'Tech Summit')).toHaveCount(0)
+
+  await inStack(page, 'Design Assembly').click({ timeout: 5_000 })
+  await expect(qrCode(page)).toBeVisible()
+})

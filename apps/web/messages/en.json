@@ -99,7 +99,7 @@
   "org_slug_invalid": "Use 3 to 48 lowercase letters, digits and single hyphens.",
   "org_slug_taken": "That URL is taken. Try another.",
   "org_support_email": "Support email",
-  "org_support_email_hint": "Attendees write here for help. They see it with their registration and in their confirmation email.",
+  "org_support_email_hint": "Attendees write here for help. They see it with their registration and in your emails, and their replies to those go here.",
   "org_support_email_invalid": "Enter an email address.",
   "org_support_email_missing": "Add an email address",
   "org_terms_url": "Terms URL (optional)",
@@ -459,26 +459,7 @@
   "my_tickets_directions": "Directions",
   "my_tickets_add_to_calendar": "Add to calendar",
   "my_tickets_loading": "Loading your tickets…",
-  "replacement_ticket_subject": "Your new ticket code for {title}",
-  "replacement_ticket_intro": "Show this new code at the entrance to {title}. Earlier codes for this ticket no longer work.",
-  "named_ticket_subject": "You have a ticket for {title}",
-  "named_ticket_code_intro": "{buyer} bought you a ticket for {title}. Show this code at the entrance. You don’t need to sign in.",
-  "named_ticket_claim_hint": "If you claim this ticket by signing in with this email address, use the new code we email you or show on your tickets page.",
-  "named_ticket_intro": "{buyer} bought you a ticket for {title}. Sign in with this email address to claim your ticket.",
-  "named_ticket_questions": "The organizer has a few questions for you.",
-  "named_ticket_questions_until": "The organizer has a few questions for you. You can answer until the end of {day}.",
-  "named_ticket_answer": "Answer them on your tickets page",
-  "registration_order_subject": "Your tickets for {title}",
-  "registration_email_subject": "You're registered for {title}",
-  "registration_email_intro": "You're registered for {title}.",
-  "registration_email_when": "When: {time}",
-  "registration_email_where": "Where: {place}",
-  "registration_email_join": "Join online:",
   "registration_email_view": "View the Event",
-  "registration_email_calendar": "The attached calendar file adds the Event to your calendar.",
-  "registration_email_cancel": "Can't make it? Cancel your registration on your tickets page.",
-  "registration_email_invoice": "Your invoice:",
-  "registration_email_support": "Questions? Write to the organizers at",
   "registration_not_active_error": "This ticket was already cancelled, or its payment hasn't gone through yet.",
   "registration_paid_error": "A paid registration can only be cancelled by the organizers.",
   "registration_paid_cancel": "To cancel a paid registration, write to the organizers.",
@@ -826,6 +807,55 @@
   "event_email_online": "Online",
   "event_email_directions": "Get directions",
   "event_email_was": "Was: {before}",
+  "ticket_email_preview": "{time} at {place}. {inside}",
+  "ticket_email_preview_online": "{time}, online. {inside}",
+  "ticket_email_inside": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Your ticket is inside.",
+        "countPlural=other": "Your tickets are inside."
+      }
+    }
+  ],
+  "ticket_email_join_inside": "Your join link is inside.",
+  "order_email_title": "You're going to {title}",
+  "order_email_title_guests": "Your tickets for {title}",
+  "order_email_codes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Show this code at the entrance.",
+        "countPlural=other": "Show these codes at the entrance, one for each person."
+      }
+    }
+  ],
+  "order_email_guests": "Each of your guests gets their own ticket by email.",
+  "order_email_join_intro": "Join from the link below when it starts.",
+  "order_email_join": "Join online",
+  "order_email_invoice": "Invoice",
+  "order_email_invoice_view": "View your invoice",
+  "order_email_calendar": "The attached calendar file adds the event to your calendar.",
+  "order_email_cancel": "Can't make it? Cancel on your tickets page, so someone else can come.",
+  "order_email_cancel_online": "{#link}View your ticket{/link} or cancel it on your tickets page.",
+  "order_email_cancel_paid": "To cancel a paid ticket, write to {org}.",
+  "named_ticket_email_subject": "{buyer} got you a ticket for {title}",
+  "named_ticket_email_title": "You have a ticket for {title}",
+  "named_ticket_email_intro": "{buyer} got it for you.",
+  "named_ticket_email_intro_code": "{buyer} got it for you. Show this code at the entrance; you don't need an account.",
+  "named_ticket_email_intro_online": "{buyer} got it for you. Sign in with this email address to get the join link.",
+  "named_ticket_email_join": "Get the join link",
+  "named_ticket_email_join_inside": "Sign in to get the join link.",
+  "named_ticket_email_questions": "{org} has questions for you",
+  "named_ticket_email_questions_until": "Answer by the end of {day}.",
+  "named_ticket_email_answer": "Answer the questions",
+  "named_ticket_email_claim": "Want it on your tickets page? {#link}Sign in with this email address{/link}. You'll get a new code, and this one stops working.",
+  "new_code_email_subject": "Your new ticket code for {title}",
+  "new_code_email_title": "Here is your new code",
+  "new_code_email_intro": "Show this one at the entrance to {title}. Earlier codes for this ticket no longer work.",
+  "new_code_email_preview": "Your earlier code no longer works.",
   "event_changed_email_subject": [
     {
       "match": {

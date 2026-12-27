@@ -99,6 +99,9 @@ describe('ticket codes in Order emails', () => {
       attending ? [expect.stringMatching(/VIP, Your ticket$/)] : [],
     )
     expect(labelsIn(sentTo(mailer, grace.email)[0])).toEqual([expect.stringMatching(/VIP, Grace$/)])
+    // Hers is claimed already, so signing in won't replace its code.
+    expect(sentTo(mailer, grace.email)[0]?.text).not.toContain('this one stops working')
+    expect(sentTo(mailer, 'lin@example.com')[0]?.text).toContain('this one stops working')
     expect(labelsIn(sentTo(mailer, 'lin@example.com')[0])).toEqual([
       expect.stringMatching(/VIP, Lin$/),
     ])
@@ -125,7 +128,7 @@ describe('ticket codes in Order emails', () => {
       .where(eq(schema.person.id, registered.buyer.id))
     const mailer = new InMemoryMailer()
 
-    await sendOrderEmails({ db, mailer, baseUrl: buyer.baseUrl }, 'Registration email', registered)
+    await sendOrderEmails({ ...buyer, db, mailer }, 'Registration email', registered)
 
     expect(mailer.sent).toHaveLength(0)
   })
@@ -209,7 +212,7 @@ describe('ticket codes in Order emails', () => {
     if (!edit?.ok || !edit.value.change) throw new Error('Missing assignment')
     const [claim] = await claimTickets(db, guest.id, guest.email)
     if (!claim) throw new Error('Missing claim')
-    const delivery = { db, mailer: new InMemoryMailer(), baseUrl: org.owner.baseUrl }
+    const delivery = { ...org.owner, db, mailer: new InMemoryMailer() }
     await sendChangedTicket(delivery, edit.value.change)
     await db
       .update(schema.person)

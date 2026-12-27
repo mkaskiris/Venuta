@@ -371,7 +371,7 @@ type RegisterState = {
   existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
   types: Pick<
     typeof ticketType.$inferSelect,
-    'id' | 'name' | 'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
+    'id' | 'name' | 'look' | 'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
   >[]
 }
 
@@ -406,6 +406,7 @@ export async function findRegisterState(
     .select({
       id: ticketType.id,
       name: ticketType.name,
+      look: ticketType.look,
       priceCents: ticketType.priceCents,
       vatRateBp: ticketType.vatRateBp,
       capacity: ticketType.capacity,
@@ -889,6 +890,17 @@ export function ticketsForEmail(
     )
 }
 
+const emailedEventFields = {
+  ...codeFields.event,
+  title: event.title,
+  shortCode: event.shortCode,
+  startsAt: event.startsAt,
+  timeZone: event.timeZone,
+  venueName: event.venueName,
+  venueAddress: event.venueAddress,
+  coverKey: event.coverKey,
+} as const
+
 /** Match the exact holder change, even if the address has since changed away and back. */
 export async function changedTicketForEmail(
   db: Db,
@@ -899,23 +911,18 @@ export async function changedTicketForEmail(
 ): Promise<
   | {
       ticketType: string
+      look: typeof ticketType.$inferSelect.look
       attendeeName: string | null
-      event: Pick<typeof event.$inferSelect, 'title' | 'shortCode' | 'startsAt' | 'timeZone'> &
-        TicketCodeRow['event']
+      event: RowOf<typeof emailedEventFields>
     }
   | undefined
 > {
   const [seat] = await db
     .select({
       ticketType: ticketType.name,
+      look: ticketType.look,
       attendeeName: registration.attendeeName,
-      event: {
-        ...codeFields.event,
-        title: event.title,
-        shortCode: event.shortCode,
-        startsAt: event.startsAt,
-        timeZone: event.timeZone,
-      },
+      event: emailedEventFields,
     })
     .from(registration)
     .innerJoin(event, joinItsEvent)

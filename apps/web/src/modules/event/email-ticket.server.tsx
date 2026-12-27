@@ -1,0 +1,149 @@
+import type { OrderTicket, RegisteredEvent } from '@venuta/core'
+import { Img } from 'react-email'
+import { EmailTable } from '#/lib/email.server'
+import { ticketLookColors } from '#/modules/event/ticket-look-colors'
+import { clockOf } from '#/modules/event/when-and-where.server'
+import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
+
+/** The same in light and dark, so nothing on the ticket but its notches has a class dark recolours. */
+const ink = '#090f1c'
+const caption = {
+  fontSize: 11,
+  fontWeight: 700,
+  letterSpacing: '.08em',
+  textTransform: 'uppercase',
+  color: ink,
+} as const
+
+/** The most characters of the Org's and the Ticket Type's name that fit on one line together. */
+const maxOnOneLine = 26
+
+/** The ticket in its Ticket Type's look, with its QR code or, without a `code`, a larger date. */
+export function EmailTicket({
+  ticket,
+  event,
+  code,
+}: {
+  ticket: OrderTicket
+  event: Pick<RegisteredEvent, 'startsAt' | 'timeZone' | 'org'>
+  code: { src: string; label: string } | undefined
+}) {
+  const { startsAt, timeZone, org } = event
+  const { flat, gradient } = ticketLookColors[ticket.look]
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    startsAt.toLocaleString(getLocale(), { ...options, timeZone })
+  const oneLine = org.name.length + ticket.ticketType.length <= maxOnOneLine
+  return (
+    <EmailTable
+      className="ticket"
+      align="center"
+      width="280"
+      style={{ width: 280, margin: '20px auto 28px' }}
+    >
+      <td
+        style={{
+          borderRadius: 18,
+          backgroundColor: flat,
+          backgroundImage: gradient,
+        }}
+      >
+        {oneLine ? (
+          <EmailTable width="100%">
+            <td style={{ ...caption, padding: '18px 0 12px 20px' }}>{org.name}</td>
+            <td align="right" style={{ ...caption, padding: '18px 20px 12px 8px' }}>
+              {ticket.ticketType}
+            </td>
+          </EmailTable>
+        ) : (
+          <EmailTable width="100%">
+            <td style={{ ...caption, padding: '18px 20px 12px', lineHeight: 1.5 }}>
+              {org.name}
+              <br />
+              {ticket.ticketType}
+            </td>
+          </EmailTable>
+        )}
+        {code ? (
+          <EmailTable width="100%">
+            <td align="center" style={{ padding: '0 20px' }}>
+              <Img
+                src={code.src}
+                alt={code.label}
+                width={240}
+                height={240}
+                style={{ display: 'block', borderRadius: 10, color: ink }}
+              />
+            </td>
+          </EmailTable>
+        ) : null}
+        <EmailTable width="100%">
+          <td
+            className={code ? undefined : 'date'}
+            style={{
+              padding: code ? '14px 0 8px 20px' : '4px 0 8px 20px',
+              fontSize: code ? 26 : 44,
+              lineHeight: 1,
+              fontWeight: 800,
+              letterSpacing: '-.02em',
+              textTransform: 'uppercase',
+              whiteSpace: 'nowrap',
+              color: ink,
+            }}
+          >
+            {part({ day: 'numeric' })} {part({ month: 'short' })}
+          </td>
+          <td
+            align="right"
+            valign="bottom"
+            style={{ ...caption, padding: '0 20px 10px 8px', whiteSpace: 'nowrap' }}
+          >
+            {part({ weekday: 'short' })} · {clockOf(startsAt, timeZone)}
+          </td>
+        </EmailTable>
+        <EmailTable width="100%">
+          <Notch side="left" />
+          <td data-skip-in-text={true} style={{ fontSize: 0, lineHeight: 0 }}>
+            <EmailTable width="100%">
+              <td style={{ borderTop: '2px dashed #46787c', height: 0 }}>&nbsp;</td>
+            </EmailTable>
+          </td>
+          <Notch side="right" />
+        </EmailTable>
+        <EmailTable width="100%">
+          <td
+            style={{
+              padding: '8px 20px 18px',
+              fontSize: 16,
+              fontWeight: 700,
+              lineHeight: 1.3,
+              color: ink,
+            }}
+          >
+            {ticket.attendeeName ?? (ticket.own ? m.registration_yours() : m.attendees_unnamed())}
+          </td>
+        </EmailTable>
+      </td>
+    </EmailTable>
+  )
+}
+
+/** A rounded cell in the card's colour, as mail apps ignore masks. */
+function Notch({ side }: { side: 'left' | 'right' }) {
+  return (
+    <td
+      className="card"
+      data-skip-in-text={true}
+      style={{
+        width: 11,
+        height: 22,
+        fontSize: 0,
+        lineHeight: 0,
+        backgroundColor: '#ffffff',
+        borderRadius: side === 'left' ? '0 11px 11px 0' : '11px 0 0 11px',
+      }}
+    >
+      &nbsp;
+    </td>
+  )
+}
