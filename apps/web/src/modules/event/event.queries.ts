@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { PromoCode, Question, Session, TicketType } from '@venuta/core'
 import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
-import { paging } from '#/lib/paging'
+import { paging, updateItems } from '#/lib/paging'
 import { restartFetch } from '#/lib/restart-fetch'
 import { type client, orpc } from '#/orpc/client'
 
@@ -65,14 +65,7 @@ export function cachePromoCodes(
   update: (promoCodes: PromoCode[]) => PromoCode[],
 ) {
   const { queryKey } = promoCodesQuery(orgSlug, code)
-  queryClient.setQueryData(
-    queryKey,
-    (cached) =>
-      cached && {
-        ...cached,
-        pages: cached.pages.map((page) => ({ ...page, items: update(page.items) })),
-      },
-  )
+  queryClient.setQueryData(queryKey, (cached) => updateItems(cached, update))
   restartFetch(queryClient, queryKey)
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
 }
