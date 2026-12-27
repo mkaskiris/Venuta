@@ -4,7 +4,7 @@
 // for tests tagged `@motion`. Files go to the draft release `pr-evidence`; nothing is committed.
 // Usage: node .claude/skills/venuta-mode/scripts/pr-evidence.mjs <spec> <slug>
 //          [--grep <regex>] [--base <ref>] [--no-before] [--dry-run]
-// <spec>: Playwright spec path from the repo root. --grep: only the tests the PR changes.
+// <spec>: Playwright spec path from the repo root or apps/web/e2e. --grep: only the tests the PR changes.
 // --base (default origin/main): the "before" app, run from a temporary worktree on the app port,
 // against its own database `<DATABASE_URL's database>_before`, migrated from the base and dropped after.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -55,8 +55,8 @@ const run = (cmd, a, opts = {}) =>
 const git = (a, opts) => run('git', a, opts).trim()
 
 const root = git(['rev-parse', '--show-toplevel'])
-const specPath = resolve(root, spec)
-if (!existsSync(specPath)) {
+const specPath = [resolve(root, spec), resolve(root, 'apps/web/e2e', spec)].find(existsSync)
+if (!specPath) {
   console.error(`spec not found: ${spec}`)
   process.exit(2)
 }
