@@ -54,8 +54,8 @@ export function useTicketStack<T extends StackTicket>(
     chosen,
     /** The ticket on its way to the front. */
     pulled,
-    /** Whether that ticket still moves; its shine plays on after. */
-    pulling,
+    /** Whether that ticket still moves; its shine plays on after. One that was dropped never lands. */
+    pulling: pulling && tickets.some(({ id }) => id === pulled),
     /** The front ticket while it bounces. */
     bumped,
     choose,
