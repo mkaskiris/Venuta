@@ -160,7 +160,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     'PROMO_CODE_ENDED',
     'PROMO_CODE_NOT_STARTED',
     'PROMO_CODE_USED_UP',
-  ].some((code) => isCode(register.error, code))
+  ].some((code) => isCode(register.error, code) || isCode(startAgain.error, code))
   // Refusals that change the prices or that only another choice of tickets settles.
   const refusedChoice =
     repriced.length > 0 ||

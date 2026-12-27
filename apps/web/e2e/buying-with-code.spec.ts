@@ -6,6 +6,7 @@ import {
   arrangePendingCheckout,
   endPromoCode,
   register,
+  setRegistrations,
   signedInPerson,
   signInPage,
   summit,
@@ -48,6 +49,8 @@ async function typeCode(page: Page, code: string) {
 
 const free = { kind: 'percentage', bp: 10_000 } as const
 const fifthOff = { kind: 'percentage', bp: 2000 } as const
+
+const usedUp = 'GUEST has been used up. Tickets are at the normal price.'
 
 test('a visitor opens the link of a 100% code and registers without a payment page, and an owner sees the ticket', async ({
   page,
@@ -102,14 +105,91 @@ test('a Buyer whose code ran out while choosing is told so, and sees the full pr
   await register(await signedInPerson(request, 'Grace Hopper'), slug, 1, [], false, 'GUEST')
 
   await button(page, 'Register').click()
-  await expect(page.getByRole('alert')).toHaveText(
-    'GUEST has been used up. Tickets are at the normal price.',
-  )
+  await expect(page.getByRole('alert')).toHaveText(usedUp)
   await expect(row(page, 'Standard')).toContainText('€35.00')
   await expect(row(page, 'Standard').locator('s')).toHaveCount(0)
   await expect(panel(page).getByRole('status')).toHaveText('1 ticket, €35.00')
   await expect(page.getByRole('checkbox', { name: /terms/ })).toBeVisible()
   await shot('code-used-up')
+})
+
+test("a Buyer who takes a code's last place sees they're registered, not that the code is used up", async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request)
+  await addPromoCode(owner, org, slug, { code: 'GUEST', discount: free, maxTickets: 1 })
+  // The page asks for a code only while one works.
+  await addPromoCode(owner, org, slug, { code: 'EARLY', discount: fifthOff })
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=GUEST`)
+  await chooseTickets(page, 'Standard', 1)
+  await button(page, 'Register').click()
+
+  const registered = panel(page).getByText("You're registered")
+  await expect(registered).toBeVisible()
+  await expect(panel(page).getByText(usedUp)).toHaveCount(0)
+  await shot('registered-with-the-last-place')
+
+  await gotoHydrated(page, page.url())
+  await expect(registered).toBeVisible()
+  await expect(panel(page).getByText(usedUp)).toHaveCount(0)
+
+  await typeCode(page, 'guest')
+  await expect(page.getByRole('alert')).toHaveText(usedUp)
+  await shot('typed-again')
+})
+
+test('a visitor without a ticket who opens the link of a used-up code is told so', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'GUEST', discount: free, maxTickets: 1 })
+  await register(await signedInPerson(request, 'Grace Hopper'), slug, 1, [], false, 'GUEST')
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=GUEST`)
+
+  await expect(panel(page).getByText(usedUp)).toBeVisible()
+  await shot('used-up-link')
+})
+
+test('a Buyer whose code ran out before they pay again is told so once', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'EARLY', discount: fifthOff, maxTickets: 1 })
+  const buyer = await signInPage(page, 'Ada King')
+  await arrangePendingCheckout(buyer, slug, 2800)
+  await register(await signedInPerson(request, 'Grace Hopper'), slug, 1, [], false, 'EARLY')
+  // The server refuses only when Stripe expires the Checkout first and another Buyer takes its place.
+  await page.route('**/api/rpc/event/startCheckoutAgain', async (route) => {
+    await setRegistrations(buyer, slug, { status: 'cancelled', priceCents: 2800 })
+    await route.fulfill({
+      status: 409,
+      json: {
+        json: {
+          defined: true,
+          code: 'PROMO_CODE_USED_UP',
+          status: 409,
+          message: 'EARLY has been used up. Tickets are at the normal price.',
+        },
+      },
+    })
+  })
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=EARLY`)
+
+  await button(page, 'Pay again').click()
+  await expect(page.getByRole('alert')).toHaveText(
+    'EARLY has been used up. Tickets are at the normal price.',
+  )
+  await expect(button(page, 'Pay again')).toHaveCount(0)
+  await expect(panel(page).getByText('EARLY has been used up.')).toHaveCount(1)
+  await shot('pay-again-refused')
 })
 
 test('a visitor types a code in lower case, sees the old and new prices, and removes it again', async ({
