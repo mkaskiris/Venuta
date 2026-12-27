@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 export const mailpitUrl = process.env.MAILPIT_URL ?? 'http://localhost:8025'
 
@@ -39,6 +39,12 @@ export async function emailTo(to: string, subject?: string) {
     Attachments: MailpitPart[]
     Inline: MailpitPart[]
   }
+}
+
+/** Shows the latest email to `to`, as Mailpit renders it; see `emailTo`. */
+export async function openEmailTo(page: Page, to: string, subject?: string) {
+  const { ID } = await emailTo(to, subject)
+  await page.goto(`${mailpitUrl}/view/${ID}.html`)
 }
 
 /** The first link in the text of the latest email to `to`; see `emailTo`. */

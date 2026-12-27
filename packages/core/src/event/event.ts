@@ -217,7 +217,7 @@ async function ticketRecipients(db: Db, holders: TicketHolder[]) {
     if (!to) continue
     const previous = recipients.get(to.email)
     const paid = holder.priceCents > 0 || previous?.paid === true
-    recipients.set(to.email, { ...(previous?.hasTickets ? previous : to), paid })
+    recipients.set(to.email, { ...(previous ?? to), paid })
   }
   return [...recipients.values()]
 }
@@ -235,7 +235,6 @@ export function recipientOf(
   return {
     id: attendeeEmail ? (personId ?? id) : buyerId,
     email,
-    hasTickets: !attendeeEmail || personId !== null,
   }
 }
 

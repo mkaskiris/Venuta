@@ -426,8 +426,8 @@ test('a Buyer cancels one ticket of their Order, which emails its Attendee, and 
   await expect(tickets.getByRole('button', { name: /QR code/ })).toHaveCount(1)
   await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
   await shot('cancelled')
-  const email = await emailTo(guest, 'Your registration for Tech Summit was cancelled')
-  expect(email.Text).toContain('Ada King cancelled your ticket for Tech Summit.')
+  const email = await emailTo(guest, 'Your ticket for Tech Summit was cancelled')
+  expect(email.Text).toContain('Ada King cancelled your ticket for Tech Summit')
 })
 
 test('a Buyer sees a checked-in ticket locked, with the rest of the Order editable', async ({

@@ -640,8 +640,8 @@ test('an owner who cancels an Event sees which paid Orders still need a refund',
   await refundedCell.scrollIntoViewIfNeeded()
   await shot('needs-refund')
 
-  const email = await emailTo(unrefunded.email, 'Tech Summit was cancelled')
-  expect(email.Text).toContain('The organizer handles refunds')
+  const email = await emailTo(unrefunded.email, 'Tech Summit is cancelled')
+  expect(email.Text).toContain('handles refunds')
 })
 
 test('an owner who refunds an invoiced payment is reminded to check for a credit note, linked to the invoice', async ({

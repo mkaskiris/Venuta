@@ -77,6 +77,11 @@ async function registeredCountOf(context: ORPCContext, eventId: string) {
   return ticket?.count
 }
 
+/** `text` with every run of white space, such as a line wrap, as one space. */
+function spaced(text: string | undefined) {
+  return text?.replace(/\s+/g, ' ')
+}
+
 /** An Org's Published Event with Ada and Bob registered, and Carol's cancelled Registration. */
 async function withAttendees(input: PublishedEventInput = {}) {
   const org = await orgWithPublishedEvent(input)
@@ -1642,11 +1647,12 @@ describe('cancelling one ticket of an Order', () => {
     )
     if (emailed) {
       const [message] = bea.mailer.sent
-      expect(message?.subject).toBe('Your registration for Tech Summit was cancelled')
-      expect(message?.text).toContain('Bea cancelled your ticket for Tech Summit.')
-      expect(message?.text).not.toContain('organizers')
-      const path = other === 'claimed' ? '/my-tickets?event=' : '/events/'
-      expect(message?.text).toContain(`${path}${org.eventSlug}`)
+      expect(message?.subject).toBe('Your ticket for Tech Summit was cancelled')
+      const text = spaced(message?.text)
+      expect(text).toContain('Bea cancelled your ticket for Tech Summit, which is on')
+      expect(text).toContain('Was this a mistake? Ask Bea, or see')
+      expect(text).not.toContain('Acme cancelled')
+      expect(text).toContain(`http://localhost:3000/events/${org.eventSlug}`)
     }
   })
 
@@ -1700,7 +1706,7 @@ describe('cancelling one ticket of an Order', () => {
   it.each([
     'owner',
     'admin',
-  ] as const)('lets an %s cancel one paid ticket of the Order, telling its attendee the organizers did', async (caller) => {
+  ] as const)('lets an %s cancel one paid ticket of the Order, telling its attendee the Org did', async (caller) => {
     const { org, holder, own, theirs } = await beasOrder('claimed', { paid: true })
     const context = await contextOf(caller, org)
     const mailer = new InMemoryMailer()
@@ -1718,8 +1724,10 @@ describe('cancelling one ticket of an Order', () => {
     const [message] = mailer.sent
     expect(mailer.sent).toHaveLength(1)
     expect(message?.to).toEqual([{ email: await emailOf(holder ?? org.owner) }])
-    expect(message?.text).toContain('The organizers of Tech Summit cancelled your registration.')
-    expect(message?.text).toContain('The organizer handles refunds')
+    expect(spaced(message?.text)).toContain('Acme cancelled your ticket for Tech Summit')
+    expect(spaced(message?.text)).toContain(
+      'Paid for it? Acme handles refunds. Write to them at help@acme.example.',
+    )
   })
 
   it('lets the Buyer cancel the free ticket of a mixed Order and refuses the paid one', async () => {
@@ -1973,15 +1981,33 @@ describe('event.cancelAttendeeRegistration', () => {
     expect(listed.items).toMatchObject([{ status: 'cancelled' }])
     expect(org.mailer.sent).toHaveLength(1)
     const [sent] = sentTo(org.mailer, email)
-    expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
-    expect(sent?.text).toContain('May 20, 2099')
-    expect(sent?.text).toContain(`http://localhost:3000/my-tickets?event=${org.eventSlug}`)
-    expect(sent?.html).toContain(`http://localhost:3000/my-tickets?event=${org.eventSlug}`)
-    expect(sent?.text).not.toContain('refund')
+    expect(sent?.subject).toBe('Your ticket for Tech Summit was cancelled')
+    expect(sent?.replyTo).toEqual({ email: 'help@acme.example' })
+    const text = spaced(sent?.text)
+    expect(text).toContain(
+      'Acme cancelled your ticket for Tech Summit, which is on Wednesday 20 May 2099. Its code no longer works at the entrance.',
+    )
+    expect(text).toContain('Reply to this email or write to help@acme.example.')
+    expect(text).toContain('Sent by Venuta for Acme.')
+    for (const body of [sent?.text, sent?.html]) {
+      expect(body).toContain(`http://localhost:3000/events/${org.eventSlug}`)
+      expect(body).not.toMatch(/refund|paid/i)
+    }
 
     await register(attendee, org.code)
 
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+  })
+
+  it("says nothing of a code when an online Event's ticket is cancelled", async () => {
+    const { org, registrationId } = await withAttendee({
+      location: { kind: 'online', url: joinLink },
+    })
+
+    await cancelAttendee(org.owner, org, registrationId)
+
+    expect(org.mailer.sent[0]?.text).toContain('cancelled your ticket')
+    expect(org.mailer.sent[0]?.html).not.toMatch(/code|entrance/)
   })
 
   it.each([
@@ -2618,9 +2644,14 @@ describe('event.cancel', () => {
     )
     expect(sentTo(org.mailer, carolEmail ?? '')).toEqual([])
     const [sent] = sentTo(org.mailer, adaEmail ?? '')
-    expect(sent?.subject).toBe('Tech Summit was cancelled')
-    expect(sent?.text).toContain('May 20, 2099')
-    expect(sent?.text).toContain(`http://localhost:3000/my-tickets?event=${org.eventSlug}`)
+    expect(sent?.subject).toBe('Tech Summit is cancelled')
+    expect(sent?.replyTo).toEqual({ email: 'help@acme.example' })
+    const text = spaced(sent?.text)
+    expect(text).toContain(
+      "Acme cancelled it, so it won't take place on Wednesday 20 May 2099. Your ticket is cancelled too.",
+    )
+    expect(text).toContain('Reply to this email or write to help@acme.example.')
+    expect(text).toContain('Sent by Venuta for Acme.')
     expect(await call(event.nextTicket, undefined, { context: ada })).toBeNull()
     expect((await viewOf(ada, org.code)).viewer).toMatchObject({ registered: false })
   })
@@ -2765,11 +2796,6 @@ describe('event.update with Registrations', () => {
     )
   }
 
-  /** `text` with every run of white space as one space, as toLocaleString puts narrow ones in times. */
-  function spaced(text: string | undefined) {
-    return text?.replace(/\s+/g, ' ')
-  }
-
   const online = { kind: 'online', url: joinLink } as const
 
   it('emails each live ticket holder once when the Event moves and again when it is cancelled', async () => {
@@ -2814,21 +2840,18 @@ describe('event.update with Registrations', () => {
     org.mailer.clear()
     await cancelEvent(org.owner, org, changed.version)
     expect(recipients()).toEqual(expected)
-    expect(sentTo(org.mailer, guest.email)[0]?.text).toContain(`/events/${org.eventSlug}`)
-    expect(sentTo(org.mailer, await emailOf(buyer))[0]?.text).toContain(
-      `/my-tickets?event=${org.eventSlug}`,
-    )
     expect(await registrationsOf(org.owner, org.id)).toMatchObject(
       Array(8).fill({ status: 'cancelled' }),
     )
   })
 
-  it.each<[string, Partial<EventFormInput>]>([
-    ['start', { startsAt: '2099-05-20T10:00' }],
-    ['end', { endsAt: '2099-05-20T18:00' }],
-    ['time zone', { timeZone: 'Europe/London' }],
-    ['location', { location: online }],
-  ])('emails each active attendee once when the %s changes', async (_, change) => {
+  it.each<[string, Partial<EventFormInput>, string]>([
+    ['start', { startsAt: '2099-05-20T10:00' }, 'time'],
+    ['end', { endsAt: '2099-05-20T18:00' }, 'time'],
+    ['time zone', { timeZone: 'Europe/London' }, 'time'],
+    ['location', { location: online }, 'place'],
+    ['start and location', { startsAt: '2099-05-20T10:00', location: online }, 'time and place'],
+  ])('emails each active attendee once when the %s changes', async (_, change, changed) => {
     const { org, emails } = await withAttendees()
     const [adaEmail, bobEmail] = emails
 
@@ -2837,7 +2860,9 @@ describe('event.update with Registrations', () => {
     expect(org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()).toEqual(
       [adaEmail, bobEmail].sort(),
     )
-    expect(org.mailer.sent[0]?.subject).toBe('Tech Summit has changed')
+    const [sent] = org.mailer.sent
+    expect(sent?.subject).toBe(`New ${changed} for Tech Summit`)
+    expect(spaced(sent?.text)).toContain(`Tech Summit has a new ${changed} Your ticket is still`)
   })
 
   it("shows the old and new times in the Event's zone, with a calendar file that updates the entry", async () => {
@@ -2850,11 +2875,15 @@ describe('event.update with Registrations', () => {
     })
 
     const [sent] = sentTo(org.mailer, emails[0] ?? '')
-    expect(spaced(sent?.text)).toContain(
-      'When: May 20, 2099, 9:00 AM GMT+3 to May 20, 2099, 5:00 PM GMT+3 (Europe/Athens) → May 21, 2099, 10:00 AM GMT+3 to May 21, 2099, 6:00 PM GMT+3 (Europe/Helsinki)',
+    const text = spaced(sent?.text)
+    expect(text).toContain(
+      'When Thursday 21 May 2099, 10:00 – 18:00 Helsinki time (GMT+3) Was: Wednesday 20 May 2099, 09:00 – 17:00, Athens time (GMT+3)',
     )
-    expect(sent?.text).not.toContain('Where:')
-    expect(sent?.text).toContain(`http://localhost:3000/my-tickets?event=${org.eventSlug}`)
+    expect(text).not.toContain('Where')
+    expect(text).toContain(`http://localhost:3000/my-tickets?event=${org.eventSlug}`)
+    expect(text).toContain('Reply to this email or write to help@acme.example.')
+    expect(text).toContain('Sent by Venuta for Acme.')
+    expect(sent?.replyTo).toEqual({ email: 'help@acme.example' })
     expect(sent?.attachments).toEqual([
       {
         filename: `${org.eventSlug}.ics`,
@@ -2875,9 +2904,28 @@ describe('event.update with Registrations', () => {
     await update(org.owner, org, { location: online })
 
     const [sent] = sentTo(org.mailer, emails[0] ?? '')
-    expect(sent?.text).toContain(`Where: Megaron, Vasilissis Sofias, Athens → ${joinLink}`)
-    expect(sent?.text).not.toContain('When:')
+    expect(spaced(sent?.text)).toContain(
+      `Where Online ${joinLink} Was: Megaron, Vasilissis Sofias, Athens`,
+    )
+    expect(sent?.text).not.toContain('When')
     expect(sent?.attachments?.[0]?.content).toContain(`LOCATION:${joinLink}`)
+  })
+
+  it('names the end day of an Event that ends on another one, and links to the way to a new venue', async () => {
+    const { org } = await withAttendees()
+
+    await update(org.owner, org, {
+      endsAt: '2099-05-21T02:00',
+      location: { kind: 'in_person', venueName: 'Romantso', address: 'Anaxagora 3\nAthens' },
+    })
+
+    const text = spaced(org.mailer.sent[0]?.text)
+    expect(text).toContain(
+      'Wednesday 20 May 2099, 09:00 – Thursday 21 May 2099, 02:00 Athens time (GMT+3) Was: Wednesday 20 May 2099, 09:00 – 17:00',
+    )
+    expect(text).toContain(
+      'Romantso Anaxagora 3, Athens · Get directions https://www.google.com/maps/search/?api=1&query=Romantso%2C+Anaxagora+3%2C+Athens',
+    )
   })
 
   it('sends nothing when only the title or description change', async () => {

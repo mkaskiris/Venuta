@@ -1,0 +1,103 @@
+import type { Event } from '@venuta/core'
+import { EmailLink, EmailRow, EmailRowDetail } from '#/lib/email.server'
+import { cityOf, offsetAt } from '#/lib/time-zones'
+import { addressLine, directionsUrl } from '#/modules/event/directions'
+import { formatFullDay, toWallClock } from '#/modules/event/wall-clock'
+import { m } from '#/paraglide/messages'
+
+type Times = Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
+
+/** "19:00": emails use the 24-hour clock whatever the locale. */
+function clockOf(instant: Date, timeZone: string) {
+  return toWallClock(instant, timeZone).slice(-5)
+}
+
+function dayAndTime(instant: Date, timeZone: string) {
+  return m.event_email_day_time({
+    day: formatFullDay(instant, timeZone),
+    time: clockOf(instant, timeZone),
+  })
+}
+
+/** "Friday 7 May 2027, 19:00", in the Event's zone. */
+export function startOf({ startsAt, timeZone }: Times) {
+  return dayAndTime(startsAt, timeZone)
+}
+
+/** The start and end; the end's day only when it is another one. */
+function rangeOf({ startsAt, endsAt, timeZone }: Times) {
+  const sameDay = formatFullDay(startsAt, timeZone) === formatFullDay(endsAt, timeZone)
+  return m.event_email_time_range({
+    starts: dayAndTime(startsAt, timeZone),
+    ends: sameDay ? clockOf(endsAt, timeZone) : dayAndTime(endsAt, timeZone),
+  })
+}
+
+/** "Athens time (GMT+3)", with the offset at the start. */
+function zoneOf({ startsAt, timeZone }: Times) {
+  return m.event_email_zone({
+    city: cityOf(timeZone),
+    offset: offsetAt(timeZone, toWallClock(startsAt, timeZone)),
+  })
+}
+
+/** When an Event is and, once moved, when it was `before`. */
+export function WhenRow({ times, before }: { times: Times; before?: Times }) {
+  return (
+    <EmailRow label={m.event_email_when()}>
+      {rangeOf(times)}
+      <EmailRowDetail>{zoneOf(times)}</EmailRowDetail>
+      {before ? (
+        <EmailRowDetail was>
+          {m.event_email_was({
+            before:
+              before.timeZone === times.timeZone
+                ? rangeOf(before)
+                : `${rangeOf(before)}, ${zoneOf(before)}`,
+          })}
+        </EmailRowDetail>
+      ) : null}
+    </EmailRow>
+  )
+}
+
+/** Where an Event is, with its join link when online and, once moved, where it was `before`. */
+export function WhereRow({
+  location,
+  before,
+}: {
+  location: Event['location']
+  before?: Event['location']
+}) {
+  return (
+    <EmailRow label={m.event_email_where()}>
+      {location.kind === 'online' ? (
+        <>
+          {m.event_email_online()}
+          <EmailRowDetail>
+            <EmailLink href={location.url}>{location.url}</EmailLink>
+          </EmailRowDetail>
+        </>
+      ) : (
+        <>
+          {location.venueName}
+          <EmailRowDetail>
+            {addressLine(location.address)} ·{' '}
+            <EmailLink href={directionsUrl(location.venueName, location.address)}>
+              {m.event_email_directions()}
+            </EmailLink>
+          </EmailRowDetail>
+        </>
+      )}
+      {before ? (
+        <EmailRowDetail was>{m.event_email_was({ before: placeBefore(before) })}</EmailRowDetail>
+      ) : null}
+    </EmailRow>
+  )
+}
+
+function placeBefore(location: Event['location']) {
+  return location.kind === 'online'
+    ? `${m.event_email_online()}, ${location.url}`
+    : `${location.venueName}, ${addressLine(location.address)}`
+}

@@ -1,6 +1,6 @@
 import type { EmailMessage } from '@venuta/core'
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
-import { Button, Head, Html, Preview, render } from 'react-email'
+import { Button, Head, Html, Img, Preview, render } from 'react-email'
 import { m } from '#/paraglide/messages'
 import type { MessagePart } from '#/paraglide/runtime'
 
@@ -16,6 +16,9 @@ const styles = `
 .fg{color:#e9ebee!important}
 .muted{color:#b0b5ba!important}
 .box{background-color:#232b36!important}
+.line{border-color:#2f3640!important}
+.link{color:#50ddd5!important}
+.was{color:#8d949c!important}
 }
 @media (max-width:480px){.pad{padding:26px 20px!important}}
 `
@@ -24,8 +27,24 @@ const ink = '#1a2029'
 const page = '#f8fafd'
 const small = { fontSize: 14, lineHeight: 1.55, color: '#5c646f' }
 
-/** An email: the Venuta mark, `children` on a card, and the footer. `preview` shows in the inbox beside the subject. */
-export function EmailFrame({ preview, children }: { preview: string; children: ReactNode }) {
+/** The Org an email is sent for: its footer names it, and replies go to its support email. */
+export type EmailOrg = { name: string; supportEmail: string }
+
+/**
+ * An email: the Venuta mark, `children` on a card, below the image at `coverUrl` if any, and the
+ * footer. `preview` shows in the inbox beside the subject.
+ */
+export function EmailFrame({
+  preview,
+  coverUrl = null,
+  org,
+  children,
+}: {
+  preview: string
+  coverUrl?: string | null
+  org?: EmailOrg
+  children: ReactNode
+}) {
   return (
     <Html>
       <Head>
@@ -41,6 +60,8 @@ export function EmailFrame({ preview, children }: { preview: string; children: R
             align="center"
             style={{
               padding: '28px 12px 40px',
+              // A long link or name wraps instead of widening the email.
+              wordBreak: 'break-word',
               // Not on `body`: Outlook's tables don't inherit from it.
               fontFamily:
                 "'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
@@ -64,6 +85,19 @@ export function EmailFrame({ preview, children }: { preview: string; children: R
                   overflow: 'hidden',
                 }}
               >
+                {coverUrl ? (
+                  <Img
+                    src={coverUrl}
+                    alt=""
+                    width={558}
+                    style={{
+                      display: 'block',
+                      width: '100%',
+                      height: 'auto',
+                      borderRadius: '19px 19px 0 0',
+                    }}
+                  />
+                ) : null}
                 <Table width="100%">
                   <td className="pad" style={{ padding: '34px 36px' }}>
                     {children}
@@ -72,7 +106,18 @@ export function EmailFrame({ preview, children }: { preview: string; children: R
               </td>
             </Table>
             <p className="muted" style={{ ...small, margin: '20px 12px 0', fontSize: 13 }}>
-              {m.email_sent_by()}
+              {org ? (
+                <>
+                  {withMarkup(
+                    m.email_questions.parts({ email: org.supportEmail }),
+                    `mailto:${org.supportEmail}`,
+                  )}
+                  <br />
+                  {m.email_sent_for({ org: org.name })}
+                </>
+              ) : (
+                m.email_sent_by()
+              )}
             </p>
           </td>
         </Table>
@@ -151,6 +196,44 @@ export function EmailBox({ style, children }: { style: CSSProperties; children: 
   )
 }
 
+/** A fact with its label on the left, under a line. Stack several in a row. */
+export function EmailRow({ label, children }: { label: string; children: ReactNode }) {
+  const cell = { padding: '14px 0', borderTop: '1px solid #e6e9ed', lineHeight: 1.5 }
+  return (
+    <Table width="100%">
+      <td className="muted line" valign="top" style={{ ...small, ...cell, width: 76 }}>
+        {label}
+      </td>
+      <td className="fg line" style={{ ...cell, fontSize: 15, fontWeight: 700, color: ink }}>
+        {children}
+      </td>
+    </Table>
+  )
+}
+
+/** A line under an `EmailRow`'s value; `was` is a value it no longer has. */
+export function EmailRowDetail({ was, children }: { was?: boolean; children: ReactNode }) {
+  return (
+    <>
+      <br />
+      <span
+        className={was ? 'was' : 'muted'}
+        style={{ fontWeight: 400, fontSize: 14, color: was ? '#6b727c' : small.color }}
+      >
+        {children}
+      </span>
+    </>
+  )
+}
+
+export function EmailLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a className="link" href={href} style={{ color: '#007192', textDecoration: 'underline' }}>
+      {children}
+    </a>
+  )
+}
+
 function VenutaMark() {
   return (
     <Table>
@@ -209,13 +292,23 @@ function Table({
   )
 }
 
-/** The `parts()` of a message whose bold words are marked `{#b}like this{/b}`. */
-export function withBold(parts: MessagePart[]): ReactNode[] {
-  let bold = false
+/** The `parts()` of a message that marks bold words `{#b}like this{/b}` and those linking to `href` `{#link}like this{/link}`. */
+export function withMarkup(parts: MessagePart[], href?: string): ReactNode[] {
+  let tag: string | null = null
   return parts.map((part) => {
-    if (part.type === 'text') return bold ? <b key={part.value}>{part.value}</b> : part.value
-    bold = part.type === 'markup-start'
-    return null
+    if (part.type !== 'text') {
+      tag = part.type === 'markup-start' ? part.name : null
+      return null
+    }
+    if (tag === 'b') return <b key={part.value}>{part.value}</b>
+    if (tag === 'link' && href) {
+      return (
+        <EmailLink key={part.value} href={href}>
+          {part.value}
+        </EmailLink>
+      )
+    }
+    return part.value
   })
 }
 

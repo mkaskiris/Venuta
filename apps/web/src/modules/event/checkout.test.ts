@@ -473,16 +473,17 @@ describe('a paid Registration', () => {
     })
   })
 
-  it('cancelled by an organizer frees the seat for another buyer, and the email says the organizer handles refunds', async () => {
+  it('cancelled by an organizer frees the seat for another buyer, and the email says the Org handles refunds', async () => {
     const { org, buyer, registrationId } = await paidRegistration()
 
     await cancelAttendee(org.owner, org, registrationId)
 
     const [sent, ...more] = sentTo(org.mailer, await emailOf(buyer))
     expect(more).toEqual([])
-    expect(sent?.subject).toBe('Your registration for Tech Summit was cancelled')
+    expect(sent?.subject).toBe('Your ticket for Tech Summit was cancelled')
     for (const body of [sent?.text, sent?.html]) {
-      expect(body).toContain('The organizer handles refunds')
+      expect(body).toContain('handles refunds')
+      expect(body).toContain('help@acme.example')
     }
     await buy(await signedInPerson('Next buyer'), org)
     expect((await salesOf(org)).registeredCount).toBe(1)
@@ -919,7 +920,7 @@ describe('a paid Order after a cancel', () => {
     })
   })
 
-  it('tells each paid attendee in the Event cancel email that the organizer handles refunds, and a free one nothing about refunds', async () => {
+  it('tells each paid attendee in the Event cancel email that the Org handles refunds, and a free one nothing about refunds', async () => {
     const org = await orgWithPaidTicketType()
     const free = await signedInPerson('Free')
     await register(free, org.code)
@@ -946,10 +947,9 @@ describe('a paid Order after a cancel', () => {
       [mixedEmail, true],
       [freeEmail, false],
     ] as const) {
-      expect(sent?.subject).toBe('Tech Summit was cancelled')
+      expect(sent?.subject).toBe('Tech Summit is cancelled')
       for (const body of [sent?.text, sent?.html]) {
-        expect(body).toContain('Your registration is cancelled too')
-        expect(body?.includes('The organizer handles refunds')).toBe(mentionsRefunds)
+        expect(/refund|paid/i.test(body ?? '')).toBe(mentionsRefunds)
       }
     }
   })

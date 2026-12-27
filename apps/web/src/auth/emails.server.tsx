@@ -8,7 +8,7 @@ import {
   EmailSmallText,
   EmailText,
   renderEmail,
-  withBold,
+  withMarkup,
 } from '#/lib/email.server'
 import { sender } from '#/lib/email-sender'
 import { m } from '#/paraglide/messages'
@@ -77,7 +77,7 @@ export function invitationEmail({
     m.invitation_email_subject(),
     <EmailFrame preview={m.invitation_email_preview()}>
       <EmailHeading>{m.invitation_email_title()}</EmailHeading>
-      <EmailText>{withBold(m.invitation_email_intro.parts({ role }))}</EmailText>
+      <EmailText>{withMarkup(m.invitation_email_intro.parts({ role }))}</EmailText>
       <EmailButton href={url}>{m.invitation_email_link()}</EmailButton>
       <EmailSmallText>
         {m.invitation_email_expiry()} {m.invitation_email_ignore()}

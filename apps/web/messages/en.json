@@ -320,15 +320,6 @@
   "events_cancel_keep": "Keep Event",
   "events_cancel_confirm": "Cancel Event",
   "events_cancelling": "Cancelling…",
-  "event_cancelled_email_subject": "{title} was cancelled",
-  "event_cancelled_email_intro": "The organizers cancelled {title}.",
-  "event_cancelled_email_registration": "Your registration is cancelled too, so there's nothing more you need to do.",
-  "event_updated_email_subject": "{title} has changed",
-  "event_updated_email_intro": "The organizers changed when or where {title} happens.",
-  "event_updated_email_when": "When: {before} → {after}",
-  "event_updated_email_where": "Where: {before} → {after}",
-  "event_updated_email_calendar": "The attached calendar file updates the Event in your calendar.",
-  "event_email_time_range": "{starts} to {ends} ({zone})",
   "registration_quantity_for": "Quantity for {name}",
   "registration_quantity_less": "One less {name}",
   "registration_quantity_more": "One more {name}",
@@ -491,11 +482,6 @@
   "registration_not_active_error": "This ticket was already cancelled, or its payment hasn't gone through yet.",
   "registration_paid_error": "A paid registration can only be cancelled by the organizers.",
   "registration_paid_cancel": "To cancel a paid registration, write to the organizers.",
-  "registration_cancelled_email_subject": "Your registration for {title} was cancelled",
-  "registration_cancelled_email_intro": "The organizers of {title} cancelled your registration.",
-  "registration_cancelled_email_by_buyer": "{buyer} cancelled your ticket for {title}.",
-  "registration_cancelled_email_refund": "The organizer handles refunds, not Venuta. Contact them with any question about your payment.",
-  "registration_cancelled_email_again": "While registration is open, you can register again on the Event's page.",
   "attendees_title": "Attendees",
   "attendees_count": "{registered} registered",
   "attendees_count_of": "{registered} of {capacity} registered",
@@ -829,6 +815,69 @@
   "agenda_speaker_not_on_event": "A Speaker you picked is no longer on the Event. Unpick them and save again.",
   "agenda_moves_hint": "Times are in the Event's time zone. If you change the date, the agenda moves with it.",
   "email_sent_by": "Sent by Venuta.",
+  "email_sent_for": "Sent by Venuta for {org}.",
+  "email_questions": "Questions? Reply to this email or write to {#link}{email}{/link}.",
+  "event_email_when": "When",
+  "event_email_time_range": "{starts} – {ends}",
+  "event_email_day_time": "{day}, {time}",
+  "event_email_zone": "{city} time ({offset})",
+  "event_email_where": "Where",
+  "event_email_online": "Online",
+  "event_email_directions": "Get directions",
+  "event_email_was": "Was: {before}",
+  "event_changed_email_subject": [
+    {
+      "match": {
+        "changed=time": "New time for {title}",
+        "changed=place": "New place for {title}",
+        "changed=both": "New time and place for {title}"
+      }
+    }
+  ],
+  "event_changed_email_title": [
+    {
+      "match": {
+        "changed=time": "{title} has a new time",
+        "changed=place": "{title} has a new place",
+        "changed=both": "{title} has a new time and place"
+      }
+    }
+  ],
+  "event_changed_email_preview": [
+    {
+      "match": {
+        "changed=time": "Now {time}.",
+        "changed=place": "Now at {place}.",
+        "changed=both": "Now {time} at {place}."
+      }
+    }
+  ],
+  "event_changed_email_preview_online": [
+    {
+      "match": {
+        "changed=time": "Now {time}.",
+        "changed=place": "Now online. The join link is inside.",
+        "changed=both": "Now {time}, online. The join link is inside."
+      }
+    }
+  ],
+  "event_changed_email_intro": "Your ticket is still valid. Here is what changed.",
+  "event_changed_email_view": "View your ticket",
+  "event_changed_email_calendar": "Open the attached calendar file to update your calendar.",
+  "event_cancelled_email_title": "{title} is cancelled",
+  "event_cancelled_email_preview": "It won't take place on {day}.",
+  "event_cancelled_email_intro": "{org} cancelled it, so it won't take place on {day}. Your ticket is cancelled too.",
+  "event_cancelled_email_refund": "{#b}Paid for your ticket?{/b} {org} handles refunds. Write to them at {#link}{email}{/link}.",
+  "event_cancelled_email_calendar": "Remember to remove it from your calendar.",
+  "ticket_cancelled_email_subject": "Your ticket for {title} was cancelled",
+  "ticket_cancelled_email_title": "Your ticket was cancelled",
+  "ticket_cancelled_email_preview": "This ticket no longer works at the entrance.",
+  "ticket_cancelled_email_preview_online": "This ticket is no longer valid.",
+  "ticket_cancelled_email_intro": "{by} cancelled your ticket for {title}, which is on {day}.",
+  "ticket_cancelled_email_code": "Its code no longer works at the entrance.",
+  "ticket_cancelled_email_refund": "{#b}Paid for it?{/b} {org} handles refunds. Write to them at {#link}{email}{/link}.",
+  "ticket_cancelled_email_mistake": "Was this a mistake? Write to them, or see if there are tickets left on {#link}the event page{/link}.",
+  "ticket_cancelled_email_mistake_by_buyer": "Was this a mistake? Ask {buyer}, or see if there are tickets left on {#link}the event page{/link}.",
   "sign_in_code_email_subject": "{code} is your Venuta sign-in code",
   "sign_in_code_email_title": "Your sign-in code",
   "sign_in_code_email_intro": "Enter it on the page where you asked for it. It works for 5 minutes.",

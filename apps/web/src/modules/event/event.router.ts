@@ -585,18 +585,24 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       const { event: updated, change, attendees } = orThrow(result, errors)
+      const shown = withImageUrls(context, updated)
       if (attendees.length) {
         await sendAfterCommit(
           `Event updated emails for Event ${input.code}`,
           null,
           async (emails) =>
             context.mailer.sendToEach(
-              await emails.eventUpdatedEmail({ event: updated, change, baseUrl: context.baseUrl }),
+              await emails.eventUpdatedEmail({
+                event: shown,
+                org: context.org,
+                change,
+                baseUrl: context.baseUrl,
+              }),
               attendees,
             ),
         )
       }
-      return withImageUrls(context, updated)
+      return shown
     }),
 
   /**
@@ -679,21 +685,16 @@ export const event = {
           null,
           async (emails) => {
             const sent = await Promise.all(
-              [true, false].flatMap((paid) =>
-                [true, false].map(async (hasTickets) => {
-                  const holders = attendees.filter(
-                    (attendee) => attendee.paid === paid && attendee.hasTickets === hasTickets,
-                  )
-                  if (!holders.length) return []
-                  const message = await emails.eventCancelledEmail({
-                    event: cancelled,
-                    paid,
-                    hasTickets,
-                    baseUrl: context.baseUrl,
-                  })
-                  return (await context.mailer.sendToEach(message, holders)).failed
-                }),
-              ),
+              [true, false].map(async (paid) => {
+                const holders = attendees.filter((attendee) => attendee.paid === paid)
+                if (!holders.length) return []
+                const message = await emails.eventCancelledEmail({
+                  event: cancelled,
+                  org: context.org,
+                  paid,
+                })
+                return (await context.mailer.sendToEach(message, holders)).failed
+              }),
             )
             return { failed: sent.flat() }
           },

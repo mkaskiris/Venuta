@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test'
 import {
   type ApiPerson,
   createOrg,
@@ -9,15 +8,10 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
-import { emailTo, mailpitUrl } from './mailpit'
+import { openEmailTo } from './mailpit'
 import { screenshots } from './shots'
 
 // The emails as Mailpit renders them; what Gmail or Outlook change needs real sending.
-
-async function openEmailTo(page: Page, address: string) {
-  const { ID } = await emailTo(address)
-  await page.goto(`${mailpitUrl}/view/${ID}.html`)
-}
 
 async function requestCode(person: ApiPerson, email: string) {
   await person.post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
