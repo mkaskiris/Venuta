@@ -18,13 +18,16 @@ const caption = {
 /** The most characters of the Org's and the Ticket Type's name that fit on one line together. */
 const maxOnOneLine = 26
 
+/** What an email shows of a ticket. */
+export type ShownTicket = Pick<OrderTicket, 'ticketType' | 'look' | 'own' | 'attendeeName'>
+
 /** The ticket in its Ticket Type's look, with its QR code or, without a `code`, a larger date. */
 export function EmailTicket({
   ticket,
   event,
   code,
 }: {
-  ticket: Omit<OrderTicket, 'ticketTypeId'>
+  ticket: ShownTicket
   event: Pick<RegisteredEvent, 'startsAt' | 'timeZone' | 'org'>
   code: { src: string; label: string } | undefined
 }) {

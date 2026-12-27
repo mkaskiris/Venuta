@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
+  type ApiPerson,
   addPresetQuestion,
   addTicketType,
   cancelEvent,
@@ -52,6 +53,20 @@ async function northwindEvent(
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name })
   return { owner, org, slug: await createEvent(owner, org, event) }
+}
+
+/** `buyer` orders `quantities` of the Event's Ticket Types, in their order. */
+async function order(buyer: ApiPerson, slug: string, quantities: number[], additional = false) {
+  const code = shortCodeOf(slug)
+  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
+    'event/getPublished',
+    { code },
+  )
+  const tickets = quantities.map((quantity, index) => ({
+    ticketTypeId: event.ticketTypes[index]?.id,
+    quantity,
+  }))
+  await buyer.rpc('event/register', { code, tickets, additional })
 }
 
 async function coverLoaded(page: Page) {
@@ -115,18 +130,7 @@ test('the confirmation of a group Order shows the Buyer’s ticket and counts th
   await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
   await publishEvent(owner, org, slug)
   const buyer = await signedInPerson(request, 'Eleni Markou')
-  const code = shortCodeOf(slug)
-  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
-  await buyer.rpc('event/register', {
-    code,
-    tickets: event.ticketTypes.map(({ id }, index) => ({
-      ticketTypeId: id,
-      quantity: index === 0 ? 7 : 3,
-    })),
-  })
+  await order(buyer, slug, [7, 3])
 
   await openEmailTo(page, buyer.email, 'Your 10 tickets for Athens Product Night')
   await coverLoaded(page)
@@ -171,16 +175,7 @@ test('the confirmation of more tickets for an online Event is only a list, with 
   await publishEvent(owner, org, slug)
   const buyer = await signedInPerson(request, 'Eleni Markou')
   await register(buyer, slug)
-  const code = shortCodeOf(slug)
-  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
-  await buyer.rpc('event/register', {
-    code,
-    tickets: [{ ticketTypeId: event.ticketTypes[0]?.id, quantity: 2 }],
-    additional: true,
-  })
+  await order(buyer, slug, [2], true)
 
   await openEmailTo(page, buyer.email, 'Your 2 tickets for Remote Design Hour')
   await layoutShots(page, screenshots(page), 'only-list')

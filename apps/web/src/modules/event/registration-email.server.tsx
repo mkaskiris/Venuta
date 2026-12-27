@@ -25,7 +25,7 @@ import {
 } from '#/lib/email.server'
 import { sender } from '#/lib/email-sender'
 import { calendarFile, ticketsUrl } from '#/modules/event/calendar-file'
-import { EmailTicket } from '#/modules/event/email-ticket.server'
+import { EmailTicket, type ShownTicket } from '#/modules/event/email-ticket.server'
 import { EmailTicketList } from '#/modules/event/email-ticket-list.server'
 import { formatDay, formatFullDay } from '#/modules/event/wall-clock'
 import { startOf, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
@@ -41,11 +41,7 @@ type EmailedEvent = Pick<
 > & { coverUrl: string | null }
 
 /** A ticket's QR code as an image inside its email, or undefined without a `token`. */
-async function codeOf(
-  ticket: Omit<OrderTicket, 'ticketTypeId'>,
-  number: number,
-  token: string | null | undefined,
-) {
+async function codeOf(ticket: ShownTicket, number: number, token: string | null | undefined) {
   if (!token) return undefined
   const contentId = `ticket-${number}`
   return {
@@ -170,18 +166,20 @@ export async function registrationEmail({
           </EmailLink>
         </EmailRow>
       ) : null}
-      {group
-        ? null
-        : (join ?? <EmailButton href={url}>{m.event_changed_email_view()}</EmailButton>)}
-      {joinUrl && !group ? (
-        <EmailSmallText margin="0 0 12px">
-          {own && !paid ? (
-            withMarkup(m.order_email_cancel_online.parts(), url)
-          ) : (
-            <EmailLink href={url}>{m.event_changed_email_view()}</EmailLink>
-          )}
-        </EmailSmallText>
-      ) : null}
+      {group ? null : join ? (
+        <>
+          {join}
+          <EmailSmallText margin="0 0 12px">
+            {own && !paid ? (
+              withMarkup(m.order_email_cancel_online.parts(), url)
+            ) : (
+              <EmailLink href={url}>{m.event_changed_email_view()}</EmailLink>
+            )}
+          </EmailSmallText>
+        </>
+      ) : (
+        <EmailButton href={url}>{m.event_changed_email_view()}</EmailButton>
+      )}
       {guestsOnly ? null : (
         <EmailSmallText margin={group ? '16px 0 12px' : '0 0 12px'}>
           {m.order_email_calendar()}
@@ -247,7 +245,7 @@ export async function namedTicketEmail({
   questions: { lastDay: string | null } | undefined
   baseUrl: string
   /** `claimed` once its holder signed in, which they may do while its Order is being paid. */
-  ticket: Omit<OrderTicket, 'ticketTypeId'> & {
+  ticket: ShownTicket & {
     number: number
     token: string | null
     claimed: boolean
