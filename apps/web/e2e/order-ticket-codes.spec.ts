@@ -7,12 +7,15 @@ import {
   publishEvent,
   register,
   signedInPerson,
+  signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo, mailpitUrl, partOf } from './mailpit'
 import { showPdf } from './pdf'
 import { scan } from './scan'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
+import { qrCode } from './stack'
 
 /** The check-in tokens of the Buyer's tickets, in the order My tickets lists them. */
 async function tokensOnMyTickets(buyer: ApiPerson, slug: string) {
@@ -106,6 +109,58 @@ test('the Buyer can scan the code of their own ticket in the confirmation, and o
     const pdf = await showPdf(page, await partOf(email, part))
     expect(await scan(pdf)).toBe(tokens[index + 1])
   }
+})
+
+test('a Buyer of two Orders finds the ticket of each PDF on My tickets by its Order and number', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  await publishEvent(owner, org, slug)
+  const buyer = await signInPage(page, 'Ada King')
+  await register(buyer, slug, 3)
+  const first = await emailTo(buyer.email, 'Your 3 tickets for Tech Summit')
+  await register(buyer, slug, 2, [], true)
+  const second = await emailTo(buyer.email, 'Your 2 tickets for Tech Summit')
+  const shot = screenshots(page)
+  const pdfs = []
+  for (const email of [first, second]) {
+    for (const part of email.Attachments.filter((each) => each.ContentType === 'application/pdf')) {
+      const pdf = await showPdf(page, await partOf(email, part))
+      pdfs.push({ name: part.FileName, code: await scan(pdf) })
+    }
+  }
+  await shot('second-order-pdf')
+  expect(pdfs.map(({ name }) => name)).toEqual([
+    'Ticket 2 - General admission.pdf',
+    'Ticket 3 - General admission.pdf',
+    'Order 2 - Ticket 1 - General admission.pdf',
+    'Order 2 - Ticket 2 - General admission.pdf',
+  ])
+
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  const rows = page.getByRole('region', { name: 'Tickets' }).getByRole('listitem')
+  await expect(rows.getByText(/^(Order|Ticket) \d$/)).toHaveText([
+    ...['Order 1', 'Ticket 1', 'Ticket 2', 'Ticket 3'],
+    ...['Order 2', 'Ticket 1', 'Ticket 2'],
+  ])
+  for (const [row, pdf, label] of [
+    [1, 0, 'QR code for Order 1, ticket 2: General admission, Unnamed'],
+    [2, 1, 'QR code for Order 1, ticket 3: General admission, Unnamed'],
+    [3, 2, 'QR code for Order 2, ticket 1: General admission, Unnamed'],
+    [4, 3, 'QR code for Order 2, ticket 2: General admission, Unnamed'],
+  ] as const) {
+    await rows
+      .nth(row)
+      .getByRole('button', { name: /Show QR code/ })
+      .click()
+    await expect(qrCode(page)).toHaveAccessibleName(label)
+    expect(await scan(qrCode(page))).toBe(pdfs[pdf]?.code)
+  }
+  await rows.nth(4).scrollIntoViewIfNeeded()
+  await shot('numbers-on-my-tickets')
 })
 
 test('the PDF of an unnamed ticket shows it in its look, with Greek in full', async ({

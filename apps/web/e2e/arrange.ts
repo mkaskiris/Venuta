@@ -252,6 +252,7 @@ export async function register(
   slug: string,
   tickets: number | NonNullable<OrderTickets[number]['attendees']> = 1,
   answers: TicketAnswer[] = [],
+  additional = false,
 ) {
   const code = shortCodeOf(slug)
   const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
@@ -267,6 +268,7 @@ export async function register(
   await person.rpc('event/register', {
     code,
     tickets: [{ ticketTypeId: ticket.id, ...line, answers: Array(line.quantity).fill(answers) }],
+    additional,
   })
 }
 

@@ -162,7 +162,7 @@ test('the confirmation of a group Order with every ticket named says who was ema
   await layoutShots(page, screenshots(page), 'named')
   await page.setViewportSize({ width: 320, height: 844 })
   await fitsViewport(page)
-  await expect(page.getByText('We emailed them their ticket')).toHaveCount(2)
+  await expect(page.getByText("We're emailing them their ticket")).toHaveCount(2)
   await expect(page.getByRole('link')).toHaveText(['View your tickets', 'Get directions', /@/])
 })
 
@@ -345,6 +345,36 @@ test('the email about an Event moved online fits a phone with the longest names 
   await page.setViewportSize({ width: 320, height: 844 })
   await fitsViewport(page)
   await expect(page.locator('img')).toHaveCount(0)
+})
+
+test('the email about an online Event with another join link says so, not that it moved', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, {
+    ...designHour,
+    namedTickets: true,
+  })
+  await publishEvent(owner, org, slug)
+  const guest = newEmail()
+  await registerAsSold(
+    owner,
+    slug,
+    { status: 'active', priceCents: 0 },
+    { name: 'Eleni Markou', email: guest },
+  )
+  const url = 'https://meet.example.com/new-room'
+  await editEvent(owner, org, slug, {
+    ...designHour,
+    namedTickets: true,
+    location: { kind: 'online', url },
+  })
+
+  await openEmailTo(page, guest, 'New join link for Remote Design Hour')
+  await expect(page.getByText('Remote Design Hour has a new join link')).toBeVisible()
+  await expect(page.getByRole('link', { name: url })).toBeVisible()
+  await expect(page.getByText(`Was: Online, ${designHour.location.url}`)).toBeVisible()
+  await screenshots(page)('new-join-link')
 })
 
 test('the email about a cancelled Event names the Org and who refunds, with no button', async ({

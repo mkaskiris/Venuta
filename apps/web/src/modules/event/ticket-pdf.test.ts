@@ -13,7 +13,7 @@ const productNight: Ticket = {
     location: { kind: 'in_person', venueName: 'Technopolis', address: 'Pireos 100\nAthens' },
     org: { name: 'Northwind Events', supportEmail: 'help@northwind.example' },
   },
-  ticket: { ticketType: 'General', look: 'aurora', number: 4, token: 'token' },
+  ticket: { ticketType: 'General', look: 'aurora', number: 4, orderNumber: 1, token: 'token' },
   total: 10,
   buyer: 'Eleni Markou',
 }
@@ -125,7 +125,7 @@ describe('ticketPdf', () => {
         location: { kind: 'in_person', venueName: long(200), address: long(500) },
         org: { ...productNight.event.org, name: long(100) },
       },
-      ticket: { ...productNight.ticket, ticketType: long(120), number: 10 },
+      ticket: { ...productNight.ticket, ticketType: long(120), number: 10, orderNumber: 10 },
       total: 10,
       buyer: long(100),
     })
@@ -134,6 +134,9 @@ describe('ticketPdf', () => {
     expect(pages).toBe(1)
     expect(lines.map(({ text }) => text).join(' ')).toContain(
       'that person gets a new one by email.',
+    )
+    expect(lines).toContainEqual(
+      expect.objectContaining({ text: expect.stringMatching(/^Order 10 · Ticket 10 of 10 · /) }),
     )
     for (const { text, size, left, right, baseline } of lines) {
       expect(left, text).toBeGreaterThanOrEqual(29.9)

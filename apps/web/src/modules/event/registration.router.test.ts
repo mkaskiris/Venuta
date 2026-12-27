@@ -2248,6 +2248,8 @@ describe('event.getPublished for an attendee', () => {
         look: 'aurora',
         priceCents: 0,
         orderId: null,
+        number: null,
+        orderNumber: null,
         own: true,
         claimed: true,
         cancelled: false,
@@ -2810,6 +2812,8 @@ describe('event.update with Registrations', () => {
   }
 
   const online = { kind: 'online', url: joinLink } as const
+  const newLink = { kind: 'online', url: 'https://meet.example.com/moved' } as const
+  const romantso = { kind: 'in_person', venueName: 'Romantso', address: 'Anaxagora 3' } as const
 
   it('emails each live ticket holder once when the Event moves and again when it is cancelled', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
@@ -2858,14 +2862,23 @@ describe('event.update with Registrations', () => {
     )
   })
 
-  it.each<[string, Partial<EventFormInput>, string]>([
+  it.each<[string, Partial<EventFormInput>, string, EventFormInput['location']?]>([
     ['start', { startsAt: '2099-05-20T10:00' }, 'time'],
     ['end', { endsAt: '2099-05-20T18:00' }, 'time'],
     ['time zone', { timeZone: 'Europe/London' }, 'time'],
     ['location', { location: online }, 'place'],
     ['start and location', { startsAt: '2099-05-20T10:00', location: online }, 'time and place'],
-  ])('emails each active attendee once when the %s changes', async (_, change, changed) => {
-    const { org, emails } = await withAttendees()
+    ['venue', { location: romantso }, 'place'],
+    ['location from online to a venue', { location: romantso }, 'place', online],
+    ['join link', { location: newLink }, 'join link', online],
+    [
+      'start and join link',
+      { startsAt: '2099-05-20T10:00', location: newLink },
+      'time and join link',
+      online,
+    ],
+  ])('emails each active attendee once when the %s changes', async (_, change, changed, location) => {
+    const { org, emails } = await withAttendees(location && { location })
     const [adaEmail, bobEmail] = emails
 
     await update(org.owner, org, change)
