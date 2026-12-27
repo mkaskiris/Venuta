@@ -153,12 +153,18 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           ({ id, priceCents }) => (sentPrices[id] ?? priceCents) !== priceCents,
         )
       : []
-  // Refusals that only another choice of tickets settles.
+  // Refusals that change the prices or that only another choice of tickets settles.
   const refusedChoice =
     repriced.length > 0 ||
-    ['SOLD_OUT', 'EVENT_CONFLICT', 'ALREADY_REGISTERED'].some((code) =>
-      isCode(register.error, code),
-    )
+    [
+      'SOLD_OUT',
+      'EVENT_CONFLICT',
+      'ALREADY_REGISTERED',
+      'PROMO_CODE_INVALID',
+      'PROMO_CODE_ENDED',
+      'PROMO_CODE_NOT_STARTED',
+      'PROMO_CODE_USED_UP',
+    ].some((code) => isCode(register.error, code))
   // Signing in can show that they already have a ticket or an unfinished payment.
   const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
   const beyondTickets = continued && count > 0 && !refusedChoice && !learnedHistory
@@ -235,6 +241,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         additional: viewer.registered,
         acceptedTermsUrl: termsUrl,
         needsInvoice: paid && needsInvoice,
+        promoCode: event.promoCode?.code ?? null,
       },
       {
         onError: (refused) => {

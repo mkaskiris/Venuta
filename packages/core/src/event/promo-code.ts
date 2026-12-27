@@ -4,16 +4,8 @@ import * as promoCodes from '@venuta/db/event/promo-code.repository'
 import type { PageInput } from '../page.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { PromoCodeInput } from './promo-code-input.ts'
-import { type Discount, promoCodeState } from './promo-code-rules.ts'
-
-function discountOf({
-  discountBp,
-  discountCents,
-}: Pick<promoCodes.PromoCodeRow, 'discountBp' | 'discountCents'>): Discount | null {
-  if (discountBp !== null) return { kind: 'percentage', bp: discountBp }
-  if (discountCents !== null) return { kind: 'amount', cents: discountCents }
-  return null
-}
+import { promoCodeState } from './promo-code-rules.ts'
+import { discountOf } from './promo-code-sale.ts'
 
 function toPromoCode(row: promoCodes.PromoCodeRow, now: Date) {
   const { discountBp: _bp, discountCents: _cents, turnedOffAt: _off, ...code } = row

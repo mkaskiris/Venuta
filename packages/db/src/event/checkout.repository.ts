@@ -30,6 +30,8 @@ export async function findHeldOf(
         attendees: { name: string; email: string }[] | undefined
         /** Its tickets, in the order of `attendees`. */
         registrationIds: string[]
+        /** The promo code they were held with. */
+        promoCodeId: string | null
       }[]
     })
   | undefined
@@ -45,6 +47,7 @@ export async function findHeldOf(
       accountId: payment.providerAccountId,
       checkoutId: payment.providerCheckoutId,
       acceptedTermsUrl: order.acceptedTermsUrl,
+      promoCodeId: registration.promoCodeId,
     })
     .from(registration)
     .innerJoin(
@@ -92,6 +95,7 @@ export async function findHeldOf(
     registrationIds: held.flatMap(({ ticketTypeId, registrationId }) =>
       ticketTypeId === line.ticketTypeId ? [registrationId] : [],
     ),
+    promoCodeId: held.find((row) => row.ticketTypeId === line.ticketTypeId)?.promoCodeId ?? null,
   }))
   return { ...first, tickets }
 }
@@ -163,13 +167,13 @@ export async function endPayments(
     )
 }
 
-/** Releases the whole Order once, only while its payment is pending. */
+/** Releases the whole Order once, only while its payment is pending. False when it wasn't. */
 export async function release(
   tx: EventTx,
   of: LockedEvent,
   paymentId: string,
   ended: 'cancelled' | 'expired',
-): Promise<void> {
+): Promise<boolean> {
   const [released] = await tx
     .update(payment)
     .set({ status: ended })
@@ -181,12 +185,13 @@ export async function release(
       ),
     )
     .returning({ orderId: payment.orderId })
-  if (!released) return
+  if (!released) return false
   await tx
     .update(order)
     .set({ status: 'cancelled' })
     .where(and(underEvent(of, order), eq(order.id, released.orderId), eq(order.status, 'pending')))
   await releaseRegistrations(tx, of, released.orderId)
+  return true
 }
 
 export async function releaseRegistrations(

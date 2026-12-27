@@ -247,6 +247,41 @@ export async function eventWithFreeTicketTypes(
   return slug
 }
 
+/**
+ * Tech Summit of an Org with terms, whose Stripe account exists only in the database: free General
+ * admission, and `types` each at its price.
+ */
+export async function summit(
+  request: APIRequestContext,
+  {
+    types = { Standard: { priceCents: 3500 }, Gold: { priceCents: 6000 } },
+    ...event
+  }: {
+    types?: Record<string, { priceCents: number; capacity?: number }>
+    namedTickets?: boolean
+    capacity?: number
+  } = {},
+) {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme', termsUrl: 'https://acme.example/terms' })
+  await connectStripe(org, 'acct_e2e')
+  const slug = await createEvent(owner, org, { title: 'Tech Summit', ...event })
+  for (const [name, { capacity }] of Object.entries(types)) {
+    await addTicketType(owner, org, slug, {
+      name,
+      priceCents: 0,
+      vatRateBp: 0,
+      ...(capacity && { capacity }),
+    })
+  }
+  await publishEvent(owner, org, slug)
+  // Adding or publishing a paid one asks Stripe about the account.
+  for (const [name, { priceCents }] of Object.entries(types)) {
+    await priceTicketTypes(slug, priceCents, name)
+  }
+  return { owner, org, slug }
+}
+
 /** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type, with `answers` on every ticket. */
 export async function register(
   person: ApiPerson,
@@ -254,6 +289,7 @@ export async function register(
   tickets: number | NonNullable<OrderTickets[number]['attendees']> = 1,
   answers: TicketAnswer[] = [],
   additional = false,
+  promoCode: string | null = null,
 ) {
   const code = shortCodeOf(slug)
   const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
@@ -270,6 +306,7 @@ export async function register(
     code,
     tickets: [{ ticketTypeId: ticket.id, ...line, answers: Array(line.quantity).fill(answers) }],
     additional,
+    promoCode,
   })
 }
 

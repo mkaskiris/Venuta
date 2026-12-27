@@ -17,15 +17,17 @@ const discount = z.discriminatedUnion('kind', [
   }),
 ]) satisfies z.ZodType<Discount>
 
+export const promoCodeText = z
+  .string()
+  .trim()
+  // Checked before the capitals: "ß" would become "SS".
+  .regex(/^[A-Za-z0-9_-]{2,40}$/)
+  .toUpperCase()
+
 /** What an owner or admin enters for a promo code. Its start and end are instants. */
 export const promoCodeInput = z
   .object({
-    // Checked before the capitals: "ß" would become "SS".
-    code: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{2,40}$/)
-      .toUpperCase(),
+    code: promoCodeText,
     discount: discount.nullable(),
     /** The Ticket Types it covers; null for all of them, also ones added later. */
     ticketTypeIds: z

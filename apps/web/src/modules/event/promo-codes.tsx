@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import type { PromoCode } from '@venuta/core'
-import { type Currency, formatMoney, percentageText } from '@venuta/core/rules'
+import type { Currency } from '@venuta/core/rules'
 import { Check, Link, Plus } from 'lucide-react'
 import { CardLoadMore } from '#/components/load-more'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -17,6 +17,7 @@ import {
 } from '#/components/ui/card'
 import { StatusText } from '#/components/ui/status-text'
 import { type Event, promoCodesQuery } from '#/modules/event/event.queries'
+import { discountText } from '#/modules/event/price'
 import { AddPromoCode } from '#/modules/event/promo-code-form'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
 import { formatInZone } from '#/modules/event/wall-clock'
@@ -136,12 +137,8 @@ function termsOf(promoCode: PromoCode, { currency, timeZone }: Event) {
 
 function discountLabel(discount: PromoCode['discount'], currency: Currency) {
   if (!discount) return m.promo_codes_no_discount()
-  if (discount.kind === 'amount') {
-    return m.promo_codes_off_each({ discount: formatMoney(discount.cents, currency, getLocale()) })
-  }
-  return discount.bp === 10_000
-    ? m.promo_codes_free()
-    : m.promo_codes_off_each({ discount: `${percentageText(discount.bp)}%` })
+  const off = discountText(discount, currency)
+  return off === null ? m.promo_codes_free() : m.promo_codes_off_each({ discount: off })
 }
 
 function periodLabel({ startsAt, endsAt, state }: PromoCode, timeZone: string) {

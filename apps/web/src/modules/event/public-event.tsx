@@ -3,7 +3,7 @@ import { CalendarDays, MapPin, Video } from 'lucide-react'
 import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { BuyTickets, TicketsLink } from '#/modules/event/buy-tickets'
-import { priceLabel } from '#/modules/event/price'
+import { ticketPriceText } from '#/modules/event/price'
 import { PublicAgenda } from '#/modules/event/public-agenda'
 import { PublicSpeakers } from '#/modules/event/public-speakers'
 import { Ticket } from '#/modules/event/ticket'
@@ -56,7 +56,7 @@ function EventPage({ page, preview = false }: PublicEventProps) {
         nameOf={(type) =>
           [
             type.name,
-            priceLabel(type.priceCents, event.currency),
+            ticketPriceText(type, event.currency),
             type.soldOut ? m.registration_sold_out() : null,
           ]
             .filter(Boolean)

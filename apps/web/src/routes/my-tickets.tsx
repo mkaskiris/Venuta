@@ -17,8 +17,7 @@ function myTicketsSearch(search: Record<string, unknown>): MyTicketsSearch {
   const { tab, event, orderId } = search
   return {
     ...(tab === 'past' ? { tab } : {}),
-    // The router reads a segment that is only a code as a number when it has no letters.
-    ...(typeof event === 'string' || typeof event === 'number' ? { event: String(event) } : {}),
+    ...(typeof event === 'string' ? { event } : {}),
     ...(typeof orderId === 'string' && orderId && orderId.length <= 100 ? { orderId } : {}),
   }
 }

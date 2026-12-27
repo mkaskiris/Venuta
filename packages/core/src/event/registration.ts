@@ -45,6 +45,8 @@ import {
   type TicketAttendee,
 } from './order-input.ts'
 import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
+import { discountedPrice } from './promo-code-rules.ts'
+import { type PromoCodeIssue, promoCodeForOrder, promoCodeOfHeld } from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { vatAmountCents } from './vat.ts'
@@ -78,13 +80,15 @@ export async function claimTickets(db: Db, personId: string, verifiedEmail: stri
 /** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
 type Buyer = { id: string; email: string; needsInvoice: boolean }
 
+type NewOrder = { acceptedTermsUrl: string | null; additional: boolean; promoCode: string | null }
+
 /** A free Order completes at once. A paid Order holds all its places until Checkout finishes. */
 export function registerForEvent(
   db: Db,
   payments: Payments,
   shortCode: string,
   tickets: OrderTickets,
-  buyer: Buyer & { acceptedTermsUrl: string | null; additional: boolean },
+  buyer: Buyer & NewOrder,
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
@@ -93,7 +97,7 @@ export function registerForEvent(
 
 /**
  * Expire the old Checkout outside the Event lock, then reserve the same tickets
- * with the terms previously accepted. The Buyer chooses whether to invoice again.
+ * with the terms previously accepted and the promo code they were held with. The Buyer chooses whether to invoice again.
  * Refused first when the Event is closed, so a Checkout open when it ends stays payable.
  */
 export async function startCheckoutAgain(
@@ -125,7 +129,7 @@ export async function startCheckoutAgain(
     payments,
     shortCode,
     held.tickets,
-    { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl },
+    { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl, promoCode: null },
     baseUrl,
     termsAgreement,
     held,
@@ -168,6 +172,7 @@ type Registered =
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
+  | PromoCodeIssue
   | AttendeeIssue
   | AnswerIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
@@ -181,8 +186,8 @@ async function register(
   payments: Payments,
   shortCode: string,
   /** `registrationIds` are the held tickets it replaces, in the order of `attendees`. */
-  tickets: (OrderTickets[number] & { registrationIds?: string[] })[],
-  buyer: Buyer & { acceptedTermsUrl: string | null; additional: boolean },
+  tickets: (OrderTickets[number] & { registrationIds?: string[]; promoCodeId?: string | null })[],
+  buyer: Buyer & NewOrder,
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
   releasing?: { paymentId: string; checkoutId: string | null },
@@ -193,10 +198,11 @@ async function register(
   const now = new Date()
   const key = { publicShortCode: shortCode }
   const taken = await events.withLockedEvent(db, key, async (tx, event) => {
+    let stillHeld = false
     if (releasing) {
       // The same status Stripe's `checkout.session.expired` records, whichever comes first.
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
-      await checkouts.release(tx, event, releasing.paymentId, ended)
+      stillHeld = await checkouts.release(tx, event, releasing.paymentId, ended)
     }
     const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
     if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
@@ -225,7 +231,7 @@ async function register(
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
     // Ascending, which is how an Order's tickets are listed and numbered.
     const ids = Array.from({ length: total }, () => crypto.randomUUID()).sort()
-    const lines = []
+    const chosen = []
     for (const {
       ticketTypeId,
       quantity,
@@ -243,11 +249,11 @@ async function register(
           remaining: type.capacity - type.registeredCount,
         } as const
       }
-      lines.push({
+      chosen.push({
         ...type,
         registrations: ids.splice(0, quantity).map((id, index) => {
           const details = named ? attendees?.[index] : undefined
-          const first = !buyer.additional && lines.length === 0 && index === 0
+          const first = !buyer.additional && chosen.length === 0 && index === 0
           return {
             id,
             answers: given[index] ?? [],
@@ -259,9 +265,24 @@ async function register(
                 : null,
           }
         }),
-        vatAmountCents: vatAmountCents(type.priceCents, type.vatRateBp),
       })
     }
+    const applied = releasing
+      ? await promoCodeOfHeld(tx, event, tickets, stillHeld)
+      : buyer.promoCode === null
+        ? ok(null)
+        : await promoCodeForOrder(tx, event, buyer.promoCode, tickets, now)
+    if (!applied.ok) return applied
+    const lines = chosen.map((line) => {
+      const promoCode = applied.value?.covers(line.id) ? applied.value : null
+      const priceCents = discountedPrice(line.priceCents, promoCode?.discount ?? null)
+      return {
+        ...line,
+        priceCents,
+        vatAmountCents: vatAmountCents(priceCents, line.vatRateBp),
+        promoCodeId: promoCode?.id ?? null,
+      }
+    })
     const seats = lines.flatMap((line) => line.registrations)
     if (!releasing) {
       const issue = answerIssue(

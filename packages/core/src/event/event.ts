@@ -27,6 +27,8 @@ import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
 import { quantityLimit } from './order-input.ts'
 import { canTakePayments } from './payment-account.ts'
+import { discountedPrice } from './promo-code-rules.ts'
+import { findWorkingPromoCode } from './promo-code-sale.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 import { newEventTicketType } from './ticket-type-input.ts'
 
@@ -391,17 +393,19 @@ export async function cancelEvent(
 /**
  * The Published or Cancelled Event with `shortCode` as anyone may see it, with
  * its Speakers, its Sessions while its agenda is shown, its Ticket Types and their prices, and its
- * questions, or undefined. It has no join link: only Members and registered attendees get that.
+ * questions, or undefined. Its prices are after `promoCode`, as typed, while that works. It has no
+ * join link: only Members and registered attendees get that.
  */
-export async function findPublishedEvent(db: Db, shortCode: string) {
-  const [row, ticketTypes, listed, agenda, questions] = await Promise.all([
+export async function findPublishedEvent(db: Db, shortCode: string, promoCode?: string) {
+  const [row, ticketTypes, listed, agenda, questions, applied] = await Promise.all([
     events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
     speakers.listOfPublished(db, shortCode),
     sessions.listOfPublished(db, shortCode),
     answers.listOfPublished(db, shortCode),
+    promoCode === undefined ? undefined : findWorkingPromoCode(db, shortCode, promoCode),
   ])
-  return row && toPublicPage(db, row, ticketTypes, listed, agenda, questions)
+  return row && toPublicPage(db, row, ticketTypes, listed, agenda, questions, applied)
 }
 
 /**
@@ -426,6 +430,7 @@ async function toPublicPage(
   listed: speakers.SpeakerSummaryRow[],
   agenda: sessions.PublicSessionRow[],
   questions: answers.AskedQuestionRow[],
+  applied?: Awaited<ReturnType<typeof findWorkingPromoCode>>,
 ) {
   const { venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
   const org = await orgOfEvent(db, organizationId)
@@ -445,10 +450,15 @@ async function toPublicPage(
     questions,
     detailsLastDay: detailsLastDay(row),
     detailsClosed: detailsClosed(row, new Date()),
+    /** Null without one that works. */
+    promoCode: applied?.shown ?? null,
     ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
       const limit = quantityLimit({ capacity, registeredCount })
+      const discount = applied?.covers(ticket.id) ? applied.discount : null
       return {
         ...ticket,
+        priceCents: discountedPrice(ticket.priceCents, discount),
+        fullPriceCents: ticket.priceCents,
         soldOut: limit === 0,
         maxQuantity: limit,
       }
