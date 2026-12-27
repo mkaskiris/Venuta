@@ -27,6 +27,7 @@ import {
   summit,
   versionOf,
 } from '#/testing/event'
+import { guestEmail, guestNamed } from '#/testing/guests'
 import { event } from './event.router'
 
 type Org = Pick<PublishedOrg, 'owner' | 'slug' | 'code' | 'id'>
@@ -116,7 +117,7 @@ describe('event.setDetailsClose', () => {
 
 const refused = { code: 'DETAILS_CLOSED', defined: true }
 
-const lin = { name: 'Lin', email: 'lin@example.com' }
+const lin = guestNamed('Lin')
 
 /**
  * An Event in 3 days that asks for dietary needs, with Ada's Order on it: her own ticket and one
@@ -185,7 +186,7 @@ describe('once details close', () => {
 
     await closeDetails(org, 7)
 
-    const max = { name: 'Max', email: 'max@example.com' }
+    const max = { name: 'Max', email: guestEmail('max') }
     await expect(save(buyer, org, before.other, answered("Lin's"), max)).rejects.toMatchObject(
       refused,
     )
@@ -232,7 +233,7 @@ describe('once details close', () => {
     const page = await call(event.getPublished, { code: org.code }, { context: buyer })
     expect(page.event).toMatchObject({ detailsClosed: true, detailsLastDay: expect.any(String) })
     const late = await signedInPerson('Late')
-    const zoe = { name: 'Zoe', email: 'zoe@example.com' }
+    const zoe = { name: 'Zoe', email: guestEmail('zoe') }
 
     await order(late, [{ name: 'Late', email: await emailOf(late) }, zoe])
 

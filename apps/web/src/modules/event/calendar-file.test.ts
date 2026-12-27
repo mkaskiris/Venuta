@@ -24,6 +24,7 @@ import {
   past,
   register,
 } from '#/testing/event'
+import { guestEmail } from '#/testing/guests'
 
 const joinLink = 'https://meet.example.com/summit'
 const online = { location: { kind: 'online', url: joinLink } } as const
@@ -116,7 +117,7 @@ describe('the calendar file address', () => {
 
   it('refuses a Buyer whose tickets are all for others', async () => {
     const org = await orgWithPublishedEvent({ ...online, namedTickets: true })
-    await orderNamedTickets(org, [{ name: 'Grace', email: 'grace@example.com' }])
+    await orderNamedTickets(org, [{ name: 'Grace', email: guestEmail('grace') }])
 
     await expectRefused(org.owner, org.code)
   })

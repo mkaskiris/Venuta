@@ -29,6 +29,7 @@ import {
   summit,
   versionOf,
 } from '#/testing/event'
+import { guestEmail } from '#/testing/guests'
 import { event } from './event.router'
 
 type EventKey = { slug: string; code: string }
@@ -167,9 +168,9 @@ describe('event.checkInByCode', () => {
     },
     'a code replaced when its Buyer named someone else': async () => {
       const org = await orgWithPublishedEvent({ namedTickets: true })
-      await orderNamedTickets(org, [{ name: 'Lin', email: 'lin@example.com' }])
+      await orderNamedTickets(org, [{ name: 'Lin', email: guestEmail('lin') }])
       const stale = await seatOf(org.owner, org.id, 'Lin')
-      const attendee = { name: 'Max', email: 'max@example.com' }
+      const attendee = { name: 'Max', email: guestEmail('max') }
       await call(
         event.editTicket,
         { code: org.code, registrationId: stale.id, version: stale.version, attendee, answers: [] },
@@ -280,9 +281,9 @@ describe('event.checkInByCode', () => {
 
   it('never admits a code its Buyer replaces at the same moment', async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
-    await orderNamedTickets(org, [{ name: 'Lin', email: 'lin@example.com' }])
+    await orderNamedTickets(org, [{ name: 'Lin', email: guestEmail('lin') }])
     const seat = await seatOf(org.owner, org.id, 'Lin')
-    const attendee = { name: 'Max', email: 'max@example.com' }
+    const attendee = { name: 'Max', email: guestEmail('max') }
 
     const [scanned, edited] = await Promise.allSettled([
       scan(onOwnConnection(org.owner), org, seat.token),

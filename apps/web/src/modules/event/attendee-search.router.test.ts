@@ -9,6 +9,7 @@ import {
   summit,
   versionOf,
 } from '#/testing/event'
+import { guestEmail } from '#/testing/guests'
 import { event } from './event.router'
 
 type EventKey = { slug: string; code: string }
@@ -41,9 +42,9 @@ async function namesFound(context: ORPCContext, org: EventKey, search: string) {
  * Org's other Event, and ΚΩΣΤΑΣ buys tickets for himself and Grace at another Org's Event.
  */
 async function doorList() {
-  const grace = { name: 'Grace Hopper', email: 'grace.hopper@example.com' }
+  const grace = { name: 'Grace Hopper', email: guestEmail('grace.hopper') }
   const org = await orgWithPublishedEvent({ namedTickets: true })
-  await orderNamedTickets(org, [grace, { name: 'Νίκος', email: 'nikos@example.com' }])
+  await orderNamedTickets(org, [grace, { name: 'Νίκος', email: guestEmail('nikos') }])
   await call(
     event.update,
     {
@@ -117,7 +118,7 @@ describe('event.listRegistrations with a search', () => {
 
   it.each(refusals(null))('lets %s search, or refuses with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
-    await orderNamedTickets(org, [{ name: 'Grace Hopper', email: 'grace.hopper@example.com' }])
+    await orderNamedTickets(org, [{ name: 'Grace Hopper', email: guestEmail('grace.hopper') }])
     const context = await contextOf(caller, org)
 
     const searched = call(

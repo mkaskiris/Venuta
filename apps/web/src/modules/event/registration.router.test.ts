@@ -46,6 +46,7 @@ import {
   ticketTypesOf,
   versionOf,
 } from '#/testing/event'
+import { guestEmail, guestNamed } from '#/testing/guests'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
@@ -100,12 +101,12 @@ function signedOut() {
 }
 
 describe('Name every ticket', () => {
-  const guest = { name: 'Grace', email: 'grace@example.com' }
+  const guest = guestNamed('Grace')
 
   it.each([
     [undefined, 'ATTENDEE_REQUIRED', 1],
     [[guest], 'ATTENDEE_REQUIRED', 2],
-    [[guest, { ...guest, email: 'GRACE@example.com' }], 'ATTENDEE_DUPLICATE', 2],
+    [[{ ...guest }, { ...guest, email: guest.email.toUpperCase() }], 'ATTENDEE_DUPLICATE', 2],
   ] as const)('refuses invalid attendees %j without taking seats', async (attendees, code, ticket) => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const buyer = await signedInPerson('Buyer')
@@ -197,7 +198,7 @@ describe('Name every ticket', () => {
     const attendees = [
       guest,
       { name: 'Ada', email: email.toUpperCase() },
-      { name: 'Lin', email: 'LIN@example.com' },
+      { name: 'Lin', email: guestEmail('lin').toUpperCase() },
     ]
     const mailer = new InMemoryMailer()
     await call(
@@ -207,7 +208,7 @@ describe('Name every ticket', () => {
     )
     expect(mailer.sent).toHaveLength(3)
     expect(sentTo(mailer, email)[0]?.text).toContain('Grace')
-    for (const to of [guest.email, 'lin@example.com']) {
+    for (const to of [guest.email, guestEmail('lin')]) {
       const [message] = sentTo(mailer, to)
       expect(message?.to).toEqual([{ email: to }])
       expect(message?.subject).toContain('Tech Summit')
@@ -282,7 +283,7 @@ describe('Name every ticket', () => {
     const context = await signedInPerson('Second')
     const attendees = [
       { name: 'Second', email: await emailOf(context) },
-      { ...guest, email: 'Grace@example.com' },
+      { ...guest, email: guest.email.toUpperCase() },
     ]
     const order = (host: PublishedOrg) =>
       call(
@@ -302,8 +303,8 @@ describe('Name every ticket', () => {
 })
 
 describe('editing an unclaimed ticket', () => {
-  const guest = { name: 'Grace', email: 'grace@example.com' }
-  const lin = { name: 'Lin', email: 'lin@example.com' }
+  const guest = guestNamed('Grace')
+  const lin = guestNamed('Lin')
 
   type Attendee = { name: string; email: string }
 
@@ -369,7 +370,7 @@ describe('editing an unclaimed ticket', () => {
       { ...buyer, mailer },
       org.code,
       { id: unnamed.id, version: unnamed.edit.version },
-      { name: ' Grace ', email: ' GRACE@example.com ' },
+      { name: ' Grace ', email: ` ${guest.email.toUpperCase()} ` },
     )
 
     expect(saved).toEqual({ version: 1 })
@@ -501,7 +502,7 @@ describe('editing an unclaimed ticket', () => {
     org.mailer.clear()
 
     await expect(
-      editAttendee(org.owner, org.code, ticket, { ...guest, email: 'other@example.com' }),
+      editAttendee(org.owner, org.code, ticket, { ...guest, email: guestEmail('other') }),
     ).rejects.toMatchObject({ code: 'REGISTRATION_CONFLICT', defined: true })
     expect(await rowOf(org.owner, ticket.id)).toMatchObject({
       ...{ attendeeName: lin.name, attendeeEmail: lin.email },
@@ -516,11 +517,11 @@ describe('editing an unclaimed ticket', () => {
     const { org, ticketOf } = await orderedFor([guest])
     const { id } = ticketOf(guest.email)
     for (let version = 0; version < 5; version++) {
-      const email = `change-${version}@example.com`
+      const email = guestEmail(`change-${version}`)
       await editAttendee(org.owner, org.code, { id, version }, { ...guest, email })
     }
     org.mailer.clear()
-    const fifth = { ...guest, email: 'change-4@example.com' }
+    const fifth = { ...guest, email: guestEmail('change-4') }
 
     await expect(editAttendee(org.owner, org.code, { id, version: 5 }, lin)).rejects.toMatchObject({
       code: 'ATTENDEE_EMAIL_LIMIT',
@@ -705,7 +706,7 @@ describe('claiming tickets at sign-in', () => {
     if (!session) throw new Error('Not signed in')
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const attendees = [
-      { name: input.name, email: 'earlier@example.com' },
+      { name: input.name, email: guestEmail('earlier') },
       { name: input.name, email: input.email },
     ]
     const ticketTypeId = status === 'pending' ? org.paidTicketTypeId : org.ticketTypeId
@@ -717,7 +718,7 @@ describe('claiming tickets at sign-in', () => {
       .where(
         and(
           eq(schema.registration.eventId, org.id),
-          eq(schema.registration.attendeeEmail, 'earlier@example.com'),
+          eq(schema.registration.attendeeEmail, guestEmail('earlier')),
         ),
       )
 
@@ -739,7 +740,7 @@ describe('claiming tickets at sign-in', () => {
         {
           ticketTypeId: org.paidTicketTypeId,
           quantity: 1,
-          attendees: [{ name: 'Guest', email: 'guest@example.com' }],
+          attendees: [{ name: 'Guest', email: guestEmail('guest') }],
         },
       ],
     })
@@ -797,7 +798,7 @@ describe('claiming tickets at sign-in', () => {
     const active = await orgWithPublishedEvent({ namedTickets: true })
     const pending = await orgWithPaidTicketType({ namedTickets: true })
     const cancelled = await orgWithPublishedEvent({ namedTickets: true })
-    await orderNamedTickets(active, [named, { name: 'Other', email: 'other@example.com' }])
+    await orderNamedTickets(active, [named, { name: 'Other', email: guestEmail('other') }])
     await orderNamedTickets(pending, [named], pending.paidTicketTypeId)
     await orderNamedTickets(cancelled, [named])
     await cancelEvent(cancelled.owner, cancelled, cancelled.current.version)
@@ -941,7 +942,7 @@ describe('a checked-in ticket', () => {
     code: string,
     ticket: { id: string; version: number },
   ) {
-    const attendee = { name: 'Max', email: 'max@example.com' }
+    const attendee = { name: 'Max', email: guestEmail('max') }
     const { id: registrationId, version } = ticket
     const input = { code, registrationId, version, attendee, answers: [] }
     return call(event.editTicket, input, { context })
@@ -997,7 +998,7 @@ describe('a checked-in ticket', () => {
 
     const row = (await registrationsOf(org.owner, org.id)).find(({ id }) => id === target.id)
     expect(row).toMatchObject(
-      action === 'the Buyer edits' ? { attendeeEmail: 'max@example.com' } : { status: 'cancelled' },
+      action === 'the Buyer edits' ? { attendeeEmail: guestEmail('max') } : { status: 'cancelled' },
     )
   })
 
@@ -1016,8 +1017,8 @@ describe('a checked-in ticket', () => {
       [lin.id]: 'cancelled',
     })
     expect(buyer.mailer.sent.map((message) => message.to)).toEqual([
-      [{ email: 'max@example.com' }],
-      [{ email: 'max@example.com' }],
+      [{ email: guestEmail('max') }],
+      [{ email: guestEmail('max') }],
     ])
     expect(owner.mailer.sent.map((message) => message.to)).toEqual([[{ email: ada.attendeeEmail }]])
   })
@@ -1219,7 +1220,7 @@ describe('event.register', () => {
     const context = await signedInPerson('Grace')
     const grace = { name: 'Grace', email: await emailOf(context) }
     await orderNamedTickets(org, [grace])
-    const attendees = [forWhom === 'self' ? grace : { name: 'Guest', email: 'guest@example.com' }]
+    const attendees = [forWhom === 'self' ? grace : { name: 'Guest', email: guestEmail('guest') }]
 
     await expect(
       call(
@@ -2024,7 +2025,7 @@ describe('event.cancelAttendeeRegistration', () => {
 
   it.each([
     ['an unnamed ticket', 'its Buyer', { name: null, email: null }],
-    ['a named, unclaimed ticket', 'its Attendee', { name: 'Guest', email: 'guest@example.com' }],
+    ['a named, unclaimed ticket', 'its Attendee', { name: 'Guest', email: guestEmail('guest') }],
   ])('lists and cancels %s, emailing %s', async (_, __, { name, email }) => {
     const {
       org,
@@ -2298,8 +2299,8 @@ describe('event.listPersonal', () => {
   it('lists an Event once and marks only Buyers without their own ticket', async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     await orderNamedTickets(org, [
-      { name: 'Ada', email: 'ada@example.com' },
-      { name: 'Lin', email: 'lin@example.com' },
+      { name: 'Ada', email: guestEmail('ada') },
+      { name: 'Lin', email: guestEmail('lin') },
     ])
     const mixed = await orgWithPublishedEvent({ namedTickets: true })
     const { buyer } = await orderForOthers(mixed)
@@ -2331,7 +2332,7 @@ describe('event.listPersonal', () => {
           {
             ticketTypeId: org.ticketTypeId,
             quantity: 1,
-            attendees: [{ name: 'Bo', email: 'bo@example.com' }],
+            attendees: [{ name: 'Bo', email: guestEmail('bo') }],
           },
           { ticketTypeId: vip.id, quantity: 1, attendees: [await attendee('Lin', guest)] },
         ],
@@ -2395,7 +2396,7 @@ describe('event.listPersonal', () => {
       {
         ticketTypeId: org.ticketTypeId,
         quantity: 1,
-        attendees: [{ name: 'Kim', email: 'kim@example.com' }],
+        attendees: [{ name: 'Kim', email: guestEmail('kim') }],
       },
       { ticketTypeId: vip.id, quantity: 1, attendees: [await named('Ada', buyer)] },
     ])
@@ -2813,7 +2814,7 @@ describe('event.update with Registrations', () => {
   it('emails each live ticket holder once when the Event moves and again when it is cancelled', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const { code, ticketTypeId } = org
-    const guest = { name: 'Grace', email: 'grace@example.com' }
+    const guest = { name: 'Grace', email: guestEmail('grace') }
     await call(
       event.register,
       { code, tickets: [{ ticketTypeId, quantity: 1, attendees: [guest] }] },

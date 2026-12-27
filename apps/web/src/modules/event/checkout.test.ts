@@ -33,6 +33,7 @@ import {
   ticketTypesOf,
   vip,
 } from '#/testing/event'
+import { guestEmail } from '#/testing/guests'
 import { setTermsUrl } from '#/testing/organization'
 import {
   buyAndPay,
@@ -1286,7 +1287,7 @@ describe('the Stripe webhook', () => {
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada King')), mailer }
     const email = await emailOf(buyer)
-    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
     if (attending) attendees.push({ name: 'Ada', email })
     const checkout = await buy(buyer, org, {
       tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }],
@@ -1297,7 +1298,7 @@ describe('the Stripe webhook', () => {
     await deliverStripeWebhook(delivery, mailer)
     expect(mailer.sent).toHaveLength(2)
     expect(mailer.sent.flatMap((message) => message.inlineImages ?? [])).toEqual([])
-    const [message] = sentTo(mailer, 'grace@example.com')
+    const [message] = sentTo(mailer, guestEmail('grace'))
     expect(message?.text).toContain('Ada King')
     expect(message?.text).toContain('Tech Summit')
     const [confirmation] = sentTo(mailer, email)
@@ -1493,7 +1494,7 @@ describe('starting a paid Checkout again', () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
     const email = await emailOf(buyer)
-    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
     if (attending) attendees.push({ name: 'Ada', email })
     const tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }]
     await buy(buyer, org, { tickets })
@@ -1519,7 +1520,7 @@ describe('starting a paid Checkout again', () => {
   it('keeps the original Checkout payable when the Buyer has since claimed a ticket', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
-    const attendees = [{ name: 'Grace', email: 'grace@example.com' }]
+    const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
     await buy(buyer, org, {
       tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
     })
