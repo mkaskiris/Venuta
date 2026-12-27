@@ -19,7 +19,7 @@ import { StatusText } from '#/components/ui/status-text'
 import { type Event, promoCodesQuery } from '#/modules/event/event.queries'
 import { AddPromoCode } from '#/modules/event/promo-code-form'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
-import { formatInZone, hasPassed } from '#/modules/event/wall-clock'
+import { formatInZone } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
@@ -144,10 +144,10 @@ function discountLabel(discount: PromoCode['discount'], currency: Currency) {
     : m.promo_codes_off_each({ discount: `${percentageText(discount.bp)}%` })
 }
 
-function periodLabel({ startsAt, endsAt }: PromoCode, timeZone: string) {
+function periodLabel({ startsAt, endsAt, state }: PromoCode, timeZone: string) {
   const start = startsAt && formatInZone(startsAt, timeZone)
   const end = endsAt && formatInZone(endsAt, timeZone)
-  if (end && hasPassed(endsAt)) return m.promo_codes_ended({ end })
+  if (end && state === 'ended') return m.promo_codes_ended({ end })
   if (start && end) return m.promo_codes_from_until({ start, end })
   if (start) return m.promo_codes_from({ start })
   return end ? m.promo_codes_until({ end }) : null
