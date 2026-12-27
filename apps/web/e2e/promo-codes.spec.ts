@@ -4,12 +4,10 @@ import {
   addMember,
   addPromoCode,
   addTicketType,
-  cancelEvent,
   createEvent,
   createOrg,
   priceTicketTypes,
   promoCodeEntry,
-  publishEvent,
   register,
   setRegistrations,
   signedInPerson,
@@ -391,21 +389,31 @@ test('staff see what each code sold and copy a link, but cannot add one', async 
   await shot('staff')
 })
 
-test('a cancelled Event keeps its codes and takes no new one', async ({ page }) => {
+test('an owner cancels the Event, and its codes stay with nothing sold and take no new one', async ({
+  page,
+  request,
+}) => {
   const owner = await signInPage(page, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Pricing in a Downturn' })
-  await addPromoCode(owner, org, slug, { code: 'MARIA' })
-  await publishEvent(owner, org, slug)
-  await cancelEvent(owner, org, slug)
+  const { org, slug } = await summit(request, { organizer: owner })
+  await addPromoCode(owner, org, slug, { code: 'MARIA', maxTickets: 5 })
+  const buyer = await signedInPerson(request, 'Ada King')
+  await register(buyer, slug, 2, [], false, 'MARIA')
+  await setRegistrations(buyer, slug, { status: 'active', priceCents: 3500 })
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/promo-codes`)
-  await expect(codes(page)).toHaveCount(1)
+  await expect(codes(page)).toHaveText([/2 of 5 tickets€70\.00sales/])
+  await shot('sold')
+  await choose(page, 'Tech Summit', 'Cancel Event')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel Event' }).click()
   await expect(page.getByRole('main')).toContainText(
     "This Event was cancelled, so it can't be edited.",
   )
-  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Copy link'])
+  await expect(codes(page)).toHaveText([/^MARIAWorkingNo discount0 of 5 tickets€0\.00sales/])
+  await expect(page.getByRole('main').getByRole('listitem').getByRole('button')).toHaveText([
+    'Copy link',
+  ])
+  await expect(add(page)).toHaveCount(0)
   await shot('read-only')
 })
 
