@@ -90,21 +90,15 @@ describe("invitation.listOfOrg: an Org's open invitations", () => {
     expect(third.nextCursor).toBeNull()
   })
 
-  it("never lists another Org's invitations, even with its cursor", async () => {
+  it("never lists another Org's invitations", async () => {
     const acme = await ownedOrg()
     const other = await ownedOrg()
     const mine = await invite(acme.owner, acme.orgId, newSignUp().email)
-    const theirs = await invite(other.owner, other.orgId, newSignUp().email)
+    await invite(other.owner, other.orgId, newSignUp().email)
 
     const page = await call(invitation.listOfOrg, { orgSlug: acme.slug }, { context: acme.owner })
-    const withTheirCursor = await call(
-      invitation.listOfOrg,
-      { orgSlug: acme.slug, cursor: theirs.id },
-      { context: acme.owner },
-    )
 
     expect(page.items.map((item) => item.id)).toEqual([mine.id])
-    expect(withTheirCursor.items).toEqual([])
   })
 
   it('lets an admin list them', async () => {

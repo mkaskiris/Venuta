@@ -1,5 +1,5 @@
 import { ORPCError } from '@orpc/server'
-import { listOpenInvitationsOfOrg, listOpenInvitationsTo, pageInput } from '@venuta/core'
+import { listOpenInvitationsOfOrg, listOpenInvitationsTo, pageByDate } from '@venuta/core'
 import { APIError } from 'better-auth/api'
 import { z } from 'zod'
 import { canInvite } from '#/auth/roles'
@@ -9,14 +9,14 @@ import { authed, orgScopedWith, pub } from '#/orpc/procedures'
 // plugin's endpoints (#/auth/auth.server).
 export const invitation = {
   /** The Org's open invitations, a page at a time, for its owners and admins. */
-  listOfOrg: orgScopedWith(pageInput.shape).handler(({ context, input }) => {
+  listOfOrg: orgScopedWith(pageByDate.shape).handler(({ context, input }) => {
     if (!canInvite(context.role)) throw new ORPCError('FORBIDDEN')
     return listOpenInvitationsOfOrg(context.getDb(), context.org.id, input)
   }),
 
   /** The signed-in Person's open invitations to any Org, matched on their email address. */
   listMine: authed
-    .input(pageInput)
+    .input(pageByDate)
     .handler(({ context, input }) =>
       listOpenInvitationsTo(context.getDb(), context.person.email, input),
     ),

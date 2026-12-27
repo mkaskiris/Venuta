@@ -1,6 +1,6 @@
-import { and, desc, eq, gt, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, eq, gt, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { invitation, organization } from './organization.schema.ts'
 
 /** An open invitation as the Org's invitation list shows it. */
@@ -21,37 +21,24 @@ const isOpen: SQL | undefined = and(
   gt(invitation.expiresAt, sql`now()`),
 )
 
-/**
- * Rows after the invitation `cursor` in newest-first order, among the rows
- * `scope` allows. A cursor outside the scope matches nothing, so it ends the
- * list instead of reaching into another Org's rows.
- */
-function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefined {
-  if (!cursor) return undefined
-  const at = sql`(select ${invitation.createdAt} from ${invitation} where ${and(eq(invitation.id, cursor), scope)})`
-  return or(
-    lt(invitation.createdAt, at),
-    and(eq(invitation.createdAt, at), lt(invitation.id, cursor)),
-  )
-}
-
 /** The Org's open invitations, newest first. */
 export async function listOpenForOrg(
   db: Db,
   orgId: string,
   { cursor, limit }: PageRequest,
 ): Promise<Page<OrgInvitation>> {
-  const scope = eq(invitation.organizationId, orgId)
+  const { sortValue, after, orderBy } = pageOrder(invitation.createdAt, invitation.id, 'desc')
   const rows = await db
     .select({
       id: invitation.id,
       email: invitation.email,
       role: invitation.role,
       expiresAt: invitation.expiresAt,
+      sortValue,
     })
     .from(invitation)
-    .where(and(scope, isOpen, after(cursor, scope)))
-    .orderBy(desc(invitation.createdAt), desc(invitation.id))
+    .where(and(eq(invitation.organizationId, orgId), isOpen, after(cursor)))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }
@@ -66,18 +53,19 @@ export async function listOpenForEmail(
   email: string,
   { cursor, limit }: PageRequest,
 ): Promise<Page<InvitationToPerson>> {
-  const scope = eq(invitation.email, email.toLowerCase())
+  const { sortValue, after, orderBy } = pageOrder(invitation.createdAt, invitation.id, 'desc')
   const rows = await db
     .select({
       id: invitation.id,
       role: invitation.role,
       orgName: organization.name,
       orgSlug: organization.slug,
+      sortValue,
     })
     .from(invitation)
     .innerJoin(organization, eq(organization.id, invitation.organizationId))
-    .where(and(scope, isOpen, after(cursor, scope)))
-    .orderBy(desc(invitation.createdAt), desc(invitation.id))
+    .where(and(eq(invitation.email, email.toLowerCase()), isOpen, after(cursor)))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }

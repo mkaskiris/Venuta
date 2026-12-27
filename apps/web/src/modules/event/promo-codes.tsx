@@ -316,7 +316,7 @@ function PromoCodeMenu({
                 cachePromoCodes(queryClient, orgSlug, event.shortCode, (cached) =>
                   cached.filter(({ id }) => id !== loaded.id),
                 )
-                // Read again whole: the next page may start after the one deleted.
+                // Read again: once every code shown is deleted, the next ones take their place.
                 void queryClient.invalidateQueries({
                   queryKey: promoCodesQuery(orgSlug, event.shortCode).queryKey,
                 })

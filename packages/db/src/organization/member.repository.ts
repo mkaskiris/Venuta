@@ -1,21 +1,10 @@
-import { and, asc, eq, gt, or, type SQL, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { member } from './organization.schema.ts'
 
 /** A Member in the Org's Member list; `id` is the Member's, `personId` the Person's. */
 export type OrgMember = Pick<typeof member.$inferSelect, 'id' | 'personId' | 'role'>
-
-/**
- * Rows after the Member `cursor` in oldest-first order, among the rows `scope`
- * allows. A cursor outside the scope matches nothing, so it ends the list
- * instead of reaching into another Org's rows.
- */
-function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefined {
-  if (!cursor) return undefined
-  const at = sql`(select ${member.createdAt} from ${member} where ${and(eq(member.id, cursor), scope)})`
-  return or(gt(member.createdAt, at), and(eq(member.createdAt, at), gt(member.id, cursor)))
-}
 
 /** The Org's Members, in the order they joined. */
 export async function listForOrg(
@@ -23,12 +12,12 @@ export async function listForOrg(
   orgId: string,
   { cursor, limit }: PageRequest,
 ): Promise<Page<OrgMember>> {
-  const scope = eq(member.organizationId, orgId)
+  const { sortValue, after, orderBy } = pageOrder(member.createdAt, member.id, 'asc')
   const rows = await db
-    .select({ id: member.id, personId: member.personId, role: member.role })
+    .select({ id: member.id, personId: member.personId, role: member.role, sortValue })
     .from(member)
-    .where(and(scope, after(cursor, scope)))
-    .orderBy(asc(member.createdAt), asc(member.id))
+    .where(and(eq(member.organizationId, orgId), after(cursor)))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }

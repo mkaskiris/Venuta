@@ -69,6 +69,12 @@ export async function findShownPromoCode(
   }
 }
 
+export async function offersPromoCode(db: Db, shortCode: string): Promise<boolean> {
+  const discounts = await promoCodes.listDiscountsOfPublished(db, shortCode)
+  const now = new Date()
+  return discounts.some((code) => promoCodeState(code, now) === 'working')
+}
+
 function startOf({ id, startsAt }: promoCodes.PromoCodeRow) {
   if (!startsAt) throw new Error(`Scheduled promo code ${id} has no start`)
   return startsAt

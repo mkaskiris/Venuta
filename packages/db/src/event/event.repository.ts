@@ -1,19 +1,7 @@
-import {
-  and,
-  type Column,
-  desc,
-  eq,
-  type GetColumnData,
-  gt,
-  lt,
-  ne,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm'
+import { and, type Column, eq, type GetColumnData, gt, ne, type SQL, sql } from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
-import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { event, order, registration, ticketType } from './event.schema.ts'
 
 /** What an owner or admin sets on an Event, as stored. */
@@ -359,29 +347,18 @@ export async function updateImageKey(
   return updated
 }
 
-/**
- * Rows after the Event `cursor` in latest-start-first order, among the rows
- * `scope` allows. A cursor outside the scope matches nothing, so it ends the
- * list instead of reaching into another Org's rows.
- */
-function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefined {
-  if (!cursor) return undefined
-  const at = sql`(select ${event.startsAt} from ${event} where ${and(eq(event.id, cursor), scope)})`
-  return or(lt(event.startsAt, at), and(eq(event.startsAt, at), lt(event.id, cursor)))
-}
-
 /** The Org's Events, latest start first. */
 export async function listForOrg(
   db: Db,
   orgId: string,
   { cursor, limit }: PageRequest,
 ): Promise<Page<ListedEvent>> {
-  const scope = eq(event.organizationId, orgId)
+  const { sortValue, after, orderBy } = pageOrder(event.startsAt, event.id, 'desc')
   const rows = await db
-    .select(listFields)
+    .select({ ...listFields, sortValue })
     .from(event)
-    .where(and(scope, after(cursor, scope)))
-    .orderBy(desc(event.startsAt), desc(event.id))
+    .where(and(eq(event.organizationId, orgId), after(cursor)))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }

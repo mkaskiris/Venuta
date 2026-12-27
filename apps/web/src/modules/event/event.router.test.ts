@@ -537,19 +537,13 @@ describe('event.listOfOrg', () => {
     })
   })
 
-  it("never lists another Org's Events, even with their cursor", async () => {
+  it("never lists another Org's Events", async () => {
     const acme = await orgWithEvent({ ...summit, title: 'Acme Summit' })
-    const other = await orgWithEvent({ ...summit, title: 'Other Summit' })
+    await orgWithEvent({ ...summit, title: 'Other Summit' })
 
     const page = await call(event.listOfOrg, { orgSlug: acme.slug }, { context: acme.owner })
-    const withTheirCursor = await call(
-      event.listOfOrg,
-      { orgSlug: acme.slug, cursor: other.created.id },
-      { context: acme.owner },
-    )
 
     expect(page.items.map((item) => item.title)).toEqual(['Acme Summit'])
-    expect(withTheirCursor.items).toEqual([])
   })
 
   it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {

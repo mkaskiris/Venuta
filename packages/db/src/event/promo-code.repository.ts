@@ -1,21 +1,7 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, or, type SQL, sql } from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
-import { type Page, type PageRequest, toPage } from '../paging.ts'
+import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { fail, ok, type Result } from '../result.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import { event, promoCode, promoCodeTicketType, registration, ticketType } from './event.schema.ts'
@@ -78,13 +64,6 @@ const promoCodeFields = {
 /** A promo code as its Event's workspace shows it. */
 export type PromoCodeRow = RowOf<typeof promoCodeFields>
 
-/** Rows after the promo code `cursor`, which must be in `scope`, in last-created-first order. */
-function after(cursor: string | undefined, scope: SQL | undefined): SQL | undefined {
-  if (!cursor) return undefined
-  const at = sql`(select ${promoCode.createdAt} from ${promoCode} where ${and(eq(promoCode.id, cursor), scope)})`
-  return or(lt(promoCode.createdAt, at), and(eq(promoCode.createdAt, at), lt(promoCode.id, cursor)))
-}
-
 /** The Org's Event with `shortCode`'s promo codes, last created first, or undefined when it has no such Event. */
 export async function listOfEvent(
   db: Db,
@@ -97,12 +76,12 @@ export async function listOfEvent(
     .from(event)
     .where(and(eq(event.organizationId, orgId), eq(event.shortCode, shortCode)))
   if (!found) return undefined
-  const scope = and(eq(promoCode.organizationId, orgId), eq(promoCode.eventId, found.id))
+  const { sortValue, after, orderBy } = pageOrder(promoCode.createdAt, promoCode.id, 'desc')
   const rows = await db
-    .select(promoCodeFields)
+    .select({ ...promoCodeFields, sortValue })
     .from(promoCode)
-    .where(and(scope, after(cursor, scope)))
-    .orderBy(desc(promoCode.createdAt), desc(promoCode.id))
+    .where(and(eq(promoCode.organizationId, orgId), eq(promoCode.eventId, found.id), after(cursor)))
+    .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
 }
@@ -126,11 +105,16 @@ export async function findOfPublished(
   return found
 }
 
-/** Whether the Published Event with `shortCode`, in any Org, has a code with a discount that is Working at `now`. */
-export async function hasWorkingDiscount(db: Db, shortCode: string, now: Date): Promise<boolean> {
-  // `promoCodeState` in core, as SQL: an Event can have any number of codes.
-  const [found] = await db
-    .select({ id: promoCode.id })
+/** What core's `promoCodeState` needs of each code with a discount of the Published Event with `shortCode`, in any Org. */
+export function listDiscountsOfPublished(
+  db: Db,
+  shortCode: string,
+): Promise<
+  Pick<PromoCodeRow, 'turnedOffAt' | 'startsAt' | 'endsAt' | 'maxTickets' | 'usedCount'>[]
+> {
+  const { turnedOffAt, startsAt, endsAt, maxTickets, usedCount } = promoCodeFields
+  return db
+    .select({ turnedOffAt, startsAt, endsAt, maxTickets, usedCount })
     .from(promoCode)
     .innerJoin(
       event,
@@ -141,14 +125,8 @@ export async function hasWorkingDiscount(db: Db, shortCode: string, now: Date): 
         eq(event.shortCode, shortCode),
         eq(event.status, 'published'),
         or(isNotNull(promoCode.discountBp), isNotNull(promoCode.discountCents)),
-        isNull(promoCode.turnedOffAt),
-        or(isNull(promoCode.endsAt), gt(promoCode.endsAt, now)),
-        or(isNull(promoCode.startsAt), lte(promoCode.startsAt, now)),
-        or(isNull(promoCode.maxTickets), gt(promoCode.maxTickets, promoCodeFields.usedCount)),
       ),
     )
-    .limit(1)
-  return found !== undefined
 }
 
 const thePromoCode = (of: LockedEvent, id: string): SQL | undefined =>
