@@ -51,7 +51,7 @@ function registrationsOf(org: PaidOrg) {
 const liveOf = async (org: PaidOrg) =>
   (await registrationsOf(org)).filter(({ status }) => status !== 'cancelled')
 
-/** What organizers change of a code, straight in the database: no procedure does yet. */
+/** Changes a code straight in the database, which also takes what organizers may not enter. */
 function changeCode(
   org: PaidOrg,
   id: string,

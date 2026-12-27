@@ -1,10 +1,12 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { TicketType } from '@venuta/core'
+import type { PromoCode } from '@venuta/core'
 import {
+  amountText,
   discountedPrice,
   parseMoney,
   parsePercentage,
+  percentageText,
   promoCodeInput,
   promoCodeLimits,
 } from '@venuta/core/rules'
@@ -13,6 +15,7 @@ import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
 import { ChoiceField } from '#/components/choice-field'
 import { DateTimeField } from '#/components/date-time-field'
+import { ReloadAlert } from '#/components/reload-alert'
 import { FieldError, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -29,70 +32,145 @@ import { fieldProps, pickerProps, textFieldProps } from '#/lib/form-field'
 import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cityOf } from '#/lib/time-zones'
-import { cacheAddedPromoCode, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
+import {
+  cacheAddedPromoCode,
+  cachePromoCodes,
+  type Event,
+  reloadPromoCode,
+  ticketTypesQuery,
+} from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
-import { type PromoCodeFormInput, promoCodeFormInput } from '#/modules/event/promo-code-input'
+import {
+  type PromoCodeFormInput,
+  promoCodeFormEdit,
+  promoCodeFormInput,
+} from '#/modules/event/promo-code-input'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
 import { timeErrors } from '#/modules/event/time-errors'
+import { dateAndTime, toWallClock } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-/** Adds a promo code to the Event, in a dialog that `trigger` opens. */
-export function AddPromoCode({
+/** What to say when a write to a promo code was refused because the copy it came from is outdated, or null. */
+export function outdatedMessage(error: unknown) {
+  if (isCode(error, 'PROMO_CODE_CONFLICT')) return m.promo_codes_conflict()
+  if (isCode(error, 'PROMO_CODE_TEXT_FIXED')) return m.promo_codes_text_fixed_error()
+  return isCode(error, 'NOT_FOUND') ? m.promo_codes_gone() : null
+}
+
+/** Adds a promo code to the Event, or edits `promoCode`, in a dialog that `trigger` opens. */
+export function PromoCodeDialog({
   orgSlug,
   event,
+  promoCode,
   trigger,
+  onOpenChange,
 }: {
   orgSlug: string
   event: Event
+  promoCode?: PromoCode
   trigger: ReactNode
+  onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
+  const show = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
+  // The copy the form edits. A background refetch mustn't replace what is being typed.
+  const [loaded, setLoaded] = useState({ promoCode, loads: 0 })
   const queryClient = useQueryClient()
   const code = event.shortCode
+  // Awaited, so the refusal shows together with the current Ticket Types.
+  const onError = (error: unknown) =>
+    isCode(error, 'TICKET_TYPE_NOT_ON_EVENT')
+      ? queryClient.invalidateQueries({ queryKey: ticketTypesQuery(orgSlug, code).queryKey })
+      : undefined
   const add = useMutation(
     orpc.event.addPromoCode.mutationOptions({
       onSuccess: (added) => {
         cacheAddedPromoCode(queryClient, orgSlug, code, added)
-        setOpen(false)
+        show(false)
       },
-      // Awaited, so the refusal shows together with the current Ticket Types.
-      onError: (error) =>
-        isCode(error, 'TICKET_TYPE_NOT_ON_EVENT')
-          ? queryClient.invalidateQueries({ queryKey: ticketTypesQuery(orgSlug, code).queryKey })
-          : undefined,
+      onError,
     }),
   )
+  const update = useMutation(
+    orpc.event.updatePromoCode.mutationOptions({
+      onSuccess: (saved) => {
+        cachePromoCodes(queryClient, orgSlug, code, (cached) =>
+          cached.map((each) => (each.id === saved.id ? saved : each)),
+        )
+        show(false)
+      },
+      onError,
+    }),
+  )
+  const save = loaded.promoCode ? update : add
+  const outdated = outdatedMessage(update.error)
+  // Held here, not in the alert, so the dialog can't close while it runs.
+  const reload = useMutation({
+    mutationFn: async () =>
+      loaded.promoCode && reloadPromoCode(queryClient, orgSlug, code, loaded.promoCode.id),
+    onSuccess: (latest) => {
+      update.reset()
+      if (latest) setLoaded({ promoCode: latest, loads: loaded.loads + 1 })
+      else show(false)
+    },
+  })
+  const error = errorMessage(save.error)
+  const busy = save.isPending || reload.isPending
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        add.reset()
-        setOpen(next)
+        save.reset()
+        setLoaded({ promoCode, loads: 0 })
+        show(next)
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        pending={add.isPending}
+        pending={busy}
         aria-describedby={undefined}
         className="max-h-[95dvh] overflow-y-auto"
       >
         <DialogHeader>
-          <DialogTitle>{m.promo_codes_add_title()}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">
+            {loaded.promoCode
+              ? m.promo_codes_edit_title({ code: loaded.promoCode.code })
+              : m.promo_codes_add_title()}
+          </DialogTitle>
         </DialogHeader>
         <PromoCodeForm
+          key={loaded.loads}
           orgSlug={orgSlug}
           event={event}
-          pending={add.isPending}
-          error={errorMessage(add.error)}
-          onSave={(promoCode) => add.mutate({ orgSlug, code, promoCode })}
+          promoCode={loaded.promoCode}
+          pending={save.isPending}
+          alert={
+            outdated ? (
+              <ReloadAlert message={outdated} onReload={() => reload.mutateAsync()} />
+            ) : error ? (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null
+          }
+          onSave={(input) => {
+            if (loaded.promoCode) {
+              const { id: promoCodeId, version } = loaded.promoCode
+              update.mutate({ orgSlug, code, promoCodeId, version, promoCode: input })
+            } else add.mutate({ orgSlug, code, promoCode: input })
+          }}
         />
       </DialogContent>
     </Dialog>
   )
 }
 
-const defaultValues = {
+const blankValues = {
   code: '',
   discountKind: 'percentage' as 'none' | 'percentage' | 'amount',
   percentage: '',
@@ -107,7 +185,28 @@ const defaultValues = {
   endTime: '',
 }
 
-type PromoCodeValues = typeof defaultValues
+type PromoCodeValues = typeof blankValues
+
+type CoveredTicketType = PromoCode['ticketTypes'][number]
+
+/** The form for `promoCode`, its times as wall-clock times in `timeZone`. */
+function valuesOf(promoCode: PromoCode, timeZone: string): PromoCodeValues {
+  const { code, discount, ticketTypes, maxTickets, startsAt, endsAt } = promoCode
+  const [startDate, startTime] = startsAt ? dateAndTime(toWallClock(startsAt, timeZone)) : ['', '']
+  const [endDate, endTime] = endsAt ? dateAndTime(toWallClock(endsAt, timeZone)) : ['', '']
+  return {
+    code,
+    discountKind: discount?.kind ?? 'none',
+    percentage: discount?.kind === 'percentage' ? percentageText(discount.bp) : '',
+    amount: discount?.kind === 'amount' ? amountText(discount.cents) : '',
+    ticked: ticketTypes.length ? ticketTypes.map(({ id }) => id) : null,
+    maxTickets: maxTickets === null ? '' : String(maxTickets),
+    startDate,
+    startTime,
+    endDate,
+    endTime,
+  }
+}
 
 /** A number that can't be read becomes NaN, which the schema refuses. */
 function discountOf({ discountKind, percentage, amount }: PromoCodeValues) {
@@ -124,15 +223,24 @@ function discountOf({ discountKind, percentage, amount }: PromoCodeValues) {
 const wallClockOf = (date: string, time: string) =>
   date.trim() || time.trim() ? `${date}T${time}` : null
 
-/** The server's input for `values`. With all of `ticketTypes` ticked, the code also covers later ones. */
-function toInput(values: PromoCodeValues, ticketTypes: TicketType[], timeZone: string) {
+/**
+ * The server's input for `values`. With all of `ticketTypes` ticked, the code also covers later
+ * ones, unless those are the ones it was limited to before: saving something else mustn't widen it.
+ */
+function toInput(
+  values: PromoCodeValues,
+  ticketTypes: CoveredTicketType[],
+  timeZone: string,
+  limitedTo: CoveredTicketType[],
+) {
   const { ticked, maxTickets } = values
   const ids = ticketTypes.map(({ id }) => id)
   const covered = ids.filter((id) => !ticked || ticked.includes(id))
+  const wasLimitedToAll = limitedTo.length === ids.length
   return {
     code: values.code,
     discount: discountOf(values),
-    ticketTypeIds: covered.length === ids.length ? null : covered,
+    ticketTypeIds: covered.length === ids.length && !wasLimitedToAll ? null : covered,
     maxTickets: maxTickets.trim() ? Number(maxTickets) : null,
     startsAt: wallClockOf(values.startDate, values.startTime),
     endsAt: wallClockOf(values.endDate, values.endTime),
@@ -158,32 +266,49 @@ const invalidMessage = {
 }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
-function checkPromoCode(values: PromoCodeValues, input: PromoCodeFormInput) {
-  const { error } = promoCodeFormInput.safeParse(input)
+function checkPromoCode(values: PromoCodeValues, input: PromoCodeFormInput, editing: boolean) {
+  const { error } = (editing ? promoCodeFormEdit : promoCodeFormInput).safeParse(input)
   if (!error) return undefined
   const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
   // timeErrors says what is wrong with the times, even while another field is invalid.
-  return { fields: { ...fields, ...timeErrors(values, input.timeZone, { optional: true }) } }
+  const times = timeErrors(values, input.timeZone, { optional: true, mayHaveEnded: editing })
+  return { fields: { ...fields, ...times } }
 }
+
+/** The dialog scrolls, and what appears at its end would stay out of sight. */
+const showInDialog = (alert: HTMLElement | null) => alert?.scrollIntoView({ block: 'nearest' })
 
 function PromoCodeForm({
   orgSlug,
   event,
+  promoCode,
   pending,
-  error,
+  alert,
   onSave,
 }: {
   orgSlug: string
   event: Event
+  promoCode: PromoCode | undefined
   pending: boolean
-  error: string | null
+  /** Why the last save was refused. */
+  alert: ReactNode
   onSave: (input: PromoCodeFormInput) => void
 }) {
-  const { data: ticketTypes } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
-  const inputOf = (values: PromoCodeValues) => toInput(values, ticketTypes, event.timeZone)
+  const { data: listed } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
+  const limitedTo = promoCode?.ticketTypes ?? []
+  // The code can be read after the list, and name one added since: saving mustn't drop it unseen.
+  const ticketTypes = [
+    ...listed,
+    ...limitedTo.filter(({ id }) => !listed.some((each) => each.id === id)),
+  ]
+  const inputOf = (values: PromoCodeValues) =>
+    toInput(values, ticketTypes, event.timeZone, limitedTo)
+  const isFixed = promoCode?.hasRegistrations ?? false
   const form = useForm({
-    defaultValues,
-    ...checkedBy((values: PromoCodeValues) => checkPromoCode(values, inputOf(values))),
+    defaultValues: promoCode ? valuesOf(promoCode, event.timeZone) : blankValues,
+    ...checkedBy((values: PromoCodeValues) =>
+      checkPromoCode(values, inputOf(values), Boolean(promoCode)),
+    ),
     onSubmit: ({ value }) => onSave(inputOf(value)),
   })
 
@@ -197,7 +322,9 @@ function PromoCodeForm({
               {...textFieldProps(field)}
               label={m.promo_codes_field_code()}
               hint={
-                code ? (
+                isFixed ? (
+                  m.promo_codes_field_code_fixed()
+                ) : code ? (
                   <span className="wrap-anywhere">{promoCodeLink(event, code)}</span>
                 ) : (
                   m.promo_codes_field_code_hint()
@@ -207,6 +334,7 @@ function PromoCodeForm({
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
+              readOnly={isFixed}
               required
             />
           )
@@ -292,6 +420,7 @@ function PromoCodeForm({
             today: Temporal.Now.plainDateISO(event.timeZone),
             hint: m.promo_codes_time_zone({ city: cityOf(event.timeZone) }),
           }
+          const earliestEnd = range.start || (promoCode ? null : shared.today.toString())
           return (
             <div className="space-y-4">
               <form.Field name="startDate">
@@ -319,7 +448,7 @@ function PromoCodeForm({
                         timeLabel={m.events_field_end_time()}
                         date={pickerProps(date)}
                         time={pickerProps(time)}
-                        min={range.start || shared.today.toString()}
+                        {...(earliestEnd ? { min: earliestEnd } : {})}
                       />
                     )}
                   </form.Field>
@@ -329,10 +458,10 @@ function PromoCodeForm({
           )
         }}
       </form.Subscribe>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {alert ? (
+        <div ref={showInDialog} className="scroll-m-4">
+          {alert}
+        </div>
       ) : null}
       <DialogFooter>
         <DialogClose asChild>
@@ -341,7 +470,7 @@ function PromoCodeForm({
           </Button>
         </DialogClose>
         <Button type="submit" working={pending}>
-          {pending ? m.events_saving() : m.promo_codes_add()}
+          {pending ? m.events_saving() : promoCode ? m.promo_codes_save() : m.promo_codes_add()}
         </Button>
       </DialogFooter>
     </CheckedForm>
@@ -359,9 +488,9 @@ function TicketTypesField({
 }: {
   name: string
   error: string | null
-  ticketTypes: TicketType[]
+  ticketTypes: CoveredTicketType[]
   ticked: string[] | null
-  priceOf: (ticketType: TicketType, covered: boolean) => string | null
+  priceOf: (ticketType: CoveredTicketType, covered: boolean) => string | null
   onChange: (ticked: string[]) => void
 }) {
   const errorId = `${name}-error`

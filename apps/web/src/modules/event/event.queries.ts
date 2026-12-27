@@ -57,6 +57,40 @@ export function promoCodesQuery(orgSlug: string, code: string) {
   })
 }
 
+/** Caches the Event's promo codes after a change to one, and marks what visitors see of it stale. */
+export function cachePromoCodes(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  update: (promoCodes: PromoCode[]) => PromoCode[],
+) {
+  const { queryKey } = promoCodesQuery(orgSlug, code)
+  queryClient.setQueryData(
+    queryKey,
+    (cached) =>
+      cached && {
+        ...cached,
+        pages: cached.pages.map((page) => ({ ...page, items: update(page.items) })),
+      },
+  )
+  restartFetch(queryClient, queryKey)
+  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+}
+
+/** The latest promo code `promoCodeId`, read with its whole list, or undefined once deleted. */
+export async function reloadPromoCode(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  promoCodeId: string,
+) {
+  const { pages } = await queryClient.fetchInfiniteQuery({
+    ...promoCodesQuery(orgSlug, code),
+    staleTime: 0,
+  })
+  return pages.flatMap(({ items }) => items).find(({ id }) => id === promoCodeId)
+}
+
 /** Caches a promo code just added to the Event, on top and once: a refetch may have brought it already. */
 export function cacheAddedPromoCode(
   queryClient: QueryClient,

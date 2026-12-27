@@ -20,7 +20,7 @@ import type { Event } from '#/modules/event/event.queries'
 import { EventCard, EventGroup } from '#/modules/event/event-groups'
 import { type EventFormInput, eventFormInput } from '#/modules/event/event-input'
 import { type TimeField, type Times, timeErrors, timeFields } from '#/modules/event/time-errors'
-import { toWallClock } from '#/modules/event/wall-clock'
+import { dateAndTime, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 const blankValues = {
@@ -50,12 +50,6 @@ const currencySymbols: Record<Currency, string> = { EUR: '€', GBP: '£', USD: 
 type FieldName = keyof EventFormValues
 
 const sameTimes = (a: Times, b: Times) => timeFields.every((field) => a[field] === b[field])
-
-/** `wallClock` (`YYYY-MM-DDTHH:mm`) as the form's date and time. */
-function dateAndTime(wallClock: string): [date: string, time: string] {
-  const at = wallClock.indexOf('T')
-  return [wallClock.slice(0, at), wallClock.slice(at + 1)]
-}
 
 /** The form for a new Event in `timeZone`, for two hours from the next full hour. */
 export function newEventValues(timeZone: string, now = new Date()): EventFormValues {

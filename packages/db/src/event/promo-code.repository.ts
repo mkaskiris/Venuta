@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   gt,
@@ -19,7 +20,7 @@ import { fail, ok, type Result } from '../result.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import { event, promoCode, promoCodeTicketType, registration, ticketType } from './event.schema.ts'
 
-/** What an owner or admin sets on a promo code, as stored. */
+/** What an owner or admin enters for a promo code, as stored. */
 export type PromoCodeValues = Pick<
   typeof promoCode.$inferInsert,
   'code' | 'discountBp' | 'discountCents' | 'maxTickets' | 'startsAt' | 'endsAt'
@@ -42,9 +43,10 @@ const promoCodeFields = {
   turnedOffAt: promoCode.turnedOffAt,
   version: promoCode.version,
   /** The Ticket Types it is limited to, first created first; none when it covers all. */
-  ticketTypes: sql<{ id: string; name: string }[]>`(select coalesce(
+  ticketTypes: sql<{ id: string; name: string; priceCents: number }[]>`(select coalesce(
       json_agg(json_build_object('id', ${qualified(ticketType, ticketType.id)},
-        'name', ${qualified(ticketType, ticketType.name)})
+        'name', ${qualified(ticketType, ticketType.name)},
+        'priceCents', ${qualified(ticketType, ticketType.priceCents)})
         order by ${qualified(ticketType, ticketType.createdAt)}, ${qualified(ticketType, ticketType.id)}),
       '[]')
     from ${promoCodeTicketType}
@@ -60,6 +62,11 @@ const promoCodeFields = {
       and ${qualified(registration, registration.eventId)} = ${own.eventId}
       and ${qualified(registration, registration.organizationId)} = ${own.orgId}
       and ${qualified(registration, registration.status)} in ('pending', 'active'))`,
+  /** Whether a Registration ever carried it, a cancelled one too. */
+  hasRegistrations: sql<boolean>`exists (select 1 from ${registration}
+    where ${qualified(registration, registration.promoCodeId)} = ${own.id}
+      and ${qualified(registration, registration.eventId)} = ${own.eventId}
+      and ${qualified(registration, registration.organizationId)} = ${own.orgId})`,
 } as const
 
 /** A promo code as its Event's workspace shows it. */
@@ -138,6 +145,9 @@ export async function hasWorkingDiscount(db: Db, shortCode: string, now: Date): 
   return found !== undefined
 }
 
+const thePromoCode = (of: LockedEvent, id: string): SQL | undefined =>
+  and(underEvent(of, promoCode), eq(promoCode.id, id))
+
 export async function findOnEvent(
   tx: EventTx,
   of: LockedEvent,
@@ -147,12 +157,32 @@ export async function findOnEvent(
     .select(promoCodeFields)
     .from(promoCode)
     .where(
-      and(
-        underEvent(of, promoCode),
-        'id' in which ? eq(promoCode.id, which.id) : eq(promoCode.code, which.code),
-      ),
+      'id' in which
+        ? thePromoCode(of, which.id)
+        : and(underEvent(of, promoCode), eq(promoCode.code, which.code)),
     )
   return found
+}
+
+/** The text of each promo code limited to the Ticket Type `ticketTypeId`, in alphabetical order. */
+export async function codesLimitedTo(
+  tx: EventTx,
+  of: LockedEvent,
+  ticketTypeId: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ code: promoCode.code })
+    .from(promoCode)
+    .innerJoin(promoCodeTicketType, eq(promoCodeTicketType.promoCodeId, promoCode.id))
+    .where(
+      and(
+        underEvent(of, promoCode),
+        underEvent(of, promoCodeTicketType),
+        eq(promoCodeTicketType.ticketTypeId, ticketTypeId),
+      ),
+    )
+    .orderBy(asc(promoCode.code))
+  return rows.map(({ code }) => code)
 }
 
 /** Whether each of `ticketTypeIds`, which are distinct, is on the Event. */
@@ -161,11 +191,25 @@ export async function areOnEvent(
   of: LockedEvent,
   ticketTypeIds: string[],
 ): Promise<boolean> {
+  if (!ticketTypeIds.length) return true
   const found = await tx
     .select({ id: ticketType.id })
     .from(ticketType)
     .where(and(underEvent(of, ticketType), inArray(ticketType.id, ticketTypeIds)))
   return found.length === ticketTypeIds.length
+}
+
+async function limitTo(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  ticketTypeIds: string[],
+): Promise<void> {
+  if (!ticketTypeIds.length) return
+  const parent = { organizationId: of.organizationId, eventId: of.id, promoCodeId: id }
+  await tx
+    .insert(promoCodeTicketType)
+    .values(ticketTypeIds.map((ticketTypeId) => ({ ...parent, ticketTypeId })))
 }
 
 /** Adds a promo code limited to `ticketTypeIds`, which must be on the Event; none covers all of them. */
@@ -175,21 +219,44 @@ export async function insert(
   values: PromoCodeValues & { id: string },
   ticketTypeIds: string[],
 ): Promise<Result<PromoCodeRow, 'PROMO_CODE_TAKEN'>> {
-  const parent = { organizationId: of.organizationId, eventId: of.id }
   const [inserted] = await tx
     .insert(promoCode)
-    .values({ ...values, ...parent })
+    .values({ ...values, organizationId: of.organizationId, eventId: of.id })
     .onConflictDoNothing({ target: [promoCode.eventId, promoCode.code] })
     .returning({ id: promoCode.id })
   if (!inserted) return fail('PROMO_CODE_TAKEN')
-  if (ticketTypeIds.length) {
-    await tx
-      .insert(promoCodeTicketType)
-      .values(
-        ticketTypeIds.map((ticketTypeId) => ({ ...parent, promoCodeId: values.id, ticketTypeId })),
-      )
-  }
+  await limitTo(tx, of, values.id, ticketTypeIds)
   const row = await findOnEvent(tx, of, { id: values.id })
   if (!row) throw new Error(`Promo code ${values.id} was not inserted`)
   return ok(row)
+}
+
+/**
+ * Changes the promo code `id`, which must be on the Event. `ticketTypeIds`, when given, replaces
+ * the Ticket Types it is limited to; none covers all of them.
+ */
+export async function update(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+  values: Partial<PromoCodeValues> & { turnedOffAt?: Date | null },
+  ticketTypeIds?: string[],
+): Promise<PromoCodeRow> {
+  if (ticketTypeIds) {
+    await tx
+      .delete(promoCodeTicketType)
+      .where(and(underEvent(of, promoCodeTicketType), eq(promoCodeTicketType.promoCodeId, id)))
+    await limitTo(tx, of, id, ticketTypeIds)
+  }
+  const [updated] = await tx
+    .update(promoCode)
+    .set(values)
+    .where(thePromoCode(of, id))
+    .returning(promoCodeFields)
+  if (!updated) throw new Error(`Promo code ${id} was not updated`)
+  return updated
+}
+
+export async function remove(tx: EventTx, of: LockedEvent, id: string): Promise<void> {
+  await tx.delete(promoCode).where(thePromoCode(of, id))
 }

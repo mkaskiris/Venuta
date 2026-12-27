@@ -44,6 +44,7 @@ export {
 } from './event/order-input.ts'
 export {
   type PromoCodeInput,
+  promoCodeEdit,
   promoCodeInput,
   promoCodeLimits,
   promoCodeText,
