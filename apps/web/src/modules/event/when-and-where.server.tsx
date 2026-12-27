@@ -33,12 +33,14 @@ function rangeOf({ startsAt, endsAt, timeZone }: Times) {
   })
 }
 
-/** "Athens time (GMT+3)", with the offset at the start. */
-function zoneOf({ startsAt, timeZone }: Times) {
-  return m.event_email_zone({
-    city: cityOf(timeZone),
-    offset: offsetAt(timeZone, toWallClock(startsAt, timeZone)),
-  })
+/** "Athens time (GMT+3)", or "(GMT+2, then GMT+3)" when the clocks change before the end. */
+function zoneOf({ startsAt, endsAt, timeZone }: Times) {
+  const first = offsetAt(timeZone, toWallClock(startsAt, timeZone))
+  const last = offsetAt(timeZone, toWallClock(endsAt, timeZone))
+  const city = cityOf(timeZone)
+  return first === last
+    ? m.event_email_zone({ city, offset: first })
+    : m.event_email_zone_changing({ city, first, last })
 }
 
 /** When an Event is and, once moved, when it was `before`. */

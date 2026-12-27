@@ -2898,6 +2898,20 @@ describe('event.update with Registrations', () => {
     expect(updated.version).toBeGreaterThan(org.current.version)
   })
 
+  it('names both offsets when the clocks change during the Event', async () => {
+    const { org } = await withAttendees()
+
+    await update(org.owner, org, {
+      startsAt: '2099-03-28T12:00',
+      endsAt: '2099-03-29T12:00',
+      timeZone: 'Europe/London',
+    })
+
+    expect(spaced(org.mailer.sent[0]?.text)).toContain(
+      'Saturday 28 March 2099, 12:00 – Sunday 29 March 2099, 12:00 London time (GMT, then GMT+1)',
+    )
+  })
+
   it('shows the old and new location, and no times when they stayed', async () => {
     const { org, emails } = await withAttendees()
 

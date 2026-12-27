@@ -821,6 +821,7 @@
   "event_email_time_range": "{starts} – {ends}",
   "event_email_day_time": "{day}, {time}",
   "event_email_zone": "{city} time ({offset})",
+  "event_email_zone_changing": "{city} time ({first}, then {last})",
   "event_email_where": "Where",
   "event_email_online": "Online",
   "event_email_directions": "Get directions",

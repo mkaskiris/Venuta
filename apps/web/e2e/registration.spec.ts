@@ -17,7 +17,7 @@ import {
 import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport, settled } from './layout'
-import { codeFor, emailTo, linkInEmailTo } from './mailpit'
+import { codeFor, emailTo, linkInEmailTo, openEmailTo } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
@@ -426,8 +426,11 @@ test('a Buyer cancels one ticket of their Order, which emails its Attendee, and 
   await expect(tickets.getByRole('button', { name: /QR code/ })).toHaveCount(1)
   await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
   await shot('cancelled')
-  const email = await emailTo(guest, 'Your ticket for Tech Summit was cancelled')
-  expect(email.Text).toContain('Ada King cancelled your ticket for Tech Summit')
+
+  await openEmailTo(page, guest, 'Your ticket for Tech Summit was cancelled')
+  await expect(page.getByText('Ada King cancelled your ticket for Tech Summit')).toBeVisible()
+  await expect(page.getByText(/refund/)).toHaveCount(0)
+  await shot('guest-email')
 })
 
 test('a Buyer sees a checked-in ticket locked, with the rest of the Order editable', async ({
