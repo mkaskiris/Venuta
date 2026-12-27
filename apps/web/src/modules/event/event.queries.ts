@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { Question, Session, TicketType } from '@venuta/core'
+import type { PromoCode, Question, Session, TicketType } from '@venuta/core'
 import { type AttendanceFilter, byAgendaOrder } from '@venuta/core/rules'
 import { paging } from '#/lib/paging'
 import { restartFetch } from '#/lib/restart-fetch'
@@ -31,7 +31,7 @@ export function ticketTypesQuery(orgSlug: string, code: string) {
 
 /**
  * Caches the Event's Ticket Types after a write to one, and marks what shows
- * them stale: the Event's registered count and capacity, and its public page or preview.
+ * them stale: the Event's registered count and capacity, its promo codes, and its public page or preview.
  */
 export function cacheTicketTypes(
   queryClient: QueryClient,
@@ -44,8 +44,35 @@ export function cacheTicketTypes(
   )
   restartFetch(queryClient, ticketTypesQuery(orgSlug, code).queryKey)
   void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
+  void queryClient.invalidateQueries({ queryKey: promoCodesQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
   void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
+}
+
+/** The promo codes of the Org's Event with short code `code`, last created first. */
+export function promoCodesQuery(orgSlug: string, code: string) {
+  return orpc.event.promoCodes.infiniteOptions({
+    input: (cursor: string | undefined) => ({ orgSlug, code, cursor }),
+    ...paging,
+  })
+}
+
+/** Caches a promo code just added to the Event, on top and once: a refetch may have brought it already. */
+export function cacheAddedPromoCode(
+  queryClient: QueryClient,
+  orgSlug: string,
+  code: string,
+  added: PromoCode,
+) {
+  const { queryKey } = promoCodesQuery(orgSlug, code)
+  queryClient.setQueryData(queryKey, (cached) => {
+    if (!cached) return cached
+    const [first, ...rest] = cached.pages
+    if (!first) return cached
+    const items = [added, ...first.items.filter(({ id }) => id !== added.id)]
+    return { ...cached, pages: [{ ...first, items }, ...rest] }
+  })
+  restartFetch(queryClient, queryKey)
 }
 
 /** The questions the Org's Event with short code `code` asks, in order. */

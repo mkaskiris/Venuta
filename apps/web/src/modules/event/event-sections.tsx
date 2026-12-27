@@ -9,6 +9,7 @@ import {
   Mic,
   Text,
   Ticket,
+  TicketPercent,
   Users,
 } from 'lucide-react'
 import { type ComponentProps, useState } from 'react'
@@ -58,6 +59,12 @@ export const sections = {
     label: m.questions_title,
     icon: MessageCircleQuestionMark,
   },
+  promoCodes: {
+    routeId: '/orgs/$orgSlug_/events/$slug/promo-codes',
+    to: '/orgs/$orgSlug/events/$slug/promo-codes',
+    label: m.promo_codes_title,
+    icon: TicketPercent,
+  },
   attendees: {
     routeId: '/orgs/$orgSlug_/events/$slug/attendees',
     to: '/orgs/$orgSlug/events/$slug/attendees',
@@ -77,7 +84,11 @@ const groups: { label: () => string; icon: typeof Ticket; items: [Section, ...Se
     icon: CalendarDays,
     items: ['details', 'media', 'speakers', 'agenda'],
   },
-  { label: m.events_section_tickets, icon: Ticket, items: ['tickets', 'questions'] },
+  {
+    label: m.events_section_tickets,
+    icon: Ticket,
+    items: ['tickets', 'questions', 'promoCodes'],
+  },
   { ...sections.attendees, items: ['attendees'] },
 ]
 

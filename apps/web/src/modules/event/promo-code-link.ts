@@ -1,0 +1,6 @@
+import type { Event } from '#/modules/event/event.queries'
+
+/** The Event's public address carrying the promo code `code`. For the browser only: it takes the origin from the page. */
+export function promoCodeLink({ slug }: Pick<Event, 'slug'>, code: string) {
+  return `${window.location.origin}/events/${slug}?code=${code}`
+}

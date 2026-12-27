@@ -106,6 +106,11 @@ const statuses = every<ComponentProps<typeof StatusText>['variant']>({
   cancelled: true,
   draft: true,
   published: true,
+  working: true,
+  scheduled: true,
+  used_up: true,
+  ended: true,
+  off: true,
 })
 const headlineSizes = every<Variant<ComponentProps<typeof Headline>['size']>>({
   default: true,
