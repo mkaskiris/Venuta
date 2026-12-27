@@ -6,5 +6,6 @@ export {
   bluePng,
   calendarFile,
   messageWithInlineImages,
+  pdfFile,
   redPng,
 } from './mail-fixtures.ts'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InMemoryMailer } from './in-memory-mailer.ts'
-import { bluePng, calendarFile, messageWithInlineImages, redPng } from './mail-fixtures.ts'
+import { bluePng, calendarFile, messageWithInlineImages, pdfFile, redPng } from './mail-fixtures.ts'
 
 describe('InMemoryMailer', () => {
   it('records sent messages', async () => {
@@ -17,7 +17,7 @@ describe('InMemoryMailer', () => {
     expect(mailer.sent[0]?.subject).toBe('Your ticket')
   })
 
-  it('records inline PNGs with their content IDs as sent, beside the calendar file and text', async () => {
+  it('records inline PNGs with their content IDs as sent, beside the files and text', async () => {
     const mailer = new InMemoryMailer()
     const logo = redPng.slice()
 
@@ -35,7 +35,7 @@ describe('InMemoryMailer', () => {
       { contentId: 'logo', content: redPng },
       { contentId: 'map', content: bluePng },
     ])
-    expect(sent?.attachments).toEqual([calendarFile])
+    expect(sent?.attachments).toEqual([calendarFile, pdfFile])
     expect(sent?.text).toBe('See you there')
   })
 

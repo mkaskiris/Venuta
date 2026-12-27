@@ -59,7 +59,7 @@ describe('ResendMailer', () => {
     ])
   })
 
-  it('posts inline PNGs with their content IDs, after the calendar file and beside the text', async () => {
+  it('posts inline PNGs with their content IDs, after the files and beside the text', async () => {
     const { mailer, sent } = setup()
 
     await mailer.send(messageWithInlineImages)
@@ -72,6 +72,11 @@ describe('ResendMailer', () => {
         content_type: 'text/calendar',
         content:
           'QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KQkVHSU46VkVWRU5UDQpTVU1NQVJZOkNhZsOpIG5pZ2h0DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=',
+      },
+      {
+        filename: 'Ticket 2 - Φοιτητικό.pdf',
+        content_type: 'application/pdf',
+        content: 'JVBERgD/gAo=',
       },
       {
         filename: 'logo.png',

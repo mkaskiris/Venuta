@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { LocalMailer } from '@venuta/adapters/mail'
-import { bluePng, calendarFile, messageWithInlineImages, redPng } from '@venuta/core/testing'
+import {
+  bluePng,
+  calendarFile,
+  messageWithInlineImages,
+  pdfFile,
+  redPng,
+} from '@venuta/core/testing'
 import { expect, test } from './fixtures'
 import { emailTo, mailpitUrl, partOf } from './mailpit'
 import { screenshots } from './shots'
 
-test('an email shows each inline PNG by its content ID, with its calendar file and text intact', async ({
+test('an email shows each inline PNG by its content ID, with its files and text intact', async ({
   page,
 }) => {
   const to = `inline-${randomUUID()}@example.com`
@@ -27,10 +33,13 @@ test('an email shows each inline PNG by its content ID, with its calendar file a
     email.Attachments.map(async (part) => [
       part.FileName,
       part.ContentType,
-      new TextDecoder().decode(await partOf(email, part)),
+      await partOf(email, part),
     ]),
   )
-  expect(attachments).toEqual([['event.ics', 'text/calendar', calendarFile.content]])
+  expect(attachments).toEqual([
+    ['event.ics', 'text/calendar', new TextEncoder().encode(calendarFile.content)],
+    [pdfFile.filename, 'application/pdf', pdfFile.content],
+  ])
 
   // Mailpit's rendering points each cid: URL at the part with that Content-ID.
   const shot = screenshots(page)

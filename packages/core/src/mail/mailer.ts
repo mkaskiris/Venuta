@@ -34,8 +34,8 @@ export interface EmailAttachment {
   filename: string
   /** MIME type, e.g. text/calendar. */
   contentType: string
-  /** The file's text. */
-  content: string
+  /** The file's text, or its bytes. */
+  content: string | Uint8Array
 }
 
 export interface InlinePng {
