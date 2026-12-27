@@ -133,6 +133,82 @@ export const ticketType = pgTable(
   ],
 )
 
+export const promoCode = pgTable(
+  'promo_code',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    code: text('code').notNull(),
+    /** Percentage off in basis points: 2500 is 25%. */
+    discountBp: integer('discount_bp'),
+    discountCents: bigint('discount_cents', { mode: 'number' }),
+    /** Used places are counted from Registrations under the Event's lock, not stored. */
+    maxTickets: integer('max_tickets'),
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    turnedOffAt: timestamp('turned_off_at', { withTimezone: true }),
+    version: integer('version')
+      .notNull()
+      .default(0)
+      .$defaultFn(() => 0)
+      .$onUpdate(() => sql`"promo_code"."version" + 1`),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.eventId],
+      foreignColumns: [event.organizationId, event.id],
+    }).onDelete('cascade'),
+    unique('promo_code_event_id_code_unique').on(table.eventId, table.code),
+    unique('promo_code_org_id_event_id_id_unique').on(
+      table.organizationId,
+      table.eventId,
+      table.id,
+    ),
+    check('promo_code_discount_bp', sql`${table.discountBp} between 1 and 10000`),
+    check('promo_code_discount_cents', sql`${table.discountCents} > 0`),
+    check(
+      'promo_code_one_discount',
+      sql`num_nonnulls(${table.discountBp}, ${table.discountCents}) <= 1`,
+    ),
+    check('promo_code_max_tickets', sql`${table.maxTickets} > 0`),
+    check('promo_code_ends_after_start', sql`${table.endsAt} > ${table.startsAt}`),
+    check('promo_code_code', sql`${table.code} ~ '^[A-Z0-9_-]{2,40}$'`),
+  ],
+)
+
+/** The Ticket Types a promo code is limited to. No rows means it covers all of them. */
+export const promoCodeTicketType = pgTable(
+  'promo_code_ticket_type',
+  {
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    promoCodeId: text('promo_code_id').notNull(),
+    ticketTypeId: text('ticket_type_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.promoCodeId, table.ticketTypeId] }),
+    foreignKey({
+      name: 'promo_code_ticket_type_org_id_event_id_promo_code_id_fk',
+      columns: [table.organizationId, table.eventId, table.promoCodeId],
+      foreignColumns: [promoCode.organizationId, promoCode.eventId, promoCode.id],
+    }).onDelete('cascade'),
+    // No cascade: losing its last row would make a limited code cover every Ticket Type.
+    // The migration defers it to commit, which Drizzle can't express: deleting an Event
+    // deletes its Ticket Types before the rows here.
+    foreignKey({
+      name: 'promo_code_ticket_type_org_id_event_id_ticket_type_id_fk',
+      columns: [table.organizationId, table.eventId, table.ticketTypeId],
+      foreignColumns: [ticketType.organizationId, ticketType.eventId, ticketType.id],
+    }),
+  ],
+)
+
 /**
  * One checkout of one or more Registrations for an Event, by the buyer
  * `person_id`. Its total is the sum of its Registrations' prices.
@@ -185,6 +261,7 @@ export const registration = pgTable(
     eventId: text('event_id').notNull(),
     ticketTypeId: text('ticket_type_id').notNull(),
     orderId: text('order_id').notNull(),
+    promoCodeId: text('promo_code_id'),
     personId: text('person_id').references(() => person.id, { onDelete: 'cascade' }),
     attendeeName: text('attendee_name'),
     attendeeEmail: text('attendee_email'),
@@ -193,7 +270,7 @@ export const registration = pgTable(
     status: text('status', { enum: ['pending', 'active', 'cancelled'] })
       .notNull()
       .default('active'),
-    /** The Ticket Type's price, VAT included, when it was sold. */
+    /** The Ticket Type's price when it was sold, VAT included, after any promo code's discount. */
     priceCents: bigint('price_cents', { mode: 'number' }).notNull(),
     /** VAT rate in basis points: 2100 is 21%. */
     vatRateBp: integer('vat_rate_bp').notNull(),
@@ -221,6 +298,11 @@ export const registration = pgTable(
       columns: [table.organizationId, table.eventId, table.orderId],
       foreignColumns: [order.organizationId, order.eventId, order.id],
     }).onDelete('cascade'),
+    foreignKey({
+      name: 'registration_org_id_event_id_promo_code_id_fk',
+      columns: [table.organizationId, table.eventId, table.promoCodeId],
+      foreignColumns: [promoCode.organizationId, promoCode.eventId, promoCode.id],
+    }),
     // Target of registration_answer's foreign key, which keeps an answer in its ticket's Event.
     unique('registration_org_id_event_id_id_unique').on(
       table.organizationId,
@@ -244,6 +326,9 @@ export const registration = pgTable(
     ),
     index('registration_person_id_idx').on(table.personId),
     index('registration_order_id_idx').on(table.orderId),
+    index('registration_promo_code_id_idx')
+      .on(table.promoCodeId)
+      .where(sql`${table.promoCodeId} is not null`),
     check(
       'registration_attendee_details',
       sql`(${table.attendeeName} is null) = (${table.attendeeEmail} is null)`,

@@ -4,6 +4,8 @@ export {
   eventSpeaker,
   order,
   payment,
+  promoCode,
+  promoCodeTicketType,
   refund,
   registration,
   registrationAnswer,

@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb, type Db } from '../index.ts'
-import { order, registration } from '../schema/index.ts'
+import { order, promoCode, registration } from '../schema/index.ts'
 import {
   createEmptyTestDatabase,
   createTestDatabase,
@@ -457,9 +457,9 @@ async function describeTables(db: Db, tables: string[], added: string[]) {
   const indexes = await db.$client.query<{ definition: string }>(
     `select indrelid::regclass || ' ' || substring(pg_get_indexdef(indexrelid) from 'USING.*') as definition
     from pg_index
-    where indrelid = any($1::regclass[])
+    where (indrelid = any($1::regclass[]) or indexrelid::regclass::text = any($2))
       and not exists (select 1 from pg_constraint where conindid = indexrelid and contype in ('p', 'u'))`,
-    [tables],
+    [tables, added],
   )
   const definitions = (result: { rows: { definition: string }[] }) =>
     result.rows.map((row) => row.definition).sort()
@@ -928,5 +928,306 @@ describe('Registration questions', () => {
       code: '23514',
       constraint: 'event_details_close_days_before',
     })
+  })
+})
+
+const promoCodeTables = {
+  columns: [
+    'promo_code code text not null',
+    'promo_code created_at timestamp with time zone not null default now()',
+    'promo_code discount_bp integer null',
+    'promo_code discount_cents bigint null',
+    'promo_code ends_at timestamp with time zone null',
+    'promo_code event_id text not null',
+    'promo_code id text not null',
+    'promo_code max_tickets integer null',
+    'promo_code org_id text not null',
+    'promo_code starts_at timestamp with time zone null',
+    'promo_code turned_off_at timestamp with time zone null',
+    'promo_code updated_at timestamp with time zone not null default now()',
+    'promo_code version integer not null default 0',
+    'promo_code_ticket_type event_id text not null',
+    'promo_code_ticket_type org_id text not null',
+    'promo_code_ticket_type promo_code_id text not null',
+    'promo_code_ticket_type ticket_type_id text not null',
+    'registration promo_code_id text null',
+  ],
+  constraints: [
+    "promo_code CHECK ((code ~ '^[A-Z0-9_-]{2,40}$'::text))",
+    'promo_code CHECK ((discount_cents > 0))',
+    'promo_code CHECK ((ends_at > starts_at))',
+    'promo_code CHECK ((max_tickets > 0))',
+    'promo_code CHECK ((num_nonnulls(discount_bp, discount_cents) <= 1))',
+    'promo_code CHECK (((discount_bp >= 1) AND (discount_bp <= 10000)))',
+    'promo_code FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'promo_code FOREIGN KEY (org_id, event_id) REFERENCES event(org_id, id) ON DELETE CASCADE',
+    'promo_code PRIMARY KEY (id)',
+    'promo_code UNIQUE (event_id, code)',
+    'promo_code UNIQUE (org_id, event_id, id)',
+    'promo_code_ticket_type FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'promo_code_ticket_type FOREIGN KEY (org_id, event_id, promo_code_id) REFERENCES promo_code(org_id, event_id, id) ON DELETE CASCADE',
+    'promo_code_ticket_type FOREIGN KEY (org_id, event_id, ticket_type_id) REFERENCES ticket_type(org_id, event_id, id) DEFERRABLE INITIALLY DEFERRED',
+    'promo_code_ticket_type PRIMARY KEY (promo_code_id, ticket_type_id)',
+    'registration FOREIGN KEY (org_id, event_id, promo_code_id) REFERENCES promo_code(org_id, event_id, id)',
+  ].sort(),
+  indexes: ['registration USING btree (promo_code_id) WHERE (promo_code_id IS NOT NULL)'],
+}
+
+describe('Promo codes', () => {
+  it('get exactly their tables on a database that already holds a Registration', async () => {
+    const upgrade = await createEmptyTestDatabase()
+    const db = createDb(upgrade.url)
+    try {
+      const promoCodeMigration = 28
+      await applyMigrations(db, 0, promoCodeMigration)
+      await db.$client.query(eventFixture)
+      await db.$client.query(`
+        insert into registration (id, org_id, event_id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
+        values ('old', 'org', 'event', 'tt', 'order', 0, 0, 0)
+      `)
+      await applyMigrations(db, promoCodeMigration, promoCodeMigration + 1)
+
+      expect(
+        await describeTables(
+          db,
+          ['promo_code', 'promo_code_ticket_type'],
+          [
+            'promo_code_id',
+            'registration_org_id_event_id_promo_code_id_fk',
+            'registration_promo_code_id_idx',
+          ],
+        ),
+      ).toEqual(promoCodeTables)
+      const { rows } = await db.$client.query(`select id, promo_code_id from registration`)
+      expect(rows).toEqual([{ id: 'old', promo_code_id: null }])
+    } finally {
+      await db.$client.end()
+      await upgrade.drop()
+    }
+  })
+
+  /** An Org `<id>-org` with an Event `<id>` that has a Ticket Type `<id>-tt` and an Order `<id>-order`. */
+  async function insertEvent(id: string, org = `${id}-org`) {
+    await pool.query(
+      `insert into organization (id, name, slug, support_email)
+        values ($1, 'Org', $1, 'help@org.example') on conflict do nothing`,
+      [org],
+    )
+    await pool.query(
+      `insert into event (id, org_id, title, starts_at, ends_at, time_zone, online_url, short_code, currency)
+        values ($2, $1, 'Summit', '2026-07-01T10:00Z', '2026-07-01T18:00Z',
+          'Europe/Athens', 'https://example.com/join', $3, 'EUR')`,
+      [org, id, `p${String(next++).padStart(7, '0')}`],
+    )
+    await pool.query(
+      `insert into ticket_type (id, org_id, event_id, name) values ($3, $1, $2, 'General')`,
+      [org, id, `${id}-tt`],
+    )
+    await pool.query(
+      `insert into "order" (id, org_id, event_id, person_id, total_cents, currency, status)
+        values ($3, $1, $2, 'ada', 0, 'EUR', 'completed')`,
+      [org, id, `${id}-order`],
+    )
+  }
+
+  interface PromoCode {
+    id?: string
+    event?: string
+    org?: string
+    code?: string
+    discount_bp?: number
+    discount_cents?: number
+    max_tickets?: number
+    starts_at?: string
+    ends_at?: string
+  }
+
+  function insertCode({ id = `code-${next++}`, event = 'promo', ...values }: PromoCode) {
+    return pool.query(
+      `insert into promo_code
+        (id, org_id, event_id, code, discount_bp, discount_cents, max_tickets, starts_at, ends_at)
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        id,
+        values.org ?? 'promo-org',
+        event,
+        values.code ?? `CODE${next++}`,
+        values.discount_bp ?? null,
+        values.discount_cents ?? null,
+        values.max_tickets ?? null,
+        values.starts_at ?? null,
+        values.ends_at ?? null,
+      ],
+    )
+  }
+
+  const limitCode = (code: string, ticketType: string, event = 'promo', org = 'promo-org') =>
+    pool.query(
+      `insert into promo_code_ticket_type (org_id, event_id, promo_code_id, ticket_type_id)
+        values ($1, $2, $3, $4)`,
+      [org, event, code, ticketType],
+    )
+
+  const sellWithCode = (code: string, event = 'promo', org = 'promo-org') =>
+    pool.query(
+      `insert into registration
+        (id, org_id, event_id, ticket_type_id, order_id, promo_code_id, price_cents, vat_rate_bp, vat_amount_cents)
+        values ($1, $2, $3, $4, $5, $6, 0, 0, 0)`,
+      [`reg-${next++}`, org, event, `${event}-tt`, `${event}-order`, code],
+    )
+
+  beforeAll(async () => {
+    await insertEvent('promo')
+    await insertEvent('promo-sibling', 'promo-org')
+    await insertEvent('promo-foreign')
+    await insertCode({ id: 'own' })
+    await insertCode({ id: 'sibling', event: 'promo-sibling' })
+    await insertCode({ id: 'foreign', event: 'promo-foreign', org: 'promo-foreign-org' })
+  })
+
+  it.each<[string, PromoCode, string]>([
+    ['two discounts', { discount_bp: 1000, discount_cents: 500 }, 'one_discount'],
+    ['0% off', { discount_bp: 0 }, 'discount_bp'],
+    ['over 100% off', { discount_bp: 10001 }, 'discount_bp'],
+    ['a fixed discount of 0', { discount_cents: 0 }, 'discount_cents'],
+    ['a limit of 0 tickets', { max_tickets: 0 }, 'max_tickets'],
+    [
+      'an end at its start',
+      { starts_at: '2026-06-01T10:00Z', ends_at: '2026-06-01T10:00Z' },
+      'ends_after_start',
+    ],
+    [
+      'an end before its start',
+      { starts_at: '2026-06-01T10:00Z', ends_at: '2026-06-01T09:00Z' },
+      'ends_after_start',
+    ],
+    ['lower-case text', { code: 'maria' }, 'code'],
+    ['text with a space', { code: 'MARIA 10' }, 'code'],
+    ['text with a line break', { code: 'MARIA\n' }, 'code'],
+    ['1 character', { code: 'M' }, 'code'],
+    ['41 characters', { code: 'M'.repeat(41) }, 'code'],
+  ])('refuse %s', async (_case, values, constraint) => {
+    await expect(insertCode(values)).rejects.toMatchObject({
+      code: '23514',
+      constraint: `promo_code_${constraint}`,
+    })
+  })
+
+  it.each<[string, PromoCode]>([
+    ['no discount and no limits', {}],
+    ['0.01% off', { discount_bp: 1 }],
+    ['100% off', { discount_bp: 10000 }],
+    ['a fixed discount of 0.01', { discount_cents: 1 }],
+    ['a limit of 1 ticket', { max_tickets: 1 }],
+    ['only an end', { ends_at: '2026-06-01T10:00Z' }],
+    ['2 characters', { code: '-_' }],
+    ['40 characters', { code: 'M'.repeat(40) }],
+  ])('allow %s', async (_case, values) => {
+    await expect(insertCode(values)).resolves.toBeDefined()
+  })
+
+  it('refuse the same text twice in one Event but not on two', async () => {
+    await insertCode({ code: 'TWICE' })
+    await expect(insertCode({ code: 'TWICE' })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'promo_code_event_id_code_unique',
+    })
+    await expect(insertCode({ code: 'TWICE', event: 'promo-sibling' })).resolves.toBeDefined()
+  })
+
+  it.each([
+    'promo-sibling-tt',
+    'promo-foreign-tt',
+  ])('can’t be limited to a Ticket Type of another Event or Org (%s)', async (ticketType) => {
+    await expect(limitCode('own', ticketType)).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'promo_code_ticket_type_org_id_event_id_ticket_type_id_fk',
+    })
+  })
+
+  it.each([
+    'sibling',
+    'foreign',
+  ])('of another Event or Org can’t limit a Ticket Type or be on a Registration (%s)', async (code) => {
+    await expect(limitCode(code, 'promo-tt')).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'promo_code_ticket_type_org_id_event_id_promo_code_id_fk',
+    })
+    await expect(sellWithCode(code)).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'registration_org_id_event_id_promo_code_id_fk',
+    })
+  })
+
+  it('keep a Ticket Type they are limited to until the code goes', async () => {
+    await insertEvent('limited', 'promo-org')
+    await insertCode({ id: 'limited-code', event: 'limited' })
+    await limitCode('limited-code', 'limited-tt', 'limited')
+    const deleteTicketType = () =>
+      pool.query(`delete from ticket_type where org_id = 'promo-org' and id = 'limited-tt'`)
+
+    await expect(deleteTicketType()).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'promo_code_ticket_type_org_id_event_id_ticket_type_id_fk',
+    })
+    await pool.query(`delete from promo_code where org_id = 'promo-org' and id = 'limited-code'`)
+    await expect(deleteTicketType()).resolves.toMatchObject({ rowCount: 1 })
+  })
+
+  it('stay while a Registration carries them', async () => {
+    await insertCode({ id: 'sold' })
+    await sellWithCode('sold')
+
+    await expect(
+      pool.query(`delete from promo_code where org_id = 'promo-org' and id = 'sold'`),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'registration_org_id_event_id_promo_code_id_fk',
+    })
+  })
+
+  it.each([
+    ['Event', 'event', 'promo-gone-1', 'promo-gone-1'],
+    ['Org', 'organization', 'promo-gone-2', 'promo-gone-2-org'],
+  ])('go with their %s, limited and sold ones included', async (_case, table, event, id) => {
+    const org = `${event}-org`
+    const code = `${event}-code`
+    await insertEvent(event)
+    await insertCode({ id: code, event, org })
+    await limitCode(code, `${event}-tt`, event, org)
+    await sellWithCode(code, event, org)
+
+    await pool.query(`delete from ${table} where id = $1`, [id])
+
+    const { rows } = await pool.query(
+      `select id from promo_code where event_id = $1
+        union all select promo_code_id from promo_code_ticket_type where event_id = $1
+        union all select id from registration where event_id = $1`,
+      [event],
+    )
+    expect(rows).toEqual([])
+  })
+
+  it('bump their version on every update', async () => {
+    const db = createDb(database.url)
+    try {
+      const [created] = await db
+        .insert(promoCode)
+        .values({
+          id: 'versioned',
+          organizationId: 'promo-org',
+          eventId: 'promo',
+          code: 'VERSIONED',
+        })
+        .returning({ version: promoCode.version })
+      const [updated] = await db
+        .update(promoCode)
+        .set({ maxTickets: 5 })
+        .where(eq(promoCode.id, 'versioned'))
+        .returning({ version: promoCode.version })
+      expect([created, updated]).toEqual([{ version: 0 }, { version: 1 }])
+    } finally {
+      await db.$client.end()
+    }
   })
 })
