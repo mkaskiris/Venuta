@@ -1,67 +1,52 @@
 import type { Db } from '@venuta/db'
-import { countSends, lockRecentSends, uncountSend } from '../identity/index.ts'
+import { countSends, lockSends, recentSends, uncountSend } from '../identity/index.ts'
 import type { AttendeeIssue, OrderTickets } from './order-input.ts'
 
 /** Anyone can type a stranger's address on a ticket, so one address gets only a few emails an hour. */
 const limit = { max: 5, windowMs: 60 * 60 * 1000 }
 
-const identifierOf = (email: string) => `guest-ticket-email:${email.toLowerCase()}`
+const identifierOf = (guest: string) => `guest-ticket-email:${guest}`
 
-type NamedTickets = Pick<OrderTickets[number], 'attendees'>[]
-
-function emailsOf(tickets: NamedTickets, buyerEmail: string) {
-  return tickets.flatMap(({ attendees = [] }) =>
-    attendees.map(({ email }) => ({ email, isGuest: email !== buyerEmail.toLowerCase() })),
-  )
+/** The first of the addresses `guests` that can't be emailed for now. */
+export async function findGuestAtLimit(db: Pick<Db, 'select'>, guests: string[]) {
+  if (!guests.length) return undefined
+  const sends = await recentSends(db, guests.map(identifierOf))
+  return guests.find((guest) => (sends.get(identifierOf(guest)) ?? 0) >= limit.max)
 }
 
 /**
- * The first ticket whose guest can't be emailed for now. Others asking about the same guests wait
- * for its transaction to end, so `countGuestEmails` in it can't pass the limit.
+ * Counts an email to each of `guests` in the transaction that will cause it, or none when one of
+ * them is at the limit, which it returns. `uncountGuestEmail` takes back one that isn't sent.
  */
-export async function guestEmailIssue(
-  db: Pick<Db, 'select' | 'execute'>,
-  tickets: NamedTickets,
-  buyerEmail: string,
-): Promise<AttendeeIssue | undefined> {
-  const emails = emailsOf(tickets, buyerEmail)
-  const guests = emails.filter(({ isGuest }) => isGuest)
-  if (!guests.length) return undefined
-  const sends = await lockRecentSends(
-    db,
-    guests.map(({ email }) => identifierOf(email)),
-  )
-  const index = emails.findIndex(
-    ({ email, isGuest }) => isGuest && (sends.get(identifierOf(email)) ?? 0) >= limit.max,
-  )
-  return index < 0 ? undefined : { ok: false, reason: 'GUEST_EMAIL_LIMIT', ticket: index + 1 }
-}
-
-/** Counts emails about to be sent; `uncountGuestEmail` takes back one that wasn't. */
-export function countGuestEmails(
-  db: Pick<Db, 'insert'>,
-  tickets: NamedTickets,
-  buyerEmail: string,
+export async function takeGuestEmails(
+  tx: Pick<Db, 'select' | 'insert' | 'execute'>,
+  guests: string[],
 ) {
-  const guests = emailsOf(tickets, buyerEmail).filter(({ isGuest }) => isGuest)
-  return countSends(
-    db,
-    guests.map(({ email }) => sendTo(email)),
-  )
+  if (!guests.length) return undefined
+  await lockSends(tx, guests.map(identifierOf))
+  const refused = await findGuestAtLimit(tx, guests)
+  if (!refused) await countGuestEmails(tx, guests)
+  return refused
 }
 
-export function countGuestEmail(db: Pick<Db, 'insert'>, email: string) {
-  return countSends(db, [sendTo(email)])
+export function countGuestEmails(db: Pick<Db, 'insert'>, guests: string[]) {
+  return countSends(db, guests.map(identifierOf), limit.windowMs)
 }
 
-export function uncountGuestEmail(db: Pick<Db, 'select' | 'delete'>, email: string) {
-  return uncountSend(db, identifierOf(email))
+export function uncountGuestEmail(db: Pick<Db, 'select' | 'delete'>, guest: string) {
+  return uncountSend(db, identifierOf(guest))
 }
 
-function sendTo(email: string) {
+export const emailsOn = (tickets: Pick<OrderTickets[number], 'attendees'>[]) =>
+  tickets.flatMap(({ attendees = [] }) => attendees.map(({ email }) => email))
+
+export function guestEmailIssue(
+  tickets: Pick<OrderTickets[number], 'attendees'>[],
+  refused: string,
+): AttendeeIssue {
   return {
-    identifier: identifierOf(email),
-    value: email.toLowerCase(),
-    expiresAt: new Date(Date.now() + limit.windowMs),
+    ok: false,
+    reason: 'GUEST_EMAIL_LIMIT',
+    ticket: emailsOn(tickets).indexOf(refused) + 1,
   }
 }

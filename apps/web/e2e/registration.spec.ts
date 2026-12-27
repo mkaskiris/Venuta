@@ -1,6 +1,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
+  cancelTicket,
   checkIn,
   createEvent,
   createOrg,
@@ -406,12 +407,7 @@ test('a Buyer is told which ticket names an address that was emailed too often, 
   const flooded = await publishedEvent(request, event)
   for (let round = 0; round < 5; round++) {
     await register(flooder, flooded, [{ name: 'Grace Hopper', email: guest }])
-    const code = shortCodeOf(flooded)
-    const { tickets } = await flooder.rpc<{ tickets: { id: string }[] }>('event/getTickets', {
-      code,
-    })
-    // Oldest first, the cancelled ones included.
-    await flooder.rpc('event/cancelRegistration', { code, registrationId: tickets.at(-1)?.id })
+    await cancelTicket(flooder, flooded)
   }
   const slug = await publishedEvent(request, event)
   await signInPage(page, 'Ada King')

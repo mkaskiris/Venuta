@@ -32,7 +32,12 @@ import {
   supportEmailOf,
   toEvent,
 } from './event.ts'
-import { countGuestEmails, guestEmailIssue } from './guest-email-limit.ts'
+import {
+  emailsOn,
+  findGuestAtLimit,
+  guestEmailIssue,
+  takeGuestEmails,
+} from './guest-email-limit.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -106,8 +111,9 @@ export async function startCheckoutAgain(
   if ((await findRegistration(db, shortCode, buyer.id)).registered)
     return fail('ALREADY_REGISTERED')
   // Before the open Checkout is given up, so the Buyer keeps their places.
-  const issue = await guestEmailIssue(db, held.tickets, buyer.email)
-  if (issue) return issue
+  const guests = emailsOn(held.tickets).filter((email) => email !== buyer.email.toLowerCase())
+  const refused = await findGuestAtLimit(db, guests)
+  if (refused) return guestEmailIssue(held.tickets, refused)
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
@@ -195,16 +201,13 @@ async function register(
     const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
     if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
     const named = releasing ? supplied : event.namedTickets
-    const emails = [
-      attendee.email,
-      ...tickets.flatMap(({ attendees }) => attendees?.map(({ email }) => email) ?? []),
-    ]
+    const guests = emailsOn(tickets).filter((email) => email !== attendee.email)
     const { existing, types } = await registrations.findRegisterState(
       tx,
       event,
       tickets.map((ticket) => ticket.ticketTypeId),
       buyer.id,
-      emails,
+      [attendee.email, ...guests],
     )
     if (existing.some((row) => row.personId === null && row.attendeeEmail === attendee.email))
       return fail('TICKET_UNCLAIMED')
@@ -266,8 +269,6 @@ async function register(
         seats.map((seat) => seat.answers),
       )
       if (issue) return issue
-      const limited = await guestEmailIssue(tx, tickets, attendee.email)
-      if (limited) return limited
     }
     const items = lines.flatMap((line) =>
       line.priceCents === 0
@@ -296,8 +297,10 @@ async function register(
         acceptedTermsUrl: termsUrl,
       }
     }
+    // A paid Order emails its guests only once it is paid, and counts them then.
+    const refused = await (payment ? findGuestAtLimit : takeGuestEmails)(tx, guests)
+    if (refused) return guestEmailIssue(tickets, refused)
     await registrations.register(tx, event, lines, buyer.id, orderId, payment)
-    if (!payment) await countGuestEmails(tx, tickets, attendee.email)
     await answers.insert(
       tx,
       event,
@@ -411,9 +414,8 @@ export async function editTicket(
       )
       if (others.some((other) => other.attendeeEmail === attendee.email))
         return fail('ATTENDEE_DUPLICATE')
-      const named = [{ attendees: [attendee] }]
-      if (await guestEmailIssue(tx, named, ownEmail)) return fail('GUEST_EMAIL_LIMIT')
-      await countGuestEmails(tx, named, ownEmail)
+      if (attendee.email !== ownEmail && (await takeGuestEmails(tx, [attendee.email])))
+        return fail('GUEST_EMAIL_LIMIT')
       const holdsOne = others.some((other) => other.personId === person.id)
       if (attendee.email === ownEmail && !holdsOne) personId = person.id
     }

@@ -19,6 +19,7 @@ import { isolateDatabase } from '#/testing/db'
 import {
   buy,
   cancelTicket,
+  orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedOrg,
@@ -45,10 +46,8 @@ async function newBuyer(name = 'Ada') {
   return { ...(await signedInPerson(name)), mailer }
 }
 
-function order(buyer: ORPCContext, org: PublishedOrg, attendees: Guest[]) {
-  const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: attendees.length, attendees }]
-  return call(event.register, { code: org.code, tickets }, { context: buyer })
-}
+const order = (buyer: ORPCContext, org: PublishedOrg, attendees: Guest[]) =>
+  orderNamedTickets({ ...org, owner: buyer }, attendees)
 
 function ticketsAt(org: PublishedOrg) {
   return org.owner

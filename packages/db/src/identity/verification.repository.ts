@@ -9,9 +9,10 @@ export async function lockIdentifiers(
   identifiers: string[],
 ): Promise<void> {
   // In one order for everyone, so two transactions can't each wait for the other.
-  for (const identifier of [...identifiers].sort()) {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${identifier}, 0))`)
-  }
+  await tx.execute(sql`
+    select pg_advisory_xact_lock(hashtextextended(identifier, 0))
+    from (select unnest(${sql.param(identifiers)}::text[]) as identifier order by 1) sorted
+  `)
 }
 
 export async function countUnexpired(
@@ -31,7 +32,6 @@ export async function insert(
   db: Pick<Queries, 'insert'>,
   values: Pick<typeof verification.$inferInsert, 'identifier' | 'value' | 'expiresAt'>[],
 ): Promise<void> {
-  if (!values.length) return
   await db
     .insert(verification)
     .values(values.map((value) => ({ ...value, id: crypto.randomUUID() })))

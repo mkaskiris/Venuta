@@ -1,6 +1,6 @@
 // The identity module's public API (Person, Profile). Other modules and apps
 // import identity only through this file.
-export { countSends, lockRecentSends, uncountSend } from './email-sends.ts'
+export { countSends, lockSends, recentSends, uncountSend } from './email-sends.ts'
 export {
   createProfile,
   findPersonsAsShown,

@@ -270,11 +270,14 @@ export async function register(
   })
 }
 
-/** `person` cancels their one free ticket for the Event at URL segment `slug`. */
+/** `person` cancels their first active ticket, a free one, for the Event at URL segment `slug`. */
 export async function cancelTicket(person: ApiPerson, slug: string) {
   const code = shortCodeOf(slug)
-  const { tickets } = await person.rpc<{ tickets: { id: string }[] }>('event/getTickets', { code })
-  const [ticket] = tickets
+  const { tickets } = await person.rpc<{ tickets: { id: string; cancelled: boolean }[] }>(
+    'event/getTickets',
+    { code },
+  )
+  const ticket = tickets.find(({ cancelled }) => !cancelled)
   if (!ticket) throw new Error('No ticket')
   await person.rpc('event/cancelRegistration', { code, registrationId: ticket.id })
 }

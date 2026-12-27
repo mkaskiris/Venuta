@@ -1,7 +1,7 @@
 import {
   changedTicketEmail,
   claimTickets,
-  countGuestEmail,
+  countGuestEmails,
   type FailedRecipient,
   type ImageUrl,
   loggableFailure,
@@ -62,7 +62,7 @@ async function sendToGuest(
   })
   if (sent === counted) return
   await sendAfterCommit(`${what} count`, ticketId, async () => {
-    await (sent ? countGuestEmail(db, email) : uncountGuestEmail(db, email))
+    await (sent ? countGuestEmails(db, [email]) : uncountGuestEmail(db, email))
   })
 }
 
