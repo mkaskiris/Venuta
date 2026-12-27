@@ -167,13 +167,13 @@ export async function endPayments(
     )
 }
 
-/** Releases the whole Order once, only while its payment is pending. */
+/** Releases the whole Order once, only while its payment is pending. False when it wasn't. */
 export async function release(
   tx: EventTx,
   of: LockedEvent,
   paymentId: string,
   ended: 'cancelled' | 'expired',
-): Promise<void> {
+): Promise<boolean> {
   const [released] = await tx
     .update(payment)
     .set({ status: ended })
@@ -185,12 +185,13 @@ export async function release(
       ),
     )
     .returning({ orderId: payment.orderId })
-  if (!released) return
+  if (!released) return false
   await tx
     .update(order)
     .set({ status: 'cancelled' })
     .where(and(underEvent(of, order), eq(order.id, released.orderId), eq(order.status, 'pending')))
   await releaseRegistrations(tx, of, released.orderId)
+  return true
 }
 
 export async function releaseRegistrations(

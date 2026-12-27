@@ -44,6 +44,11 @@ export async function findWorkingPromoCode(db: Db, shortCode: string, typed: str
   }
 }
 
+type UsedUp = { ok: false; reason: 'PROMO_CODE_USED_UP'; code: string; remaining: number }
+
+const placesLeft = ({ maxTickets, usedCount }: promoCodes.PromoCodeRow) =>
+  maxTickets === null ? Infinity : Math.max(0, maxTickets - usedCount)
+
 /** One without a discount never refuses the Order: null when it can't count every ticket it covers. */
 export async function promoCodeForOrder(
   tx: EventTx,
@@ -56,7 +61,7 @@ export async function promoCodeForOrder(
       SalePromoCode | null,
       'PROMO_CODE_INVALID' | 'PROMO_CODE_ENDED' | 'PROMO_CODE_NOT_STARTED'
     >
-  | { ok: false; reason: 'PROMO_CODE_USED_UP'; code: string; remaining: number }
+  | UsedUp
 > {
   const code = promoCodeText.safeParse(typed)
   const row = code.success
@@ -69,7 +74,7 @@ export async function promoCodeForOrder(
     (sum, { ticketTypeId, quantity }) => sum + (sale.covers(ticketTypeId) ? quantity : 0),
     0,
   )
-  const remaining = row.maxTickets === null ? Infinity : Math.max(0, row.maxTickets - row.usedCount)
+  const remaining = placesLeft(row)
   if (!sale.discount) return ok(state === 'working' && needed <= remaining ? sale : null)
   switch (state) {
     case 'off':
@@ -86,19 +91,29 @@ export async function promoCodeForOrder(
   }
 }
 
-/** It stays on the same tickets whatever its state or limits became, as they held its places already. */
+/**
+ * It stays on the same tickets whatever its state became, and its limit while they were `stillHeld`.
+ * Stripe's `checkout.session.expired` can free their places first, for another Buyer to take.
+ */
 export async function promoCodeOfHeld(
   tx: EventTx,
   event: LockedEvent,
-  held: { ticketTypeId: string; promoCodeId?: string | null }[],
-): Promise<SalePromoCode | null> {
+  held: { ticketTypeId: string; quantity: number; promoCodeId?: string | null }[],
+  stillHeld: boolean,
+): Promise<Result<SalePromoCode | null, never> | UsedUp> {
   const carrying = held.filter(({ promoCodeId }) => promoCodeId)
   const id = carrying[0]?.promoCodeId
-  if (!id) return null
+  if (!id) return ok(null)
   const row = await promoCodes.findOnEvent(tx, event, { id })
   if (!row) throw new Error(`Promo code ${id} of a held Order not found`)
-  return {
+  const sale = {
     ...toSale(row),
-    covers: (ticketTypeId) => carrying.some((line) => line.ticketTypeId === ticketTypeId),
+    covers: (ticketTypeId: string) => carrying.some((line) => line.ticketTypeId === ticketTypeId),
   }
+  const needed = carrying.reduce((sum, { quantity }) => sum + quantity, 0)
+  const remaining = placesLeft(row)
+  if (stillHeld || needed <= remaining) return ok(sale)
+  return sale.discount
+    ? { ok: false, reason: 'PROMO_CODE_USED_UP', code: row.code, remaining }
+    : ok(null)
 }

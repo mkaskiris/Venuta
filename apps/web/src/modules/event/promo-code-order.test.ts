@@ -2,7 +2,7 @@ import { call } from '@orpc/server'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, onOwnConnection, sentTo, signedInPerson } from '#/testing/auth'
 import {
@@ -266,14 +266,27 @@ describe('an Order with a promo code without a discount', () => {
       carried ? [id, id] : [null, null],
     )
   })
+
+  it('goes through without the code once it is used up', async () => {
+    const org = await orgWithPaidTicketType()
+    await addPromoCode(org.owner, org, { code: 'MARIA', maxTickets: 1 })
+    await buy(await buyerOf(org, 'First'), org, { promoCode: 'MARIA' })
+
+    const checkout = await buy(await buyerOf(org), org, { promoCode: 'MARIA' })
+
+    expect(checkout.items.map(({ priceCents }) => priceCents)).toEqual([12100])
+    const carried = (await registrationsOf(org)).filter(({ promoCodeId }) => promoCodeId)
+    expect(carried).toHaveLength(1)
+    expect(await usedOf(org)).toEqual([1])
+  })
 })
 
 describe('starting the Checkout of an Order with a promo code again', () => {
-  async function leftUnpaid() {
+  async function leftUnpaid(discount: typeof quarterOff | null = quarterOff) {
     const org = await orgWithPaidTicketType()
     const { id } = await addPromoCode(org.owner, org, {
       code: 'EARLY',
-      discount: quarterOff,
+      discount,
       ticketTypeIds: [org.paidTicketTypeId],
       maxTickets: 2,
     })
@@ -303,6 +316,54 @@ describe('starting the Checkout of an Order with a promo code again', () => {
       expect(promoCodeId).toBe(ticketTypeId === org.paidTicketTypeId ? id : null)
     }
     expect(await usedOf(org)).toEqual([2])
+  })
+
+  /** Stripe reports the old Checkout expired before the restart takes its places back, then `meanwhile` runs. */
+  function expiresEarly(org: PaidOrg, meanwhile: () => Promise<unknown>) {
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (accountId, id) => {
+      const answer = await expire(accountId, id)
+      await deliverStripeWebhook(checkoutExpired(accountId, id), new InMemoryMailer())
+      await meanwhile()
+      return answer
+    })
+  }
+
+  it('keeps the code when its places were freed early and nobody took them', async () => {
+    const { org, id, startAgain } = await leftUnpaid()
+    expiresEarly(org, () => changeCode(org, id, states.ended))
+
+    await startAgain()
+
+    expect(org.payments.checkouts.at(-1)?.items.map(({ priceCents }) => priceCents)).toEqual([
+      9075, 9075,
+    ])
+    expect(await usedOf(org)).toEqual([2])
+  })
+
+  it('is refused when another Buyer took a place freed early', async () => {
+    const { org, startAgain } = await leftUnpaid()
+    const other = await buyerOf(org, 'Other')
+    expiresEarly(org, () => buy(other, org, { promoCode: 'EARLY' }))
+
+    await expect(startAgain()).rejects.toMatchObject({
+      code: 'PROMO_CODE_USED_UP',
+      message: 'Only 1 ticket is left on EARLY.',
+    })
+
+    expect(await usedOf(org)).toEqual([1])
+    expect(await liveOf(org)).toHaveLength(1)
+  })
+
+  it('goes on without a code that gives no discount when another Buyer took a place freed early', async () => {
+    const { org, startAgain } = await leftUnpaid(null)
+    const other = await buyerOf(org, 'Other')
+    expiresEarly(org, () => buy(other, org, { promoCode: 'EARLY' }))
+
+    await startAgain()
+
+    expect(await liveOf(org)).toHaveLength(4)
+    expect(await usedOf(org)).toEqual([1])
   })
 
   it("uses the code's discount and the Ticket Type's price of that moment", async () => {

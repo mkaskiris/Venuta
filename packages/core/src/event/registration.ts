@@ -201,10 +201,11 @@ async function register(
   const now = new Date()
   const key = { publicShortCode: shortCode }
   const taken = await events.withLockedEvent(db, key, async (tx, event) => {
+    let stillHeld = false
     if (releasing) {
       // The same status Stripe's `checkout.session.expired` records, whichever comes first.
       const ended = releasing.checkoutId ? 'expired' : 'cancelled'
-      await checkouts.release(tx, event, releasing.paymentId, ended)
+      stillHeld = await checkouts.release(tx, event, releasing.paymentId, ended)
     }
     const supplied = tickets.some((ticket) => ticket.attendees !== undefined)
     if (!releasing && supplied && !event.namedTickets) return fail('EVENT_CONFLICT')
@@ -270,7 +271,7 @@ async function register(
       })
     }
     const applied = releasing
-      ? ok(await promoCodeOfHeld(tx, event, tickets))
+      ? await promoCodeOfHeld(tx, event, tickets, stillHeld)
       : buyer.promoCode === null
         ? ok(null)
         : await promoCodeForOrder(tx, event, buyer.promoCode, tickets, now)
