@@ -63,16 +63,23 @@ function emailedInvitationId(mailer: Parameters<typeof sentTo>[0], email: string
 }
 
 describe('inviting a Member', () => {
-  it('emails the invitee a link to the invitation', async () => {
+  it.each([
+    ['admin', 'as an admin.'],
+    ['staff', 'as staff.'],
+  ] as const)('emails someone invited as %s a link, the role and the 48 hours, but no Org or inviter', async (role, asRole) => {
     const { owner, mailer, orgId } = await ownedOrg()
     const email = newSignUp().email
 
-    const invitation = await invite(owner, orgId, email, 'staff')
+    const invitation = await invite(owner, orgId, email, role)
 
-    expect(sentTo(mailer, email).map((m) => m.subject)).toEqual([
-      "You're invited to join an organization on Venuta",
-    ])
+    const [sent, ...others] = sentTo(mailer, email)
+    expect(others).toEqual([])
+    expect(sent?.subject).toBe("You're invited to join an organization on Venuta")
     expect(emailedInvitationId(mailer, email)).toBe(invitation.id)
+    expect(sent?.text).toContain(asRole)
+    expect(sent?.text).toContain('The invitation works for 48 hours.')
+    expect(sent?.html).toContain(`<b>${role}</b>`)
+    expect(JSON.stringify(sent)).not.toMatch(/Acme|Owner/)
   })
 
   it('lets an admin invite', async () => {

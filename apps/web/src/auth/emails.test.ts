@@ -21,9 +21,4 @@ describe('auth emails', () => {
     expect(email.text).toContain(url)
     expect(email.text).not.toContain('<')
   })
-
-  it('the invitation email names the role', async () => {
-    const email = await invitationEmail({ to, role: 'staff', url })
-    expect(email.text).toContain('as staff.')
-  })
 })

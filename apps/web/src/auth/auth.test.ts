@@ -352,7 +352,9 @@ describe('sign-in with an emailed code', () => {
     expect((await requestCode(auth, email)).status).toBe(200)
     expect(await personByEmail(db, email)).toBeUndefined()
     const otp = lastCodeSentTo(mailer, email)
-    expect(mailer.sent[0]?.html).toContain(otp)
+    expect(mailer.sent[0]?.subject).toBe(`${otp} is your Venuta sign-in code`)
+    expect(mailer.sent[0]?.html).toContain(`>${otp}<`)
+    expect(mailer.sent[0]?.text).toContain('It works for 5 minutes.')
 
     const response = await authPost(auth, '/sign-in/email-otp', { email, otp, name })
     expect(response.status).toBe(200)
@@ -419,6 +421,9 @@ describe('password reset', () => {
     const response = await requestReset(auth, input.email)
     expect(response.status).toBe(200)
     expect(mailer.sent.map((m) => m.subject)).toEqual(['Reset your Venuta password'])
+    for (const body of [mailer.sent[0]?.html, mailer.sent[0]?.text]) {
+      expect(body).toContain('The link works once, for 1 hour.')
+    }
     const token = await tokenFromLink(auth, lastLinkSentTo(mailer, input.email))
     expect((await resetPassword(auth, token, newPassword)).status).toBe(200)
 

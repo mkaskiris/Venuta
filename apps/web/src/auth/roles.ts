@@ -23,6 +23,12 @@ export const memberRoles = {
 /** The roles an invitation may give. Only an Org's creator is its owner. */
 export const invitableRoles = ['admin', 'staff'] as const
 
+export type InvitableRole = (typeof invitableRoles)[number]
+
+export function isInvitableRole(role: string): role is InvitableRole {
+  return (invitableRoles as readonly string[]).includes(role)
+}
+
 export type MemberRole = keyof typeof memberRoles
 
 export function isMemberRole(role: string): role is MemberRole {
