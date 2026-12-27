@@ -28,7 +28,7 @@ import {
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, layoutShots, settled } from './layout'
-import { codeFor, emailTo, linkInEmailTo, messagesTo } from './mailpit'
+import { codeFor, emailTo, linkInEmailTo, messagesTo, ticketsLink } from './mailpit'
 import { scan } from './scan'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
@@ -785,7 +785,7 @@ test('a guest who signed out opens the link in their ticket email and gets back 
   const guest = await signInPage(page, 'Grace Hopper')
   const slugs = await threeUpcoming(guest, request)
   const slug = slugs['Design Assembly']
-  const link = await linkInEmailTo(guest.email, "You're registered for Design Assembly")
+  const link = await linkInEmailTo(guest.email, "You're going to Design Assembly", ticketsLink)
   const shot = screenshots(page)
   await gotoHydrated(page, '/')
   await page.getByRole('banner').getByRole('button', { name: 'Grace Hopper' }).click()

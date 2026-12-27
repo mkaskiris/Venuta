@@ -159,12 +159,11 @@ test('a guest follows their ticket email to the questions, claiming the ticket o
   const shot = screenshots(page)
 
   const inbox = await page.context().newPage()
-  const email = await emailTo(guest, 'You have a ticket for Tech Summit')
+  const email = await emailTo(guest, 'got you a ticket for Tech Summit')
   await inbox.goto(`${mailpitUrl}/view/${email.ID}.html`)
-  await expect(inbox.getByText('The organizer has a few questions for you.')).toContainText(
-    'You can answer until the end of Wednesday 13 May.',
-  )
-  const link = inbox.getByRole('link', { name: 'Answer them on your tickets page' })
+  await expect(inbox.getByText('Acme has questions for you')).toBeVisible()
+  await expect(inbox.getByText('Answer by the end of Wednesday 13 May.')).toBeVisible()
+  const link = inbox.getByRole('link', { name: 'Answer the questions' })
   await link.scrollIntoViewIfNeeded()
   await shot('ticket-email', inbox)
   const href = await link.getAttribute('href')

@@ -125,7 +125,7 @@ describe('ticket codes in Order emails', () => {
       .where(eq(schema.person.id, registered.buyer.id))
     const mailer = new InMemoryMailer()
 
-    await sendOrderEmails({ db, mailer, baseUrl: buyer.baseUrl }, 'Registration email', registered)
+    await sendOrderEmails({ ...buyer, db, mailer }, 'Registration email', registered)
 
     expect(mailer.sent).toHaveLength(0)
   })
@@ -209,7 +209,7 @@ describe('ticket codes in Order emails', () => {
     if (!edit?.ok || !edit.value.change) throw new Error('Missing assignment')
     const [claim] = await claimTickets(db, guest.id, guest.email)
     if (!claim) throw new Error('Missing claim')
-    const delivery = { db, mailer: new InMemoryMailer(), baseUrl: org.owner.baseUrl }
+    const delivery = { ...org.owner, db, mailer: new InMemoryMailer() }
     await sendChangedTicket(delivery, edit.value.change)
     await db
       .update(schema.person)

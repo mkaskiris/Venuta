@@ -1062,7 +1062,7 @@ describe('answering after registering', () => {
 })
 
 describe("the questions in a guest's ticket email", () => {
-  const line = 'The organizer has a few questions for you.'
+  const line = 'Acme has questions for you'
   const grace = { name: 'Grace', email: 'grace@example.com' }
 
   /** Ada's named ticket for Grace, bought with `answers` once `arrange` ran on the Event. */
@@ -1081,7 +1081,7 @@ describe("the questions in a guest's ticket email", () => {
         ticketTypeId: org.ticketTypeId,
         quantity: 2,
         attendees: [own, grace],
-        answers: [questions.required('Acme'), answers(questions)],
+        answers: [questions.required('Initech'), answers(questions)],
       },
     ])
     return { org, questions, mailer, buyer, buyerEmail: own.email }
@@ -1115,15 +1115,17 @@ describe("the questions in a guest's ticket email", () => {
     const { org, mailer, buyerEmail } = await namedWhileBuying(({ required }) => required('Globex'))
 
     const { text, html } = bodiesTo(mailer, grace.email)
-    expect(text).toContain(`${line} Answer them`)
+    expect(text).toContain(line)
     expect(html).toContain(line)
     expect(html).toMatch(
-      new RegExp(`<a href="http://localhost:3000/my-tickets[?]event=${org.eventSlug}"[^>]*>Answer`),
+      new RegExp(
+        `<a href="http://localhost:3000/my-tickets[?]event=${org.eventSlug}"(?:(?!</a>)[^])*Answer the questions`,
+      ),
     )
     expect(text).not.toContain('until the end of')
     expect(bodiesTo(mailer, buyerEmail).text).not.toContain(line)
     expect(mailer.sent).toHaveLength(2)
-    expect(JSON.stringify(mailer.sent)).not.toMatch(/Acme|Globex|Design|Which track/)
+    expect(JSON.stringify(mailer.sent)).not.toMatch(/Initech|Globex|Design|Which track/)
   })
 
   it('say until when, on an Event with a closing day', async () => {
@@ -1132,8 +1134,8 @@ describe("the questions in a guest's ticket email", () => {
       (org) => closeDetails(org, 7),
     )
 
-    expect(bodiesTo(mailer, grace.email).text).toContain(
-      `${line} You can answer until the end of Wednesday 13 May.`,
+    expect(bodiesTo(mailer, grace.email).text).toMatch(
+      new RegExp(`${line}\\s+Answer by the end of Wednesday 13 May[.]`),
     )
   })
 
@@ -1194,7 +1196,7 @@ describe("the questions in a guest's ticket email", () => {
     const claimed = sentTo(services.mailer, max.email).find(({ subject }) =>
       subject.startsWith('Your new ticket code'),
     )
-    expect(claimed?.text).toContain('Show this new code')
+    expect(claimed?.text).toContain('Here is your new code')
     expect(claimed?.text).not.toContain(line)
   })
 

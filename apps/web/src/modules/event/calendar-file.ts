@@ -5,7 +5,7 @@ export function ticketsUrl(slug: string, baseUrl: string) {
 }
 
 /** Where `location` is, as one line. */
-export function placeOf(location: Event['location']) {
+function placeOf(location: Event['location']) {
   return location.kind === 'online' ? location.url : `${location.venueName}, ${location.address}`
 }
 

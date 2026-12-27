@@ -16,6 +16,7 @@ import {
   signInByCode,
   signUpVerifiedAndSignIn,
   testBaseUrl,
+  testImageUrl,
   testSecret,
 } from '#/testing/auth'
 import { isolateDatabase, testDb } from '#/testing/db'
@@ -262,7 +263,13 @@ describe('sign-in with an emailed code', () => {
       }
     }
     const mailer = new SlowMailer()
-    const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const auth = createAuth({
+      db: testDb(),
+      mailer,
+      imageUrl: testImageUrl,
+      baseUrl: testBaseUrl,
+      secret: testSecret,
+    })
     const { email } = newSignUp()
     vi.useFakeTimers({ toFake: ['Date'] })
     await requestCode(auth, email)
@@ -307,7 +314,13 @@ describe('sign-in with an emailed code', () => {
 
   it('allows an immediate retry if delivery of the fifth code fails', async () => {
     const mailer = new FailsOnceMailer()
-    const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const auth = createAuth({
+      db: testDb(),
+      mailer,
+      imageUrl: testImageUrl,
+      baseUrl: testBaseUrl,
+      secret: testSecret,
+    })
     const { email } = newSignUp()
     vi.useFakeTimers({ toFake: ['Date'] })
     for (let i = 0; i < 4; i++) {
@@ -454,7 +467,13 @@ describe('password reset', () => {
 
   it('sends the email on a retry after the Mailer fails once', async () => {
     const mailer = new FailsOnceMailer()
-    const auth = createAuth({ db: testDb(), mailer, baseUrl: testBaseUrl, secret: testSecret })
+    const auth = createAuth({
+      db: testDb(),
+      mailer,
+      imageUrl: testImageUrl,
+      baseUrl: testBaseUrl,
+      secret: testSecret,
+    })
     const input = newSignUp()
     await signUpVerifiedAndSignIn(auth, mailer, input)
     mailer.clear()

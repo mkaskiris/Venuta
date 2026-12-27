@@ -9,7 +9,7 @@ import type {
   Payments,
   PaymentsFailure,
 } from '../payments/payments.ts'
-import { supportEmailOf, toEvent } from './event.ts'
+import { orgOfEvent, toEvent } from './event.ts'
 
 /** How long the buyer has to pay before Stripe expires the Checkout and their place can go. */
 const checkoutMinutes = 30
@@ -105,7 +105,7 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
     buyer: { ...buyer, id: done.buyerId },
     tickets,
     payment: { invoicedRegistrationId: completed.invoiceId ? confirmed.id : null },
-    event: { ...event, supportEmail: await supportEmailOf(db, event.organizationId) },
+    event: { ...event, org: await orgOfEvent(db, event.organizationId) },
   }
 }
 

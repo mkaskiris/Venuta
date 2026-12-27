@@ -8,7 +8,7 @@ import { m } from '#/paraglide/messages'
 type Times = Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
 
 /** "19:00": emails use the 24-hour clock whatever the locale. */
-function clockOf(instant: Date, timeZone: string) {
+export function clockOf(instant: Date, timeZone: string) {
   return toWallClock(instant, timeZone).slice(-5)
 }
 
@@ -63,12 +63,17 @@ export function WhenRow({ times, before }: { times: Times; before?: Times }) {
   )
 }
 
-/** Where an Event is, with its join link when online and, once moved, where it was `before`. */
+/**
+ * Where an Event is and, once moved, where it was `before`. An online one shows its join link,
+ * unless `hideJoinLink`.
+ */
 export function WhereRow({
   location,
+  hideJoinLink = false,
   before,
 }: {
   location: Event['location']
+  hideJoinLink?: boolean
   before?: Event['location']
 }) {
   return (
@@ -76,9 +81,11 @@ export function WhereRow({
       {location.kind === 'online' ? (
         <>
           {m.event_email_online()}
-          <EmailRowDetail>
-            <EmailLink href={location.url}>{location.url}</EmailLink>
-          </EmailRowDetail>
+          {hideJoinLink ? null : (
+            <EmailRowDetail>
+              <EmailLink href={location.url}>{location.url}</EmailLink>
+            </EmailRowDetail>
+          )}
         </>
       ) : (
         <>

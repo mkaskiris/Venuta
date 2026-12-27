@@ -1,11 +1,12 @@
+import type { ImageUrl } from '@venuta/core'
 import type { EventImageSlot } from '@venuta/core/rules'
-import type { ORPCContext } from '#/orpc/procedures'
 
 /** About twice the width each place shows an image at, for high-density screens. */
 const widths = { page: 1280, card: 384, ticket: 768 }
 type Place = keyof typeof widths
+type Images = { imageUrl: ImageUrl }
 
-function imageUrl(context: ORPCContext, key: string | null, place: Place) {
+function imageUrl(context: Images, key: string | null, place: Place) {
   return key ? context.imageUrl(key, widths[place]) : null
 }
 
@@ -15,13 +16,13 @@ const managedPlaces = { cover: 'page', banner: 'ticket' } as const satisfies Rec
   Place
 >
 
-export function managedImageUrl(context: ORPCContext, slot: EventImageSlot, key: string | null) {
+export function managedImageUrl(context: Images, slot: EventImageSlot, key: string | null) {
   return imageUrl(context, key, managedPlaces[slot])
 }
 
 /** `event` with its cover's URL for `place` instead of its key. */
 export function withCoverUrl<TEvent extends { coverKey: string | null }>(
-  context: ORPCContext,
+  context: Images,
   { coverKey, ...event }: TEvent,
   place: Place,
 ) {
@@ -30,7 +31,7 @@ export function withCoverUrl<TEvent extends { coverKey: string | null }>(
 
 /** `event` with its images' URLs instead of their keys, the cover's for `coverPlace`. */
 export function withImageUrls<TEvent extends { coverKey: string | null; bannerKey: string | null }>(
-  context: ORPCContext,
+  context: Images,
   { bannerKey, ...event }: TEvent,
   coverPlace: Place = managedPlaces.cover,
 ) {

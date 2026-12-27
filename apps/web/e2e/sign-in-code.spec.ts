@@ -53,7 +53,7 @@ test('a new visitor signs in by code without leaving the Event and can register'
   await expect(tickets.getByText('Unnamed', { exact: true })).toHaveCount(4)
   await expect(tickets.getByText('Your ticket', { exact: true })).toBeVisible()
   await shot('registered')
-  const confirmation = await emailTo(email, "You're registered for Tech Summit")
+  const confirmation = await emailTo(email, "You're going to Tech Summit")
   expect(confirmation.Text.match(/General admission/g)).toHaveLength(3)
   expect(confirmation.Text.match(/VIP/g)).toHaveLength(2)
   await page.getByRole('link', { name: 'View the Event' }).click()

@@ -257,6 +257,7 @@ const activatedFields = {
   attendeeName: registration.attendeeName,
   attendeeEmail: registration.attendeeEmail,
   ticketType: ticketType.name,
+  look: ticketType.look,
 } as const
 
 /** A late payment still completes its Order, but never reactivates cancelled tickets. */

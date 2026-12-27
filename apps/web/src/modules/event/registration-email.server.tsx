@@ -8,33 +8,24 @@ import type {
   RegisteredEvent,
 } from '@venuta/core'
 import { toBuffer } from 'qrcode'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Heading,
-  Html,
-  Img,
-  Link,
-  Preview,
-  render,
-  Text,
-} from 'react-email'
-import {
+  EmailBox,
   EmailButton,
   EmailFrame,
   EmailHeading,
+  EmailLink,
   type EmailOrg,
+  EmailRow,
   EmailSmallText,
   EmailText,
   renderEmail,
   withMarkup,
 } from '#/lib/email.server'
 import { sender } from '#/lib/email-sender'
-import { calendarFile, placeOf, ticketsUrl } from '#/modules/event/calendar-file'
-import { formatDay, formatFullDay, formatInZone } from '#/modules/event/wall-clock'
+import { calendarFile, ticketsUrl } from '#/modules/event/calendar-file'
+import { EmailTicket } from '#/modules/event/email-ticket.server'
+import { formatDay, formatFullDay } from '#/modules/event/wall-clock'
 import { startOf, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
@@ -42,62 +33,36 @@ function eventUrl(slug: string, baseUrl: string) {
   return new URL(`/events/${slug}`, baseUrl).toString()
 }
 
-/** The shell every Event email shares: the Event's title and `intro`, then `children`. */
-function EventEmailFrame({
-  event,
-  intro,
-  children,
-}: {
-  event: { title: string }
-  intro: string
-  children: ReactNode
-}) {
-  return (
-    <Html>
-      <Head />
-      <Preview>{intro}</Preview>
-      <Body style={{ fontFamily: 'sans-serif' }}>
-        <Container>
-          <Heading as="h1">{event.title}</Heading>
-          <Text>{intro}</Text>
-          {children}
-        </Container>
-      </Body>
-    </Html>
-  )
-}
+type EmailedEvent = Pick<
+  RegisteredEvent,
+  'slug' | 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'
+> & { coverUrl: string | null }
 
-/** When the Event starts, in its own zone. */
-function EventStart({ event }: { event: { startsAt: Date; timeZone: string } }) {
-  return (
-    <Text>{m.registration_email_when({ time: formatInZone(event.startsAt, event.timeZone) })}</Text>
-  )
-}
-
-function holderOf(ticket: OrderTicket) {
-  return ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed())
-}
-
+/** A ticket's QR code as an image inside its email, or undefined without a `token`. */
 async function codeOf(ticket: OrderTicket, number: number, token: string | null | undefined) {
   if (!token) return undefined
+  const contentId = `ticket-${number}`
   return {
-    image: { contentId: `ticket-${number}`, content: await toBuffer(token, { scale: 6 }) },
+    image: { contentId, content: await toBuffer(token, { scale: 12 }) },
+    src: `cid:${contentId}`,
     label: m.registration_ticket_code_label({
       ticket: number,
       type: ticket.ticketType,
-      holder: holderOf(ticket),
+      holder: ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed()),
     }),
   }
 }
 
-type TicketCodeImage = NonNullable<Awaited<ReturnType<typeof codeOf>>>
-
-function TicketCode({ code }: { code: TicketCodeImage }) {
-  return <Img src={`cid:${code.image.contentId}`} alt={code.label} width={200} height={200} />
+/** When and where `event` is, then what is `inside` its email: shown beside the subject. */
+function previewOf(event: EmailedEvent, inside: string) {
+  const time = startOf(event)
+  return event.location.kind === 'online'
+    ? m.ticket_email_preview_online({ time, inside })
+    : m.ticket_email_preview({ time, place: event.location.venueName, inside })
 }
 
 /**
- * Confirms a Registration, with the Event as an .ics file for the attendee's
+ * Confirms an Order to its Buyer, with the Event as an .ics file for their
  * calendar, and a link to the invoice when Stripe issued one for it.
  */
 export async function registrationEmail({
@@ -110,117 +75,104 @@ export async function registrationEmail({
   baseUrl,
 }: {
   to: string
-  event: RegisteredEvent
+  event: Omit<RegisteredEvent, 'coverKey'> & { coverUrl: string | null }
   tickets: OrderTicket[]
   codes: ReadonlyMap<string, string | null>
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
 }): Promise<EmailMessage> {
-  const url = ticketsUrl(event.slug, baseUrl)
-  const guestsOnly =
-    !tickets.some((ticket) => ticket.own) && tickets.some((ticket) => ticket.attendeeEmail)
-  const subject = guestsOnly
-    ? m.registration_order_subject({ title: event.title })
-    : m.registration_email_subject({ title: event.title })
+  const { title, location, org } = event
+  const own = tickets.some((ticket) => ticket.own)
+  const guests = tickets.some((ticket) => !ticket.own && ticket.attendeeEmail)
+  const guestsOnly = guests && !own
+  // The Buyer isn't coming when every ticket is a guest's, so they don't get the join link.
+  const joinUrl = !guestsOnly && location.kind === 'online' ? location.url : null
   const coded = await Promise.all(
     tickets.map(async (ticket, index) => ({
-      ...ticket,
+      ticket,
       code: await codeOf(ticket, index + 1, codes.get(ticket.id)),
     })),
   )
-  const email = (
-    <RegistrationEmail
-      guestsOnly={guestsOnly}
-      event={event}
-      paid={paid}
-      tickets={coded}
-      place={placeOf(event.location)}
-      url={url}
-      invoiceUrl={
-        invoicedRegistrationId &&
-        new URL(`/registrations/${invoicedRegistrationId}/invoice`, baseUrl).toString()
-      }
-    />
-  )
   const images = coded.flatMap(({ code }) => (code ? [code.image] : []))
+  const intro = [
+    joinUrl ? m.order_email_join_intro() : null,
+    images.length ? m.order_email_codes({ count: images.length }) : null,
+    guests ? m.order_email_guests() : null,
+  ].filter((sentence) => sentence !== null)
+  const heading = guestsOnly
+    ? m.order_email_title_guests({ title })
+    : m.order_email_title({ title })
+  const url = ticketsUrl(event.slug, baseUrl)
+  const viewTickets =
+    tickets.length === 1 ? m.event_changed_email_view() : m.registration_view_tickets()
+  const message = await eventMessage(
+    org,
+    heading,
+    <EmailFrame
+      preview={previewOf(
+        event,
+        guestsOnly
+          ? m.order_email_guests()
+          : joinUrl
+            ? m.ticket_email_join_inside()
+            : m.ticket_email_inside({ count: tickets.length }),
+      )}
+      coverUrl={event.coverUrl}
+      org={org}
+    >
+      <EmailHeading>{heading}</EmailHeading>
+      {intro.length ? <EmailText>{intro.join(' ')}</EmailText> : null}
+      {coded.map(({ ticket, code }) => (
+        <EmailTicket key={ticket.id} ticket={ticket} event={event} code={code} />
+      ))}
+      <WhenRow times={event} />
+      <WhereRow location={location} hideJoinLink={!joinUrl} />
+      {invoicedRegistrationId ? (
+        <EmailRow label={m.order_email_invoice()}>
+          <EmailLink
+            href={new URL(`/registrations/${invoicedRegistrationId}/invoice`, baseUrl).toString()}
+          >
+            {m.order_email_invoice_view()}
+          </EmailLink>
+        </EmailRow>
+      ) : null}
+      {joinUrl ? (
+        <EmailButton href={joinUrl}>{m.order_email_join()}</EmailButton>
+      ) : (
+        <EmailButton href={url}>{viewTickets}</EmailButton>
+      )}
+      {joinUrl ? (
+        <EmailSmallText margin="0 0 12px">
+          {own && !paid ? (
+            withMarkup(m.order_email_cancel_online.parts(), url)
+          ) : (
+            <EmailLink href={url}>{viewTickets}</EmailLink>
+          )}
+        </EmailSmallText>
+      ) : null}
+      {guestsOnly ? null : (
+        <EmailSmallText margin="0 0 12px">{m.order_email_calendar()}</EmailSmallText>
+      )}
+      {paid ? (
+        <EmailSmallText>{m.order_email_cancel_paid({ org: org.name })}</EmailSmallText>
+      ) : own && !joinUrl ? (
+        <EmailSmallText>{m.order_email_cancel()}</EmailSmallText>
+      ) : null}
+    </EmailFrame>,
+  )
   return {
-    from: sender,
+    ...message,
     to: [{ email: to }],
-    subject,
-    html: await render(email),
-    text: await render(email, { plainText: true }),
     ...(guestsOnly ? {} : { attachments: [calendarFile(event, baseUrl)] }),
     ...(images.length ? { inlineImages: images } : {}),
   }
 }
 
-function RegistrationEmail({
-  guestsOnly,
-  event,
-  paid,
-  tickets,
-  place,
-  url,
-  invoiceUrl,
-}: {
-  event: RegisteredEvent
-  paid: boolean
-  tickets: (OrderTicket & { code: TicketCodeImage | undefined })[]
-  place: string
-  url: string
-  invoiceUrl: string | null
-  guestsOnly: boolean
-}) {
-  const { location } = event
-  const intro = guestsOnly
-    ? m.registration_order_subject({ title: event.title })
-    : m.registration_email_intro({ title: event.title })
-  return (
-    <EventEmailFrame event={event} intro={intro}>
-      <ol>
-        {tickets.map((ticket) => (
-          <li key={ticket.id}>
-            {ticket.ticketType} · {holderOf(ticket)}
-            {ticket.code ? (
-              <>
-                <br />
-                <TicketCode code={ticket.code} />
-              </>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-      {tickets.some((ticket) => ticket.code) ? (
-        <Text>{m.registration_ticket_codes_hint()}</Text>
-      ) : null}
-      <EventStart event={event} />
-      {guestsOnly ? null : location.kind === 'online' ? (
-        <Text>
-          {m.registration_email_join()} <Link href={location.url}>{location.url}</Link>
-        </Text>
-      ) : (
-        <Text>{m.registration_email_where({ place })}</Text>
-      )}
-      <Button href={url}>{m.registration_view_tickets()}</Button>
-      <Text>{url}</Text>
-      {guestsOnly ? null : <Text>{m.registration_email_calendar()}</Text>}
-      {invoiceUrl ? (
-        <Text>
-          {m.registration_email_invoice()} <Link href={invoiceUrl}>{invoiceUrl}</Link>
-        </Text>
-      ) : null}
-      {paid || tickets.some((ticket) => ticket.own) ? (
-        <Text>{paid ? m.registration_paid_cancel() : m.registration_email_cancel()}</Text>
-      ) : null}
-      <Text>
-        {m.registration_email_support()}{' '}
-        <Link href={`mailto:${event.supportEmail}`}>{event.supportEmail}</Link>
-      </Text>
-    </EventEmailFrame>
-  )
-}
-
+/**
+ * Brings someone the ticket `buyer` got them, or, when `buyer` is null, its holder its new code.
+ * An online Event's join link is never in it: only its claimant may see that.
+ */
 export async function namedTicketEmail({
   to,
   event,
@@ -230,57 +182,79 @@ export async function namedTicketEmail({
   ticket,
 }: {
   to: string
-  event: Pick<RegisteredEvent, 'slug' | 'title' | 'startsAt' | 'timeZone'>
+  event: EmailedEvent
   buyer: string | null
   /** Set while the guest has questions to answer, with the last day they can, if one is set. */
   questions: { lastDay: string | null } | undefined
   baseUrl: string
   ticket: OrderTicket & { number: number; token: string | null }
 }): Promise<EmailMessage> {
+  const { title, location, org } = event
   const code = await codeOf(ticket, ticket.number, ticket.token)
   const url = ticketsUrl(event.slug, baseUrl)
-  const email = (
-    <EventEmailFrame
-      event={event}
-      intro={
-        buyer === null
-          ? m.replacement_ticket_intro({ title: event.title })
-          : code
-            ? m.named_ticket_code_intro({ buyer, title: event.title })
-            : m.named_ticket_intro({ buyer, title: event.title })
-      }
-    >
-      <EventStart event={event} />
-      {code ? (
-        <>
-          <Text>
-            {ticket.ticketType} · {holderOf(ticket)}
-          </Text>
-          <TicketCode code={code} />
-          {buyer !== null ? <Text>{m.named_ticket_claim_hint()}</Text> : null}
-        </>
+  const online = location.kind === 'online'
+  const { subject, preview, heading, intro } =
+    buyer === null
+      ? {
+          subject: m.new_code_email_subject({ title }),
+          preview: m.new_code_email_preview(),
+          heading: m.new_code_email_title(),
+          intro: m.new_code_email_intro({ title }),
+        }
+      : {
+          subject: m.named_ticket_email_subject({ buyer, title }),
+          preview: previewOf(
+            event,
+            online ? m.named_ticket_email_join_inside() : m.ticket_email_inside({ count: 1 }),
+          ),
+          heading: m.named_ticket_email_title({ title }),
+          intro: online
+            ? m.named_ticket_email_intro_online({ buyer })
+            : code
+              ? m.named_ticket_email_intro_code({ buyer })
+              : m.named_ticket_email_intro({ buyer }),
+        }
+  const message = await eventMessage(
+    org,
+    subject,
+    <EmailFrame preview={preview} coverUrl={event.coverUrl} org={org}>
+      <EmailHeading>{heading}</EmailHeading>
+      <EmailText>{intro}</EmailText>
+      <EmailTicket ticket={ticket} event={event} code={code} />
+      <WhenRow times={event} />
+      <WhereRow location={location} hideJoinLink />
+      {buyer === null ? (
+        <EmailButton href={url} margin="24px 0 0">
+          {m.event_changed_email_view()}
+        </EmailButton>
+      ) : online ? (
+        <EmailButton href={url}>{m.named_ticket_email_join()}</EmailButton>
       ) : null}
       {questions ? (
-        <Text>
-          {questions.lastDay === null
-            ? m.named_ticket_questions()
-            : m.named_ticket_questions_until({ day: formatDay(questions.lastDay, 'long') })}{' '}
-          <Link href={url}>{m.named_ticket_answer()}</Link>
-        </Text>
+        <EmailBox style={{ padding: '18px 18px 4px' }}>
+          <EmailText margin="0 0 4px">
+            <b>{m.named_ticket_email_questions({ org: org.name })}</b>
+          </EmailText>
+          {questions.lastDay === null ? null : (
+            <EmailSmallText>
+              {m.named_ticket_email_questions_until({ day: formatDay(questions.lastDay, 'long') })}
+            </EmailSmallText>
+          )}
+          <EmailButton href={url} margin="14px 0 16px">
+            {m.named_ticket_email_answer()}
+          </EmailButton>
+        </EmailBox>
       ) : null}
-      <Button href={url}>{m.registration_view_tickets()}</Button>
-      <Text>{url}</Text>
-    </EventEmailFrame>
+      {buyer !== null && code ? (
+        <EmailSmallText margin="16px 0 0">
+          {withMarkup(m.named_ticket_email_claim.parts(), url)}
+        </EmailSmallText>
+      ) : null}
+    </EmailFrame>,
   )
   return {
-    from: sender,
+    ...message,
     to: [{ email: to }],
-    subject:
-      buyer === null
-        ? m.replacement_ticket_subject({ title: event.title })
-        : m.named_ticket_subject({ title: event.title }),
-    html: await render(email),
-    text: await render(email, { plainText: true }),
     ...(code ? { inlineImages: [code.image] } : {}),
   }
 }

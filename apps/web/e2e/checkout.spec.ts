@@ -184,7 +184,7 @@ test('a guest buys three paid tickets with an emailed code and one Stripe Checko
   ])
   await tickets.locator('ol').scrollIntoViewIfNeeded()
   await shot('registered')
-  const confirmation = await emailTo(email, "You're registered for Tech Summit")
+  const confirmation = await emailTo(email, "You're going to Tech Summit")
   expect(confirmation.Text.match(/VIP/g)).toHaveLength(3)
 })
 
@@ -231,7 +231,7 @@ test('a Person accepts the Org’s terms, buys a paid ticket on Stripe Checkout 
   await expect(acceptTerms).toHaveCount(0)
   await shot('registered')
 
-  const email = await emailTo(buyer.email, "You're registered for Tech Summit")
+  const email = await emailTo(buyer.email, "You're going to Tech Summit")
   expect(email.Text).toContain(supportEmail)
 })
 
@@ -404,7 +404,7 @@ async function expectPaidInvoice(page: Page) {
 
 /** The invoice address in the confirmation email to `email`. */
 async function invoiceLinkInEmailTo(email: string) {
-  const { Text } = await emailTo(email, "You're registered for Tech Summit")
+  const { Text } = await emailTo(email, "You're going to Tech Summit")
   const link = Text.match(/https?:\/\/\S+\/registrations\/[^/\s]+\/invoice/)?.[0]
   if (!link) throw new Error('No invoice link')
   return link

@@ -2,6 +2,7 @@ import { readStripeWebhook } from '@venuta/adapters/payments'
 import {
   completeCheckout,
   expireCheckout,
+  type ImageUrl,
   type Mailer,
   type Payments,
   recordRefund,
@@ -20,6 +21,7 @@ export async function handleStripeWebhook(
   services: {
     db: Db
     mailer: Mailer
+    imageUrl: ImageUrl
     payments: Payments
     baseUrl: string
     webhookSecret: string

@@ -17,7 +17,7 @@ import {
 import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport, settled } from './layout'
-import { codeFor, emailTo, linkInEmailTo, openEmailTo } from './mailpit'
+import { codeFor, emailTo, linkInEmailTo, openEmailTo, ticketsLink } from './mailpit'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
@@ -58,7 +58,7 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   )
   await shot('registered')
 
-  const email = await emailTo(attendee.email, "You're registered for Tech Summit")
+  const email = await emailTo(attendee.email, "You're going to Tech Summit")
   expect(email.Text).toContain(joinLink)
   expect(email.Text).toContain(supportEmail)
   expect(email.Attachments).toEqual([
@@ -190,7 +190,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   const ownTicket = page.getByRole('listitem').filter({ hasText: 'Your ticket' })
   await expect(ownTicket.getByText(/^(Claimed|Unclaimed)$/)).toHaveCount(0)
   await shot('named-tickets')
-  const email = await emailTo(guest, 'You have a ticket for Tech Summit')
+  const email = await emailTo(guest, 'got you a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
   expect(email.Text).toContain(`/my-tickets?event=${slug}`)
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/attendees`)
@@ -297,7 +297,10 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   ])
   await setOwnClientIp(page)
   const shot = screenshots(page)
-  await gotoHydrated(page, await linkInEmailTo(email, 'You have a ticket for Tech Summit'))
+  await gotoHydrated(
+    page,
+    await linkInEmailTo(email, 'got you a ticket for Tech Summit', ticketsLink),
+  )
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', { name: 'Email me a code' }).click()
   await page.getByLabel('6-digit code').fill(await codeFor(email))
@@ -363,7 +366,7 @@ test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads af
   const named = tickets.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(named.getByRole('button', { name: /Edit the details/ })).toBeVisible()
   await shot('named')
-  const email = await emailTo(guest, 'You have a ticket for Tech Summit')
+  const email = await emailTo(guest, 'got you a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
 
   await named.getByRole('button', { name: /Edit the details/ }).click()
@@ -516,7 +519,7 @@ test('a Buyer registers, names one ticket and cancels another while the Event is
   await seats.getByRole('button', { name: 'Save' }).click()
   await expect(seats.filter({ hasText: 'Grace Hopper' })).toBeVisible()
   await shot('named')
-  await emailTo(guest, 'You have a ticket for Tech Summit')
+  await emailTo(guest, 'got you a ticket for Tech Summit')
 
   await unnamed.getByRole('button', { name: /Cancel this/ }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel ticket' }).click()

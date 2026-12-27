@@ -47,13 +47,20 @@ export async function openEmailTo(page: Page, to: string, subject?: string) {
   await page.goto(`${mailpitUrl}/view/${ID}.html`)
 }
 
-/** The first link in the text of the latest email to `to`; see `emailTo`. */
-export async function linkInEmailTo(to: string, subject?: string): Promise<string> {
+/** The first link in the text of the latest email to `to`, or the first that matches `address`; see `emailTo`. */
+export async function linkInEmailTo(
+  to: string,
+  subject?: string,
+  address = /https?:\/\/\S+/,
+): Promise<string> {
   const message = await emailTo(to, subject)
-  const link = message.Text.match(/https?:\/\/\S+/)?.[0]
+  const link = message.Text.match(address)?.[0]
   if (!link) throw new Error(`No link in email to ${to}`)
   return link
 }
+
+/** The address of an Event's tickets in a ticket email. */
+export const ticketsLink = /https?:\/\/\S+\/my-tickets\?event=[\w-]+/
 
 export async function codeFor(email: string) {
   const { Text } = await emailTo(email, 'is your Venuta sign-in code')

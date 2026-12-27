@@ -20,7 +20,13 @@ export const testImageUrl = imageUrls({
 export function createTestAuth() {
   const db = testDb()
   const mailer = new InMemoryMailer()
-  const auth = createAuth({ db, mailer, baseUrl: testBaseUrl, secret: testSecret })
+  const auth = createAuth({
+    db,
+    mailer,
+    imageUrl: testImageUrl,
+    baseUrl: testBaseUrl,
+    secret: testSecret,
+  })
   return {
     auth,
     db,
