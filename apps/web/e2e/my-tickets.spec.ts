@@ -28,19 +28,28 @@ import {
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, layoutShots, settled } from './layout'
-import { emailTo, messagesTo } from './mailpit'
+import { codeFor, emailTo, linkInEmailTo, messagesTo } from './mailpit'
 import { scan } from './scan'
 import { gotoHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 import { drag, qrCode, stack, swipe } from './stack'
 
-test('a visitor signs in and returns to empty My tickets', async ({ page, request }) => {
+test('a visitor chooses to use a password and returns to empty My tickets', async ({
+  page,
+  request,
+}) => {
   const person = await personWithPassword(request, 'Ada King')
   await setOwnClientIp(page)
   const shot = screenshots(page)
   await gotoHydrated(page, '/my-tickets')
-  await expect(page.getByLabel('Password')).toBeVisible()
+  const usePassword = page.getByRole('button', { name: 'Use a password' })
+  await expect(usePassword).toBeVisible()
+  await expect(page.getByLabel('Password')).toHaveCount(0)
   await shot('sign-in')
+  await gotoHydrated(page, page.url())
+  await usePassword.click()
+  await expect(page.getByLabel('Password')).toBeVisible()
+  await shot('use-password')
   await signIn(page, person.email, password)
   await expect(page).toHaveURL('/my-tickets')
   await expect(page.getByText('No upcoming tickets.')).toBeVisible()
@@ -758,6 +767,7 @@ test('an emailed link from before My tickets opens it with that Event in front, 
   const shot = screenshots(page)
   const old = `/your-events/${slugs['Design Assembly']}`
   await gotoHydrated(page, old)
+  await page.getByRole('button', { name: 'Use a password' }).click()
   await signIn(page, person.email, password)
   await expect(page).toHaveURL(`/my-tickets?event=${slugs['Design Assembly']}`)
   await expectFront(page, 'Design Assembly')
@@ -766,6 +776,32 @@ test('an emailed link from before My tickets opens it with that Event in front, 
   await expectFront(page, 'Winter Gala')
   await gotoHydrated(page, '/your-events')
   await expectFront(page, 'Tech Summit')
+})
+
+test('a guest who signed out opens the link in their ticket email and gets back in with a code', async ({
+  page,
+  request,
+}) => {
+  const guest = await signInPage(page, 'Grace Hopper')
+  const slugs = await threeUpcoming(guest, request)
+  const slug = slugs['Design Assembly']
+  const link = await linkInEmailTo(guest.email, "You're registered for Design Assembly")
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/')
+  await page.getByRole('banner').getByRole('button', { name: 'Grace Hopper' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible()
+
+  await gotoHydrated(page, link)
+  await page.getByLabel('Email').fill(guest.email)
+  await shot('sign-in')
+  await page.getByRole('button', { name: 'Email me a code' }).click()
+  await page.getByLabel('6-digit code').fill(await codeFor(guest.email))
+  await shot('enter-code')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(`/my-tickets?event=${slug}`)
+  await expectFront(page, 'Design Assembly')
+  await shot('back-on-their-ticket')
 })
 
 test('an Event the account has no ticket for says so above the stack', async ({

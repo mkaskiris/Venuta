@@ -43,7 +43,8 @@ export const Route = createFileRoute('/my-tickets')({
         code ? queryClient.prefetchQuery({ ...ticketsQuery(code, orderId), staleTime: 0 }) : null,
       ])
     } catch (error) {
-      if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location)
+      // A Buyer who registered as a guest has no password.
+      if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location, 'code')
       throw error
     }
     // A ticket claimed here changes both home and the public Event page.

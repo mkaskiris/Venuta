@@ -20,9 +20,16 @@ export function redirectSearch(search: Record<string, unknown>): { redirect?: st
   return { redirect: sameSitePath(search.redirect) }
 }
 
+type SignInSearch = ReturnType<typeof redirectSearch> & { method?: 'code' | undefined }
+
+/** The sign-in page's `validateSearch`. It starts with the password unless `method` is `code`. */
+export function validateSignInSearch(search: Record<string, unknown>): SignInSearch {
+  return { ...redirectSearch(search), method: search.method === 'code' ? 'code' : undefined }
+}
+
 /** For a loader: sends a signed-out visitor to sign in, and back to `location` afterwards. */
-export function toSignIn(location: { href: string }) {
-  return redirect({ to: '/sign-in', search: { redirect: location.href } })
+export function toSignIn(location: { href: string }, method?: SignInSearch['method']) {
+  return redirect({ to: '/sign-in', search: { redirect: location.href, method } })
 }
 
 const signInPages: unknown[] = [

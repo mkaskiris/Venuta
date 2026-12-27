@@ -298,7 +298,6 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await setOwnClientIp(page)
   const shot = screenshots(page)
   await gotoHydrated(page, await linkInEmailTo(email, 'You have a ticket for Tech Summit'))
-  await page.getByRole('button', { name: 'Email me a code instead' }).click()
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', { name: 'Email me a code' }).click()
   await page.getByLabel('6-digit code').fill(await codeFor(email))
