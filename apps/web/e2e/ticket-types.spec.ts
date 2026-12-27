@@ -18,7 +18,7 @@ import {
 import { chooseTickets, quantityOf } from './buying'
 import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, refusalIsInView } from './layout'
 import { choose, menuOf } from './menu'
 import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
@@ -48,10 +48,12 @@ test('an owner adds, edits and deletes a Ticket Type', async ({ page }) => {
   await dialog.getByLabel('Price including VAT (EUR)').fill('12.50')
   await dialog.getByLabel('VAT rate (%)').fill('21')
   await dialog.getByLabel('Capacity').fill('50')
-  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
-  await expect(
-    dialog.getByText('Paid tickets need a Stripe account that can take payments.'),
-  ).toBeVisible()
+  // Enter saves with the end of the form still out of view.
+  await dialog.getByLabel('Name').press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Paid tickets need a Stripe account that can take payments.',
+  )
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 })
   await shot('paid-refused')
 
   await dialog.getByLabel('Price including VAT (EUR)').fill('0')
@@ -179,13 +181,11 @@ test('editing a Ticket Type keeps what is typed when it is changed, then deleted
   await refocus(page, 'event/ticketTypes')
   await expect(page.getByText('0 of 50 taken')).toBeAttached()
   await expect(description).toHaveValue('A long draft.')
-  await save.click()
+  await refusalIsInView(page, save, shot, 'change-refused')
   await expect(dialog.getByRole('alert')).toContainText(
     'This ticket type changed since you opened it.',
   )
   await expect(description).toHaveValue('A long draft.')
-  await reload.scrollIntoViewIfNeeded()
-  await shot('change-refused')
 
   await reload.click()
   await expect(description).toHaveValue('Lounge')
@@ -210,7 +210,7 @@ test('editing a Ticket Type keeps what is typed when it is changed, then deleted
     'This ticket type was deleted since you opened it.',
   )
   await expect(description).toHaveValue('Another draft.')
-  await reload.scrollIntoViewIfNeeded()
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 })
   await shot('deleted-elsewhere')
   await page.route('**/api/rpc/event/ticketTypes*', (route) => route.fulfill({ status: 500 }), {
     times: 1,

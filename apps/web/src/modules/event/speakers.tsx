@@ -32,6 +32,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogMessage,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
@@ -333,7 +334,7 @@ function SpeakerDialog({
             }
           }}
         />
-        {saveOutdated}
+        <DialogMessage>{saveOutdated}</DialogMessage>
       </DialogContent>
     </Dialog>
   )
@@ -394,9 +395,11 @@ function SpeakerMatches({
       ) : null}
       {error ? (
         <div className="mt-2">
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+          <DialogMessage>
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          </DialogMessage>
         </div>
       ) : null}
     </>
@@ -488,11 +491,13 @@ function SpeakerForm({
           />
         )}
       </form.Field>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <DialogMessage>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </DialogMessage>
       <div className="flex justify-end">
         <Button type="submit" pending={writing} working={saving}>
           {saving ? m.events_saving() : m.speakers_save()}

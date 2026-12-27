@@ -35,6 +35,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogMessage,
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
@@ -218,7 +219,11 @@ function TicketTypeDialog({
             } else add.mutate({ orgSlug, code, ticketType: input })
           }}
         />
-        {outdated ? <ReloadAlert message={outdated} onReload={() => reload.mutateAsync()} /> : null}
+        <DialogMessage>
+          {outdated ? (
+            <ReloadAlert message={outdated} onReload={() => reload.mutateAsync()} />
+          ) : null}
+        </DialogMessage>
       </DialogContent>
     </Dialog>
   )
@@ -400,11 +405,13 @@ function TicketTypeForm({
           )}
         </form.Subscribe>
       </div>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      <DialogMessage>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </DialogMessage>
       <div className="flex justify-end">
         <Button type="submit" working={pending}>
           {pending ? m.events_saving() : m.ticket_types_save()}

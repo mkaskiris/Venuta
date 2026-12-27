@@ -14,7 +14,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport } from './layout'
+import { fitsViewport, refusalIsInView } from './layout'
 import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
@@ -314,10 +314,10 @@ test('an owner whose Speaker changed elsewhere reloads and then saves or removes
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await changeElsewhere(0, 'Ada King')
   await dialog.getByLabel('Headline').fill('Countess')
-  await dialog.getByRole('button', { name: 'Save Speaker' }).click()
+  const save = dialog.getByRole('button', { name: 'Save Speaker' })
+  await refusalIsInView(page, save, shot, 'edit-refused')
   await expect(dialog.getByRole('alert')).toContainText(changed)
   await expect(dialog.getByLabel('Headline')).toHaveValue('Countess')
-  await shot('edit-refused')
   await dialog.getByRole('button', { name: 'Reload' }).click()
   await expect(dialog.getByLabel('Name')).toHaveValue('Ada King')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
