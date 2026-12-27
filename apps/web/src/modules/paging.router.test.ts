@@ -14,6 +14,7 @@ import {
   register,
   summit,
 } from '#/testing/event'
+import { invite } from '#/testing/organization'
 import { event } from './event/event.router'
 import { invitation } from './organization/invitation.router'
 import { member } from './organization/member.router'
@@ -141,14 +142,6 @@ const personalOf =
     return { items: items.map(({ shortCode }) => ({ id: shortCode })), nextCursor }
   }
 
-function invite({ owner, orgId }: { owner: ORPCContext; orgId: string }, email: string) {
-  return owner.getAuth().api.createInvitation({
-    // The plugin's types only know its default roles (admin, member, owner).
-    body: { email, role: 'staff' as 'admin', organizationId: orgId },
-    headers: owner.headers,
-  })
-}
-
 /** A Person registered for three Events, and the ids of those. */
 async function withPersonalEvents() {
   const context = await signedInPerson('Ada')
@@ -230,7 +223,7 @@ const dated = {
   },
   "an Org's invitations": async () => {
     const org = await ownedOrg()
-    for (let i = 0; i < 3; i++) await invite(org, newSignUp().email)
+    for (let i = 0; i < 3; i++) await invite(org.owner, org.orgId, newSignUp().email)
     return {
       db: org.owner.getDb(),
       read: invitationsOf(org),
@@ -241,7 +234,10 @@ const dated = {
   "a Person's invitations": async () => {
     const context = await signedInPerson('Ada')
     const email = await emailOf(context)
-    for (let i = 0; i < 3; i++) await invite(await ownedOrg(), email)
+    for (let i = 0; i < 3; i++) {
+      const { owner, orgId } = await ownedOrg()
+      await invite(owner, orgId, email)
+    }
     return {
       db: context.getDb(),
       read: invitationsTo(context),

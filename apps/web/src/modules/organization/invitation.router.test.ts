@@ -12,16 +12,8 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
+import { invite } from '#/testing/organization'
 import { invitation } from './invitation.router'
-
-/** Invites `email` to the Org as the context's Person, through Better Auth's endpoint. */
-function invite(context: ORPCContext, organizationId: string, email: string, role = 'staff') {
-  return context.getAuth().api.createInvitation({
-    // The plugin's types only know its default roles (admin, member, owner).
-    body: { email, role: role as 'admin', organizationId },
-    headers: context.headers,
-  })
-}
 
 /** Moves an invitation out of the open state, as answering, revoking or time would. */
 function setInvitation(
