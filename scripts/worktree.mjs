@@ -68,6 +68,9 @@ async function main(action) {
 
   if (action === 'setup') {
     run('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'])
+    // Vitest imports the compiled messages but doesn't compile them.
+    const compile = ['paraglide-js', 'compile', '--project', './project.inlang']
+    run('pnpm', ['--filter', '@venuta/web', 'exec', ...compile, '--outdir', './src/paraglide'])
     if (!existsSync(envFile)) {
       const mainEnv = readFileSync(join(mainRoot, '.env.local'), 'utf8')
       writeFileSync(envFile, worktreeEnv(mainEnv, own), { mode: 0o600 })

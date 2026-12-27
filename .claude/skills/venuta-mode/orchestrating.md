@@ -11,7 +11,6 @@ For work the user asked you to orchestrate, or that splits into independent part
 
 - **Parallel builders** each get their own worktree and branch, and parts that touch different files. Parts that depend on each other run one after another.
 - **Brief by pointer**: ticket id, spec, files, commit. State the done criterion ("acceptance criteria met, `pnpm verify` green") and what the report must contain. A builder's reported `pnpm verify` output is proof for its `HEAD`; rerun it only after you change code yourself.
-- **Long runs**: before a dispatch likely to take over ten minutes, tell the user in one line what is running and roughly how long it takes.
 - **Retries**: on a builder's second attempt at a failing gate, promote `venuta-builder-lite` to `venuta-builder`, or raise low or medium effort to high. Give a fresh agent the failed check, the first fix and the evidence it missed. A subagent that reports a blocker or a design question ends the attempt: ask the user. A run lost to an API or infrastructure error isn't an attempt: redispatch it.
 
 ## Dispatch
