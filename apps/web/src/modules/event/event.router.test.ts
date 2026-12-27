@@ -770,12 +770,14 @@ describe('event.getPublished', () => {
         speakers: [],
         sessions: [],
         questions: [],
+        promoCode: null,
         ticketTypes: [
           {
             id: expect.any(String),
             name: 'General admission',
             description: '',
             priceCents: 0,
+            fullPriceCents: 0,
             look: 'aurora',
             soldOut: false,
             maxQuantity: 10,

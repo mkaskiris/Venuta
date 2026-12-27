@@ -1,14 +1,14 @@
 import { Link } from '@tanstack/react-router'
-import { maxTicketsPerOrder } from '@venuta/core/rules'
+import { type Currency, maxTicketsPerOrder } from '@venuta/core/rules'
 import { ArrowLeft, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { CardContent, CardPerforation } from '#/components/ui/card'
+import { CardPerforation } from '#/components/ui/card'
 import { Label, RequiredMark } from '#/components/ui/label'
 import { StatusText } from '#/components/ui/status-text'
 import { BuyerSignIn } from '#/modules/event/buyer-sign-in'
-import { priceLabel } from '#/modules/event/price'
+import { discountText, priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketAttendees } from '#/modules/event/ticket-attendees'
 import {
@@ -17,8 +17,10 @@ import {
   type PublishedEventPage,
   type TicketOrder,
 } from '#/modules/event/ticket-order'
+import { TicketPrice } from '#/modules/event/ticket-price'
 import { formatDay } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
 
 /**
  * Buying tickets in short steps: choosing them, signing in when signed out, then the Attendees,
@@ -103,6 +105,7 @@ export function BuyTickets({
             : null}
       </output>
       {step === 'tickets' ? <Standing page={page} order={order} /> : null}
+      {step === 'tickets' ? <PromoCodeLine event={event} /> : null}
       {step === 'details' ? (
         <p className="flex justify-between gap-3 px-6 pb-4 text-sm">
           <span className="min-w-0 text-muted-foreground wrap-anywhere">
@@ -116,7 +119,6 @@ export function BuyTickets({
       {step === 'signIn' ? (
         <BuyerSignIn
           signIn={order.signIn}
-          eventSlug={event.slug}
           onDone={() => {
             const [first] = order.lines
             if (first) stack.choose(first.type.id)
@@ -187,7 +189,7 @@ function Standing({
   const { registered, paymentPending, canResumeCheckout, cancelled, hasTickets } = viewer
   const canOnlyAddFree = event.ticketTypes.some((type) => !type.soldOut && type.priceCents > 0)
   return (
-    <CardContent className="space-y-3 pb-4 text-sm">
+    <div className="space-y-3 px-6 pb-4 text-sm">
       {hasTickets ? <TicketsLink slug={event.slug} registered={registered} /> : null}
       {paymentPending ? (
         <>
@@ -225,7 +227,34 @@ function Standing({
       !event.namedTickets ? (
         <p className="text-muted-foreground">{m.registration_additional_hint()}</p>
       ) : null}
-    </CardContent>
+    </div>
+  )
+}
+
+function PromoCodeLine({
+  event: { promoCode, currency },
+}: {
+  event: Pick<PublishedEventPage['event'], 'promoCode' | 'currency'>
+}) {
+  if (!promoCode?.discount) return null
+  const discount = discountText(promoCode.discount, currency)
+  const ticketTypes = promoCode.ticketTypes.length
+    ? new Intl.ListFormat(getLocale()).format(promoCode.ticketTypes)
+    : null
+  function gives() {
+    if (discount === null) {
+      return ticketTypes === null
+        ? m.registration_promo_code_free()
+        : m.registration_promo_code_free_only({ ticketTypes })
+    }
+    return ticketTypes === null
+      ? m.promo_codes_off_each({ discount })
+      : m.registration_promo_code_off_only({ discount, ticketTypes })
+  }
+  return (
+    <p className="mx-6 mb-4 rounded-md bg-success/14 px-3.5 py-2.5 text-sm wrap-anywhere">
+      <span className="font-bold tracking-wide">{promoCode.code}</span> · {gives()}
+    </p>
   )
 }
 
@@ -315,7 +344,7 @@ function TicketTypeList({
             <TicketTypeRow
               key={ticketType.id}
               ticketType={ticketType}
-              price={priceLabel(ticketType.priceCents, event.currency)}
+              currency={event.currency}
               group={group}
               chosen={ticketType === stack.chosen}
               inOrder={!!quantity}
@@ -343,8 +372,8 @@ function TicketTypeList({
 
 /** A Ticket Type in the list, its look beside its name. Pressing it anywhere brings its ticket to the front. */
 function TicketTypeRow({
-  ticketType: { name, description, look, soldOut },
-  price,
+  ticketType,
+  currency,
   group,
   chosen,
   inOrder,
@@ -352,13 +381,14 @@ function TicketTypeRow({
   children,
 }: {
   ticketType: PublishedEventPage['event']['ticketTypes'][number]
-  price: string
+  currency: Currency
   group: string
   chosen: boolean
   inOrder: boolean
   onChoose: () => void
   children: ReactNode
 }) {
+  const { name, description, look, soldOut } = ticketType
   return (
     <li
       className={`relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-6 py-3.5 text-sm has-[[type=radio]:focus-visible]:outline-2 has-[[type=radio]:focus-visible]:-outline-offset-2 has-[[type=radio]:focus-visible]:outline-ring ${inOrder ? 'bg-primary/12' : ''}`}
@@ -384,9 +414,9 @@ function TicketTypeRow({
         ) : null}
       </div>
       <p
-        className={`text-lg font-bold tracking-[-0.02em] ${soldOut ? 'text-muted-foreground' : ''}`}
+        className={`text-right text-lg font-bold tracking-[-0.02em] ${soldOut ? 'text-muted-foreground' : ''}`}
       >
-        {price}
+        <TicketPrice ticketType={ticketType} currency={currency} stacked />
       </p>
       {/* Above the label, which covers the row. */}
       {children ? <div className="relative">{children}</div> : null}

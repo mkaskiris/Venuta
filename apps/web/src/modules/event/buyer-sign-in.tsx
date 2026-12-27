@@ -1,3 +1,4 @@
+import { useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button } from '#/components/ui/button'
 import { AuthActions, useResetSession } from '#/modules/identity/auth-card'
@@ -65,14 +66,13 @@ export function useBuyerSignIn() {
 /** Calls `onDone` once the Buyer is signed in and has finished signing up. */
 export function BuyerSignIn({
   signIn,
-  eventSlug,
   onDone,
 }: {
   signIn: ReturnType<typeof useBuyerSignIn>
-  eventSlug: string
   onDone: () => void
 }) {
   const resetSession = useResetSession()
+  const page = useLocation({ select: ({ href }) => href })
 
   async function finish() {
     await resetSession()
@@ -96,7 +96,7 @@ export function BuyerSignIn({
         return (
           <PasswordSignIn
             email={signIn.email}
-            redirect={`/events/${eventSlug}`}
+            redirect={page}
             onType={signIn.setEmail}
             onUseCode={() => signIn.open('code')}
             onSignedIn={finish}

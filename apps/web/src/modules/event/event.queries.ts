@@ -209,9 +209,11 @@ export function refreshSeats(queryClient: QueryClient, orgSlug: string, code: st
   ])
 }
 
-/** The Published Event with short code `code`, as its public page shows it to the viewer. */
-export function publishedEventQuery(code: string) {
-  return orpc.event.getPublished.queryOptions({ input: { code } })
+/** The Published Event as the viewer sees it. The key without `promoCode` also matches those with one. */
+export function publishedEventQuery(code: string, promoCode?: string) {
+  return orpc.event.getPublished.queryOptions({
+    input: { code, ...(promoCode === undefined ? {} : { promoCode }) },
+  })
 }
 
 /** The Speaker `speakerId` of the Published Event with short code `code`, as their public page shows them. */

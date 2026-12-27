@@ -98,6 +98,12 @@ export type BusinessErrorCode =
   | 'QUESTION_LIMIT'
   /** The Event has a promo code with the same text already. */
   | 'PROMO_CODE_TAKEN'
+  /** The promo code is off or isn't the Event's: alike, so nobody learns which codes exist. */
+  | 'PROMO_CODE_INVALID'
+  | 'PROMO_CODE_ENDED'
+  | 'PROMO_CODE_NOT_STARTED'
+  /** The promo code has fewer places left than the Order needs. */
+  | 'PROMO_CODE_USED_UP'
   /** A promo code names a Ticket Type that was deleted from its Event, or was never on it. */
   | 'TICKET_TYPE_NOT_ON_EVENT'
   /** The Event has Orders in its currency, so the currency can't change. */

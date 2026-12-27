@@ -430,6 +430,7 @@ export async function register(
     priceCents: number
     vatRateBp: number
     vatAmountCents: number
+    promoCodeId: string | null
   }[],
   buyerId: string,
   orderId: string,
@@ -482,6 +483,7 @@ export async function register(
         priceCents: line.priceCents,
         vatRateBp: line.vatRateBp,
         vatAmountCents: line.vatAmountCents,
+        promoCodeId: line.promoCodeId,
       })),
     ),
   )

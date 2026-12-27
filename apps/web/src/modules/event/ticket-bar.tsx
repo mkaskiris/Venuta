@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react'
 import { Button } from '#/components/ui/button'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
 import type { EventStack, PublishedEventPage, TicketOrder } from '#/modules/event/ticket-order'
+import { TicketPrice } from '#/modules/event/ticket-price'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -26,7 +28,7 @@ export function TicketBar({
   const total = priceLabel(totalCents, event.currency)
   const nothingLeft = event.soldOut && !viewer?.hasTickets && !viewer?.paymentPending
 
-  function status() {
+  function status(front: NonNullable<typeof chosen>): [title: string, detail: ReactNode] {
     if (closed) {
       return [m.registration_closed(), viewer?.registered ? m.registration_registered() : null]
     }
@@ -36,10 +38,12 @@ export function TicketBar({
     }
     if (chosenByBuyer) return [chosenTickets, total]
     return [
-      chosen?.name,
-      chosen?.soldOut
-        ? m.registration_sold_out()
-        : priceLabel(chosen?.priceCents ?? 0, event.currency),
+      front.name,
+      front.soldOut ? (
+        m.registration_sold_out()
+      ) : (
+        <TicketPrice key="price" ticketType={front} currency={event.currency} />
+      ),
     ]
   }
 
@@ -52,7 +56,7 @@ export function TicketBar({
     return chosen?.soldOut ? m.events_public_other_tickets() : m.events_public_get_ticket()
   }
 
-  const [title, detail] = status()
+  const [title, detail] = status(chosen)
   return (
     // Sticky and not fixed, so at the end of the page it sits below the last content.
     <div

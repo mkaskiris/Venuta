@@ -81,6 +81,42 @@ export async function listOfEvent(
   return toPage(rows, limit)
 }
 
+/** The promo code `code`, in capitals, of the Published Event with `shortCode`, in any Org, or undefined. */
+export async function findOfPublished(
+  db: Db,
+  shortCode: string,
+  code: string,
+): Promise<PromoCodeRow | undefined> {
+  const [found] = await db
+    .select(promoCodeFields)
+    .from(promoCode)
+    .innerJoin(
+      event,
+      and(eq(event.id, promoCode.eventId), eq(event.organizationId, promoCode.organizationId)),
+    )
+    .where(
+      and(eq(event.shortCode, shortCode), eq(event.status, 'published'), eq(promoCode.code, code)),
+    )
+  return found
+}
+
+export async function findOnEvent(
+  tx: EventTx,
+  of: LockedEvent,
+  which: { id: string } | { code: string },
+): Promise<PromoCodeRow | undefined> {
+  const [found] = await tx
+    .select(promoCodeFields)
+    .from(promoCode)
+    .where(
+      and(
+        underEvent(of, promoCode),
+        'id' in which ? eq(promoCode.id, which.id) : eq(promoCode.code, which.code),
+      ),
+    )
+  return found
+}
+
 /** Whether each of `ticketTypeIds`, which are distinct, is on the Event. */
 export async function areOnEvent(
   tx: EventTx,
@@ -115,10 +151,7 @@ export async function insert(
         ticketTypeIds.map((ticketTypeId) => ({ ...parent, promoCodeId: values.id, ticketTypeId })),
       )
   }
-  const [row] = await tx
-    .select(promoCodeFields)
-    .from(promoCode)
-    .where(and(underEvent(of, promoCode), eq(promoCode.id, values.id)))
+  const row = await findOnEvent(tx, of, { id: values.id })
   if (!row) throw new Error(`Promo code ${values.id} was not inserted`)
   return ok(row)
 }

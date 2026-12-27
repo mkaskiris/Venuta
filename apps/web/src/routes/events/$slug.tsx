@@ -1,25 +1,35 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
-import { isCode } from '#/lib/orpc-errors'
+import { notFoundIfMissing } from '#/lib/orpc-errors'
 import { publishedEventQuery } from '#/modules/event/event.queries'
 import { PublicEvent } from '#/modules/event/public-event'
 
 /**
  * A Published or Cancelled Event's public page, for anyone. Only the short code after the
- * last hyphen finds it; any other title part moves permanently to the current slug.
+ * last hyphen finds it; any other title part moves permanently to the current slug. `?code=` is
+ * the promo code its prices are after.
  */
 export const Route = createFileRoute('/events/$slug')({
   ssr: true,
-  loader: async ({ context, params: { slug } }) => {
+  validateSearch: ({ code }): { code?: string | undefined } => ({
+    // The router reads `2027` as a number.
+    code: code === undefined || code === '' ? undefined : String(code),
+  }),
+  loaderDeps: ({ search }) => ({ promoCode: search.code }),
+  loader: async ({ context, params: { slug }, deps: { promoCode } }) => {
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
-    const page = await context.queryClient.fetchQuery(publishedEventQuery(code)).catch((error) => {
-      if (isCode(error, 'NOT_FOUND')) throw notFound()
-      throw error
-    })
+    const page = await context.queryClient
+      .fetchQuery(publishedEventQuery(code, promoCode))
+      .catch(notFoundIfMissing)
     if (page.event.slug !== slug) {
-      throw redirect({ to: '/events/$slug', params: { slug: page.event.slug }, statusCode: 301 })
+      throw redirect({
+        to: '/events/$slug',
+        params: { slug: page.event.slug },
+        search: { code: promoCode },
+        statusCode: 301,
+      })
     }
     return { title: page.event.title }
   },
@@ -31,6 +41,7 @@ export const Route = createFileRoute('/events/$slug')({
 
 function PublicEventPage() {
   const { slug } = Route.useParams()
-  const { data } = useSuspenseQuery(publishedEventQuery(shortCodeOf(slug) ?? ''))
+  const { code: promoCode } = Route.useSearch()
+  const { data } = useSuspenseQuery(publishedEventQuery(shortCodeOf(slug) ?? '', promoCode))
   return <PublicEvent page={data} />
 }

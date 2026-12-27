@@ -172,6 +172,7 @@ describe('a Registration', () => {
         priceCents: 0,
         vatRateBp: 0,
         vatAmountCents: 0,
+        promoCodeId: null,
       }
       await withLockedEvent(db, { orgId: 'org', shortCode: 'abcd2345' }, (tx, event) =>
         register(tx, event, [line], 'ada', 'new-order'),

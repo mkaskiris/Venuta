@@ -58,6 +58,12 @@ test('an owner publishes an Event, the public sees it without the join link, and
   const stale = await request.get(`/events/an-old-title-${shortCodeOf(slug)}`, { maxRedirects: 0 })
   expect(stale.status()).toBe(301)
   expect(stale.headers().location).toMatch(new RegExp(`/events/${slug}$`))
+  // A code that also reads as a number: 1E5 is 100000.
+  const withCode = await request.get(`/events/an-old-title-${shortCodeOf(slug)}?code=1E5`, {
+    maxRedirects: 0,
+  })
+  expect(withCode.status()).toBe(301)
+  expect(withCode.headers().location).toMatch(new RegExp(`/events/${slug}\\?code=1E5$`))
   await visitor.goto(`/events/${shortCodeOf(slug)}`)
   await expect(visitor).toHaveURL(new RegExp(`/events/${slug}$`))
 

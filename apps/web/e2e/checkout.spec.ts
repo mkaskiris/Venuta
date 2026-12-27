@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import {
   type ApiOrg,
+  addPromoCode,
   addTicketType,
   arrangePendingCheckout,
   connectStripe,
@@ -259,6 +260,28 @@ test('a Person buys from an Org without terms with no terms to accept', async ({
   await expect(refundPolicy).toBeVisible()
   await expect(acceptTerms).toHaveCount(0)
   await expect(buy).toBeEnabled()
+})
+
+test('a Person who opened a promo code’s link pays the discounted price on Stripe Checkout', async ({
+  page,
+  request,
+}) => {
+  const accountId = testStripeAccount()
+  test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
+  const { owner, org, slug } = await paidEvent(request, accountId ?? '')
+  await addPromoCode(owner, org, slug, {
+    code: 'NEWSLETTER25',
+    discount: { kind: 'percentage', bp: 2500 },
+  })
+  await signInPage(page, 'Ada Attendee')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}?code=NEWSLETTER25`)
+  await chooseVip(page)
+  await shot('event-page')
+  await page.getByRole('button', { name: 'Pay €90.75' }).click()
+  await checkoutLoaded(page, { total: '€90.75' })
+  await shot('stripe-checkout')
 })
 
 test('a Person with a free Registration sees no refund policy, though the Event also sells paid tickets', async ({

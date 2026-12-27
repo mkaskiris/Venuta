@@ -103,6 +103,9 @@ const questionId = z.string()
 /** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
 const needsInvoice = z.boolean().default(false)
 
+/** Any text: one that can't be a code is just invalid, and must not fail the page. */
+const promoCode = z.string()
+
 /** Which of the Order's tickets a refusal is about, counted from 1 across its Ticket Types. */
 const refusedTicket = z.object({ ticket: z.number().int().positive() })
 
@@ -116,6 +119,10 @@ const registeringErrors = {
     'TERMS_NOT_ACCEPTED',
     'ORGANIZER_CANNOT_TAKE_PAYMENTS',
     'ANSWERS_OUTDATED',
+    'PROMO_CODE_INVALID',
+    'PROMO_CODE_ENDED',
+    'PROMO_CODE_NOT_STARTED',
+    'PROMO_CODE_USED_UP',
   ),
   ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
   ATTENDEE_DUPLICATE: { ...businessErrors.ATTENDEE_DUPLICATE, data: refusedTicket },
@@ -173,29 +180,32 @@ export const event = {
   /**
    * The Published Event with short code `code`, for anyone. `viewer` is set for
    * a signed-in Person, with whether their Registration is active, pending
-   * or cancelled; only a Member of its Org gets the join link here.
+   * or cancelled; only a Member of its Org gets the join link here. Prices
+   * are after `promoCode` while it works.
    */
-  getPublished: pub.input(z.object({ code })).handler(async ({ context, input }) => {
-    const db = context.getDb()
-    const published = await findPublishedEvent(db, input.code)
-    if (!published) throw new ORPCError('NOT_FOUND')
-    const shown = withPublicImageUrls(context, published)
-    if (!context.person) return { event: shown, viewer: null }
-    const [membership, registration] = await Promise.all([
-      findOrgMembership(db, published.org.slug, context.person.id),
-      findRegistration(db, input.code, context.person.id),
-    ])
-    const managed = membership && (await findEvent(db, membership.org.id, input.code))
-    const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
-    return {
-      event: shown,
-      viewer: {
-        ...registration,
-        member: Boolean(membership),
-        joinLink: memberJoinLink,
-      },
-    }
-  }),
+  getPublished: pub
+    .input(z.object({ code, promoCode: promoCode.optional() }))
+    .handler(async ({ context, input }) => {
+      const db = context.getDb()
+      const published = await findPublishedEvent(db, input.code, input.promoCode)
+      if (!published) throw new ORPCError('NOT_FOUND')
+      const shown = withPublicImageUrls(context, published)
+      if (!context.person) return { event: shown, viewer: null }
+      const [membership, registration] = await Promise.all([
+        findOrgMembership(db, published.org.slug, context.person.id),
+        findRegistration(db, input.code, context.person.id),
+      ])
+      const managed = membership && (await findEvent(db, membership.org.id, input.code))
+      const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
+      return {
+        event: shown,
+        viewer: {
+          ...registration,
+          member: Boolean(membership),
+          joinLink: memberJoinLink,
+        },
+      }
+    }),
 
   /** The Speaker `speakerId` of the Published Event with short code `code`, for anyone. */
   getPublishedSpeaker: pub
@@ -265,6 +275,7 @@ export const event = {
         additional: z.boolean().default(false),
         acceptedTermsUrl: z.string().nullable().default(null),
         needsInvoice,
+        promoCode: promoCode.nullable().default(null),
       }),
     )
     .errors(registeringErrors)
@@ -279,6 +290,7 @@ export const event = {
           additional: input.additional,
           acceptedTermsUrl: input.acceptedTermsUrl,
           needsInvoice: input.needsInvoice,
+          promoCode: input.promoCode,
         },
         context.baseUrl,
         (url) => m.checkout_terms_agreement({ url }),
@@ -1139,6 +1151,14 @@ async function answerRegistration(
   if (!result) throw new ORPCError('NOT_FOUND')
   if (!result.ok && result.reason === 'SOLD_OUT') {
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
+  }
+  if (!result.ok && result.reason === 'PROMO_CODE_USED_UP') {
+    const { code, remaining } = result
+    throw errors.PROMO_CODE_USED_UP({
+      message: remaining
+        ? m.registration_promo_code_left({ count: remaining, code })
+        : m.registration_promo_code_used_up({ code }),
+    })
   }
   if (!result.ok && result.reason === 'ANSWER_REQUIRED') {
     const { ticket, question } = result

@@ -30,6 +30,8 @@ export async function findHeldOf(
         attendees: { name: string; email: string }[] | undefined
         /** Its tickets, in the order of `attendees`. */
         registrationIds: string[]
+        /** The promo code they were held with. */
+        promoCodeId: string | null
       }[]
     })
   | undefined
@@ -45,6 +47,7 @@ export async function findHeldOf(
       accountId: payment.providerAccountId,
       checkoutId: payment.providerCheckoutId,
       acceptedTermsUrl: order.acceptedTermsUrl,
+      promoCodeId: registration.promoCodeId,
     })
     .from(registration)
     .innerJoin(
@@ -92,6 +95,7 @@ export async function findHeldOf(
     registrationIds: held.flatMap(({ ticketTypeId, registrationId }) =>
       ticketTypeId === line.ticketTypeId ? [registrationId] : [],
     ),
+    promoCodeId: held.find((row) => row.ticketTypeId === line.ticketTypeId)?.promoCodeId ?? null,
   }))
   return { ...first, tickets }
 }

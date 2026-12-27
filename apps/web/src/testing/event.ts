@@ -149,8 +149,11 @@ export function addPromoCode(
   )
 }
 
-/** What a buyer ticks: the terms URL they accept, none by default, and whether they need an invoice. */
-type BuyingInput = { acceptedTermsUrl?: string | null; needsInvoice?: boolean }
+/**
+ * What a buyer ticks: the terms URL they accept, none by default, and whether they need an invoice.
+ * `promoCode` is the one their page has.
+ */
+type BuyingInput = { acceptedTermsUrl?: string | null; needsInvoice?: boolean; promoCode?: string }
 
 /**
  * Registers the context's Person for the Event with short code `code`, on
@@ -163,6 +166,7 @@ export async function register(
   {
     acceptedTermsUrl = null,
     needsInvoice = false,
+    promoCode,
     answers = [],
   }: BuyingInput & { answers?: TicketAnswer[] } = {},
 ) {
@@ -179,6 +183,7 @@ export async function register(
       ],
       acceptedTermsUrl,
       needsInvoice,
+      promoCode,
     },
     { context },
   )

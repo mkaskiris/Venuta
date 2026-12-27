@@ -430,6 +430,25 @@
   "registration_ticket_edit_hint": "A new email gets the ticket by email, and only that address can claim it.",
   "registration_closed_error": "Registration for this Event is closed.",
   "registration_places_left": "{ticketType} has fewer tickets available than you requested ({remaining} left).",
+  "registration_promo_code_invalid": "This code isn't valid.",
+  "registration_promo_code_ended": "This promo code has ended. Tickets are at the normal price.",
+  "registration_promo_code_not_started": "This promo code hasn't started yet. Tickets are at the normal price.",
+  "registration_promo_code_used_up_error": "This promo code has been used up. Tickets are at the normal price.",
+  "registration_promo_code_used_up": "{code} has been used up. Tickets are at the normal price.",
+  "registration_promo_code_left": [
+    {
+      "declarations": ["input count", "input code", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Only {count} ticket is left on {code}.",
+        "countPlural=other": "Only {count} tickets are left on {code}."
+      }
+    }
+  ],
+  "registration_promo_code_free": "Free tickets",
+  "registration_promo_code_free_only": "Free {ticketTypes} tickets",
+  "registration_promo_code_off_only": "{discount} off {ticketTypes} tickets",
+  "registration_price_was": "{price}, was {fullPrice}",
   "registration_sold_out_error": "This Event is sold out.",
   "registration_terms_accept": "I accept the organizer's",
   "registration_terms_link": "terms",
