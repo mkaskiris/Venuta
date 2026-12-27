@@ -6,6 +6,7 @@ import { type Discount, promoCodeState } from './promo-code-rules.ts'
 
 export type SalePromoCode = {
   id: string
+  code: string
   discount: Discount | null
   covers: (ticketTypeId: string) => boolean
 }
@@ -22,32 +23,72 @@ export function discountOf({
 function toSale(row: promoCodes.PromoCodeRow): SalePromoCode {
   return {
     id: row.id,
+    code: row.code,
     discount: discountOf(row),
     covers: (id) => !row.ticketTypes.length || row.ticketTypes.some((type) => type.id === id),
   }
 }
 
-/** The promo code while it works on the Published Event. Visitors get only `shown`: no limits or counts. */
-export async function findWorkingPromoCode(db: Db, shortCode: string, typed: string) {
-  const code = promoCodeText.safeParse(typed)
-  const row = code.success ? await promoCodes.findOfPublished(db, shortCode, code.data) : undefined
-  if (!row || promoCodeState(row, new Date()) !== 'working') return undefined
+/** What a visitor learns of the promo code their page has: never its limits or counts. */
+export type ShownPromoCode =
+  /** `ticketTypes` are the names of those it covers; none when it covers all. */
+  | { state: 'working'; code: string; discount: Discount; ticketTypes: string[] }
+  | { state: 'ended' | 'used_up'; code: string }
+  | { state: 'scheduled'; code: string; startsAt: Date }
+  /** It is off, or the Event has no such code: which one stays a secret. */
+  | { state: 'invalid' }
+  | { state: 'without_discount'; code: string; works: boolean }
+
+/** What the Published Event's page shows for the promo code `typed`, and its sale while its discount works. */
+export async function findShownPromoCode(
+  db: Db,
+  shortCode: string,
+  typed: string,
+): Promise<{ shown: ShownPromoCode; sale?: SalePromoCode }> {
+  const typedCode = promoCodeText.safeParse(typed)
+  const row = typedCode.success
+    ? await promoCodes.findOfPublished(db, shortCode, typedCode.data)
+    : undefined
+  if (!row) return { shown: { state: 'invalid' } }
+  const { code } = row
   const sale = toSale(row)
-  return {
-    ...sale,
-    shown: {
-      code: row.code,
-      discount: sale.discount,
-      /** None when it covers all. */
-      ticketTypes: row.ticketTypes.map(({ name }) => name),
-    },
+  const state = promoCodeState(row, new Date())
+  if (!sale.discount) {
+    return { shown: { state: 'without_discount', code, works: state === 'working' } }
   }
+  switch (state) {
+    case 'off':
+      return { shown: { state: 'invalid' } }
+    case 'ended':
+    case 'used_up':
+      return { shown: { state, code } }
+    case 'scheduled':
+      return { shown: { state, code, startsAt: startOf(row) } }
+    case 'working': {
+      const ticketTypes = row.ticketTypes.map(({ name }) => name)
+      return { shown: { state, code, discount: sale.discount, ticketTypes }, sale }
+    }
+  }
+}
+
+function startOf({ id, startsAt }: promoCodes.PromoCodeRow) {
+  if (!startsAt) throw new Error(`Scheduled promo code ${id} has no start`)
+  return startsAt
 }
 
 type UsedUp = { ok: false; reason: 'PROMO_CODE_USED_UP'; code: string; remaining: number }
 
 export type PromoCodeIssue =
-  | { ok: false; reason: 'PROMO_CODE_INVALID' | 'PROMO_CODE_ENDED' | 'PROMO_CODE_NOT_STARTED' }
+  | { ok: false; reason: 'PROMO_CODE_INVALID' }
+  | { ok: false; reason: 'PROMO_CODE_ENDED'; code: string }
+  | {
+      ok: false
+      reason: 'PROMO_CODE_NOT_STARTED'
+      code: string
+      startsAt: Date
+      /** The Event's, which the start is told in. */
+      timeZone: string
+    }
   | UsedUp
 
 type OrderLines = { ticketTypeId: string; quantity: number }[]
@@ -95,9 +136,15 @@ export async function promoCodeForOrder(
     case 'off':
       return fail('PROMO_CODE_INVALID')
     case 'ended':
-      return fail('PROMO_CODE_ENDED')
+      return { ok: false, reason: 'PROMO_CODE_ENDED', code: row.code }
     case 'scheduled':
-      return fail('PROMO_CODE_NOT_STARTED')
+      return {
+        ok: false,
+        reason: 'PROMO_CODE_NOT_STARTED',
+        code: row.code,
+        startsAt: startOf(row),
+        timeZone: event.timeZone,
+      }
     case 'used_up':
       return usedUp(row)
     case 'working':

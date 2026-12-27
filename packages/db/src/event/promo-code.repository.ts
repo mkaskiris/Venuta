@@ -1,4 +1,17 @@
-import { and, desc, eq, inArray, lt, or, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, toPage } from '../paging.ts'
@@ -98,6 +111,31 @@ export async function findOfPublished(
       and(eq(event.shortCode, shortCode), eq(event.status, 'published'), eq(promoCode.code, code)),
     )
   return found
+}
+
+/** Whether the Published Event with `shortCode`, in any Org, has a code with a discount that is Working at `now`. */
+export async function hasWorkingDiscount(db: Db, shortCode: string, now: Date): Promise<boolean> {
+  // `promoCodeState` in core, as SQL: an Event can have any number of codes.
+  const [found] = await db
+    .select({ id: promoCode.id })
+    .from(promoCode)
+    .innerJoin(
+      event,
+      and(eq(event.id, promoCode.eventId), eq(event.organizationId, promoCode.organizationId)),
+    )
+    .where(
+      and(
+        eq(event.shortCode, shortCode),
+        eq(event.status, 'published'),
+        or(isNotNull(promoCode.discountBp), isNotNull(promoCode.discountCents)),
+        isNull(promoCode.turnedOffAt),
+        or(isNull(promoCode.endsAt), gt(promoCode.endsAt, now)),
+        or(isNull(promoCode.startsAt), lte(promoCode.startsAt, now)),
+        or(isNull(promoCode.maxTickets), gt(promoCode.maxTickets, promoCodeFields.usedCount)),
+      ),
+    )
+    .limit(1)
+  return found !== undefined
 }
 
 export async function findOnEvent(

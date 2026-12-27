@@ -771,6 +771,7 @@ describe('event.getPublished', () => {
         sessions: [],
         questions: [],
         promoCode: null,
+        offersPromoCode: false,
         ticketTypes: [
           {
             id: expect.any(String),

@@ -4,3 +4,8 @@ import type { Event } from '#/modules/event/event.queries'
 export function promoCodeLink({ slug }: Pick<Event, 'slug'>, code: string) {
   return `${window.location.origin}/events/${slug}?code=${code}`
 }
+
+/** `?code=` of a public page: the promo code it was opened with, as typed. */
+export function promoCodeSearch({ code }: Record<string, unknown>): { code?: string | undefined } {
+  return { code: typeof code === 'string' && code ? code : undefined }
+}

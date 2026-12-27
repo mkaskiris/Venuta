@@ -74,6 +74,19 @@ export function formatInZone(instant: Date, timeZone: string) {
 
 /** The day of `instant` in `timeZone`, as "Friday 7 May 2027", in the page's locale. */
 export function formatFullDay(instant: Date, timeZone: string) {
+  return dayInOrder(instant, timeZone, ['weekday', 'day', 'month', 'year'])
+}
+
+/** The day of `instant` in `timeZone`, as "7 May 2027", in the page's locale. */
+export function formatLongDate(instant: Date, timeZone: string) {
+  return dayInOrder(instant, timeZone, ['day', 'month', 'year'])
+}
+
+function dayInOrder(
+  instant: Date,
+  timeZone: string,
+  order: ('weekday' | 'day' | 'month' | 'year')[],
+) {
   const parts = new Intl.DateTimeFormat(getLocale(), {
     weekday: 'long',
     day: 'numeric',
@@ -81,9 +94,7 @@ export function formatFullDay(instant: Date, timeZone: string) {
     year: 'numeric',
     timeZone,
   }).formatToParts(instant)
-  return (['weekday', 'day', 'month', 'year'] as const)
-    .map((type) => parts.find((part) => part.type === type)?.value)
-    .join(' ')
+  return order.map((type) => parts.find((part) => part.type === type)?.value).join(' ')
 }
 
 /** How many midnights in `timeZone` are between `now` and `instant`: 0 today, 1 tomorrow. */

@@ -7,10 +7,19 @@ import { m } from '#/paraglide/messages'
 type PublicPage = Awaited<ReturnType<typeof client.event.getPublished>>['event']
 
 /**
- * The agenda part of an Event's public page, its Speakers links when `linked`. Apart from
- * `agenda.tsx`, so visitors don't download the organizer's forms.
+ * The agenda part of an Event's public page, its Speakers links when `linked`, which keep the
+ * `promoCode` in the page's URL. Apart from `agenda.tsx`, so visitors don't download the
+ * organizer's forms.
  */
-export function PublicAgenda({ event, linked }: { event: PublicPage; linked: boolean }) {
+export function PublicAgenda({
+  event,
+  linked,
+  promoCode,
+}: {
+  event: PublicPage
+  linked: boolean
+  promoCode: string | undefined
+}) {
   if (!event.sessions.length) return null
   return (
     <section className="space-y-5">
@@ -30,6 +39,7 @@ export function PublicAgenda({ event, linked }: { event: PublicPage; linked: boo
                           <Link
                             to="/events/$slug/speakers/$speakerId"
                             params={{ slug: event.slug, speakerId: id }}
+                            search={{ code: promoCode }}
                           >
                             {name}
                           </Link>

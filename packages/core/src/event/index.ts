@@ -22,6 +22,7 @@ export { countGuestEmails, type GuestEmail, uncountGuestEmail } from './guest-em
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export { disconnectPayments } from './payment-account.ts'
 export { addPromoCode, listPromoCodes, type PromoCode } from './promo-code.ts'
+export type { ShownPromoCode } from './promo-code-sale.ts'
 export {
   type AnswerCounts,
   addPresetQuestion,

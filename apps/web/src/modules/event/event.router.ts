@@ -87,6 +87,7 @@ import {
   sendChangedTicket,
   sendOrderEmails,
 } from '#/modules/event/send-after-commit'
+import { promoCodeStarts } from '#/modules/event/shown-promo-code'
 import { withPhotoUrl } from '#/modules/identity/photo-url'
 import { logoUrl } from '#/modules/organization/logo-url'
 import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
@@ -1159,6 +1160,12 @@ async function answerRegistration(
         ? m.registration_promo_code_left({ count: remaining, code })
         : m.registration_promo_code_used_up({ code }),
     })
+  }
+  if (!result.ok && result.reason === 'PROMO_CODE_ENDED') {
+    throw errors.PROMO_CODE_ENDED({ message: m.registration_promo_code_ended(result) })
+  }
+  if (!result.ok && result.reason === 'PROMO_CODE_NOT_STARTED') {
+    throw errors.PROMO_CODE_NOT_STARTED({ message: promoCodeStarts(result, result.timeZone) })
   }
   if (!result.ok && result.reason === 'ANSWER_REQUIRED') {
     const { ticket, question } = result

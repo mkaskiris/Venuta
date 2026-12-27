@@ -64,7 +64,8 @@ function changeCode(
 const states = {
   off: { turnedOffAt: new Date('2026-01-01T00:00:00Z') },
   ended: { endsAt: new Date('2026-01-01T00:00:00Z') },
-  scheduled: { startsAt: new Date('2098-01-01T00:00:00Z') },
+  // 09:00 in Athens, where the Event is.
+  scheduled: { startsAt: new Date('2098-01-18T07:00:00Z') },
 }
 
 function view(context: ORPCContext, code: string, promoCode?: string) {
@@ -190,10 +191,10 @@ describe('an Order with a promo code', () => {
   })
 
   it.each([
-    ['off', 'PROMO_CODE_INVALID'],
-    ['ended', 'PROMO_CODE_ENDED'],
-    ['scheduled', 'PROMO_CODE_NOT_STARTED'],
-  ] as const)('is refused while the discount code is %s with %s, holding nothing', async (state, refusal) => {
+    ['off', 'PROMO_CODE_INVALID', "This code isn't valid."],
+    ['ended', 'PROMO_CODE_ENDED', 'EARLY has ended. Tickets are at the normal price.'],
+    ['scheduled', 'PROMO_CODE_NOT_STARTED', 'EARLY starts on 18 January 2098 at 09:00.'],
+  ] as const)('is refused while the discount code is %s with %s, holding nothing', async (state, refusal, message) => {
     const org = await orgWithPaidTicketType()
     const { id } = await addPromoCode(org.owner, org, { code: 'EARLY', discount: quarterOff })
     await changeCode(org, id, states[state])
@@ -201,6 +202,7 @@ describe('an Order with a promo code', () => {
     await expect(buy(await buyerOf(org), org, { promoCode: 'EARLY' })).rejects.toMatchObject({
       code: refusal,
       defined: true,
+      message,
     })
     expect(await registrationsOf(org)).toEqual([])
     expect(org.payments.checkouts).toEqual([])
@@ -464,6 +466,7 @@ describe('the public page with a promo code', () => {
       ['VIP', 9075, 12100],
     ])
     expect(page.event.promoCode).toEqual({
+      state: 'working',
       code: 'EARLY',
       discount: quarterOff,
       ticketTypes: ['VIP'],
@@ -471,42 +474,115 @@ describe('the public page with a promo code', () => {
     expect(JSON.stringify(page)).not.toContain('OTHER')
   })
 
-  it('has full prices and the code when it gives no discount', async () => {
+  it.each([
+    ['ended', states.ended, { state: 'ended', code: 'EARLY' }],
+    ['used up', { maxTickets: 1 }, { state: 'used_up', code: 'EARLY' }],
+    [
+      'scheduled',
+      states.scheduled,
+      { state: 'scheduled', code: 'EARLY', startsAt: states.scheduled.startsAt },
+    ],
+    ['off', states.off, { state: 'invalid' }],
+  ])('has full prices and says why while the discount code is %s', async (_, change, shown) => {
     const org = await orgWithPaidTicketType()
-    await addPromoCode(org.owner, org, { code: 'MARIA' })
+    const { id } = await addPromoCode(org.owner, org, { code: 'EARLY', discount: quarterOff })
+    await buy(await buyerOf(org), org, { promoCode: 'EARLY' })
+    await changeCode(org, id, change)
+
+    const page = await view(org.owner, org.code, 'early')
+
+    expect(pricesOf(page)).toEqual(full)
+    expect(page.event.promoCode).toEqual(shown)
+  })
+
+  it.each([
+    ['working', {}, true],
+    ['off', states.off, false],
+    ['ended', states.ended, false],
+    ['scheduled', states.scheduled, false],
+    ['used up', { maxTickets: 1 }, false],
+  ])('says only that a code gives no discount, and whether it works, while it is %s', async (_, change, works) => {
+    const org = await orgWithPaidTicketType()
+    const { id } = await addPromoCode(org.owner, org, {
+      code: 'MARIA',
+      ticketTypeIds: [org.paidTicketTypeId],
+    })
+    await buy(await buyerOf(org), org, { promoCode: 'MARIA' })
+    if (Object.keys(change).length) await changeCode(org, id, change)
 
     const page = await view(org.owner, org.code, 'MARIA')
 
     expect(pricesOf(page)).toEqual(full)
-    expect(page.event.promoCode).toEqual({ code: 'MARIA', discount: null, ticketTypes: [] })
+    expect(page.event.promoCode).toEqual({ state: 'without_discount', code: 'MARIA', works })
   })
 
   it.each([
-    ['off', states.off],
-    ['ended', states.ended],
-    ['scheduled', states.scheduled],
-  ])('has full prices and no code while it is %s', async (_, change) => {
+    ['nobody has', 'NOBODYS'],
+    ["another Org's Event has", 'THEIRS'],
+    ['no code can be', 'not a code!'],
+  ])('answers a code %s exactly as one that is off', async (_, promoCode) => {
     const org = await orgWithPaidTicketType()
+    const other = await orgWithPublishedEvent()
+    await addPromoCode(other.owner, other, { code: 'THEIRS', discount: free })
     const { id } = await addPromoCode(org.owner, org, { code: 'EARLY', discount: free })
-    await changeCode(org, id, change)
+    await changeCode(org, id, states.off)
 
-    const page = await view(org.owner, org.code, 'EARLY')
+    const page = await view(org.owner, org.code, promoCode)
 
-    expect(pricesOf(page)).toEqual(full)
-    expect(page.event.promoCode).toBeNull()
+    expect(page).toEqual(await view(org.owner, org.code, 'EARLY'))
+    expect(page.event.promoCode).toEqual({ state: 'invalid' })
   })
 
-  it("has full prices with another Event's code, and that Event isn't found while a Draft", async () => {
-    const org = await orgWithPaidTicketType()
+  it("isn't found with a code while the Event is a Draft", async () => {
     const draft = await orgWithPublishedEvent({}, { draft: true })
     await addPromoCode(draft.owner, draft, { code: 'THEIRS', discount: free })
 
-    const page = await view(org.owner, org.code, 'THEIRS')
-
-    expect(pricesOf(page)).toEqual(full)
-    expect(page.event.promoCode).toBeNull()
-    await expect(view(org.owner, draft.code, 'THEIRS')).rejects.toMatchObject({
+    await expect(view(draft.owner, draft.code, 'THEIRS')).rejects.toMatchObject({
       code: 'NOT_FOUND',
     })
+  })
+})
+
+describe('whether the public page offers to type a promo code', () => {
+  it.each([
+    ['works', {}, true],
+    ['works until later', { endsAt: new Date('2098-01-01T00:00:00Z') }, true],
+    ['works, with places left', { maxTickets: 2 }, true],
+    ['is off', states.off, false],
+    ['has ended', states.ended, false],
+    ["hasn't started", states.scheduled, false],
+    ['is used up', { maxTickets: 1 }, false],
+    ['gives no discount', { discountBp: null }, false],
+  ])('when its only code %s', async (_, change, offers) => {
+    const org = await orgWithPaidTicketType()
+    const other = await orgWithPublishedEvent()
+    await addPromoCode(other.owner, other, { code: 'THEIRS', discount: free })
+    const { id } = await addPromoCode(org.owner, org, { code: 'EARLY', discount: quarterOff })
+    await buy(await buyerOf(org), org, { promoCode: 'EARLY' })
+    if (Object.keys(change).length) await changeCode(org, id, change)
+
+    const page = await view(await signedInPerson('Visitor'), org.code)
+
+    expect(page.event).toMatchObject({ offersPromoCode: offers, promoCode: null })
+    expect(JSON.stringify(page)).not.toContain('EARLY')
+  })
+})
+
+describe("the address Stripe's page returns a leaving Buyer to", () => {
+  const returnsTo = (org: PaidOrg) => org.payments.checkouts.at(-1)?.cancelUrl
+
+  it('has the code of the Order, also when its Checkout is started again', async () => {
+    const org = await orgWithPaidTicketType()
+    const { id } = await addPromoCode(org.owner, org, { code: 'EARLY', discount: quarterOff })
+    const buyer = await buyerOf(org)
+    const page = `http://localhost:3000/events/${org.eventSlug}?code=EARLY`
+
+    await buy(buyer, org, { promoCode: ' early ' })
+    expect(returnsTo(org)).toBe(page)
+
+    await changeCode(org, id, states.ended)
+    await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+    expect(org.payments.checkouts).toHaveLength(2)
+    expect(returnsTo(org)).toBe(page)
   })
 })

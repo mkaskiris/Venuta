@@ -11,14 +11,18 @@ import { m } from '#/paraglide/messages'
 
 export function PublicSpeaker({
   page: { speaker, event, sessions, org, otherEvents },
+  promoCode,
 }: {
   page: Awaited<ReturnType<typeof client.event.getPublishedSpeaker>>
+  /** For the way back to this Event only: another one's codes are its own. */
+  promoCode: string | undefined
 }) {
   return (
     <main className="mx-auto max-w-3xl space-y-8 px-4 py-8 wrap-anywhere sm:px-8">
       <Link
         to="/events/$slug"
         params={{ slug: event.slug }}
+        search={{ code: promoCode }}
         className="inline-flex min-h-11 items-center gap-1.5 text-sm"
       >
         <ArrowLeft aria-hidden className="size-4 shrink-0" />

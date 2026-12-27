@@ -7,6 +7,7 @@ import { type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
+import { workingCodeOf } from '#/modules/event/shown-promo-code'
 import { companyOf, useTicketAttendees } from '#/modules/event/ticket-attendees'
 import type { Stack } from '#/modules/event/ticket-stack'
 import { type client, orpc } from '#/orpc/client'
@@ -241,7 +242,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         additional: viewer.registered,
         acceptedTermsUrl: termsUrl,
         needsInvoice: paid && needsInvoice,
-        promoCode: event.promoCode?.code ?? null,
+        promoCode: event.promoCode && workingCodeOf(event.promoCode),
       },
       {
         onError: (refused) => {
@@ -286,6 +287,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       setContinued(null)
       clearProblems()
       if (quantity > (quantities[id] ?? 0)) stack.add(id)
+    },
+    /** Another promo code settles what was refused at the old prices. The chosen tickets stay. */
+    changePrices() {
+      clearProblems()
+      // Without the refusal, it would go on to the step the Order was sent from.
+      setContinued(null)
     },
     /** Goes to the next step, or from the last one registers or opens Checkout. */
     next() {

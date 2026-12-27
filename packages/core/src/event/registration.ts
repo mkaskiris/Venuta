@@ -341,6 +341,7 @@ async function register(
       orderId,
       paymentId: payment.paymentId,
       accountId: payment.accountId,
+      promoCode: applied.value?.code ?? null,
       items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }

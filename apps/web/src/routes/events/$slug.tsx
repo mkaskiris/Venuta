@@ -3,6 +3,7 @@ import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { notFoundIfMissing } from '#/lib/orpc-errors'
 import { publishedEventQuery } from '#/modules/event/event.queries'
+import { promoCodeSearch } from '#/modules/event/promo-code-link'
 import { PublicEvent } from '#/modules/event/public-event'
 
 /**
@@ -12,9 +13,7 @@ import { PublicEvent } from '#/modules/event/public-event'
  */
 export const Route = createFileRoute('/events/$slug')({
   ssr: true,
-  validateSearch: ({ code }): { code?: string | undefined } => ({
-    code: typeof code === 'string' && code ? code : undefined,
-  }),
+  validateSearch: promoCodeSearch,
   loaderDeps: ({ search }) => ({ promoCode: search.code }),
   loader: async ({ context, params: { slug }, deps: { promoCode } }) => {
     const code = shortCodeOf(slug)
@@ -42,5 +41,5 @@ function PublicEventPage() {
   const { slug } = Route.useParams()
   const { code: promoCode } = Route.useSearch()
   const { data } = useSuspenseQuery(publishedEventQuery(shortCodeOf(slug) ?? '', promoCode))
-  return <PublicEvent page={data} />
+  return <PublicEvent page={data} promoCode={promoCode} />
 }
