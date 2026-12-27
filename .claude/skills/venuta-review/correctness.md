@@ -10,6 +10,6 @@ Apply the [impact policy](findings.md) before exploring edge cases. Read the sco
 - **Time**: naive dates, wrong time zone, DST edges.
 - **Concurrency**: races between requests, double submits, retries that duplicate effects.
 - **Security**: injection, unvalidated input at the boundary, secrets in code or logs.
-- **Email to a typed address** (reset, invite, sign-in code): capped per recipient address alone (a key that also holds the sender or the Org is multiplied by whoever creates more of them), with the cap recorded only after the send succeeds.
+- **Email to a typed address** (reset, invite, sign-in code): capped per recipient address alone (a key that also holds the sender or the Org is multiplied by whoever creates more of them), with the email counted under a lock before it is sent, and taken back if the send fails (`sendWithinLimit`).
 
 Prove what you can: a failing test or command output earns confidence 100. Output: [findings.md](findings.md).

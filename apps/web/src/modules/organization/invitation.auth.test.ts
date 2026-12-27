@@ -5,8 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { org } from '#/modules/organization/org.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
+  authPost,
+  createBurstAuth,
+  createTestAuth,
   emailOf,
   lastLinkSentTo,
+  newClientIp,
   newSignUp,
   ownedOrg,
   sentTo,
@@ -146,6 +150,39 @@ describe('inviting a Member', () => {
     expect(await invitationsOf(fourth.owner, fourth.orgId)).toEqual([
       expect.objectContaining({ email, status: 'pending' }),
     ])
+  })
+
+  it('emails an address at most 3 times when many invitations from different Orgs arrive at once', async () => {
+    const orgs = [await ownedOrg(), await ownedOrg()]
+    const { auth, mailer } = createBurstAuth()
+    const email = newSignUp().email
+
+    const responses = await mailer.burst(
+      Array.from({ length: 10 }, () => orgs)
+        .flat()
+        .map(({ owner, orgId }) => () => {
+          const body = { email, role: 'staff', organizationId: orgId }
+          const path = '/organization/invite-member'
+          return authPost(auth, path, body, newClientIp(), owner.headers)
+        }),
+    )
+
+    expect(new Set(responses.map(({ status }) => status))).toEqual(new Set([200]))
+    expect(sentTo(mailer, email)).toHaveLength(3)
+  })
+
+  it('does not count an email that fails', async () => {
+    const { owner, mailer, orgId } = await ownedOrg()
+    const email = newSignUp().email
+    const failing = createTestAuth()
+    failing.mailer.failFor(email)
+    await invite(owner, orgId, email, 'staff')
+    await invite(owner, orgId, email, 'staff')
+    await invite({ ...owner, getAuth: () => failing.auth }, orgId, email, 'staff')
+
+    await invite(owner, orgId, email, 'staff')
+
+    expect(sentTo(mailer, email)).toHaveLength(3)
   })
 
   it('replaces the pending invitation when the address is invited again, so the old one can no longer be accepted', async () => {
