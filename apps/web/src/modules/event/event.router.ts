@@ -78,7 +78,6 @@ import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
 import { calendarFile } from '#/modules/event/calendar-file'
 import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
-import { guestDelivery } from '#/modules/event/guest-email-record'
 import {
   claimWaitingTickets,
   sendAfterCommit,
@@ -349,7 +348,7 @@ export const event = {
         })
       }
       const { version, change } = orThrow(result, errors)
-      if (change) await sendChangedTicket(guestDelivery(context), change)
+      if (change) await sendChangedTicket({ ...context, db: context.getDb() }, change)
       return { version }
     }),
 
@@ -1131,6 +1130,10 @@ async function answerRegistration(
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
-  await sendOrderEmails(guestDelivery(context), `Registration email for Event ${code}`, registered)
+  await sendOrderEmails(
+    { ...context, db: context.getDb() },
+    `Registration email for Event ${code}`,
+    registered,
+  )
   return { checkoutUrl: null }
 }

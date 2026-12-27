@@ -18,7 +18,7 @@ export {
 } from './event.ts'
 export type { EventChange } from './event-change.ts'
 export { setEventImage } from './event-image.ts'
-export { guestEmailSend } from './guest-email-limit.ts'
+export { countGuestEmail, uncountGuestEmail } from './guest-email-limit.ts'
 export { type CalendarEvent, icsCalendar } from './ics.ts'
 export { disconnectPayments } from './payment-account.ts'
 export {

@@ -30,7 +30,6 @@ import { guestEmail, guestNamed } from '#/testing/guests'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { readPdf } from '#/testing/pdf'
 import { event } from './event.router'
-import { guestDelivery } from './guest-email-record'
 import { sendChangedTicket, sendOrderEmails } from './send-after-commit'
 
 /** Each inline part’s label in this recipient’s HTML, matched by content ID. */
@@ -360,7 +359,7 @@ describe('ticket codes in Order emails', () => {
       invoiceId: null,
     })
     if (!registered) throw new Error('No completed Order')
-    await sendOrderEmails({ ...guestDelivery(buyer), mailer }, 'Registration email', registered)
+    await sendOrderEmails({ ...buyer, db: buyer.getDb(), mailer }, 'Registration email', registered)
 
     const types = await call(
       event.ticketTypes,
@@ -449,7 +448,7 @@ describe('ticket codes in Order emails', () => {
       .where(eq(schema.person.id, registered.buyer.id))
     const mailer = new InMemoryMailer()
 
-    await sendOrderEmails({ ...guestDelivery(buyer), mailer }, 'Registration email', registered)
+    await sendOrderEmails({ ...buyer, db: buyer.getDb(), mailer }, 'Registration email', registered)
 
     expect(mailer.sent).toHaveLength(0)
   })
@@ -533,7 +532,7 @@ describe('ticket codes in Order emails', () => {
     if (!edit?.ok || !edit.value.change) throw new Error('Missing assignment')
     const [claim] = await claimTickets(db, guest.id, guest.email)
     if (!claim) throw new Error('Missing claim')
-    const delivery = { ...guestDelivery(org.owner), mailer: new InMemoryMailer() }
+    const delivery = { ...org.owner, db, mailer: new InMemoryMailer() }
     await sendChangedTicket(delivery, edit.value.change)
     await db
       .update(schema.person)

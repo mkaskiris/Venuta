@@ -9,6 +9,7 @@ import {
   createTestAuth,
   emailOf,
   newSignUp,
+  onOwnConnection,
   sentTo,
   signedInPerson,
   signUpVerifiedAndSignIn,
@@ -231,6 +232,36 @@ describe('the limit on guest ticket emails to one address', () => {
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), buyer.mailer)
 
     await expect(order(buyer, await namedEvent(), [guest])).rejects.toMatchObject(refusedFor(1))
+  })
+
+  it.each([
+    'order',
+    'edit',
+  ] as const)('lets only one of two take the last email at once, by %s', async (by) => {
+    const guest = newGuest()
+    await orderAndCancel(await newBuyer(), await namedEvent(), guest, 4)
+    const race = async () => {
+      if (by === 'edit') {
+        const { org, buyer, ticket } = await unnamedTicket()
+        return { buyer, run: (context: ORPCContext) => edit(context, org, ticket, guest) }
+      }
+      const [org, buyer] = [await namedEvent(), await newBuyer()]
+      return { buyer, run: (context: ORPCContext) => order(context, org, [guest]) }
+    }
+    const [first, second] = [await race(), await race()]
+
+    const results = await Promise.allSettled([
+      first.run(first.buyer),
+      second.run(onOwnConnection(second.buyer)),
+    ])
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
+      reason: { code: 'GUEST_EMAIL_LIMIT' },
+    })
+    expect([first, second].flatMap(({ buyer }) => sentTo(buyer.mailer, guest.email))).toHaveLength(
+      1,
+    )
   })
 
   it('does not count a send that fails', async () => {

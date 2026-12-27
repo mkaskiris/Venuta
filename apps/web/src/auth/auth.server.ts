@@ -1,6 +1,6 @@
 // Better Auth owns `person`, sessions, accounts and its /api/auth endpoints.
 // Use its default flows and documented extension points (config, disabledPaths,
-// databaseHooks); app code reads its tables but never writes them (ADR 0001).
+// databaseHooks); app code reads its tables and writes only guest email counts (ADR 0001).
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
 import {
   createProfile,

@@ -8,8 +8,6 @@ import {
   recordRefund,
 } from '@venuta/core'
 import type { Db } from '@venuta/db'
-import type { Auth } from '#/auth/auth.server'
-import { guestEmailRecorder } from '#/modules/event/guest-email-record'
 import { sendOrderEmails } from '#/modules/event/send-after-commit'
 
 /**
@@ -22,7 +20,6 @@ export async function handleStripeWebhook(
   request: Request,
   services: {
     db: Db
-    auth: Auth
     mailer: Mailer
     imageUrl: ImageUrl
     payments: Payments
@@ -43,7 +40,7 @@ export async function handleStripeWebhook(
     checkout?.type === 'completed' && (await completeCheckout(services.db, checkout))
   if (registered) {
     await sendOrderEmails(
-      { ...services, recordGuestEmail: guestEmailRecorder(services.auth) },
+      services,
       `Registration email for Checkout ${checkout.checkoutId}`,
       registered,
     )

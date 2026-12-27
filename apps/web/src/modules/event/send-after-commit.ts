@@ -1,6 +1,7 @@
 import {
   changedTicketEmail,
   claimTickets,
+  countGuestEmail,
   type FailedRecipient,
   type ImageUrl,
   loggableFailure,
@@ -10,6 +11,7 @@ import {
   orderEmailCodes,
   type RegisteredEvent,
   type TicketChange,
+  uncountGuestEmail,
 } from '@venuta/core'
 import type { Db } from '@venuta/db'
 import { withCoverUrl } from '#/modules/event/event-image-url'
@@ -44,12 +46,27 @@ export async function sendAfterCommit(
   }
 }
 
+/**
+ * Sends a guest's ticket email; `deliver` says whether it did. A free Order or a ticket change was
+ * `counted` toward the address's limit when it was saved, a paid Order counts only what it sent.
+ */
+async function sendToGuest(
+  db: Db,
+  what: string,
+  { ticketId, email, counted }: { ticketId: string; email: string; counted: boolean },
+  deliver: (emails: typeof registrationEmails) => Promise<boolean>,
+) {
+  let sent = false
+  await sendAfterCommit(what, ticketId, async (emails) => {
+    sent = await deliver(emails)
+  })
+  if (sent === counted) return
+  await sendAfterCommit(`${what} count`, ticketId, async () => {
+    await (sent ? countGuestEmail(db, email) : uncountGuestEmail(db, email))
+  })
+}
+
 type Delivery = { db: Db; mailer: Mailer; imageUrl: ImageUrl; baseUrl: string }
-
-/** Counts a guest's ticket email toward its address's limit. Call it only once the email is sent. */
-export type RecordGuestEmail = (email: string) => Promise<void>
-
-type GuestDelivery = Delivery & { recordGuestEmail: RecordGuestEmail }
 
 /**
  * Confirms an Order that became active to its Buyer, and tells each named guest about their
@@ -57,7 +74,7 @@ type GuestDelivery = Delivery & { recordGuestEmail: RecordGuestEmail }
  * and unnamed ones to the Buyer.
  */
 export async function sendOrderEmails(
-  context: GuestDelivery,
+  context: Delivery,
   what: string,
   {
     buyer,
@@ -71,7 +88,7 @@ export async function sendOrderEmails(
     payment?: { invoicedRegistrationId: string | null }
   },
 ) {
-  const { db, mailer, baseUrl, recordGuestEmail } = context
+  const { db, mailer, baseUrl } = context
   const guests = tickets.flatMap((ticket, index) => {
     const email = ticket.attendeeEmail
     if (ticket.own || !email || email === buyer.email.toLowerCase()) return []
@@ -94,10 +111,11 @@ export async function sendOrderEmails(
     )
   })
   for (const { ticket, email } of guests) {
-    await sendAfterCommit(what, ticket.id, async (emails) => {
+    const guest = { ticketId: ticket.id, email, counted: !payment }
+    await sendToGuest(db, what, guest, async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
       const seat = codes?.get(ticket.id)
-      if (!seat) return
+      if (!seat) return false
       await mailer.send(
         await emails.namedTicketEmail({
           to: email,
@@ -112,7 +130,7 @@ export async function sendOrderEmails(
           ticket: { ...ticket, ...seat },
         }),
       )
-      await recordGuestEmail(email)
+      return true
     })
   }
 }
@@ -124,21 +142,24 @@ export async function claimWaitingTickets(
 ) {
   if (!person.emailVerified) return
   const changes = await claimTickets(context.db, person.id, person.email)
-  for (const change of changes) await sendNewCode(context, change)
+  for (const change of changes) await sendChangedTicket(context, change)
 }
 
-export async function sendChangedTicket(context: GuestDelivery, change: TicketChange) {
-  await sendNewCode(context, change, 'invitedBy' in change ? context.recordGuestEmail : undefined)
-}
-
-async function sendNewCode(context: Delivery, change: TicketChange, record?: RecordGuestEmail) {
-  await sendAfterCommit('Ticket replacement email', change.id, async (emails) => {
-    const changed = await changedTicketEmail(context.db, change)
-    if (!changed) return
+export async function sendChangedTicket(context: Delivery, change: TicketChange) {
+  const what = 'Ticket replacement email'
+  const { db, mailer, baseUrl } = context
+  async function deliver(emails: typeof registrationEmails) {
+    const changed = await changedTicketEmail(db, change)
+    if (!changed) return false
     const event = withCoverUrl(context, changed.event, 'page')
-    await context.mailer.send(
-      await emails.namedTicketEmail({ ...changed, event, baseUrl: context.baseUrl }),
-    )
-    await record?.(change.email)
+    await mailer.send(await emails.namedTicketEmail({ ...changed, event, baseUrl }))
+    return true
+  }
+  if ('invitedBy' in change) {
+    const guest = { ticketId: change.id, email: change.email, counted: true }
+    return sendToGuest(db, what, guest, deliver)
+  }
+  await sendAfterCommit(what, change.id, async (emails) => {
+    await deliver(emails)
   })
 }

@@ -32,7 +32,7 @@ import {
   supportEmailOf,
   toEvent,
 } from './event.ts'
-import { guestEmailIssue } from './guest-email-limit.ts'
+import { countGuestEmails, guestEmailIssue } from './guest-email-limit.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -297,6 +297,7 @@ async function register(
       }
     }
     await registrations.register(tx, event, lines, buyer.id, orderId, payment)
+    if (!payment) await countGuestEmails(tx, tickets, attendee.email)
     await answers.insert(
       tx,
       event,
@@ -410,8 +411,9 @@ export async function editTicket(
       )
       if (others.some((other) => other.attendeeEmail === attendee.email))
         return fail('ATTENDEE_DUPLICATE')
-      if (await guestEmailIssue(tx, [{ attendees: [attendee] }], ownEmail))
-        return fail('GUEST_EMAIL_LIMIT')
+      const named = [{ attendees: [attendee] }]
+      if (await guestEmailIssue(tx, named, ownEmail)) return fail('GUEST_EMAIL_LIMIT')
+      await countGuestEmails(tx, named, ownEmail)
       const holdsOne = others.some((other) => other.personId === person.id)
       if (attendee.email === ownEmail && !holdsOne) personId = person.id
     }
