@@ -125,7 +125,13 @@ export function BuyTickets({
         {promoCode.announcement}
       </p>
       {step === 'tickets' ? (
-        <PromoCodeLine event={event} order={order} change={promoCode} pending={pending} />
+        <PromoCodeLine
+          event={event}
+          order={order}
+          registered={!!viewer?.registered}
+          change={promoCode}
+          pending={pending}
+        />
       ) : null}
       {asksPromoCode ? <PromoCodeForm change={promoCode} pending={pending} /> : null}
       {step === 'details' ? (
