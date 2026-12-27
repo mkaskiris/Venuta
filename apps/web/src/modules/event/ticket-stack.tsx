@@ -24,6 +24,7 @@ export function useTicketStack<T extends StackTicket>(
 ) {
   const [picked, setPicked] = useState(first === undefined ? [] : [first])
   const [pulled, setPulled] = useState<string | null>(null)
+  const [pulling, setPulling] = useState(false)
   const [bumped, setBumped] = useState<string | null>(null)
   // A refetch can drop or add a ticket.
   const order = [
@@ -39,6 +40,7 @@ export function useTicketStack<T extends StackTicket>(
   function pull(id: string) {
     setPicked([id, ...picked.filter((other) => other !== id)])
     setPulled(id)
+    setPulling(true)
     setBumped(null)
   }
   function choose(id: string) {
@@ -52,6 +54,8 @@ export function useTicketStack<T extends StackTicket>(
     chosen,
     /** The ticket on its way to the front. */
     pulled,
+    /** Whether that ticket still moves; its shine plays on after. */
+    pulling,
     /** The front ticket while it bounces. */
     bumped,
     choose,
@@ -60,7 +64,11 @@ export function useTicketStack<T extends StackTicket>(
     /** Shows that one more of the ticket is in the Order. */
     add: (id: string) => (id === chosen?.id ? setBumped(id) : choose(id)),
     /** Ends the pull, or it would play again whenever a hidden stack shows. */
-    land: () => setPulled(null),
+    land: () => {
+      setPulled(null)
+      setPulling(false)
+    },
+    stopPulling: () => setPulling(false),
     settle: () => setBumped(null),
   }
 }
@@ -74,7 +82,7 @@ const swipeDistance = 36
  * `turned` over: `onPress` is a press on it, and `onSwipe` replaces what a swipe does.
  */
 export function TicketStack<T extends StackTicket>({
-  stack: { tickets, order, chosen, pulled, bumped, choose, land, settle },
+  stack: { tickets, order, chosen, pulled, pulling, bumped, choose, stopPulling, land, settle },
   label,
   nameOf,
   face,
@@ -120,6 +128,7 @@ export function TicketStack<T extends StackTicket>({
       aria-label={label}
       data-slot="ticket-stack"
       className="ticket-stack"
+      data-pulling={pulling || undefined}
       onPointerDown={({ clientX, clientY }) => {
         pressed.current = { x: clientX, y: clientY }
         swiped.current = false
@@ -138,6 +147,7 @@ export function TicketStack<T extends StackTicket>({
         swiped.current = false
       }}
       onAnimationEnd={({ animationName }) => {
+        if (animationName === 'ticket-pull') stopPulling()
         // It outlasts the pull itself.
         if (animationName === 'ticket-shine') land()
         if (animationName === 'ticket-bump') settle()

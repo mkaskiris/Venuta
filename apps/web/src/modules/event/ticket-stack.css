@@ -85,6 +85,11 @@
       animation: ticket-pull 0.68s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
+    /* The pulled ticket passes over controls beside the stack. The stack itself still takes swipes. */
+    .ticket-stack[data-pulling] .ticket-slot {
+      pointer-events: none;
+    }
+
     /* Its own properties, so it adds to a pull that hasn't ended. */
     .ticket-slot[data-bumped] {
       transition: opacity 0.5s;
