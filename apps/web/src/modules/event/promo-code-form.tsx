@@ -12,7 +12,7 @@ import { type ReactNode, useState } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
 import { ChoiceField } from '#/components/choice-field'
-import { DateTimeField, dateMistake, timeMistake } from '#/components/date-time-field'
+import { DateTimeField } from '#/components/date-time-field'
 import { FieldError, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -33,7 +33,7 @@ import { cacheAddedPromoCode, type Event, ticketTypesQuery } from '#/modules/eve
 import { priceLabel } from '#/modules/event/price'
 import { type PromoCodeFormInput, promoCodeFormInput } from '#/modules/event/promo-code-input'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
-import { timeProblems } from '#/modules/event/wall-clock'
+import { timeErrors } from '#/modules/event/time-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -109,8 +109,6 @@ const defaultValues = {
 
 type PromoCodeValues = typeof defaultValues
 
-type TimeField = 'startDate' | 'startTime' | 'endDate' | 'endTime'
-
 /** A number that can't be read becomes NaN, which the schema refuses. */
 function discountOf({ discountKind, percentage, amount }: PromoCodeValues) {
   switch (discountKind) {
@@ -159,38 +157,13 @@ const invalidMessage = {
   maxTickets: () => m.promo_codes_max_tickets_invalid(),
 }
 
-/** What is wrong with a date and time of which both or neither are filled in. */
-function momentErrors(date: string, time: string, dateMissing: string) {
-  if (!wallClockOf(date, time)) return { date: null, time: null }
-  return {
-    date: date.trim() ? dateMistake(date) : dateMissing,
-    time: time.trim() ? timeMistake(time) : m.time_missing(),
-  }
-}
-
-/** What is wrong with the start and end. An error about a time as a whole marks its date too. */
-function timeErrors(
-  values: PromoCodeValues,
-  { startsAt, endsAt, timeZone }: PromoCodeFormInput,
-): Partial<Record<TimeField, string | null>> {
-  const problems = timeProblems({ startsAt: startsAt ?? '', endsAt: endsAt ?? '', timeZone })
-  const start = momentErrors(values.startDate, values.startTime, m.events_starts_at_missing())
-  const end = momentErrors(values.endDate, values.endTime, m.events_ends_at_missing())
-  return {
-    startDate: problems.startsAt ?? start.date,
-    startTime: problems.startsAt ?? start.time,
-    endDate: problems.endsAt ?? end.date,
-    endTime: problems.endsAt ?? end.time,
-  }
-}
-
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
 function checkPromoCode(values: PromoCodeValues, input: PromoCodeFormInput) {
   const { error } = promoCodeFormInput.safeParse(input)
   if (!error) return undefined
   const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
   // timeErrors says what is wrong with the times, even while another field is invalid.
-  return { fields: { ...fields, ...timeErrors(values, input) } }
+  return { fields: { ...fields, ...timeErrors(values, input.timeZone, { optional: true }) } }
 }
 
 function PromoCodeForm({
