@@ -241,7 +241,7 @@ test("a code for one Ticket Type leaves the others at full price, and stays appl
   await page.getByRole('link', { name: 'Grace Hopper' }).click()
   await expect(page).toHaveURL(/\/speakers\/[^/]+\?code=SPEAKER$/)
   // Loaded afresh, as from a shared link.
-  await page.reload()
+  await gotoHydrated(page, page.url())
   await page.getByRole('main').getByRole('link', { name: 'Tech Summit' }).click()
   await expect(applied).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=SPEAKER$`))
