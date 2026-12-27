@@ -1411,7 +1411,7 @@ describe('event.register', () => {
           content: expect.any(String),
         },
       ])
-      const ics = sent?.attachments?.[0]?.content.replaceAll('\r\n ', '')
+      const ics = String(sent?.attachments?.[0]?.content).replaceAll('\r\n ', '')
       expect(ics).toContain('SUMMARY:Tech Summit')
       expect(ics).toContain('DTSTART:20990520T060000Z')
       expect(ics).toContain(`SEQUENCE:${org.current.version}`)
@@ -1426,7 +1426,7 @@ describe('event.register', () => {
 
       await register(attendee, org.code)
 
-      const ics = mailer.sent[0]?.attachments?.[0]?.content.replaceAll('\r\n ', '')
+      const ics = String(mailer.sent[0]?.attachments?.[0]?.content).replaceAll('\r\n ', '')
       expect(mailer.sent[0]?.text).toContain('Megaron')
       expect(ics).toContain('LOCATION:Megaron\\, Vasilissis Sofias\\, Athens')
     })
@@ -2907,7 +2907,7 @@ describe('event.update with Registrations', () => {
         content: expect.any(String),
       },
     ])
-    const ics = sent?.attachments?.[0]?.content.replaceAll('\r\n ', '')
+    const ics = String(sent?.attachments?.[0]?.content).replaceAll('\r\n ', '')
     expect(ics).toContain(`UID:${org.id}@localhost:3000`)
     expect(ics).toContain('DTSTART:20990521T070000Z')
     expect(ics).toContain(`SEQUENCE:${updated.version}`)

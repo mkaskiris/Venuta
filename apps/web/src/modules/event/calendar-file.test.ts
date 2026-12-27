@@ -90,7 +90,7 @@ describe('the calendar file address', () => {
     expect(response.headers.get('content-type')).toBe('text/calendar')
     expect(response.headers.get('content-disposition')).toContain(`"${org.eventSlug}.ics"`)
     const lines = linesOf(await response.text())
-    expect(lines).toEqual(linesOf(email?.attachments?.[0]?.content))
+    expect(lines).toEqual(linesOf(String(email?.attachments?.[0]?.content)))
     expect(lines).toEqual(
       expect.arrayContaining([
         `UID:${org.id}@localhost:3000`,

@@ -29,7 +29,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Calendar | `ics` files, Google/Microsoft calendar links | |
 | QR and check-in | `qrcode`; scanning with `BarcodeDetector` + a JS fallback (e.g. `qr-scanner`) | Staff check in from the web app in a phone browser. Tests decode generated codes with `jsqr` |
 | OG images | **Satori** (e.g. `workers-og`) | Runs inside Workers |
-| Tickets and badges | Apple/Google Wallet passes; **pdf-lib** only when a PDF is required | Cloudflare Browser Rendering only once a feature needs complex HTML → PDF |
+| Tickets and badges | Apple/Google Wallet passes; **pdfkit** for a ticket's PDF, in Inter ([ADR 0010](adr/0010-pdf-tickets-with-pdfkit.md)) | Cloudflare Browser Rendering only once a feature needs complex HTML → PDF |
 | Search | **Postgres full-text search** | |
 | AI matchmaking (later) | **pgvector** + **Claude API** (Haiku class) | Embeddings behind an `Embedder` interface; provider open (VEN-6) |
 | i18n | **Paraglide** | Plan strings for translation from the start (EU corporate market) |

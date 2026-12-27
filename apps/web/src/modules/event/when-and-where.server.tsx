@@ -4,11 +4,12 @@ import { cityOf, offsetAt } from '#/lib/time-zones'
 import { addressLine, directionsUrl } from '#/modules/event/directions'
 import { formatFullDay, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
+import { getLocale } from '#/paraglide/runtime'
 
 type Times = Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
 
 /** "19:00": emails use the 24-hour clock whatever the locale. */
-export function clockOf(instant: Date, timeZone: string) {
+function clockOf(instant: Date, timeZone: string) {
   return toWallClock(instant, timeZone).slice(-5)
 }
 
@@ -24,8 +25,18 @@ export function startOf({ startsAt, timeZone }: Times) {
   return dayAndTime(startsAt, timeZone)
 }
 
+/** The large "7 May" and small "Fri · 19:00" on a ticket. */
+export function ticketDate({ startsAt, timeZone }: Pick<Times, 'startsAt' | 'timeZone'>) {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    startsAt.toLocaleString(getLocale(), { ...options, timeZone })
+  return {
+    day: `${part({ day: 'numeric' })} ${part({ month: 'short' })}`,
+    start: `${part({ weekday: 'short' })} · ${clockOf(startsAt, timeZone)}`,
+  }
+}
+
 /** The start and end; the end's day only when it is another one. */
-function rangeOf({ startsAt, endsAt, timeZone }: Times) {
+export function rangeOf({ startsAt, endsAt, timeZone }: Times) {
   const sameDay = formatFullDay(startsAt, timeZone) === formatFullDay(endsAt, timeZone)
   return m.event_email_time_range({
     starts: dayAndTime(startsAt, timeZone),
@@ -99,13 +110,13 @@ export function WhereRow({
         </>
       )}
       {before ? (
-        <EmailRowDetail was>{m.event_email_was({ before: placeBefore(before) })}</EmailRowDetail>
+        <EmailRowDetail was>{m.event_email_was({ before: placeOf(before) })}</EmailRowDetail>
       ) : null}
     </EmailRow>
   )
 }
 
-function placeBefore(location: Event['location']) {
+export function placeOf(location: Event['location']) {
   return location.kind === 'online'
     ? `${m.event_email_online()}, ${location.url}`
     : `${location.venueName}, ${addressLine(location.address)}`

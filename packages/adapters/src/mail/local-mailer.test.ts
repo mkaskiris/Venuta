@@ -47,7 +47,7 @@ describe('LocalMailer', () => {
     ])
   })
 
-  it('posts inline PNGs with their content IDs, after the calendar file and beside the text', async () => {
+  it('posts inline PNGs with their content IDs, after the files and beside the text', async () => {
     const fetchMock = vi.fn(async () => new Response('{"ID":"1"}', { status: 200 }))
     const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025', fetch: fetchMock })
 
@@ -63,6 +63,11 @@ describe('LocalMailer', () => {
         ContentType: 'text/calendar',
         Content:
           'QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KQkVHSU46VkVWRU5UDQpTVU1NQVJZOkNhZsOpIG5pZ2h0DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=',
+      },
+      {
+        Filename: 'Ticket 2 - Φοιτητικό.pdf',
+        ContentType: 'application/pdf',
+        Content: 'JVBERgD/gAo=',
       },
       {
         Filename: 'logo.png',

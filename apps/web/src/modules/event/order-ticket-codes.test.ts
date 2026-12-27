@@ -14,6 +14,7 @@ import {
   signUpVerifiedAndSignIn,
 } from '#/testing/auth'
 import {
+  addFreeTicketType,
   buy,
   cancelTicket,
   moveEvent,
@@ -23,6 +24,7 @@ import {
   past,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
+import { readPdf } from '#/testing/pdf'
 import { event } from './event.router'
 import { sendChangedTicket, sendOrderEmails } from './send-after-commit'
 
@@ -34,6 +36,21 @@ function labelsIn(message: EmailMessage | undefined) {
     const image = message.html.match(new RegExp(`<img [^>]*src="cid:${contentId}"[^>]*>`))?.[0]
     return image?.match(/alt="([^"]*)"/)?.[1]
   })
+}
+
+/** The names of this message's PDFs, each checked to be of the ticket its name says. */
+async function pdfsIn(message: EmailMessage | undefined) {
+  if (!message) throw new Error('Missing email')
+  const names = []
+  for (const { contentType, filename, content } of message.attachments ?? []) {
+    if (contentType !== 'application/pdf') continue
+    const [ticket, type] = filename.replace(/[.]pdf$/, '').split(' - ')
+    const lines = (await readPdf(content)).lines.map(({ text }) => text)
+    expect(lines[1]).toBe(type?.toUpperCase())
+    expect(lines).toContainEqual(expect.stringMatching(`^${ticket} of `))
+    names.push(filename)
+  }
+  return names
 }
 
 describe('ticket codes in Order emails', () => {
@@ -65,6 +82,93 @@ describe('ticket codes in Order emails', () => {
       'QR code for ticket 3: General admission, Lin',
     ])
     expect(mailer.sent).toHaveLength(3)
+    expect(await Promise.all(mailer.sent.map(pdfsIn))).toEqual([[], [], []])
+  })
+
+  it('attaches a PDF of each unnamed ticket to the confirmation, numbered as on My tickets', async () => {
+    const org = await orgWithPublishedEvent()
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const line = (ticketTypeId: string, quantity: number) => ({ ticketTypeId, quantity })
+    const vip = await addFreeTicketType(org)
+
+    await call(
+      event.register,
+      { code: org.code, tickets: [line(vip.id, 2), line(org.ticketTypeId, 1)] },
+      { context: buyer },
+    )
+
+    const [confirmation] = mailer.sent
+    expect(await pdfsIn(confirmation)).toEqual([
+      'Ticket 2 - VIP.pdf',
+      'Ticket 3 - General admission.pdf',
+    ])
+    expect(confirmation?.inlineImages).toHaveLength(3)
+    const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
+    expect(tickets.map((ticket) => ticket.ticketType)).toEqual(['VIP', 'VIP', 'General admission'])
+    expect(mailer.sent).toHaveLength(1)
+  })
+
+  it('attaches a PDF of every ticket of a later Order without one of the Buyer’s own', async () => {
+    const org = await orgWithPublishedEvent()
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    mailer.clear()
+
+    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+
+    expect(await pdfsIn(mailer.sent[0])).toEqual([
+      'Ticket 1 - General admission.pdf',
+      'Ticket 2 - General admission.pdf',
+    ])
+  })
+
+  it('numbers a paid Order’s tickets as My tickets does, also once a Ticket Type is renamed', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Ada')
+    const { checkoutId } = await buy(buyer, org, {
+      tickets: [
+        { ticketTypeId: org.paidTicketTypeId, quantity: 4 },
+        { ticketTypeId: org.ticketTypeId, quantity: 4 },
+      ],
+    })
+    const mailer = new InMemoryMailer()
+
+    const registered = await completeCheckout(buyer.getDb(), {
+      accountId: org.accountId,
+      checkoutId,
+      paymentId: `pi_${checkoutId}`,
+      invoiceId: null,
+    })
+    if (!registered) throw new Error('No completed Order')
+    await sendOrderEmails({ ...buyer, db: buyer.getDb(), mailer }, 'Registration email', registered)
+
+    const types = await call(
+      event.ticketTypes,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    const vip = types.find(({ id }) => id === org.paidTicketTypeId)
+    if (!vip) throw new Error('No Ticket Type')
+    await call(
+      event.updateTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketTypeId: vip.id,
+        version: vip.version,
+        ticketType: { ...vip, name: 'Zone A' },
+      },
+      { context: org.owner },
+    )
+    const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
+    expect(registered.tickets.map(({ id }) => id)).toEqual(tickets.map(({ id }) => id))
+    expect(await pdfsIn(mailer.sent[0])).toEqual([
+      ...[2, 3, 4].map((number) => `Ticket ${number} - VIP.pdf`),
+      ...[5, 6, 7, 8].map((number) => `Ticket ${number} - General admission.pdf`),
+    ])
   })
 
   it.each([
@@ -240,6 +344,15 @@ describe('ticket codes in Order emails', () => {
       )
       return 2
     },
+    'unnamed tickets for an online Event': async (mailer: InMemoryMailer) => {
+      const org = await orgWithPublishedEvent({
+        location: { kind: 'online', url: 'https://meet.example.com/summit' },
+      })
+      const buyer = { ...(await signedInPerson('Ada')), mailer }
+      const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+      await call(event.register, { code: org.code, tickets }, { context: buyer })
+      return 1
+    },
     'a payment that arrives after the Event ended': async (mailer: InMemoryMailer) => {
       const org = await orgWithPaidTicketType()
       const checkout = await buy(await signedInPerson('Ada'), org)
@@ -256,6 +369,7 @@ describe('ticket codes in Order emails', () => {
 
     expect(mailer.sent).toHaveLength(emails)
     expect(mailer.sent.flatMap((message) => message.inlineImages ?? [])).toEqual([])
+    expect((await Promise.all(mailer.sent.map(pdfsIn))).flat()).toEqual([])
   })
 
   it('keeps payment final, sends the guest code and omits provider details when confirmation fails', async () => {

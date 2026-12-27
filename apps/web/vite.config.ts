@@ -15,6 +15,10 @@ const config = defineConfig({
   resolve: { tsconfigPaths: true },
   // E2E_PORT moves the dev server off 3000, so factory jobs can run side by side.
   server: { port: Number(process.env.E2E_PORT ?? 3000), strictPort: true },
+  environments: {
+    // Workers leave it undefined in bundled code, and pdfkit throws as it loads without one.
+    ssr: { define: { 'import.meta.url': '"file:///worker.js"' } },
+  },
   plugins: [
     devtools(),
     paraglideVitePlugin({

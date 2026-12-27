@@ -66,7 +66,7 @@ function previewOf(event: EmailedEvent, inside: string) {
  * calendar, and a link to the invoice when Stripe issued one for it.
  */
 export async function registrationEmail({
-  to,
+  buyer,
   event,
   tickets,
   codes,
@@ -74,7 +74,7 @@ export async function registrationEmail({
   invoicedRegistrationId,
   baseUrl,
 }: {
-  to: string
+  buyer: { name: string; email: string }
   event: Omit<RegisteredEvent, 'coverKey'> & { coverUrl: string | null }
   tickets: OrderTicket[]
   codes: ReadonlyMap<string, { token: string | null }>
@@ -161,12 +161,39 @@ export async function registrationEmail({
       ) : null}
     </EmailFrame>,
   )
+  const attachments = [
+    ...(guestsOnly ? [] : [calendarFile(event, baseUrl)]),
+    ...(await unnamedTicketPdfs(event, buyer.name, tickets, codes)),
+  ]
   return {
     ...message,
-    to: [{ email: to }],
-    ...(guestsOnly ? {} : { attachments: [calendarFile(event, baseUrl)] }),
+    to: [{ email: buyer.email }],
+    ...(attachments.length ? { attachments } : {}),
     ...(images.length ? { inlineImages: images } : {}),
   }
+}
+
+/** A PDF for each ticket the Buyer can pass on: those with a code and no name, which aren't their own. */
+async function unnamedTicketPdfs(
+  event: EmailedEvent,
+  buyer: string,
+  tickets: OrderTicket[],
+  codes: ReadonlyMap<string, { token: string | null }>,
+) {
+  const unnamed = tickets.flatMap((ticket, index) => {
+    const token = codes.get(ticket.id)?.token
+    return token && !ticket.own && ticket.attendeeName === null
+      ? [{ ...ticket, number: index + 1, token }]
+      : []
+  })
+  if (!unnamed.length) return []
+  // Loaded here because the PDF library and its fonts are about 1.9 MB.
+  const { ticketPdf } = await import('#/modules/event/ticket-pdf.server')
+  const files = []
+  for (const ticket of unnamed) {
+    files.push(await ticketPdf({ event, ticket, total: tickets.length, buyer }))
+  }
+  return files
 }
 
 /**

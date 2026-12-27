@@ -1,10 +1,9 @@
 import type { OrderTicket, RegisteredEvent } from '@venuta/core'
 import { Img } from 'react-email'
 import { EmailTable } from '#/lib/email.server'
-import { ticketLookColors } from '#/modules/event/ticket-look-colors'
-import { clockOf } from '#/modules/event/when-and-where.server'
+import { gradientOf, ticketLookColors } from '#/modules/event/ticket-look-colors'
+import { ticketDate } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
-import { getLocale } from '#/paraglide/runtime'
 
 /** The same in light and dark, so nothing on the ticket but its notches has a class dark recolours. */
 const ink = '#090f1c'
@@ -29,10 +28,8 @@ export function EmailTicket({
   event: Pick<RegisteredEvent, 'startsAt' | 'timeZone' | 'org'>
   code: { src: string; label: string } | undefined
 }) {
-  const { startsAt, timeZone, org } = event
-  const { flat, gradient } = ticketLookColors[ticket.look]
-  const part = (options: Intl.DateTimeFormatOptions) =>
-    startsAt.toLocaleString(getLocale(), { ...options, timeZone })
+  const { org } = event
+  const { day, start } = ticketDate(event)
   const oneLine = org.name.length + ticket.ticketType.length <= maxOnOneLine
   return (
     <EmailTable
@@ -44,8 +41,8 @@ export function EmailTicket({
       <td
         style={{
           borderRadius: 18,
-          backgroundColor: flat,
-          backgroundImage: gradient,
+          backgroundColor: ticketLookColors[ticket.look].flat,
+          backgroundImage: gradientOf(ticket.look),
         }}
       >
         {oneLine ? (
@@ -91,14 +88,14 @@ export function EmailTicket({
               color: ink,
             }}
           >
-            {part({ day: 'numeric' })} {part({ month: 'short' })}
+            {day}
           </td>
           <td
             align="right"
             valign="bottom"
             style={{ ...caption, padding: '0 20px 10px 8px', whiteSpace: 'nowrap' }}
           >
-            {part({ weekday: 'short' })} · {clockOf(startsAt, timeZone)}
+            {start}
           </td>
         </EmailTable>
         <EmailTable width="100%">

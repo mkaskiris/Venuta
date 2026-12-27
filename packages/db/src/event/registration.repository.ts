@@ -656,7 +656,7 @@ export async function listOfPerson(
       when bool_or(${registration.status} = 'pending') then 'pending'
       else 'ticket_cancelled' end`
   // The Person's own ticket, or else the first of their Orders, as `listVisibleTickets` orders them.
-  const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${ticketType.name}, ${registration.id}`
+  const inFront = sql`${active} desc, ${registration.status} = 'pending' desc, coalesce(${held}, false) desc, ${order.createdAt}, ${order.id}, ${registration.id}`
   const direction = past ? desc : asc
   const after = past ? lt : gt
   const at = cursor
@@ -723,6 +723,44 @@ const ticketFields = {
   checkedIn,
 } as const
 
+const claimedBy = (personId: string): SQL<boolean> =>
+  sql<boolean>`coalesce(${registration.personId} = ${personId}, false)`
+
+/**
+ * `register` gives an Order's tickets ascending ids in the order they were bought. Unlike a name
+ * or a claim, an id never changes, so the ticket emailed as "Ticket 4" stays the fourth.
+ */
+const asBought: SQL = asc(registration.id)
+
+const orderTicketFields = {
+  id: registration.id,
+  attendeeName: registration.attendeeName,
+  attendeeEmail: registration.attendeeEmail,
+  ticketType: ticketType.name,
+  look: ticketType.look,
+} as const
+
+/** The active tickets of `buyerId`'s Order, as they were bought. */
+export function listOfOrder(
+  tx: EventTx,
+  of: LockedEvent,
+  orderId: string,
+  buyerId: string,
+): Promise<(RowOf<typeof orderTicketFields> & { own: boolean })[]> {
+  return tx
+    .select({ ...orderTicketFields, own: claimedBy(buyerId) })
+    .from(registration)
+    .innerJoin(ticketType, joinItsTicketType)
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.orderId, orderId),
+        eq(registration.status, 'active'),
+      ),
+    )
+    .orderBy(asBought)
+}
+
 /**
  * Buyers see their whole Orders. Other Attendees see only their own ticket.
  * `details`, with its email, is set on an active ticket that they claimed, or that they bought and
@@ -748,7 +786,6 @@ export async function listVisibleTickets(
   const bought = eq(order.personId, personId)
   const claimed = eq(registration.personId, personId)
   const active = eq(registration.status, 'active')
-  const own = sql<boolean>`coalesce(${claimed}, false)`
   const rows = await db
     .select({
       ...ticketFields,
@@ -764,7 +801,7 @@ export async function listVisibleTickets(
         number | null
       >`case when ${bought} then ${succeededRefundCents(payment)} end`.mapWith(Number),
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
-      own,
+      own: claimedBy(personId),
       held: sql<boolean>`${active} and ${heldBy(personId)}`,
       attendeeEmail: registration.attendeeEmail,
       version: registration.version,
@@ -781,13 +818,7 @@ export async function listVisibleTickets(
       ),
     )
     .where(and(eq(event.shortCode, shortCode), or(bought, claimed), eq(order.status, 'completed')))
-    .orderBy(
-      asc(order.createdAt),
-      asc(order.id),
-      desc(own),
-      asc(ticketType.name),
-      asc(registration.id),
-    )
+    .orderBy(asc(order.createdAt), asc(order.id), asBought)
   return rows.map(({ held, attendeeEmail, version, ...ticket }) => ({
     ...ticket,
     details: held ? { version, email: attendeeEmail } : null,

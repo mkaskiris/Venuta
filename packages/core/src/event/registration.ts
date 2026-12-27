@@ -215,6 +215,9 @@ async function register(
         return fail('EVENT_CONFLICT')
     } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
+    const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
+    // Ascending, which is how an Order's tickets are listed and numbered.
+    const ids = Array.from({ length: total }, () => crypto.randomUUID()).sort()
     const lines = []
     for (const {
       ticketTypeId,
@@ -235,11 +238,11 @@ async function register(
       }
       lines.push({
         ...type,
-        registrations: Array.from({ length: quantity }, (_, index) => {
+        registrations: ids.splice(0, quantity).map((id, index) => {
           const details = named ? attendees?.[index] : undefined
           const first = !buyer.additional && lines.length === 0 && index === 0
           return {
-            id: crypto.randomUUID(),
+            id,
             answers: given[index] ?? [],
             replaces: registrationIds?.[index],
             attendee: details
@@ -303,16 +306,8 @@ async function register(
       items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
-    const ordered = lines.flatMap((line) =>
-      line.registrations.map((ticket) => ({
-        id: ticket.id,
-        ticketType: line.name,
-        look: line.look,
-        own: ticket.attendee?.id === buyer.id,
-        attendeeName: ticket.attendee?.name ?? null,
-        attendeeEmail: ticket.attendee?.email ?? null,
-      })),
-    )
+    // A paid Order's tickets become active, and are emailed, once its payment arrives.
+    const ordered = held ? [] : await registrations.listOfOrder(tx, event, orderId, buyer.id)
     return ok({ event: toEvent<events.EventRow>(event), held, ordered })
   })
   if (!taken?.ok) return taken
