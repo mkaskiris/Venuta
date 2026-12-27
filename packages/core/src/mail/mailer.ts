@@ -18,6 +18,8 @@ export interface FailedRecipient<TRecipient extends Recipient = Recipient> {
 export interface EmailMessage {
   from: EmailAddress
   to: EmailAddress[]
+  /** Where replies go; without it, to `from`. */
+  replyTo?: EmailAddress
   subject: string
   /** Rendered HTML body (templates are rendered with React Email before sending). */
   html: string

@@ -17,7 +17,7 @@ describe('LocalMailer', () => {
     const fetchMock = vi.fn(async () => new Response('{"ID":"1"}', { status: 200 }))
     const mailer = new LocalMailer({ baseUrl: 'http://localhost:8025/', fetch: fetchMock })
 
-    await mailer.send(message)
+    await mailer.send({ ...message, replyTo: { email: 'help@acme.example' } })
 
     expect(fetchMock).toHaveBeenCalledOnce()
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
@@ -25,6 +25,7 @@ describe('LocalMailer', () => {
     expect(JSON.parse(init.body as string)).toEqual({
       From: { Email: 'events@venuta.test', Name: 'Venuta' },
       To: [{ Email: 'attendee@example.com', Name: '' }],
+      ReplyTo: [{ Email: 'help@acme.example', Name: '' }],
       Subject: 'Your ticket',
       HTML: '<p>See you there</p>',
       Text: '',
@@ -54,6 +55,7 @@ describe('LocalMailer', () => {
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     const body = JSON.parse(init.body as string)
+    expect(body).not.toHaveProperty('ReplyTo')
     expect(body.Text).toBe('See you there')
     expect(body.Attachments).toEqual([
       {
