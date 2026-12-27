@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Auth, createAuth } from '#/auth/auth.server'
 import {
   authPost,
+  createBurstAuth,
   createTestAuth,
   lastCodeSentTo,
   lastLinkSentTo,
@@ -463,6 +464,18 @@ describe('password reset', () => {
     ])
     const token = await tokenFromLink(auth, lastLinkSentTo(mailer, input.email))
     expect((await resetPassword(auth, token, newPassword)).status).toBe(200)
+  })
+
+  it('sends one email per Person when requests from many IPs arrive at once', async () => {
+    const { input } = await verifiedPerson()
+    const { auth, mailer } = createBurstAuth()
+
+    const responses = await mailer.burst(
+      Array.from({ length: 20 }, () => () => requestReset(auth, input.email)),
+    )
+
+    expect(new Set(responses.map(({ status }) => status))).toEqual(new Set([200]))
+    expect(sentTo(mailer, input.email)).toHaveLength(1)
   })
 
   it('sends the email on a retry after the Mailer fails once', async () => {

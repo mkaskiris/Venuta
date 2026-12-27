@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { imageUrls } from '@venuta/core'
+import { type EmailMessage, imageUrls } from '@venuta/core'
 import { InMemoryImageStore, InMemoryMailer, InMemoryPayments } from '@venuta/core/testing'
 import { type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
@@ -33,6 +33,43 @@ export function createTestAuth() {
     mailer,
     imageStore: new InMemoryImageStore(),
     payments: new InMemoryPayments(),
+  }
+}
+
+export function createBurstAuth() {
+  const mailer = new BurstMailer()
+  const auth = createAuth({
+    db: testDb(),
+    mailer,
+    imageUrl: testImageUrl,
+    baseUrl: testBaseUrl,
+    secret: testSecret,
+  })
+  return { auth, mailer }
+}
+
+class BurstMailer extends InMemoryMailer {
+  #outstanding = 0
+  #deliver = () => {}
+  readonly #delivering = new Promise<void>((resolve) => {
+    this.#deliver = resolve
+  })
+
+  /** Starts `requests` at once; emails go out when each request has sent one or been answered. */
+  burst<T>(requests: (() => Promise<T>)[]) {
+    this.#outstanding = requests.length
+    return Promise.all(requests.map((request) => request().finally(() => this.#arrive())))
+  }
+
+  override async send(message: EmailMessage) {
+    this.#arrive()
+    await this.#delivering
+    await super.send(message)
+  }
+
+  #arrive() {
+    this.#outstanding -= 1
+    if (this.#outstanding === 0) this.#deliver()
   }
 }
 

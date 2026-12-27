@@ -1,8 +1,9 @@
 // Better Auth owns `person`, sessions, accounts and its /api/auth endpoints.
 // Use its default flows and documented extension points (config, disabledPaths,
-// databaseHooks); app code reads its tables and writes only guest email counts (ADR 0001).
+// databaseHooks); app code reads its tables and writes only email counts (ADR 0001).
 // An edge case inside Better Auth itself is upstream's to fix, not a bug in ours.
 import {
+  countSends,
   createProfile,
   type ImageUrl,
   type Mailer,
@@ -11,6 +12,8 @@ import {
   orgSlug,
   orgSupportEmail,
   orgTermsUrl,
+  recentSends,
+  sendWithinLimit,
 } from '@venuta/core'
 import { type Db, schema } from '@venuta/db'
 import { betterAuth } from 'better-auth'
@@ -47,44 +50,6 @@ export interface CreateAuthOptions {
  * logged and the Person is still signed in; `getOrCreateProfile` creates it on first read.
  */
 export function createAuth({ db, mailer, imageUrl, baseUrl, secret }: CreateAuthOptions) {
-  async function recentSends(identifier: string): Promise<number> {
-    const { adapter } = await auth.$context
-    return adapter.count({
-      model: 'verification',
-      where: [
-        { field: 'identifier', value: identifier },
-        { field: 'expiresAt', operator: 'gt', value: new Date() },
-      ],
-    })
-  }
-
-  async function recordSend(identifier: string, recipient: string, windowMs: number) {
-    const { internalAdapter } = await auth.$context
-    await internalAdapter.createVerificationValue({
-      identifier,
-      value: recipient,
-      expiresAt: new Date(Date.now() + windowMs),
-    })
-  }
-
-  /**
-   * Sends a `kind` of email to `recipient` (e.g. a Person id) only while fewer
-   * than `limit.max` were sent to it in the last `limit.windowMs`. Each send is
-   * recorded in the verification table only once it succeeds, so a failed send
-   * doesn't count against the retry.
-   */
-  async function sendWithinLimit(
-    kind: string,
-    recipient: string,
-    limit: { max: number; windowMs: number },
-    send: () => Promise<void>,
-  ) {
-    const identifier = `${kind}:${recipient}`
-    if ((await recentSends(identifier)) >= limit.max) return
-    await send()
-    await recordSend(identifier, recipient, limit.windowMs)
-  }
-
   const auth = betterAuth({
     baseURL: baseUrl,
     secret,
@@ -143,7 +108,7 @@ export function createAuth({ db, mailer, imageUrl, baseUrl, secret }: CreateAuth
       // Accepted residual (VEN-16): awaiting the Mailer makes a known address
       // answer slower than an unknown one.
       sendResetPassword: async ({ user, url }) => {
-        await sendWithinLimit('reset-password-email', user.id, onePer15Minutes, async () =>
+        await sendWithinLimit(db, `reset-password-email:${user.id}`, onePer15Minutes, async () =>
           mailer.send(await passwordResetEmail({ to: user.email, url })),
         )
       },
@@ -157,7 +122,9 @@ export function createAuth({ db, mailer, imageUrl, baseUrl, secret }: CreateAuth
         if (!email) throw new APIError('BAD_REQUEST')
         // Refuse before the plugin rotates the code. A limited request must
         // leave the existing code and its resend reservation alone.
-        if ((await recentSends(codeHistoryKey(email))) >= codeEmailLimit.max) {
+        const historyKey = codeHistoryKey(email)
+        const sends = await recentSends(db, [historyKey])
+        if ((sends.get(historyKey) ?? 0) >= codeEmailLimit.max) {
           throw APIError.from('TOO_MANY_REQUESTS', {
             code: 'TOO_MANY_SIGN_IN_CODES',
             message: "You've requested too many codes. Try again later.",
@@ -214,7 +181,8 @@ export function createAuth({ db, mailer, imageUrl, baseUrl, secret }: CreateAuth
             await internalAdapter.deleteVerificationByIdentifier(codeLimitKey(email))
             throw error
           }
-          await recordSend(codeHistoryKey(email), email, codeEmailLimit.windowMs)
+          const sent = { identifier: codeHistoryKey(email), emailId: crypto.randomUUID() }
+          await countSends(db, [sent], codeEmailLimit.windowMs)
           await internalAdapter.updateVerificationByIdentifier(codeLimitKey(email), {
             expiresAt: new Date(Date.now() + codeResendMs),
           })
@@ -252,8 +220,8 @@ export function createAuth({ db, mailer, imageUrl, baseUrl, secret }: CreateAuth
           // beforeCreateInvitation refuses every other role; the plugin types it as a string.
           if (!isInvitableRole(role)) throw new Error(`Can't email an invitation as ${role}`)
           await sendWithinLimit(
-            'invitation-email',
-            email.toLowerCase(),
+            db,
+            `invitation-email:${email.toLowerCase()}`,
             invitationEmailLimit,
             async () =>
               mailer.send(
