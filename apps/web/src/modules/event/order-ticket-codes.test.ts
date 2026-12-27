@@ -4,6 +4,7 @@ import { InMemoryMailer } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ORPCContext } from '#/orpc/procedures'
 import {
   createTestAuth,
   emailOf,
@@ -48,13 +49,24 @@ async function pdfsIn(message: EmailMessage | undefined) {
   const names = []
   for (const { contentType, filename, content } of message.attachments ?? []) {
     if (contentType !== 'application/pdf') continue
-    const [ticket, type] = filename.replace(/[.]pdf$/, '').split(' - ')
+    const [type, ticket, order] = filename
+      .replace(/[.]pdf$/, '')
+      .split(' - ')
+      .reverse()
     const lines = (await readPdf(content)).lines.map(({ text }) => text)
     expect(lines[1]).toBe(type?.toUpperCase())
-    expect(lines).toContainEqual(expect.stringMatching(`^${ticket} of `))
+    expect(lines).toContainEqual(
+      expect.stringMatching(`^${order ? `${order} · ${ticket}` : ticket} of `),
+    )
     names.push(filename)
   }
   return names
+}
+
+/** The Order's number and the ticket's of each ticket `context` sees on My tickets. */
+async function numbersOf(context: ORPCContext, code: string) {
+  const { tickets } = await call(event.getTickets, { code }, { context })
+  return tickets.map(({ orderNumber, number }) => [orderNumber, number])
 }
 
 /** A group Order's plain text from its heading down to when the Event is, links left out. */
@@ -105,8 +117,8 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     expect(text?.slice(text.indexOf('Your other'))).toBe(
       [
         'Your other 9 tickets',
-        'Grace General admission · We emailed them their ticket',
-        'Lin VIP · We emailed them their ticket',
+        "Grace General admission · We're emailing them their ticket",
+        "Lin VIP · We're emailing them their ticket",
         '4 General admission tickets No names yet · Attached as PDFs',
         '3 VIP tickets No names yet · Attached as PDFs',
         naming,
@@ -137,8 +149,8 @@ describe('the list of tickets in a group Order’s confirmation', () => {
       order: 'every ticket named',
       input: { namedTickets: true },
       shows: [
-        'Grace General admission · We emailed them their ticket',
-        'Lin General admission · We emailed them their ticket',
+        "Grace General admission · We're emailing them their ticket",
+        "Lin General admission · We're emailing them their ticket",
         'View your tickets',
       ],
     },
@@ -229,7 +241,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
 
     expect(mailer.sent).toHaveLength(2)
     expect(groupTextOf(sentTo(mailer, email)[0])).toBe(
-      'Your 2 tickets for Tech Summit Ada VIP Grace VIP · We emailed them their ticket View your tickets',
+      "Your 2 tickets for Tech Summit Ada VIP Grace VIP · We're emailing them their ticket View your tickets",
     )
   })
 
@@ -265,7 +277,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const [confirmation] = mailer.sent
     expect(confirmation?.subject).toBe("You're going to Tech Summit")
     expect(labelsIn(confirmation)).toEqual(['QR code for ticket 1: General admission, Unnamed'])
-    expect(await pdfsIn(confirmation)).toEqual(['Ticket 1 - General admission.pdf'])
+    expect(await pdfsIn(confirmation)).toEqual(['Order 2 - Ticket 1 - General admission.pdf'])
   })
 })
 
@@ -325,19 +337,81 @@ describe('ticket codes in Order emails', () => {
     expect(mailer.sent).toHaveLength(1)
   })
 
-  it('attaches a PDF of every ticket of a later Order without one of the Buyer’s own', async () => {
+  it('attaches a PDF of every ticket of a later Order, saying which Order it is as My tickets does', async () => {
     const org = await orgWithPublishedEvent()
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
     const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    // Neither another Buyer's Order nor one for another Event counts.
+    await register(await signedInPerson('Lin'), org.code)
+    await register(buyer, (await orgWithPublishedEvent()).code)
+    mailer.clear()
     await call(event.register, { code: org.code, tickets }, { context: buyer })
+    expect(await pdfsIn(mailer.sent[0])).toEqual(['Ticket 2 - General admission.pdf'])
     mailer.clear()
 
     await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
 
     expect(await pdfsIn(mailer.sent[0])).toEqual([
-      'Ticket 1 - General admission.pdf',
-      'Ticket 2 - General admission.pdf',
+      'Order 2 - Ticket 1 - General admission.pdf',
+      'Order 2 - Ticket 2 - General admission.pdf',
+    ])
+    expect(await numbersOf(buyer, org.code)).toEqual([
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+    ])
+  })
+
+  it('numbers no ticket of an Order of one, only the Order when there are several', async () => {
+    const org = await orgWithPublishedEvent()
+    const buyer = await signedInPerson('Ada')
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    expect(await numbersOf(buyer, org.code)).toEqual([[null, null]])
+
+    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+
+    expect(await numbersOf(buyer, org.code)).toEqual([
+      [1, null],
+      [2, null],
+    ])
+  })
+
+  it('keeps every number once a ticket is named, claimed and cancelled, and emails its codes without one', async () => {
+    const org = await orgWithPublishedEvent()
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 4 }]
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    const before = (await call(event.getTickets, { code: org.code }, { context: buyer })).tickets
+    const [, second, third] = before
+    if (!second?.edit || !third) throw new Error('No tickets')
+    const grace = { ...(await signedInPerson('Grace')), mailer }
+    const attendee = { name: 'Grace', email: await emailOf(grace) }
+    const { version } = second.edit
+    mailer.clear()
+
+    await call(
+      event.editTicket,
+      { code: org.code, registrationId: second.id, version, attendee, answers: [] },
+      { context: buyer },
+    )
+    expect(await numbersOf(grace, org.code)).toEqual([[null, null]])
+    await cancelTicket(buyer, org.code, third.id)
+
+    const after = (await call(event.getTickets, { code: org.code }, { context: buyer })).tickets
+    expect(after).toMatchObject([
+      { number: 1, own: true },
+      { number: 2, attendeeName: 'Grace', claimed: true },
+      { number: 3, cancelled: true },
+      { number: 4 },
+    ])
+    expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id))
+    expect(sentTo(mailer, attendee.email).map(labelsIn)).toEqual([
+      ['QR code: General admission, Grace'],
+      ['QR code: General admission, Your ticket'],
     ])
   })
 
@@ -381,6 +455,7 @@ describe('ticket codes in Order emails', () => {
     )
     const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
     expect(registered.tickets.map(({ id }) => id)).toEqual(tickets.map(({ id }) => id))
+    expect(tickets.map(({ number }) => number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(await pdfsIn(mailer.sent[0])).toEqual([
       ...[2, 3, 4].map((number) => `Ticket ${number} - VIP.pdf`),
       ...[5, 6, 7, 8].map((number) => `Ticket ${number} - General admission.pdf`),

@@ -360,7 +360,16 @@
   "registration_free_only_hint": "You already have a ticket, so you can only add free ones.",
   "registration_more": "Get more tickets",
   "registration_ticket_codes_hint": "Staff can also find a ticket by name.",
-  "registration_ticket_code_label": "QR code for ticket {ticket}: {type}, {holder}",
+  "registration_ticket_code_label": [
+    {
+      "match": {
+        "order=none, ticket=none": "QR code: {type}, {holder}",
+        "order=none, ticket=*": "QR code for ticket {ticket}: {type}, {holder}",
+        "order=*, ticket=none": "QR code for Order {order}: {type}, {holder}",
+        "order=*, ticket=*": "QR code for Order {order}, ticket {ticket}: {type}, {holder}"
+      }
+    }
+  ],
   "registration_register": "Register",
   "registration_registering": "Registering…",
   "registration_buy": "Pay {total}",
@@ -800,10 +809,31 @@
   "email_sent_by": "Sent by Venuta.",
   "email_sent_for": "Sent by Venuta for {org}.",
   "email_questions": "Questions? Reply to this email or write to {#link}{email}{/link}.",
-  "ticket_pdf_file": "Ticket {ticket} - {type}.pdf",
-  "ticket_pdf_title": "{title}, ticket {ticket}",
+  "ticket_pdf_file": [
+    {
+      "match": {
+        "order=none": "Ticket {ticket} - {type}.pdf",
+        "order=*": "Order {order} - Ticket {ticket} - {type}.pdf"
+      }
+    }
+  ],
+  "ticket_pdf_title": [
+    {
+      "match": {
+        "order=none": "{title}, ticket {ticket}",
+        "order=*": "{title}, Order {order}, ticket {ticket}"
+      }
+    }
+  ],
   "ticket_pdf_when": "{times}, {city} time",
-  "ticket_pdf_number": "Ticket {ticket} of {total}",
+  "ticket_pdf_number": [
+    {
+      "match": {
+        "order=none": "Ticket {ticket} of {total}",
+        "order=*": "Order {order} · Ticket {ticket} of {total}"
+      }
+    }
+  ],
   "ticket_pdf_bought": "{number} · Bought by {buyer}",
   "ticket_pdf_note": "One person per code. It stops working if the buyer puts a name on this ticket: that person gets a new one by email.",
   "event_email_when": "When",
@@ -844,7 +874,7 @@
       }
     }
   ],
-  "order_email_emailed": "{type} · We emailed them their ticket",
+  "order_email_emailed": "{type} · We're emailing them their ticket",
   "order_email_unnamed": [
     {
       "declarations": ["input count", "input type", "local countPlural = count: plural"],
@@ -916,7 +946,9 @@
       "match": {
         "changed=time": "New time for {title}",
         "changed=place": "New place for {title}",
-        "changed=both": "New time and place for {title}"
+        "changed=link": "New join link for {title}",
+        "changed=time_and_place": "New time and place for {title}",
+        "changed=time_and_link": "New time and join link for {title}"
       }
     }
   ],
@@ -925,7 +957,9 @@
       "match": {
         "changed=time": "{title} has a new time",
         "changed=place": "{title} has a new place",
-        "changed=both": "{title} has a new time and place"
+        "changed=link": "{title} has a new join link",
+        "changed=time_and_place": "{title} has a new time and place",
+        "changed=time_and_link": "{title} has a new time and join link"
       }
     }
   ],
@@ -934,7 +968,7 @@
       "match": {
         "changed=time": "Now {time}.",
         "changed=place": "Now at {place}.",
-        "changed=both": "Now {time} at {place}."
+        "changed=time_and_place": "Now {time} at {place}."
       }
     }
   ],
@@ -943,7 +977,9 @@
       "match": {
         "changed=time": "Now {time}.",
         "changed=place": "Now online. The join link is inside.",
-        "changed=both": "Now {time}, online. The join link is inside."
+        "changed=link": "The new join link is inside.",
+        "changed=time_and_place": "Now {time}, online. The join link is inside.",
+        "changed=time_and_link": "Now {time}. The new join link is inside."
       }
     }
   ],

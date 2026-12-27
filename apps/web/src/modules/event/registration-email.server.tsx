@@ -41,14 +41,15 @@ type EmailedEvent = Pick<
 > & { coverUrl: string | null }
 
 /** A ticket's QR code as an image inside its email, or undefined without a `token`. */
-async function codeOf(ticket: ShownTicket, number: number, token: string | null | undefined) {
+async function codeOf(ticket: ShownTicket & { number?: number }, token: string | null | undefined) {
   if (!token) return undefined
-  const contentId = `ticket-${number}`
+  const contentId = 'ticket-code'
   return {
     image: { contentId, content: await toBuffer(token, { scale: 12 }) },
     src: `cid:${contentId}`,
     label: m.registration_ticket_code_label({
-      ticket: number,
+      order: 'none',
+      ticket: ticket.number ?? 'none',
       type: ticket.ticketType,
       holder: ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed()),
     }),
@@ -94,9 +95,8 @@ export async function registrationEmail({
   const guestsOnly = guests && !own
   // The Buyer isn't coming when every ticket is a guest's, so they don't get the join link.
   const joinUrl = !guestsOnly && location.kind === 'online' ? location.url : null
-  const shownAt = group ? tickets.findIndex((ticket) => ticket.own) : 0
-  const shown = tickets[shownAt]
-  const code = shown && (await codeOf(shown, shownAt + 1, codes.get(shown.id)?.token))
+  const shown = group ? tickets.find((ticket) => ticket.own) : tickets[0]
+  const code = shown && (await codeOf(shown, codes.get(shown.id)?.token))
   const others = tickets.filter((ticket) => ticket !== shown)
   const pdfs = await unnamedTicketPdfs(event, buyer.name, tickets, codes)
   const canName =
@@ -210,11 +210,9 @@ async function unnamedTicketPdfs(
   tickets: OrderTicket[],
   codes: ReadonlyMap<string, { token: string | null }>,
 ) {
-  const unnamed = tickets.flatMap((ticket, index) => {
+  const unnamed = tickets.flatMap((ticket) => {
     const token = codes.get(ticket.id)?.token
-    return token && !ticket.own && ticket.attendeeName === null
-      ? [{ ...ticket, number: index + 1, token }]
-      : []
+    return token && !ticket.own && ticket.attendeeName === null ? [{ ...ticket, token }] : []
   })
   if (!unnamed.length) return []
   // Loaded here because the PDF library and its fonts are about 1.9 MB.
@@ -246,13 +244,14 @@ export async function namedTicketEmail({
   baseUrl: string
   /** `claimed` once its holder signed in, which they may do while its Order is being paid. */
   ticket: ShownTicket & {
-    number: number
+    /** Left out where the reader has nothing to tell it apart from. */
+    number?: number
     token: string | null
     claimed: boolean
   }
 }): Promise<EmailMessage> {
   const { title, location, org } = event
-  const code = await codeOf(ticket, ticket.number, ticket.token)
+  const code = await codeOf(ticket, ticket.token)
   const url = ticketsUrl(event.slug, baseUrl)
   const online = location.kind === 'online'
   const { subject, preview, heading, intro } =
@@ -421,7 +420,12 @@ export async function eventUpdatedEmail({
   baseUrl: string
 }): Promise<MessageToEach> {
   const { title, location } = event
-  const changed = timesBefore && locationBefore ? 'both' : timesBefore ? 'time' : 'place'
+  const changedTo = <Where extends 'place' | 'link'>(where: Where) =>
+    !locationBefore ? 'time' : timesBefore ? (`time_and_${where}` as const) : where
+  // A new link for an Event that stays online isn't a new place.
+  const changed = changedTo(
+    locationBefore?.kind === 'online' && location.kind === 'online' ? 'link' : 'place',
+  )
   const time = startOf(event)
   const message = await eventMessage(
     org,
@@ -430,7 +434,11 @@ export async function eventUpdatedEmail({
       preview={
         location.kind === 'online'
           ? m.event_changed_email_preview_online({ changed, time })
-          : m.event_changed_email_preview({ changed, time, place: location.venueName })
+          : m.event_changed_email_preview({
+              changed: changedTo('place'),
+              time,
+              place: location.venueName,
+            })
       }
       coverUrl={event.coverUrl}
       org={org}

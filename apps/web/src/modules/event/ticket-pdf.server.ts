@@ -46,16 +46,18 @@ export async function ticketPdf({
   buyer,
 }: {
   event: Pick<RegisteredEvent, 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'>
-  ticket: Pick<OrderTicket, 'ticketType' | 'look'> & { number: number; token: string }
+  ticket: Pick<OrderTicket, 'ticketType' | 'look' | 'number' | 'orderNumber'> & { token: string }
   total: number
   buyer: string
 }): Promise<EmailAttachment> {
+  // The first Order's say none: when they are sent, it is the only one.
+  const order = ticket.orderNumber > 1 ? ticket.orderNumber : 'none'
   const doc = new PDFDocument({
     size: [page.width, page.height],
     margin: 0,
     // Empty, or pdfkit starts with Helvetica, which its build for Workers lacks.
     font: '',
-    info: { Title: m.ticket_pdf_title({ title: event.title, ticket: ticket.number }) },
+    info: { Title: m.ticket_pdf_title({ title: event.title, order, ticket: ticket.number }) },
   })
   const chunks: Uint8Array<ArrayBuffer>[] = []
   const written = new Promise((resolve, reject) => {
@@ -70,7 +72,7 @@ export async function ticketPdf({
   const { day, start } = ticketDate(event)
   doc.font(extraBold).fontSize(17).text(capitals(day), left, 252, { lineBreak: false })
   drawRight(doc.fontSize(9), capitals(start), 258.5)
-  const number = m.ticket_pdf_number({ ticket: ticket.number, total })
+  const number = m.ticket_pdf_number({ order, ticket: ticket.number, total })
   const name = drawable(buyer)
   drawDetails(doc, {
     title: drawable(event.title),
@@ -84,6 +86,7 @@ export async function ticketPdf({
   return {
     // Characters that some systems don't allow in a file's name.
     filename: m.ticket_pdf_file({
+      order,
       ticket: ticket.number,
       type: ticket.ticketType.replace(/[\p{Cc}\\/:*?"<>|]+/gu, '-'),
     }),

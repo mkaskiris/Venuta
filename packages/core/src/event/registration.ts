@@ -350,6 +350,9 @@ export type OrderTicket = {
   own: boolean
   attendeeName: string | null
   attendeeEmail: string | null
+  /** Its place in its Order, and its Order's among the Buyer's for the Event. */
+  number: number
+  orderNumber: number
 }
 
 export type RegisteredEvent = ReturnType<typeof toEvent<events.EventRow>> & {
@@ -561,7 +564,6 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       ticketType,
       look,
       own: !inviting,
-      number: 1,
       token: admits ? change.checkInToken : null,
       claimed: !inviting,
     },
@@ -841,6 +843,7 @@ type PublicEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 /**
  * The Person's tickets for `event`. What they may change of one, answers included, is its `edit`.
  * Once details close, `closed` is what they may read of it. Null for what isn't theirs to see.
+ * Its `number` and `orderNumber`, as on its PDF, are null where there is only one.
  */
 export async function listVisibleTickets(
   db: Db,
@@ -873,8 +876,13 @@ export async function listVisibleTickets(
       const details = held && { ...held, answers: given?.get(ticket.id) ?? [] }
       // Its Attendee changes nothing but answers.
       const editable = !ticket.own || questions.length > 0
+      const { orderId } = ticket
       return {
         ...ticket,
+        number: rows.filter((row) => row.orderId === orderId).length > 1 ? ticket.number : null,
+        orderNumber: rows.some((row) => row.orderId && row.orderId !== orderId)
+          ? ticket.orderNumber
+          : null,
         edit: editable && !closed && !ticket.checkedIn ? details : null,
         closed: closed ? details : null,
       }

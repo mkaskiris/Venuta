@@ -28,7 +28,7 @@ export async function expectChosen(page: Page, name: string) {
 }
 
 /** The QR code on the ticket in front, once it is turned over. */
-export const qrCode = (page: Page) => stack(page).getByRole('img', { name: /^QR code for ticket/ })
+export const qrCode = (page: Page) => stack(page).getByRole('img', { name: /^QR code/ })
 
 /** Drags sideways across the stack with a finger. */
 export async function swipe(page: Page, to: 'left' | 'right') {

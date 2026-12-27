@@ -303,7 +303,8 @@ function FrontEvent({
                   ticketType={shown.ticketType}
                   checkInToken={token}
                   label={m.registration_ticket_code_label({
-                    ticket: tickets.indexOf(shown) + 1,
+                    order: shown.orderNumber ?? 'none',
+                    ticket: shown.number ?? 'none',
                     type: shown.ticketType,
                     holder: holderOf(shown),
                   })}

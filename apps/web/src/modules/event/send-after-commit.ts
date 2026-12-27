@@ -90,10 +90,10 @@ export async function sendOrderEmails(
   },
 ) {
   const { db, mailer, baseUrl } = context
-  const guests = tickets.flatMap((ticket, index) => {
+  const guests = tickets.flatMap((ticket) => {
     const email = ticket.attendeeEmail
     if (ticket.own || !email || email === buyer.email.toLowerCase()) return []
-    return [{ ticket: { ...ticket, number: index + 1 }, email }]
+    return [{ ticket, email }]
   })
   await sendAfterCommit(what, buyer.id, async (emails) => {
     const codes = await orderEmailCodes(db, event, buyer, tickets, null)

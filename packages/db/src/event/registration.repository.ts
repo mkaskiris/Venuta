@@ -464,6 +464,8 @@ export async function register(
     currency: of.currency,
     status: paid ? 'pending' : 'completed',
     acceptedTermsUrl: paid?.acceptedTermsUrl ?? null,
+    // Not now(), when the transaction began: a Buyer's Orders are numbered as they got the lock.
+    createdAt: sql`clock_timestamp()`,
   })
   await tx.insert(registration).values(
     lines.flatMap((line) =>
@@ -732,6 +734,27 @@ const claimedBy = (personId: string): SQL<boolean> =>
  */
 const asBought: SQL = asc(registration.id)
 
+/**
+ * A ticket's `number` in its Order, and its Order's among the Buyer's completed ones for the Event.
+ * Cancelled tickets count too, so the numbers on a PDF that was sent never change.
+ */
+const numberFields: { number: SQL<number>; orderNumber: SQL<number> } = (() => {
+  const upTo = alias(registration, 'up_to')
+  const earlier = alias(order, 'earlier')
+  return {
+    number: sql<number>`(select count(*)::int from ${registration} as ${upTo}
+      where ${upTo.organizationId} = ${registration.organizationId}
+        and ${upTo.orderId} = ${registration.orderId}
+        and ${upTo.id} <= ${registration.id})`,
+    orderNumber: sql<number>`(select count(*)::int from ${order} as ${earlier}
+      where ${earlier.organizationId} = ${order.organizationId}
+        and ${earlier.eventId} = ${order.eventId}
+        and ${earlier.personId} = ${order.personId}
+        and ${earlier.status} = 'completed'
+        and (${earlier.createdAt}, ${earlier.id}) <= (${order.createdAt}, ${order.id}))`,
+  }
+})()
+
 const orderTicketFields = {
   id: registration.id,
   attendeeName: registration.attendeeName,
@@ -739,6 +762,7 @@ const orderTicketFields = {
   ticketTypeId: ticketType.id,
   ticketType: ticketType.name,
   look: ticketType.look,
+  ...numberFields,
 } as const
 
 /** The active tickets of `buyerId`'s Order, as they were bought. */
@@ -751,6 +775,7 @@ export function listOfOrder(
   return tx
     .select({ ...orderTicketFields, own: claimedBy(buyerId) })
     .from(registration)
+    .innerJoin(order, joinItsOrder)
     .innerJoin(ticketType, joinItsTicketType)
     .where(
       and(
@@ -766,7 +791,7 @@ export function listOfOrder(
  * Buyers see their whole Orders. Other Attendees see only their own ticket.
  * `details`, with its email, is set on an active ticket that they claimed, or that they bought and
  * nobody has claimed.
- * `paidCents` and `refundedCents` are its Order's, for the Buyer only.
+ * `number`, `orderNumber`, `paidCents` and `refundedCents` are for the Buyer only.
  */
 export async function listVisibleTickets(
   db: Db,
@@ -775,6 +800,8 @@ export async function listVisibleTickets(
 ): Promise<
   (RowOf<typeof ticketFields> & {
     orderId: string | null
+    number: number | null
+    orderNumber: number | null
     orgId: string
     joinLink: string | null
     invoiced: boolean
@@ -802,6 +829,8 @@ export async function listVisibleTickets(
         number | null
       >`case when ${bought} then ${succeededRefundCents(payment)} end`.mapWith(Number),
       orderId: sql<string | null>`case when ${bought} then ${registration.orderId} end`,
+      number: sql<number | null>`case when ${bought} then ${numberFields.number} end`,
+      orderNumber: sql<number | null>`case when ${bought} then ${numberFields.orderNumber} end`,
       own: claimedBy(personId),
       held: sql<boolean>`${active} and ${heldBy(personId)}`,
       attendeeEmail: registration.attendeeEmail,

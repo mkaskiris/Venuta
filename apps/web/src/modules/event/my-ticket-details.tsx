@@ -5,7 +5,7 @@ import { Button } from '#/components/ui/button'
 import { StatusText } from '#/components/ui/status-text'
 import { paymentLabel } from '#/modules/event/attendee-status'
 import { directionsUrl } from '#/modules/event/directions'
-import { ordersOf, type TicketsPage } from '#/modules/event/event-tickets'
+import type { TicketsPage } from '#/modules/event/event-tickets'
 import { isLive, type PersonalEvent } from '#/modules/event/personal-events'
 import { priceLabel } from '#/modules/event/price'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
@@ -149,12 +149,15 @@ function OrderFacts({
   details: TicketsPage
   ended: boolean
 }) {
-  const orders = ordersOf(tickets)
+  // One ticket of each Order the viewer placed, first placed first.
+  const orders = tickets.filter(
+    ({ orderId }, index) => orderId && tickets[index - 1]?.orderId !== orderId,
+  )
   const paid = tickets.some((ticket) => ticket.priceCents > 0 && !ticket.cancelled)
   return (
     <>
       <dl className={facts}>
-        {orders.map((orderId, index) => {
+        {orders.map(({ orderId, orderNumber }) => {
           const totalCents = tickets
             .filter((ticket) => ticket.orderId === orderId)
             .reduce((total, ticket) => total + ticket.priceCents, 0)
@@ -164,9 +167,9 @@ function OrderFacts({
             <Fact
               key={orderId}
               label={
-                orders.length > 1
-                  ? m.registration_order_invoice({ number: index + 1 })
-                  : m.my_tickets_order()
+                orderNumber === null
+                  ? m.my_tickets_order()
+                  : m.registration_order_invoice({ number: orderNumber })
               }
             >
               <span className="block font-semibold">

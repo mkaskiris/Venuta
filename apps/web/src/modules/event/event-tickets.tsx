@@ -53,7 +53,6 @@ export function EventTickets({
   const [editing, setEditing] = useState<string | null>(null)
   // A Reload remounts the form with the refetched ticket and its version.
   const [loads, setLoads] = useState(0)
-  const orders = ordersOf(tickets)
   const questions = event?.questions ?? []
   const until = event && detailsUntil(event, tickets)
   return (
@@ -68,6 +67,12 @@ export function EventTickets({
               <span className="min-w-0 flex-1 wrap-anywhere">
                 <span className="block text-[15px] font-semibold">{holderOf(ticket)}</span>{' '}
                 <span className="block text-muted-foreground">
+                  {ticket.number === null ? null : (
+                    <>
+                      <span>{m.registration_ticket_number({ ticket: ticket.number })}</span>
+                      {' · '}
+                    </>
+                  )}
                   <span>{ticket.ticketType}</span>
                   {!ticket.own && ticket.attendeeName !== null ? (
                     <>
@@ -98,11 +103,9 @@ export function EventTickets({
           )
           return (
             <li key={ticket.id}>
-              {orders.length > 1 &&
-              ticket.orderId &&
-              tickets[index - 1]?.orderId !== ticket.orderId ? (
+              {ticket.orderNumber !== null && tickets[index - 1]?.orderId !== ticket.orderId ? (
                 <p className="pt-2 pb-1 font-semibold">
-                  {m.registration_order_invoice({ number: orders.indexOf(ticket.orderId) + 1 })}
+                  {m.registration_order_invoice({ number: ticket.orderNumber })}
                 </p>
               ) : null}
               <div
@@ -209,11 +212,6 @@ function ClosedDetails({
       ))}
     </dl>
   )
-}
-
-/** The Orders the viewer placed, first placed first. */
-export function ordersOf(tickets: YourTicket[]) {
-  return [...new Set(tickets.map((ticket) => ticket.orderId).filter((id) => id !== null))]
 }
 
 export function holderOf(ticket: YourTicket) {

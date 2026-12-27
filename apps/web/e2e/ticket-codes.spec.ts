@@ -66,7 +66,7 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
       'href',
       new RegExp(`/my-tickets[?]event=${slug}$`),
     )
-    return scan(inbox.getByRole('img', { name: /^QR code for ticket/ }))
+    return scan(inbox.getByRole('img', { name: /^QR code/ }))
   }
   expect(
     await emailCode('got you a ticket for Tech Summit', 'Sign in with this email address'),
@@ -91,7 +91,9 @@ test("a Buyer shows a code per ticket, a new one once a ticket is named, and los
   await expect(page.getByRole('button', { name: 'Grace Hopper' })).toBeVisible()
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
   await expect(withCode).toHaveCount(1)
-  const claimedToken = await codeOf(0, 'QR code for ticket 1: General admission, Your ticket')
+  const claimedToken = await codeOf(0, 'QR code: General admission, Your ticket')
+  // The number is only for telling the Buyer's tickets apart.
+  await expect(tickets.getByText(/^Ticket \d/)).toHaveCount(0)
   expect(claimedToken).not.toBe(namedToken)
   await shot('claimant-code')
   expect(await emailCode('Your new ticket code for Tech Summit', 'View your ticket')).toBe(
