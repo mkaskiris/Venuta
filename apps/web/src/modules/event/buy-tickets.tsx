@@ -8,7 +8,13 @@ import { CardPerforation } from '#/components/ui/card'
 import { Label, RequiredMark } from '#/components/ui/label'
 import { StatusText } from '#/components/ui/status-text'
 import { BuyerSignIn } from '#/modules/event/buyer-sign-in'
-import { discountText, priceLabel } from '#/modules/event/price'
+import { priceLabel } from '#/modules/event/price'
+import {
+  PromoCodeBox,
+  PromoCodeForm,
+  PromoCodeLine,
+  usePromoCode,
+} from '#/modules/event/promo-code-box'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketAttendees } from '#/modules/event/ticket-attendees'
 import {
@@ -20,7 +26,6 @@ import {
 import { TicketPrice } from '#/modules/event/ticket-price'
 import { formatDay } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
-import { getLocale } from '#/paraglide/runtime'
 
 /**
  * Buying tickets in short steps: choosing them, signing in when signed out, then the Attendees,
@@ -39,8 +44,19 @@ export function BuyTickets({
   preview: boolean
 }) {
   const { event, viewer } = page
-  const { step, isLast, count, pending } = order
+  const { step, isLast, count } = order
   const heading = useRef<HTMLHeadingElement>(null)
+  const promoCode = usePromoCode(event, {
+    onChange: order.changePrices,
+    onRepriced: () => heading.current?.focus(),
+  })
+  const pending = order.pending || promoCode.pending
+  const asksPromoCode =
+    step === 'tickets' &&
+    order.canChoose &&
+    !event.soldOut &&
+    event.offersPromoCode &&
+    event.promoCode?.state !== 'working'
   const screen = step === 'signIn' ? order.signIn.screen : step
   const focusedScreen = useRef(screen)
   const refused = order.attendees.refusedTicket !== undefined
@@ -105,7 +121,13 @@ export function BuyTickets({
             : null}
       </output>
       {step === 'tickets' ? <Standing page={page} order={order} /> : null}
-      {step === 'tickets' ? <PromoCodeLine event={event} /> : null}
+      <p aria-live="polite" className="sr-only">
+        {promoCode.announcement}
+      </p>
+      {step === 'tickets' ? (
+        <PromoCodeLine event={event} order={order} change={promoCode} pending={pending} />
+      ) : null}
+      {asksPromoCode ? <PromoCodeForm change={promoCode} pending={pending} /> : null}
       {step === 'details' ? (
         <p className="flex justify-between gap-3 px-6 pb-4 text-sm">
           <span className="min-w-0 text-muted-foreground wrap-anywhere">
@@ -147,6 +169,7 @@ export function BuyTickets({
               />
             </div>
           ) : null}
+          {asksPromoCode ? <PromoCodeBox change={promoCode} pending={pending} /> : null}
           {order.canChoose && (order.available.length || event.soldOut) ? (
             <>
               <BuyingOptions order={order} event={event} registered={!!viewer?.registered} />
@@ -228,33 +251,6 @@ function Standing({
         <p className="text-muted-foreground">{m.registration_additional_hint()}</p>
       ) : null}
     </div>
-  )
-}
-
-function PromoCodeLine({
-  event: { promoCode, currency },
-}: {
-  event: Pick<PublishedEventPage['event'], 'promoCode' | 'currency'>
-}) {
-  if (!promoCode?.discount) return null
-  const discount = discountText(promoCode.discount, currency)
-  const ticketTypes = promoCode.ticketTypes.length
-    ? new Intl.ListFormat(getLocale()).format(promoCode.ticketTypes)
-    : null
-  function gives() {
-    if (discount === null) {
-      return ticketTypes === null
-        ? m.registration_promo_code_free()
-        : m.registration_promo_code_free_only({ ticketTypes })
-    }
-    return ticketTypes === null
-      ? m.promo_codes_off_each({ discount })
-      : m.registration_promo_code_off_only({ discount, ticketTypes })
-  }
-  return (
-    <p className="mx-6 mb-4 rounded-md bg-success/14 px-3.5 py-2.5 text-sm wrap-anywhere">
-      <span className="font-bold tracking-wide">{promoCode.code}</span> · {gives()}
-    </p>
   )
 }
 

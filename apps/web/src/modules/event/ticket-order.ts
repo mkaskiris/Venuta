@@ -7,6 +7,7 @@ import { type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
+import { workingCodeOf } from '#/modules/event/shown-promo-code'
 import { companyOf, useTicketAttendees } from '#/modules/event/ticket-attendees'
 import type { Stack } from '#/modules/event/ticket-stack'
 import { type client, orpc } from '#/orpc/client'
@@ -74,6 +75,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   )
   const pending = register.isPending || startAgain.isPending
 
+  const promoCode = event.promoCode && workingCodeOf(event.promoCode)
   const canChoose = !viewer?.paymentPending
   const available = event.ticketTypes.filter(
     (type) => !type.soldOut && (!viewer?.registered || type.priceCents === 0),
@@ -153,18 +155,19 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           ({ id, priceCents }) => (sentPrices[id] ?? priceCents) !== priceCents,
         )
       : []
+  const promoCodeRefused = [
+    'PROMO_CODE_INVALID',
+    'PROMO_CODE_ENDED',
+    'PROMO_CODE_NOT_STARTED',
+    'PROMO_CODE_USED_UP',
+  ].some((code) => isCode(register.error, code))
   // Refusals that change the prices or that only another choice of tickets settles.
   const refusedChoice =
     repriced.length > 0 ||
-    [
-      'SOLD_OUT',
-      'EVENT_CONFLICT',
-      'ALREADY_REGISTERED',
-      'PROMO_CODE_INVALID',
-      'PROMO_CODE_ENDED',
-      'PROMO_CODE_NOT_STARTED',
-      'PROMO_CODE_USED_UP',
-    ].some((code) => isCode(register.error, code))
+    promoCodeRefused ||
+    ['SOLD_OUT', 'EVENT_CONFLICT', 'ALREADY_REGISTERED'].some((code) =>
+      isCode(register.error, code),
+    )
   // Signing in can show that they already have a ticket or an unfinished payment.
   const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
   const beyondTickets = continued && count > 0 && !refusedChoice && !learnedHistory
@@ -241,7 +244,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         additional: viewer.registered,
         acceptedTermsUrl: termsUrl,
         needsInvoice: paid && needsInvoice,
-        promoCode: event.promoCode?.code ?? null,
+        promoCode,
       },
       {
         onError: (refused) => {
@@ -286,6 +289,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       setContinued(null)
       clearProblems()
       if (quantity > (quantities[id] ?? 0)) stack.add(id)
+    },
+    /** Another promo code settles what was refused at the old prices. The chosen tickets stay. */
+    changePrices() {
+      clearProblems()
+      // Without the refusal, it would go on to the step the Order was sent from.
+      setContinued(null)
     },
     /** Goes to the next step, or from the last one registers or opens Checkout. */
     next() {
@@ -357,10 +366,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       isPending: startAgain.isPending,
       start() {
         register.reset()
-        startAgain.mutate({ code: event.shortCode, needsInvoice })
+        startAgain.mutate({ code: event.shortCode, needsInvoice, promoCode })
       },
     },
     error,
+    promoCodeRefused,
     unclaimed: isCode(register.error, 'TICKET_UNCLAIMED'),
   }
 }

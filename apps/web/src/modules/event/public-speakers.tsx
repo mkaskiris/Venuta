@@ -10,9 +10,12 @@ import { m } from '#/paraglide/messages'
 export function PublicSpeakers({
   speakers,
   eventSlug,
+  promoCode,
 }: {
   speakers: Pick<Speaker, 'id' | 'name' | 'headline' | 'company' | 'photoUrl'>[]
   eventSlug: string | null
+  /** The one in the page's URL, which the links keep. */
+  promoCode: string | undefined
 }) {
   if (!speakers.length) return null
   return (
@@ -28,6 +31,7 @@ export function PublicSpeakers({
                   <Link
                     to="/events/$slug/speakers/$speakerId"
                     params={{ slug: eventSlug, speakerId: speaker.id }}
+                    search={{ code: promoCode }}
                     // Covers the whole entry, so the photo opens the page too.
                     className="after:absolute after:inset-0"
                   >

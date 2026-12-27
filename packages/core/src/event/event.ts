@@ -2,6 +2,7 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as answers from '@venuta/db/event/answer.repository'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
+import * as promoCodes from '@venuta/db/event/promo-code.repository'
 import {
   activeTicketHolders,
   hasCheckIns,
@@ -28,7 +29,7 @@ import { type StatusTarget, statusBefore } from './event-status.ts'
 import { quantityLimit } from './order-input.ts'
 import { canTakePayments } from './payment-account.ts'
 import { discountedPrice } from './promo-code-rules.ts'
-import { findWorkingPromoCode } from './promo-code-sale.ts'
+import { findShownPromoCode } from './promo-code-sale.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
 import { newEventTicketType } from './ticket-type-input.ts'
 
@@ -397,15 +398,19 @@ export async function cancelEvent(
  * join link: only Members and registered attendees get that.
  */
 export async function findPublishedEvent(db: Db, shortCode: string, promoCode?: string) {
-  const [row, ticketTypes, listed, agenda, questions, applied] = await Promise.all([
+  const [row, ticketTypes, listed, agenda, questions, promo, offersPromoCode] = await Promise.all([
     events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
     speakers.listOfPublished(db, shortCode),
     sessions.listOfPublished(db, shortCode),
     answers.listOfPublished(db, shortCode),
-    promoCode === undefined ? undefined : findWorkingPromoCode(db, shortCode, promoCode),
+    promoCode === undefined ? undefined : findShownPromoCode(db, shortCode, promoCode),
+    promoCodes.hasWorkingDiscount(db, shortCode, new Date()),
   ])
-  return row && toPublicPage(db, row, ticketTypes, listed, agenda, questions, applied)
+  return (
+    row &&
+    toPublicPage(db, row, ticketTypes, listed, agenda, questions, { ...promo, offersPromoCode })
+  )
 }
 
 /**
@@ -430,7 +435,7 @@ async function toPublicPage(
   listed: speakers.SpeakerSummaryRow[],
   agenda: sessions.PublicSessionRow[],
   questions: answers.AskedQuestionRow[],
-  applied?: Awaited<ReturnType<typeof findWorkingPromoCode>>,
+  promo?: Partial<Awaited<ReturnType<typeof findShownPromoCode>>> & { offersPromoCode: boolean },
 ) {
   const { venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
   const org = await orgOfEvent(db, organizationId)
@@ -450,11 +455,12 @@ async function toPublicPage(
     questions,
     detailsLastDay: detailsLastDay(row),
     detailsClosed: detailsClosed(row, new Date()),
-    /** Null without one that works. */
-    promoCode: applied?.shown ?? null,
+    /** Null when the page has none. */
+    promoCode: promo?.shown ?? null,
+    offersPromoCode: promo?.offersPromoCode ?? false,
     ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
       const limit = quantityLimit({ capacity, registeredCount })
-      const discount = applied?.covers(ticket.id) ? applied.discount : null
+      const discount = promo?.sale?.covers(ticket.id) ? promo.sale.discount : null
       return {
         ...ticket,
         priceCents: discountedPrice(ticket.priceCents, discount),

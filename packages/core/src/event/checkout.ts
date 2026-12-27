@@ -18,6 +18,8 @@ const checkoutMinutes = 30
 /** A pending Order's rows, with the lines Stripe charges for it. */
 type Held = Pick<CheckoutRequest, 'accountId' | 'orderId' | 'items' | 'termsAgreement'> & {
   paymentId: string
+  /** The code on the page that leaving Checkout returns to. */
+  promoCode: string | null
 }
 
 /**
@@ -47,7 +49,7 @@ export async function startCheckout(
     currency: event.currency,
     expiresAt: new Date(Date.now() + checkoutMinutes * 60_000),
     buyerEmail: buyer.email,
-    cancelUrl: `${baseUrl}/events/${event.slug}`,
+    cancelUrl: `${baseUrl}/events/${event.slug}${held.promoCode === null ? '' : `?code=${held.promoCode}`}`,
     successUrl: `${baseUrl}/my-tickets?event=${event.slug}&orderId=${held.orderId}`,
     termsAgreement: held.termsAgreement,
     needsInvoice: buyer.needsInvoice,

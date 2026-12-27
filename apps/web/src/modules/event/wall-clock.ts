@@ -58,6 +58,11 @@ export function toWallClock(instant: Date, timeZone: string) {
     .toString({ smallestUnit: 'minute' })
 }
 
+/** The clock time of `instant` in `timeZone`, as "19:00" whatever the locale: for emails and promo codes. */
+export function clockOf(instant: Date, timeZone: string) {
+  return toWallClock(instant, timeZone).slice(-5)
+}
+
 /** `wallClock` (`YYYY-MM-DDTHH:mm`) as the form's date and time. */
 export function dateAndTime(wallClock: string): [date: string, time: string] {
   const at = wallClock.indexOf('T')
@@ -80,6 +85,19 @@ export function formatInZone(instant: Date, timeZone: string) {
 
 /** The day of `instant` in `timeZone`, as "Friday 7 May 2027", in the page's locale. */
 export function formatFullDay(instant: Date, timeZone: string) {
+  return dayInOrder(instant, timeZone, ['weekday', 'day', 'month', 'year'])
+}
+
+/** The day of `instant` in `timeZone`, as "7 May 2027", in the page's locale. */
+export function formatLongDate(instant: Date, timeZone: string) {
+  return dayInOrder(instant, timeZone, ['day', 'month', 'year'])
+}
+
+function dayInOrder(
+  instant: Date,
+  timeZone: string,
+  order: ('weekday' | 'day' | 'month' | 'year')[],
+) {
   const parts = new Intl.DateTimeFormat(getLocale(), {
     weekday: 'long',
     day: 'numeric',
@@ -87,9 +105,7 @@ export function formatFullDay(instant: Date, timeZone: string) {
     year: 'numeric',
     timeZone,
   }).formatToParts(instant)
-  return (['weekday', 'day', 'month', 'year'] as const)
-    .map((type) => parts.find((part) => part.type === type)?.value)
-    .join(' ')
+  return order.map((type) => parts.find((part) => part.type === type)?.value).join(' ')
 }
 
 /** How many midnights in `timeZone` are between `now` and `instant`: 0 today, 1 tomorrow. */

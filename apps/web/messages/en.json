@@ -431,8 +431,10 @@
   "registration_closed_error": "Registration for this Event is closed.",
   "registration_places_left": "{ticketType} has fewer tickets available than you requested ({remaining} left).",
   "registration_promo_code_invalid": "This code isn't valid.",
-  "registration_promo_code_ended": "This promo code has ended. Tickets are at the normal price.",
-  "registration_promo_code_not_started": "This promo code hasn't started yet. Tickets are at the normal price.",
+  "registration_promo_code_ended_error": "This promo code has ended. Tickets are at the normal price.",
+  "registration_promo_code_ended": "{code} has ended. Tickets are at the normal price.",
+  "registration_promo_code_starts": "{code} starts on {day} at {time}.",
+  "registration_promo_code_not_started_error": "This promo code hasn't started yet. Tickets are at the normal price.",
   "registration_promo_code_used_up_error": "This promo code has been used up. Tickets are at the normal price.",
   "registration_promo_code_used_up": "{code} has been used up. Tickets are at the normal price.",
   "registration_promo_code_left": [
@@ -445,6 +447,14 @@
       }
     }
   ],
+  "registration_promo_code_ask": "Have a promo code?",
+  "registration_promo_code_field": "Promo code",
+  "registration_promo_code_apply": "Apply",
+  "registration_promo_code_remove": "Remove",
+  "registration_promo_code_remove_label": "Remove {code}",
+  "registration_promo_code_added": "{code} was added.",
+  "registration_promo_code_applied": "{code} was added. Ticket prices changed.",
+  "registration_promo_code_removed": "{code} was removed. Tickets are at the normal price.",
   "registration_promo_code_free": "Free tickets",
   "registration_promo_code_free_only": "Free {ticketTypes} tickets",
   "registration_promo_code_off_only": "{discount} off {ticketTypes} tickets",

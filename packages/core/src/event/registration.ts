@@ -46,7 +46,12 @@ import {
 } from './order-input.ts'
 import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
 import { discountedPrice } from './promo-code-rules.ts'
-import { type PromoCodeIssue, promoCodeForOrder, promoCodeOfHeld } from './promo-code-sale.ts'
+import {
+  type PromoCodeIssue,
+  pageCode,
+  promoCodeForOrder,
+  promoCodeOfHeld,
+} from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { vatAmountCents } from './vat.ts'
@@ -77,10 +82,13 @@ export async function claimTickets(db: Db, personId: string, verifiedEmail: stri
   return changes
 }
 
-/** Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. */
-type Buyer = { id: string; email: string; needsInvoice: boolean }
+/**
+ * Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. `promoCode` is the
+ * one on their page: a new Order is sold with it, and leaving Checkout returns to it.
+ */
+type Buyer = { id: string; email: string; needsInvoice: boolean; promoCode: string | null }
 
-type NewOrder = { acceptedTermsUrl: string | null; additional: boolean; promoCode: string | null }
+type NewOrder = { acceptedTermsUrl: string | null; additional: boolean }
 
 /** A free Order completes at once. A paid Order holds all its places until Checkout finishes. */
 export function registerForEvent(
@@ -129,7 +137,7 @@ export async function startCheckoutAgain(
     payments,
     shortCode,
     held.tickets,
-    { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl, promoCode: null },
+    { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl },
     baseUrl,
     termsAgreement,
     held,
@@ -341,6 +349,7 @@ async function register(
       orderId,
       paymentId: payment.paymentId,
       accountId: payment.accountId,
+      promoCode: pageCode(buyer.promoCode) ?? applied.value?.code ?? null,
       items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }

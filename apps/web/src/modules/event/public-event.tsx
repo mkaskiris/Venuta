@@ -15,7 +15,12 @@ import { formatInZone, hasPassed, toWallClock } from '#/modules/event/wall-clock
 import { OrgLogo } from '#/modules/organization/org-logo'
 import { m } from '#/paraglide/messages'
 
-type PublicEventProps = { page: PublishedEventPage; preview?: boolean }
+type PublicEventProps = {
+  page: PublishedEventPage
+  /** The one in the page's URL, whether it works or not. */
+  promoCode?: string | undefined
+  preview?: boolean
+}
 
 /**
  * The public page of an Event, as `viewer` sees it. With `preview`, a signed-out visitor's view
@@ -26,7 +31,7 @@ export function PublicEvent(props: PublicEventProps) {
   return <EventPage key={props.page.event.shortCode} {...props} />
 }
 
-function EventPage({ page, preview = false }: PublicEventProps) {
+function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
   const { event, viewer } = page
   const { location } = event
   const onSale = event.ticketTypes.find((type) => !type.soldOut) ?? event.ticketTypes[0]
@@ -127,8 +132,12 @@ function EventPage({ page, preview = false }: PublicEventProps) {
                 <p className="max-w-[60ch] whitespace-pre-line">{event.description}</p>
               </section>
             ) : null}
-            <PublicSpeakers speakers={event.speakers} eventSlug={preview ? null : event.slug} />
-            <PublicAgenda event={event} linked={!preview} />
+            <PublicSpeakers
+              speakers={event.speakers}
+              eventSlug={preview ? null : event.slug}
+              promoCode={promoCode}
+            />
+            <PublicAgenda event={event} linked={!preview} promoCode={promoCode} />
           </div>
           <div className="mt-9 flex flex-wrap items-center justify-between gap-4 self-start border-t pt-5 lg:mt-0 lg:border-0 lg:pt-0">
             <div className="flex min-w-0 items-center gap-3">

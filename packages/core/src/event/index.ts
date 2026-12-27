@@ -29,6 +29,7 @@ export {
   turnPromoCode,
   updatePromoCode,
 } from './promo-code.ts'
+export type { ShownPromoCode } from './promo-code-sale.ts'
 export {
   type AnswerCounts,
   addPresetQuestion,

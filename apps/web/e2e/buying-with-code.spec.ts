@@ -1,9 +1,19 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { addPromoCode, register, signedInPerson, signInPage, summit } from './arrange'
+import { shortCodeOf } from '@venuta/core/rules'
+import {
+  addPromoCode,
+  addSpeaker,
+  arrangePendingCheckout,
+  endPromoCode,
+  register,
+  signedInPerson,
+  signInPage,
+  summit,
+} from './arrange'
 import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
-import { fitsViewport, settled } from './layout'
+import { fitsViewport, isOnOneLine, settled } from './layout'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -26,7 +36,18 @@ const row = (page: Page, name: string) =>
 const button = (page: Page, name: string | RegExp) => panel(page).getByRole('button', { name })
 const bar = (page: Page) => page.locator('[data-slot=ticket-bar]')
 
+const field = (page: Page) => panel(page).getByRole('textbox', { name: 'Promo code' })
+
+/** Opens the box and applies `code` with Enter. */
+async function typeCode(page: Page, code: string) {
+  await button(page, 'Have a promo code?').click()
+  await expect(field(page)).toBeFocused()
+  await field(page).fill(code)
+  await field(page).press('Enter')
+}
+
 const free = { kind: 'percentage', bp: 10_000 } as const
+const fifthOff = { kind: 'percentage', bp: 2000 } as const
 
 test('a visitor opens the link of a 100% code and registers without a payment page', async ({
   page,
@@ -80,6 +101,194 @@ test('a Buyer whose code ran out while choosing is told so, and sees the full pr
   await shot('code-used-up')
 })
 
+test('a visitor types a code in lower case, sees the old and new prices, and removes it again', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'NEWSLETTER20', discount: fifthOff })
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'Standard', 2)
+  await shot('box-closed')
+
+  await typeCode(page, 'newsletter')
+  await expect(page.getByRole('alert')).toHaveText("This code isn't valid.")
+  await expect(field(page)).toHaveAccessibleDescription("This code isn't valid.")
+  await expect(field(page)).toBeFocused()
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
+  await shot('not-valid')
+
+  await field(page).fill('newsletter20')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await button(page, 'Apply').click()
+  await expect(panel(page).getByText('NEWSLETTER20 · 20% off')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=NEWSLETTER20$`))
+  await expect(row(page, 'Standard')).toContainText('€28.00, was €35.00')
+  await expect(button(page, 'Continue · €56.00')).toBeVisible()
+  await expect(field(page)).toHaveCount(0)
+  await expect(button(page, 'Have a promo code?')).toHaveCount(0)
+  await expect(panel(page).getByRole('heading', { name: 'Tickets' })).toBeFocused()
+  await expect(
+    panel(page).getByText('NEWSLETTER20 was added. Ticket prices changed.'),
+  ).toBeAttached()
+  await shot('applied')
+
+  await button(page, 'Remove NEWSLETTER20').click()
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}$`))
+  await expect(row(page, 'Standard').locator('s')).toHaveCount(0)
+  await expect(button(page, 'Continue · €70.00')).toBeVisible()
+  await expect(panel(page).getByRole('heading', { name: 'Tickets' })).toBeFocused()
+  await expect(
+    panel(page).getByText('NEWSLETTER20 was removed. Tickets are at the normal price.'),
+  ).toBeAttached()
+  await expect(button(page, 'Have a promo code?')).toBeVisible()
+  await shot('removed')
+})
+
+test('a visitor opens the link of an ended code, is told so, and can still choose tickets at full price', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'EARLY', discount: fifthOff })
+  await endPromoCode(slug, 'EARLY')
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=early`)
+
+  await expect(
+    panel(page).getByText('EARLY has ended. Tickets are at the normal price.'),
+  ).toBeVisible()
+  await expect(button(page, 'Have a promo code?')).toHaveCount(0)
+  await chooseTickets(page, 'Standard', 1)
+  await expect(button(page, 'Pay €35.00')).toBeEnabled()
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await shot(`ended-${colorScheme}`)
+  }
+
+  // The ended code must not refuse an Order either.
+  await chooseTickets(page, 'Standard', 0)
+  await chooseTickets(page, 'General admission', 1)
+  await button(page, 'Register').click()
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
+})
+
+test('a code that has not started says when it does, and typing another one replaces it', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request)
+  await addPromoCode(owner, org, slug, {
+    code: 'LASTCALL',
+    discount: fifthOff,
+    startsAt: '2098-01-18T09:00',
+  })
+  await addPromoCode(owner, org, slug, { code: 'EARLY', discount: fifthOff })
+  await addPromoCode(owner, org, slug, { code: 'MARIA' })
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  const starts = 'LASTCALL starts on 18 January 2098 at 09:00.'
+  await gotoHydrated(page, `/events/${slug}?code=LASTCALL`)
+  await expect(panel(page).getByText(starts)).toBeVisible()
+  await shot('not-started')
+
+  await typeCode(page, 'maria')
+  await expect(panel(page).getByText('MARIA was added.', { exact: true })).toHaveCount(2)
+  await expect(page).toHaveURL(/\?code=MARIA$/)
+  await expect(panel(page).getByText(starts)).toHaveCount(0)
+  await expect(row(page, 'Standard').locator('s')).toHaveCount(0)
+  await shot('without-a-discount')
+
+  await field(page).fill('lastcall')
+  await button(page, 'Apply').click()
+  await expect(page.getByRole('alert')).toHaveText(starts)
+  await expect(page).toHaveURL(/\?code=MARIA$/)
+
+  await field(page).fill('early')
+  await button(page, 'Apply').click()
+  await expect(panel(page).getByText('EARLY · 20% off')).toBeVisible()
+  await expect(page).toHaveURL(/\?code=EARLY$/)
+})
+
+test("a code for one Ticket Type leaves the others at full price, and stays applied through a Speaker's page", async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request)
+  const types = await owner.rpc<{ id: string; name: string }[]>('event/ticketTypes', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+  })
+  await addPromoCode(owner, org, slug, {
+    code: 'SPEAKER',
+    discount: free,
+    ticketTypeIds: types.filter(({ name }) => name === 'Standard').map(({ id }) => id),
+  })
+  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=SPEAKER`)
+
+  const applied = panel(page).getByText('SPEAKER · Free Standard tickets')
+  await expect(applied).toBeVisible()
+  await expect(row(page, 'Standard')).toContainText('Free, was €35.00')
+  await expect(row(page, 'Gold')).toContainText('€60.00')
+  await expect(row(page, 'Gold').locator('s')).toHaveCount(0)
+  await shot('one-ticket-type')
+
+  await page.getByRole('link', { name: 'Grace Hopper' }).click()
+  await expect(page).toHaveURL(/\/speakers\/[^/]+\?code=SPEAKER$/)
+  // Loaded afresh, as from a shared link.
+  await gotoHydrated(page, page.url())
+  await page.getByRole('main').getByRole('link', { name: 'Tech Summit' }).click()
+  await expect(applied).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=SPEAKER$`))
+  await settled(page)
+  await applied.scrollIntoViewIfNeeded()
+  await shot('back-from-the-speaker')
+})
+
+test('a Buyer who needs more places than a code has left removes it and goes on at full price', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'GUEST', discount: free, maxTickets: 1 })
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=GUEST`)
+  await chooseTickets(page, 'Standard', 2)
+
+  await button(page, 'Register').click()
+  await expect(page.getByRole('alert')).toHaveText('Only 1 ticket is left on GUEST.')
+  await shot('too-few-places')
+
+  await button(page, 'Remove GUEST').click()
+  await expect(button(page, 'Pay €70.00')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a Buyer back from an unpaid Checkout still sees the working code, and can remove it', async ({
+  page,
+  request,
+}) => {
+  const slug = await eventWithCode(request, { code: 'EARLY', discount: fifthOff })
+  await arrangePendingCheckout(await signInPage(page, 'Ada King'), slug, 2800)
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=EARLY`)
+
+  await expect(panel(page).getByText('Payment pending').first()).toBeVisible()
+  await expect(panel(page).getByText('EARLY · 20% off')).toBeVisible()
+  await expect(row(page, 'Standard')).toContainText('€28.00, was €35.00')
+  await shot('unpaid-checkout')
+
+  await button(page, 'Remove EARLY').click()
+  await expect(row(page, 'Standard').locator('s')).toHaveCount(0)
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
@@ -119,5 +328,28 @@ test.describe('on a phone', () => {
     await fitsViewport(page)
     await settled(page)
     await shot('sheet')
+  })
+
+  test('a code is typed and removed in the sheet, which stays open', async ({ page, request }) => {
+    const code = 'L'.repeat(40)
+    const slug = await eventWithCode(request, { code, discount: fifthOff })
+    const shot = screenshots(page)
+    await gotoHydrated(page, `/events/${slug}`)
+    await bar(page).getByRole('button', { name: 'Get ticket' }).click()
+    await typeCode(page, 'nope!')
+    await expect(page.getByRole('alert')).toHaveText("This code isn't valid.")
+    await fitsViewport(page)
+    await isOnOneLine(button(page, 'Apply'))
+    await shot('box')
+
+    await field(page).fill(code.toLowerCase())
+    await field(page).press('Enter')
+    await expect(panel(page).getByText(`${code} · 20% off`)).toBeVisible()
+    await expect(row(page, 'Standard')).toContainText('€28.00')
+    await fitsViewport(page)
+    await shot('applied')
+
+    await button(page, `Remove ${code}`).click()
+    await expect(button(page, 'Have a promo code?')).toBeVisible()
   })
 })

@@ -47,6 +47,7 @@ export {
   promoCodeEdit,
   promoCodeInput,
   promoCodeLimits,
+  promoCodeText,
 } from './event/promo-code-input.ts'
 export { type Discount, discountedPrice, type PromoCodeState } from './event/promo-code-rules.ts'
 export {
