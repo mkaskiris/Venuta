@@ -75,7 +75,7 @@ export async function findHeldOf(
         eq(payment.status, 'pending'),
       ),
     )
-    .orderBy(isNull(registration.personId), registration.ticketTypeId, registration.id)
+    .orderBy(registration.id)
   const first = rows[0]
   if (!first) return undefined
   const held = rows.filter((row) => row.orderId === first.orderId)

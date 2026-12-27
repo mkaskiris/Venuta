@@ -215,6 +215,9 @@ async function register(
         return fail('EVENT_CONFLICT')
     } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
+    const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
+    // Ascending, which is how an Order's tickets are listed and numbered.
+    const ids = Array.from({ length: total }, () => crypto.randomUUID()).sort()
     const lines = []
     for (const {
       ticketTypeId,
@@ -233,11 +236,9 @@ async function register(
           remaining: type.capacity - type.registeredCount,
         } as const
       }
-      // Ascending, so tickets of one Ticket Type are listed in the order they were bought.
-      const ids = Array.from({ length: quantity }, () => crypto.randomUUID()).sort()
       lines.push({
         ...type,
-        registrations: ids.map((id, index) => {
+        registrations: ids.splice(0, quantity).map((id, index) => {
           const details = named ? attendees?.[index] : undefined
           const first = !buyer.additional && lines.length === 0 && index === 0
           return {

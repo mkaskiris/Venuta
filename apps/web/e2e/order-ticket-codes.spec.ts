@@ -1,10 +1,28 @@
 import { shortCodeOf } from '@venuta/core'
-import { createEvent, createOrg, newEmail, publishEvent, register, signedInPerson } from './arrange'
+import {
+  type ApiPerson,
+  createEvent,
+  createOrg,
+  newEmail,
+  publishEvent,
+  register,
+  signedInPerson,
+} from './arrange'
 import { expect, test } from './fixtures'
 import { emailTo, mailpitUrl, partOf } from './mailpit'
 import { showPdf } from './pdf'
 import { scan } from './scan'
 import { screenshots } from './shots'
+
+/** The check-in tokens of the Buyer's tickets, in the order My tickets lists them. */
+async function tokensOnMyTickets(buyer: ApiPerson, slug: string) {
+  const code = shortCodeOf(slug)
+  const { tickets } = await buyer.rpc<{ tickets: { id: string }[] }>('event/getTickets', { code })
+  const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
+    code,
+  })
+  return tickets.map(({ id }) => codes.find((item) => item.id === id)?.checkInToken)
+}
 
 test('the Buyer and their guest can each scan their own ticket in Mailpit without signing in', async ({
   page,
@@ -69,9 +87,7 @@ test('the Buyer can scan a separate code for every unnamed seat in one confirmat
   const slug = await createEvent(buyer, org, { title: 'Tech Summit' })
   await publishEvent(buyer, org, slug)
   await register(buyer, slug, 3)
-  const codes = await buyer.rpc<{ id: string; checkInToken: string }[]>('event/ticketCodes', {
-    code: shortCodeOf(slug),
-  })
+  const tokens = await tokensOnMyTickets(buyer, slug)
   const email = await emailTo(buyer.email, "You're going to Tech Summit")
   expect(email.Inline.map((part) => part.ContentType)).toEqual([
     'image/png',
@@ -84,25 +100,21 @@ test('the Buyer can scan a separate code for every unnamed seat in one confirmat
     'Ticket 3 - General admission.pdf',
   ])
   await page.goto(`${mailpitUrl}/view/${email.ID}.html`)
-  const remaining = new Set(codes.map((item) => item.checkInToken))
-  const scanned: string[] = []
   for (const [index, holder] of ['Your ticket', 'Unnamed', 'Unnamed'].entries()) {
     const token = await scan(
       page.getByAltText(`QR code for ticket ${index + 1}: General admission, ${holder}`, {
         exact: true,
       }),
     )
-    expect(remaining.delete(token)).toBe(true)
-    scanned.push(token)
+    expect(token).toBe(tokens[index])
   }
-  expect(remaining.size).toBe(0)
+  expect(new Set(tokens).size).toBe(3)
   const shot = screenshots(page, { fullPage: true })
   await shot('group-confirmation')
   for (const [index, part] of email.Attachments.slice(1).entries()) {
     expect(part.ContentType).toBe('application/pdf')
     const pdf = await showPdf(page, await partOf(email, part))
-    // The same code as beside this ticket's number in the email.
-    expect(await scan(pdf)).toBe(scanned[index + 1])
+    expect(await scan(pdf)).toBe(tokens[index + 1])
   }
 })
 
@@ -122,16 +134,12 @@ test('the PDF of an unnamed ticket shows it in its look, with Greek in full', as
   await publishEvent(owner, org, slug)
   const buyer = await signedInPerson(request, 'Ελένη Μάρκου')
   await register(buyer, slug, 10)
-  const codes = await buyer.rpc<{ checkInToken: string }[]>('event/ticketCodes', {
-    code: shortCodeOf(slug),
-  })
-
   const email = await emailTo(buyer.email)
   const files = email.Attachments.filter((part) => part.ContentType === 'application/pdf')
   expect(files).toHaveLength(9)
   const fourth = files.find((part) => part.FileName === 'Ticket 4 - General admission.pdf')
   if (!fourth) throw new Error('No PDF of ticket 4')
   const pdf = await showPdf(page, await partOf(email, fourth))
-  expect(codes.map((item) => item.checkInToken)).toContain(await scan(pdf))
+  expect(await scan(pdf)).toBe((await tokensOnMyTickets(buyer, slug))[3])
   await screenshots(page)('ticket-pdf')
 })

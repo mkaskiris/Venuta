@@ -726,12 +726,11 @@ const ticketFields = {
 const claimedBy = (personId: string): SQL<boolean> =>
   sql<boolean>`coalesce(${registration.personId} = ${personId}, false)`
 
-/** One order wherever an Order's tickets are listed, so "Ticket 4" is the same one everywhere. */
-const ticketOrder = (personId: string): SQL[] => [
-  desc(claimedBy(personId)),
-  asc(ticketType.name),
-  asc(registration.id),
-]
+/**
+ * `register` gives an Order's tickets ascending ids in the order they were bought. Unlike a name
+ * or a claim, an id never changes, so the ticket emailed as "Ticket 4" stays the fourth.
+ */
+const asBought: SQL = asc(registration.id)
 
 const orderTicketFields = {
   id: registration.id,
@@ -741,7 +740,7 @@ const orderTicketFields = {
   look: ticketType.look,
 } as const
 
-/** The active tickets of `buyerId`'s Order, in the order My tickets lists them. */
+/** The active tickets of `buyerId`'s Order, as they were bought. */
 export function listOfOrder(
   tx: EventTx,
   of: LockedEvent,
@@ -759,7 +758,7 @@ export function listOfOrder(
         eq(registration.status, 'active'),
       ),
     )
-    .orderBy(...ticketOrder(buyerId))
+    .orderBy(asBought)
 }
 
 /**
@@ -819,7 +818,7 @@ export async function listVisibleTickets(
       ),
     )
     .where(and(eq(event.shortCode, shortCode), or(bought, claimed), eq(order.status, 'completed')))
-    .orderBy(asc(order.createdAt), asc(order.id), ...ticketOrder(personId))
+    .orderBy(asc(order.createdAt), asc(order.id), asBought)
   return rows.map(({ held, attendeeEmail, version, ...ticket }) => ({
     ...ticket,
     details: held ? { version, email: attendeeEmail } : null,

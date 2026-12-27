@@ -100,12 +100,12 @@ describe('ticket codes in Order emails', () => {
 
     const [confirmation] = mailer.sent
     expect(await pdfsIn(confirmation)).toEqual([
-      'Ticket 2 - General admission.pdf',
-      'Ticket 3 - VIP.pdf',
+      'Ticket 2 - VIP.pdf',
+      'Ticket 3 - General admission.pdf',
     ])
     expect(confirmation?.inlineImages).toHaveLength(3)
     const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
-    expect(tickets.map((ticket) => ticket.ticketType)).toEqual(['VIP', 'General admission', 'VIP'])
+    expect(tickets.map((ticket) => ticket.ticketType)).toEqual(['VIP', 'VIP', 'General admission'])
     expect(mailer.sent).toHaveLength(1)
   })
 
@@ -125,7 +125,7 @@ describe('ticket codes in Order emails', () => {
     ])
   })
 
-  it('lists a paid Order’s tickets as My tickets does, with a PDF of each unnamed one', async () => {
+  it('numbers a paid Order’s tickets as My tickets does, also once a Ticket Type is renamed', async () => {
     const org = await orgWithPaidTicketType()
     const buyer = await signedInPerson('Ada')
     const { checkoutId } = await buy(buyer, org, {
@@ -145,11 +145,29 @@ describe('ticket codes in Order emails', () => {
     if (!registered) throw new Error('No completed Order')
     await sendOrderEmails({ ...buyer, db: buyer.getDb(), mailer }, 'Registration email', registered)
 
+    const types = await call(
+      event.ticketTypes,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    const vip = types.find(({ id }) => id === org.paidTicketTypeId)
+    if (!vip) throw new Error('No Ticket Type')
+    await call(
+      event.updateTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketTypeId: vip.id,
+        version: vip.version,
+        ticketType: { ...vip, name: 'Zone A' },
+      },
+      { context: org.owner },
+    )
     const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
     expect(registered.tickets.map(({ id }) => id)).toEqual(tickets.map(({ id }) => id))
     expect(await pdfsIn(mailer.sent[0])).toEqual([
-      ...[2, 3, 4, 5].map((number) => `Ticket ${number} - General admission.pdf`),
-      ...[6, 7, 8].map((number) => `Ticket ${number} - VIP.pdf`),
+      ...[2, 3, 4].map((number) => `Ticket ${number} - VIP.pdf`),
+      ...[5, 6, 7, 8].map((number) => `Ticket ${number} - General admission.pdf`),
     ])
   })
 
