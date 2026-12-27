@@ -149,7 +149,6 @@ function OrderFacts({
   details: TicketsPage
   ended: boolean
 }) {
-  // One ticket of each Order the viewer placed, first placed first.
   const orders = tickets.filter(
     ({ orderId }, index) => orderId && tickets[index - 1]?.orderId !== orderId,
   )

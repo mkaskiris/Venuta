@@ -734,10 +734,7 @@ const claimedBy = (personId: string): SQL<boolean> =>
  */
 const asBought: SQL = asc(registration.id)
 
-/**
- * A ticket's `number` in its Order, and its Order's among the Buyer's completed ones for the Event.
- * Cancelled tickets count too, so the numbers on a PDF that was sent never change.
- */
+/** Cancelled tickets count too, so the numbers on a PDF that was sent never change. */
 const numberFields: { number: SQL<number>; orderNumber: SQL<number> } = (() => {
   const upTo = alias(registration, 'up_to')
   const earlier = alias(order, 'earlier')

@@ -244,7 +244,6 @@ export async function namedTicketEmail({
   baseUrl: string
   /** `claimed` once its holder signed in, which they may do while its Order is being paid. */
   ticket: ShownTicket & {
-    /** Left out where the reader has nothing to tell it apart from. */
     number?: number
     token: string | null
     claimed: boolean
@@ -422,7 +421,6 @@ export async function eventUpdatedEmail({
   const { title, location } = event
   const changedTo = <Where extends 'place' | 'link'>(where: Where) =>
     !locationBefore ? 'time' : timesBefore ? (`time_and_${where}` as const) : where
-  // A new link for an Event that stays online isn't a new place.
   const changed = changedTo(
     locationBefore?.kind === 'online' && location.kind === 'online' ? 'link' : 'place',
   )
