@@ -34,9 +34,9 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cityOf } from '#/lib/time-zones'
 import {
   cacheAddedPromoCode,
-  cacheChangedPromoCode,
+  cachePromoCodes,
   type Event,
-  promoCodesQuery,
+  reloadPromoCode,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
@@ -91,7 +91,9 @@ export function PromoCodeDialog({
   const update = useMutation(
     orpc.event.updatePromoCode.mutationOptions({
       onSuccess: (saved) => {
-        cacheChangedPromoCode(queryClient, orgSlug, code, saved)
+        cachePromoCodes(queryClient, orgSlug, code, (cached) =>
+          cached.map((each) => (each.id === saved.id ? saved : each)),
+        )
         show(false)
       },
       onError,
@@ -106,14 +108,8 @@ export function PromoCodeDialog({
         : null
   // Held here, not in the alert, so the dialog can't close while it runs.
   const reload = useMutation({
-    mutationFn: async () => {
-      const [{ pages }] = await Promise.all([
-        queryClient.fetchInfiniteQuery({ ...promoCodesQuery(orgSlug, code), staleTime: 0 }),
-        // The code may be limited to one added since.
-        queryClient.fetchQuery({ ...ticketTypesQuery(orgSlug, code), staleTime: 0 }),
-      ])
-      return pages.flatMap(({ items }) => items).find(({ id }) => id === loaded.promoCode?.id)
-    },
+    mutationFn: async () =>
+      loaded.promoCode && reloadPromoCode(queryClient, orgSlug, code, loaded.promoCode.id),
     onSuccess: (latest) => {
       update.reset()
       if (latest) setLoaded({ promoCode: latest, loads: loaded.loads + 1 })
@@ -189,6 +185,9 @@ const blankValues = {
 
 type PromoCodeValues = typeof blankValues
 
+/** Its price is unknown while only the promo code names it. */
+type CoveredTicketType = Pick<TicketType, 'id' | 'name'> & Partial<Pick<TicketType, 'priceCents'>>
+
 /** The form for `promoCode`, its times as wall-clock times in `timeZone`. */
 function valuesOf(promoCode: PromoCode, timeZone: string): PromoCodeValues {
   const { code, discount, ticketTypes, maxTickets, startsAt, endsAt } = promoCode
@@ -231,9 +230,9 @@ const wallClockOf = (date: string, time: string) =>
  */
 function toInput(
   values: PromoCodeValues,
-  ticketTypes: TicketType[],
+  ticketTypes: CoveredTicketType[],
   timeZone: string,
-  limitedTo: PromoCode['ticketTypes'] = [],
+  limitedTo: CoveredTicketType[],
 ) {
   const { ticked, maxTickets } = values
   const ids = ticketTypes.map(({ id }) => id)
@@ -297,9 +296,15 @@ function PromoCodeForm({
   alert: ReactNode
   onSave: (input: PromoCodeFormInput) => void
 }) {
-  const { data: ticketTypes } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
+  const { data: listed } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
+  const limitedTo = promoCode?.ticketTypes ?? []
+  // The code can be read after the list, and name one added since: saving mustn't drop it unseen.
+  const ticketTypes = [
+    ...listed,
+    ...limitedTo.filter(({ id }) => !listed.some((each) => each.id === id)),
+  ]
   const inputOf = (values: PromoCodeValues) =>
-    toInput(values, ticketTypes, event.timeZone, promoCode?.ticketTypes)
+    toInput(values, ticketTypes, event.timeZone, limitedTo)
   const isFixed = promoCode?.hasRegistrations ?? false
   const form = useForm({
     defaultValues: promoCode ? valuesOf(promoCode, event.timeZone) : blankValues,
@@ -384,7 +389,7 @@ function PromoCodeForm({
                   ticketTypes={ticketTypes}
                   ticked={field.state.value}
                   priceOf={({ priceCents }, covered) => {
-                    if (priceCents === 0) return null
+                    if (!priceCents) return null
                     const before = priceLabel(priceCents, event.currency)
                     if (!covered || !discount) return before
                     const after = priceLabel(discountedPrice(priceCents, discount), event.currency)
@@ -485,9 +490,9 @@ function TicketTypesField({
 }: {
   name: string
   error: string | null
-  ticketTypes: TicketType[]
+  ticketTypes: CoveredTicketType[]
   ticked: string[] | null
-  priceOf: (ticketType: TicketType, covered: boolean) => string | null
+  priceOf: (ticketType: CoveredTicketType, covered: boolean) => string | null
   onChange: (ticked: string[]) => void
 }) {
   const errorId = `${name}-error`

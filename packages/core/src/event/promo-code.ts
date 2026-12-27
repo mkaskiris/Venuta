@@ -140,21 +140,26 @@ export function turnPromoCode(
 }
 
 /**
- * Deletes the promo code `id` of the Org's Event with `shortCode`, if no Registration ever carried
- * it, or returns undefined when the Event has no such code. Callers check the Member may.
+ * Deletes the promo code `id` of the Org's Event with `shortCode`, if it is still at `version`
+ * and no Registration ever carried it, or returns undefined when the Event has no such code.
+ * Callers check the Member may.
  */
 export function deletePromoCode(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
-): Promise<Result<null, 'PROMO_CODE_HAS_REGISTRATIONS' | EventClosed> | undefined> {
+  version: number,
+): Promise<
+  Result<null, 'PROMO_CODE_CONFLICT' | 'PROMO_CODE_HAS_REGISTRATIONS' | EventClosed> | undefined
+> {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
     const stored = await promoCodes.findOnEvent(tx, event, { id })
     if (!stored) return undefined
+    if (stored.version !== version) return fail('PROMO_CODE_CONFLICT')
     if (stored.hasRegistrations) return fail('PROMO_CODE_HAS_REGISTRATIONS')
     await promoCodes.remove(tx, event, id)
     return ok(null)

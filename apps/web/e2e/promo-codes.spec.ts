@@ -259,6 +259,62 @@ test('an owner whose copy is outdated reloads it before saving, and it stays lim
   await shot('saved')
 })
 
+test('an owner whose page is behind sees the new text before deleting a code, and keeps its new ticket type', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Pricing in a Downturn' })
+  const at = { orgSlug: org.slug, code: shortCodeOf(slug) }
+  await addPromoCode(owner, org, slug, { code: 'OLD' })
+  const { items } = await owner.rpc<{ items: { id: string; version: number }[] }>(
+    'event/promoCodes',
+    at,
+  )
+  const confirm = page.getByRole('alertdialog')
+  const form = editor(page, 'NEW')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/promo-codes`)
+  await expect(codes(page)).toHaveText([/^OLD/])
+  await addTicketType(owner, org, slug, { name: 'Club', priceCents: 0, vatRateBp: 0 })
+  const types = await owner.rpc<{ id: string }[]>('event/ticketTypes', at)
+  await owner.rpc('event/updatePromoCode', {
+    ...at,
+    promoCodeId: items[0]?.id,
+    version: items[0]?.version,
+    promoCode: {
+      code: 'NEW',
+      discount: null,
+      ticketTypeIds: types.map(({ id }) => id),
+      maxTickets: null,
+      startsAt: null,
+      endsAt: null,
+      timeZone: 'Europe/Athens',
+    },
+  })
+
+  await choose(page, 'OLD', 'Delete')
+  await confirm.getByRole('button', { name: 'Delete' }).click()
+  await expect(confirm.getByRole('alert')).toContainText('This promo code changed')
+  await shot('delete-refused')
+  await confirm.getByRole('button', { name: 'Reload' }).click()
+  await expect(confirm).toHaveAccessibleName('Delete NEW?')
+  await expect(confirm.getByRole('alert')).toHaveCount(0)
+  await confirm.getByRole('button', { name: 'Keep it' }).click()
+
+  // The page read its ticket types before Club was added.
+  await edit(page, 'NEW').click()
+  await expect(form.getByRole('checkbox', { name: 'Club' })).toBeChecked()
+  await form.getByLabel('Number of tickets').fill('5')
+  await form.getByRole('button', { name: 'Save code' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(codes(page)).toHaveText([
+    /^NEWWorkingNo discount · General admission and Club only · up to 5 tickets/,
+  ])
+  await shot('still-limited-to-both')
+})
+
 test('an owner deletes a ticket type only once the code limited to it is gone', async ({
   page,
 }) => {
@@ -296,6 +352,7 @@ test('an owner deletes a ticket type only once the code limited to it is gone', 
   await confirm.getByRole('button', { name: 'Delete' }).click()
   await expect(confirm).toHaveCount(0)
   await expect(menuOf(page, 'Supporter')).toHaveCount(0)
+  await shot('ticket-type-deleted')
 })
 
 test('staff see the codes and copy a link, but cannot add one', async ({ page, request }) => {

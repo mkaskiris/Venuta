@@ -38,10 +38,14 @@ function turn(context: ORPCContext, org: PublishedOrg, promoCodeId: string, on: 
   )
 }
 
-function remove(context: ORPCContext, org: PublishedOrg, promoCodeId: string) {
+function remove(
+  context: ORPCContext,
+  org: PublishedOrg,
+  { id, version }: { id: string; version: number },
+) {
   return call(
     event.deletePromoCode,
-    { orgSlug: org.slug, code: org.code, promoCodeId },
+    { orgSlug: org.slug, code: org.code, promoCodeId: id, version },
     { context },
   )
 }
@@ -435,16 +439,28 @@ describe('event.turnPromoCode', () => {
 describe('event.deletePromoCode', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const org = await orgWithPublishedEvent()
-    const { id } = await addPromoCode(org.owner, org, {
+    const added = await addPromoCode(org.owner, org, {
       code: 'MARIA',
       ticketTypeIds: [org.ticketTypeId],
     })
 
-    const removed = remove(await contextOf(caller, org), org, id)
+    const removed = remove(await contextOf(caller, org), org, added)
 
     if (refusal) await expect(removed).rejects.toMatchObject({ code: refusal })
     else await expect(removed).resolves.toBeUndefined()
     expect(await list(org.owner, org)).toHaveLength(refusal ? 1 : 0)
+  })
+
+  it('refuses a code edited since the copy that was confirmed', async () => {
+    const org = await orgWithPublishedEvent()
+    const added = await addPromoCode(org.owner, org, { code: 'OLD' })
+    await updatePromoCode(org.owner, org, added, { code: 'NEW' })
+
+    await expect(remove(org.owner, org, added)).rejects.toMatchObject({
+      code: 'PROMO_CODE_CONFLICT',
+      defined: true,
+    })
+    expect(await list(org.owner, org)).toMatchObject([{ code: 'NEW' }])
   })
 
   it.each([
@@ -453,7 +469,7 @@ describe('event.deletePromoCode', () => {
     'cancelled',
   ] as const)('refuses a code with a %s Registration', async (status) => {
     const org = await orgWithPublishedEvent()
-    const { id } = await addPromoCode(org.owner, org, { code: 'MARIA' })
+    const added = await addPromoCode(org.owner, org, { code: 'MARIA' })
     const person = await registerWith(org, 'MARIA')
     if (status === 'pending') {
       await org.owner
@@ -464,7 +480,7 @@ describe('event.deletePromoCode', () => {
     }
     if (status === 'cancelled') await cancelOwnTicket(person, org.code)
 
-    await expect(remove(org.owner, org, id)).rejects.toMatchObject({
+    await expect(remove(org.owner, org, added)).rejects.toMatchObject({
       code: 'PROMO_CODE_HAS_REGISTRATIONS',
       defined: true,
     })
@@ -477,7 +493,7 @@ describe('changing a promo code', () => {
   const changes = (org: PublishedOrg, promoCode: { id: string; version: number }) => [
     () => updatePromoCode(org.owner, org, promoCode, { code: 'MARIO' }),
     () => turn(org.owner, org, promoCode.id, false),
-    () => remove(org.owner, org, promoCode.id),
+    () => remove(org.owner, org, promoCode),
   ]
 
   it.each(closings)('is refused with %s once the Event takes no edits', async (code, close) => {
@@ -528,7 +544,7 @@ describe('deleting a Ticket Type that promo codes are limited to', () => {
       ...refusal,
       message: 'The promo code PRESS is limited to this ticket type. Edit or delete it first.',
     })
-    await remove(org.owner, org, second.id)
+    await remove(org.owner, org, second)
 
     await expect(removeTicketType(org, vip.id)).resolves.toBeUndefined()
   })

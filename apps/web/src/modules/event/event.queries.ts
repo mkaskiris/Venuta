@@ -57,12 +57,12 @@ export function promoCodesQuery(orgSlug: string, code: string) {
   })
 }
 
-/** Caches a saved promo code in its place, and marks what visitors see of it stale. */
-export function cacheChangedPromoCode(
+/** Caches the Event's promo codes after a change to one, and marks what visitors see of it stale. */
+export function cachePromoCodes(
   queryClient: QueryClient,
   orgSlug: string,
   code: string,
-  saved: PromoCode,
+  update: (promoCodes: PromoCode[]) => PromoCode[],
 ) {
   const { queryKey } = promoCodesQuery(orgSlug, code)
   queryClient.setQueryData(
@@ -70,38 +70,26 @@ export function cacheChangedPromoCode(
     (cached) =>
       cached && {
         ...cached,
-        pages: cached.pages.map((page) => ({
-          ...page,
-          items: page.items.map((each) => (each.id === saved.id ? saved : each)),
-        })),
+        pages: cached.pages.map((page) => ({ ...page, items: update(page.items) })),
       },
   )
-  restartFetch(queryClient, queryKey)
+  // Read again whole: the next page may start after one just deleted.
+  void queryClient.invalidateQueries({ queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
 }
 
-/** Takes a deleted promo code out of the cache, and marks what visitors see of it stale. */
-export function uncachePromoCode(
+/** The latest promo code `promoCodeId`, read with its whole list, or undefined once deleted. */
+export async function reloadPromoCode(
   queryClient: QueryClient,
   orgSlug: string,
   code: string,
   promoCodeId: string,
 ) {
-  const { queryKey } = promoCodesQuery(orgSlug, code)
-  queryClient.setQueryData(
-    queryKey,
-    (cached) =>
-      cached && {
-        ...cached,
-        pages: cached.pages.map((page) => ({
-          ...page,
-          items: page.items.filter(({ id }) => id !== promoCodeId),
-        })),
-      },
-  )
-  // Read again whole: the next page may start after the one deleted.
-  void queryClient.invalidateQueries({ queryKey })
-  void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
+  const { pages } = await queryClient.fetchInfiniteQuery({
+    ...promoCodesQuery(orgSlug, code),
+    staleTime: 0,
+  })
+  return pages.flatMap(({ items }) => items).find(({ id }) => id === promoCodeId)
 }
 
 /** Caches a promo code just added to the Event, on top and once: a refetch may have brought it already. */

@@ -5,6 +5,7 @@ import { Check, CircleCheck, CircleOff, Link, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { CardLoadMore } from '#/components/load-more'
+import { ReloadAlert } from '#/components/reload-alert'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -19,13 +20,13 @@ import {
 } from '#/components/ui/card'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { StatusText } from '#/components/ui/status-text'
-import { errorMessage } from '#/lib/orpc-errors'
+import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
 import {
-  cacheChangedPromoCode,
+  cachePromoCodes,
   type Event,
   promoCodesQuery,
-  uncachePromoCode,
+  reloadPromoCode,
 } from '#/modules/event/event.queries'
 import { discountText } from '#/modules/event/price'
 import { PromoCodeDialog } from '#/modules/event/promo-code-form'
@@ -132,7 +133,10 @@ function PromoCodeItem({
   const queryClient = useQueryClient()
   const turn = useMutation(
     orpc.event.turnPromoCode.mutationOptions({
-      onSuccess: (saved) => cacheChangedPromoCode(queryClient, orgSlug, event.shortCode, saved),
+      onSuccess: (saved) =>
+        cachePromoCodes(queryClient, orgSlug, event.shortCode, (cached) =>
+          cached.map((each) => (each.id === saved.id ? saved : each)),
+        ),
     }),
   )
   return (
@@ -203,6 +207,13 @@ function PromoCodeMenu({
 }) {
   const queryClient = useQueryClient()
   const remove = useMutation(orpc.event.deletePromoCode.mutationOptions())
+  // The copy the person confirms. A background refetch mustn't have them delete a newer one unseen.
+  const [loaded, setLoaded] = useState(promoCode)
+  const outdated = isCode(remove.error, 'PROMO_CODE_CONFLICT')
+    ? m.promo_codes_conflict()
+    : isCode(remove.error, 'NOT_FOUND')
+      ? m.promo_codes_gone()
+      : null
   const [confirming, setConfirming] = useState(false)
   const isOff = promoCode.state === 'off'
 
@@ -219,7 +230,13 @@ function PromoCodeMenu({
           {isOff ? m.promo_codes_turn_on() : m.promo_codes_turn_off()}
         </MenuItem>
         {promoCode.hasRegistrations ? null : (
-          <MenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+          <MenuItem
+            variant="destructive"
+            onSelect={() => {
+              setLoaded(promoCode)
+              setConfirming(true)
+            }}
+          >
             <Trash2 aria-hidden />
             {m.promo_codes_delete()}
           </MenuItem>
@@ -228,18 +245,42 @@ function PromoCodeMenu({
       <ConfirmCancelDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={m.promo_codes_delete_title({ code: promoCode.code })}
+        title={m.promo_codes_delete_title({ code: loaded.code })}
         description={[m.promo_codes_delete_description()]}
         keepLabel={m.promo_codes_delete_keep()}
         confirmLabel={m.promo_codes_delete()}
         pendingLabel={m.promo_codes_deleting()}
         mutation={remove}
+        alert={
+          outdated ? (
+            <ReloadAlert
+              message={outdated}
+              onReload={async () => {
+                const latest = await reloadPromoCode(
+                  queryClient,
+                  orgSlug,
+                  event.shortCode,
+                  loaded.id,
+                )
+                if (latest) setLoaded(latest)
+                remove.reset()
+              }}
+            />
+          ) : null
+        }
         onConfirm={(close) =>
           remove.mutate(
-            { orgSlug, code: event.shortCode, promoCodeId: promoCode.id },
+            {
+              orgSlug,
+              code: event.shortCode,
+              promoCodeId: loaded.id,
+              version: loaded.version,
+            },
             {
               onSuccess: () => {
-                uncachePromoCode(queryClient, orgSlug, event.shortCode, promoCode.id)
+                cachePromoCodes(queryClient, orgSlug, event.shortCode, (cached) =>
+                  cached.filter(({ id }) => id !== loaded.id),
+                )
                 close()
               },
             },

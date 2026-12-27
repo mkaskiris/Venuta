@@ -868,12 +868,24 @@ export const event = {
     }),
 
   /** Deletes the promo code `promoCodeId` of the Org's Event with short code `code`. */
-  deletePromoCode: orgScopedWith({ code, promoCodeId })
-    .errors(errorsFor('PROMO_CODE_HAS_REGISTRATIONS', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+  deletePromoCode: orgScopedWith({ code, promoCodeId, version })
+    .errors(
+      errorsFor(
+        'PROMO_CODE_CONFLICT',
+        'PROMO_CODE_HAS_REGISTRATIONS',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
+    )
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const { org, getDb } = context
-      const result = await deletePromoCode(getDb(), org.id, input.code, input.promoCodeId)
+      const result = await deletePromoCode(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.promoCodeId,
+        input.version,
+      )
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
     }),
