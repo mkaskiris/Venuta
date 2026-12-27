@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { instantOf, toInstant, wallClockPattern } from '#/modules/event/wall-clock'
 
 /** A wall-clock time that exists on the calendar (no 30 February). */
-const wallClock = z
+export const wallClock = z
   .string()
   .regex(wallClockPattern)
   // The calendar check doesn't depend on the zone.

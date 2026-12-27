@@ -71,6 +71,8 @@ export const businessErrors = {
   QUESTIONS_CHANGED: { status: 409, message: m.questions_changed() },
   QUESTION_ALREADY_ADDED: { status: 409, message: m.questions_already_added() },
   QUESTION_LIMIT: { status: 409, message: m.questions_limit() },
+  PROMO_CODE_TAKEN: { status: 409, message: m.promo_codes_taken() },
+  TICKET_TYPE_NOT_ON_EVENT: { status: 409, message: m.promo_codes_ticket_type_gone() },
   CURRENCY_LOCKED: { status: 409, message: m.events_currency_locked() },
 } satisfies BusinessErrorCatalog<BusinessErrorCode>
 

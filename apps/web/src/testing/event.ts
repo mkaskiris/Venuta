@@ -6,6 +6,7 @@ import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
 import { event } from '#/modules/event/event.router'
 import type { EventFormInput } from '#/modules/event/event-input'
+import type { PromoCodeFormInput } from '#/modules/event/promo-code-input'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
   createTestAuth,
@@ -121,6 +122,31 @@ export function addQuestion(context: ORPCContext, org: AskingOrg, question: Ques
 /** Adds a ready-made question to the Org's Event, as the context's Person. */
 export function addPresetQuestion(context: ORPCContext, org: AskingOrg, preset: QuestionPreset) {
   return call(event.addPresetQuestion, { orgSlug: org.slug, code: org.code, preset }, { context })
+}
+
+/** Adds a promo code to the Org's Event, as the context's Person: no discount or limits unless `promoCode` has them. */
+export function addPromoCode(
+  context: ORPCContext,
+  org: AskingOrg,
+  promoCode: Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>,
+) {
+  return call(
+    event.addPromoCode,
+    {
+      orgSlug: org.slug,
+      code: org.code,
+      promoCode: {
+        discount: null,
+        ticketTypeIds: null,
+        maxTickets: null,
+        startsAt: null,
+        endsAt: null,
+        timeZone: summit.timeZone,
+        ...promoCode,
+      },
+    },
+    { context },
+  )
 }
 
 /** What a buyer ticks: the terms URL they accept, none by default, and whether they need an invoice. */
