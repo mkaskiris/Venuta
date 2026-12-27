@@ -1,12 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import {
-  type EventTx,
-  isPublic,
-  type LockedEvent,
-  type RowOf,
-  underEvent,
-} from './event.repository.ts'
+import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
 
 function quantities(
@@ -81,7 +75,7 @@ export async function findHeldOf(
         eq(payment.status, 'pending'),
       ),
     )
-    .orderBy(isNull(registration.personId), registration.ticketTypeId)
+    .orderBy(isNull(registration.personId), registration.ticketTypeId, registration.id)
   const first = rows[0]
   if (!first) return undefined
   const held = rows.filter((row) => row.orderId === first.orderId)
@@ -251,22 +245,13 @@ export async function findByCheckout(
   return found
 }
 
-const activatedFields = {
-  id: registration.id,
-  personId: registration.personId,
-  attendeeName: registration.attendeeName,
-  attendeeEmail: registration.attendeeEmail,
-  ticketType: ticketType.name,
-  look: ticketType.look,
-} as const
-
 /** A late payment still completes its Order, but never reactivates cancelled tickets. */
 export async function complete(
   tx: EventTx,
   of: LockedEvent,
   paymentId: string,
   paid: { providerPaymentId: string; providerInvoiceId: string | null },
-): Promise<{ buyerId: string; activated: RowOf<typeof activatedFields>[] } | undefined> {
+): Promise<{ orderId: string; buyerId: string } | undefined> {
   const [succeeded] = await tx
     .update(payment)
     .set({
@@ -289,21 +274,17 @@ export async function complete(
     .where(and(underEvent(of, order), eq(order.id, succeeded.orderId)))
     .returning({ buyerId: order.personId })
   if (!completed) throw new Error(`Missing Order ${succeeded.orderId}`)
-  const activated = await tx
+  await tx
     .update(registration)
     .set({ status: 'active' })
-    .from(ticketType)
     .where(
       and(
         underEvent(of, registration),
-        underEvent(of, ticketType),
-        eq(ticketType.id, registration.ticketTypeId),
         eq(registration.orderId, succeeded.orderId),
         eq(registration.status, 'pending'),
       ),
     )
-    .returning(activatedFields)
-  return { buyerId: completed.buyerId, activated }
+  return { orderId: succeeded.orderId, buyerId: completed.buyerId }
 }
 
 /**

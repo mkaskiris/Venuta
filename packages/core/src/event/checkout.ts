@@ -1,6 +1,7 @@
 import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
+import * as registrations from '@venuta/db/event/registration.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
 import type {
   CheckoutCompleted,
@@ -85,15 +86,14 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
       providerPaymentId: completed.paymentId,
       providerInvoiceId: completed.invoiceId,
     })
-    return recorded && { ...recorded, event }
+    if (!recorded) return undefined
+    const { orderId, buyerId } = recorded
+    return { event, buyerId, tickets: await registrations.listOfOrder(tx, event, orderId, buyerId) }
   })
-  if (!done?.activated.length) return undefined
+  if (!done?.tickets.length) return undefined
   const buyer = (await findPersonsAsShown(db, [done.buyerId])).get(done.buyerId)
   if (!buyer) throw new Error(`Person ${done.buyerId} not found`)
-  const tickets = done.activated.map(({ personId, ...ticket }) => ({
-    ...ticket,
-    own: personId === done.buyerId,
-  }))
+  const { tickets } = done
   const confirmed =
     tickets.find((ticket) => ticket.own) ??
     tickets.find(

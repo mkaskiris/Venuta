@@ -233,13 +233,15 @@ async function register(
           remaining: type.capacity - type.registeredCount,
         } as const
       }
+      // Ascending, so tickets of one Ticket Type are listed in the order they were bought.
+      const ids = Array.from({ length: quantity }, () => crypto.randomUUID()).sort()
       lines.push({
         ...type,
-        registrations: Array.from({ length: quantity }, (_, index) => {
+        registrations: ids.map((id, index) => {
           const details = named ? attendees?.[index] : undefined
           const first = !buyer.additional && lines.length === 0 && index === 0
           return {
-            id: crypto.randomUUID(),
+            id,
             answers: given[index] ?? [],
             replaces: registrationIds?.[index],
             attendee: details
@@ -303,16 +305,7 @@ async function register(
       items,
       termsAgreement: payment.acceptedTermsUrl && termsAgreement(payment.acceptedTermsUrl),
     }
-    const ordered = lines.flatMap((line) =>
-      line.registrations.map((ticket) => ({
-        id: ticket.id,
-        ticketType: line.name,
-        look: line.look,
-        own: ticket.attendee?.id === buyer.id,
-        attendeeName: ticket.attendee?.name ?? null,
-        attendeeEmail: ticket.attendee?.email ?? null,
-      })),
-    )
+    const ordered = await registrations.listOfOrder(tx, event, orderId, buyer.id)
     return ok({ event: toEvent<events.EventRow>(event), held, ordered })
   })
   if (!taken?.ok) return taken
