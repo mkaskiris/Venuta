@@ -1,24 +1,29 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core'
 import {
+  type ApiPerson,
   addPresetQuestion,
+  addTicketType,
   cancelEvent,
   closeDetails,
   createEvent,
   createOrg,
   editEvent,
+  inThreeDays,
   newEmail,
   publishEvent,
   register,
   registerAsSold,
   setEventImage,
   signedInPerson,
+  signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
 import { quadrants } from './image-picker'
 import { fitsViewport, layoutShots } from './layout'
 import { openEmailTo } from './mailpit'
 import { scan } from './scan'
+import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
 // The emails as Mailpit renders them; what Gmail or Outlook change needs real sending.
@@ -48,6 +53,20 @@ async function northwindEvent(
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name })
   return { owner, org, slug: await createEvent(owner, org, event) }
+}
+
+/** `buyer` orders `quantities` of the Event's Ticket Types, in their order. */
+async function order(buyer: ApiPerson, slug: string, quantities: number[], additional = false) {
+  const code = shortCodeOf(slug)
+  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
+    'event/getPublished',
+    { code },
+  )
+  const tickets = quantities.map((quantity, index) => ({
+    ticketTypeId: event.ticketTypes[index]?.id,
+    quantity,
+  }))
+  await buyer.rpc('event/register', { code, tickets, additional })
 }
 
 async function coverLoaded(page: Page) {
@@ -100,6 +119,103 @@ test('the confirmation of an Order shows the cover, the ticket in its look and a
   await expect(page.locator('.ticket')).toContainText('Eleni Markou')
   expect(await scan(page.getByAltText(/^QR code for ticket 1/))).toBe(ticket?.checkInToken)
   await expect(page.getByRole('link')).toHaveText(['Get directions', 'View your ticket', /@/])
+})
+
+test('the confirmation of a group Order shows the Buyer’s ticket and counts the unnamed ones by Ticket Type', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, productNight)
+  await setEventImage(owner, org, slug, 'cover', await quadrants(page, undefined, [1280, 720]))
+  await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
+  await publishEvent(owner, org, slug)
+  const buyer = await signedInPerson(request, 'Eleni Markou')
+  await order(buyer, slug, [7, 3])
+
+  await openEmailTo(page, buyer.email, 'Your 10 tickets for Athens Product Night')
+  await coverLoaded(page)
+  await layoutShots(page, screenshots(page), 'group')
+  await expect(page.locator('.ticket')).toHaveCount(1)
+  await expect(page.getByText('Your other 9 tickets')).toBeVisible()
+  await expect(page.getByText('6 General admission tickets')).toBeVisible()
+  await expect(page.getByText('3 VIP tickets')).toBeVisible()
+  await expect(page.getByRole('link')).toHaveText(['Name and send tickets', 'Get directions', /@/])
+})
+
+test('the confirmation of a group Order with every ticket named says who was emailed theirs', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, {
+    ...productNight,
+    namedTickets: true,
+  })
+  await publishEvent(owner, org, slug)
+  const buyer = await signedInPerson(request, 'Eleni Markou')
+  await register(buyer, slug, [
+    { name: 'Eleni Markou', email: buyer.email },
+    { name: 'Nikos Pappas', email: newEmail() },
+    { name: 'N'.repeat(100), email: newEmail() },
+  ])
+
+  await openEmailTo(page, buyer.email, 'Your 3 tickets for Athens Product Night')
+  await layoutShots(page, screenshots(page), 'named')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await fitsViewport(page)
+  await expect(page.getByText('We emailed them their ticket')).toHaveCount(2)
+  await expect(page.getByRole('link')).toHaveText(['View your tickets', 'Get directions', /@/])
+})
+
+test('the confirmation of more tickets for an online Event is only a list, with nothing to name once details have closed', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, { ...designHour, ...inThreeDays() })
+  await closeDetails(owner, org, slug, 7)
+  await publishEvent(owner, org, slug)
+  const buyer = await signedInPerson(request, 'Eleni Markou')
+  await register(buyer, slug)
+  await order(buyer, slug, [2], true)
+
+  await openEmailTo(page, buyer.email, 'Your 2 tickets for Remote Design Hour')
+  await layoutShots(page, screenshots(page), 'only-list')
+  await expect(page.locator('.ticket')).toHaveCount(0)
+  await expect(page.getByText('No names yet', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'View your tickets' })).toBeVisible()
+})
+
+test('a Buyer goes from the confirmation to My tickets and names a ticket, which emails it to that person', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, productNight)
+  await publishEvent(owner, org, slug)
+  const buyer = await signInPage(page, 'Eleni Markou')
+  await register(buyer, slug, 2)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const shot = screenshots(page)
+  await openEmailTo(page, buyer.email, 'Your 2 tickets for Athens Product Night')
+  const button = page.getByRole('link', { name: 'Name and send tickets' })
+  await button.scrollIntoViewIfNeeded()
+  await shot('name-and-send')
+  await gotoHydrated(page, (await button.getAttribute('href')) ?? '')
+
+  const ticket = page
+    .getByRole('region', { name: 'Tickets' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Unnamed' })
+  await expect(ticket.getByRole('button', { name: /Show QR code/ })).toBeVisible()
+  await ticket.getByRole('button', { name: /^Edit the details/ }).click()
+  const guest = newEmail()
+  await page.getByLabel('Name').fill('Nikos Pappas')
+  await page.getByLabel('Email').fill(guest)
+  await shot('naming')
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  await openEmailTo(page, guest, 'Eleni Markou got you a ticket for Athens Product Night')
+  await expect(page.locator('.ticket')).toContainText('Nikos Pappas')
+  await expect(page.getByAltText(/^QR code/)).toBeVisible()
+  await shot('their-email')
 })
 
 test('the email to someone given a ticket says who got it and has the Org’s questions', async ({

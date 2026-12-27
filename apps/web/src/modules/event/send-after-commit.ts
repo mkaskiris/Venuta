@@ -67,6 +67,11 @@ export async function sendOrderEmails(
   },
 ) {
   const { db, mailer, baseUrl } = context
+  const guests = tickets.flatMap((ticket, index) => {
+    const email = ticket.attendeeEmail
+    if (ticket.own || !email || email === buyer.email.toLowerCase()) return []
+    return [{ ticket: { ...ticket, number: index + 1 }, email }]
+  })
   await sendAfterCommit(what, buyer.id, async (emails) => {
     const codes = await orderEmailCodes(db, event, buyer, tickets, null)
     if (!codes) return
@@ -75,6 +80,7 @@ export async function sendOrderEmails(
         buyer,
         event: withCoverUrl(context, event, 'page'),
         tickets,
+        emailed: new Set(guests.map(({ ticket }) => ticket.id)),
         codes,
         paid: !!payment,
         invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
@@ -82,9 +88,7 @@ export async function sendOrderEmails(
       }),
     )
   })
-  for (const [index, ticket] of tickets.entries()) {
-    const email = ticket.attendeeEmail
-    if (ticket.own || !email || email === buyer.email.toLowerCase()) continue
+  for (const { ticket, email } of guests) {
     await sendAfterCommit(what, ticket.id, async (emails) => {
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
       const seat = codes?.get(ticket.id)
@@ -100,7 +104,7 @@ export async function sendOrderEmails(
             id: ticket.id,
           }),
           baseUrl,
-          ticket: { ...ticket, number: index + 1, ...seat },
+          ticket: { ...ticket, ...seat },
         }),
       )
     })

@@ -736,6 +736,7 @@ const orderTicketFields = {
   id: registration.id,
   attendeeName: registration.attendeeName,
   attendeeEmail: registration.attendeeEmail,
+  ticketTypeId: ticketType.id,
   ticketType: ticketType.name,
   look: ticketType.look,
 } as const

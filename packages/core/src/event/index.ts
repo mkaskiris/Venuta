@@ -6,6 +6,7 @@ export {
   cancelEvent,
   changeEventStatus,
   createEvent,
+  detailsClosed,
   type Event,
   findDraftPreview,
   findEvent,

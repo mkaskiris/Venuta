@@ -326,6 +326,8 @@ async function register(
 
 export type OrderTicket = {
   id: string
+  /** Tells Ticket Types apart: two of an Event's can share a name. */
+  ticketTypeId: string
   ticketType: string
   look: TicketLook
   own: boolean

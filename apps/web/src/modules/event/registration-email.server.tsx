@@ -1,11 +1,12 @@
-import type {
-  CancelledRegistration,
-  EmailMessage,
-  Event,
-  EventChange,
-  MessageToEach,
-  OrderTicket,
-  RegisteredEvent,
+import {
+  type CancelledRegistration,
+  detailsClosed,
+  type EmailMessage,
+  type Event,
+  type EventChange,
+  type MessageToEach,
+  type OrderTicket,
+  type RegisteredEvent,
 } from '@venuta/core'
 import { toBuffer } from 'qrcode'
 import type { ReactElement } from 'react'
@@ -24,7 +25,8 @@ import {
 } from '#/lib/email.server'
 import { sender } from '#/lib/email-sender'
 import { calendarFile, ticketsUrl } from '#/modules/event/calendar-file'
-import { EmailTicket } from '#/modules/event/email-ticket.server'
+import { EmailTicket, type ShownTicket } from '#/modules/event/email-ticket.server'
+import { EmailTicketList } from '#/modules/event/email-ticket-list.server'
 import { formatDay, formatFullDay } from '#/modules/event/wall-clock'
 import { startOf, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
@@ -39,7 +41,7 @@ type EmailedEvent = Pick<
 > & { coverUrl: string | null }
 
 /** A ticket's QR code as an image inside its email, or undefined without a `token`. */
-async function codeOf(ticket: OrderTicket, number: number, token: string | null | undefined) {
+async function codeOf(ticket: ShownTicket, number: number, token: string | null | undefined) {
   if (!token) return undefined
   const contentId = `ticket-${number}`
   return {
@@ -63,12 +65,14 @@ function previewOf(event: EmailedEvent, inside: string) {
 
 /**
  * Confirms an Order to its Buyer, with the Event as an .ics file for their
- * calendar, and a link to the invoice when Stripe issued one for it.
+ * calendar, and a link to the invoice when Stripe issued one for it. One of several tickets shows
+ * the Buyer's own and lists the others; `emailed` are those sent to their Attendee.
  */
 export async function registrationEmail({
   buyer,
   event,
   tickets,
+  emailed,
   codes,
   paid,
   invoicedRegistrationId,
@@ -77,42 +81,46 @@ export async function registrationEmail({
   buyer: { name: string; email: string }
   event: Omit<RegisteredEvent, 'coverKey'> & { coverUrl: string | null }
   tickets: OrderTicket[]
+  emailed: ReadonlySet<string>
   codes: ReadonlyMap<string, { token: string | null }>
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
 }): Promise<EmailMessage> {
   const { title, location, org } = event
+  const group = tickets.length > 1
   const own = tickets.some((ticket) => ticket.own)
   const guests = tickets.some((ticket) => !ticket.own && ticket.attendeeEmail)
   const guestsOnly = guests && !own
   // The Buyer isn't coming when every ticket is a guest's, so they don't get the join link.
   const joinUrl = !guestsOnly && location.kind === 'online' ? location.url : null
-  const coded = await Promise.all(
-    tickets.map(async (ticket, index) => ({
-      ticket,
-      code: await codeOf(ticket, index + 1, codes.get(ticket.id)?.token),
-    })),
-  )
-  const images = coded.flatMap(({ code }) => (code ? [code.image] : []))
+  const shownAt = group ? tickets.findIndex((ticket) => ticket.own) : 0
+  const shown = tickets[shownAt]
+  const code = shown && (await codeOf(shown, shownAt + 1, codes.get(shown.id)?.token))
+  const others = tickets.filter((ticket) => ticket !== shown)
+  const pdfs = await unnamedTicketPdfs(event, buyer.name, tickets, codes)
+  const canName =
+    others.some((ticket) => ticket.attendeeName === null) && !detailsClosed(event, new Date())
   const intro = [
-    joinUrl ? m.order_email_join_intro() : null,
-    images.length ? m.order_email_codes({ count: images.length }) : null,
-    guests ? m.order_email_guests() : null,
+    group && shown ? m.order_email_own() : null,
+    joinUrl && shown ? m.order_email_join_intro() : null,
+    code ? (group ? m.order_email_own_code() : m.order_email_code()) : null,
+    guests && !group ? m.order_email_guests() : null,
   ].filter((sentence) => sentence !== null)
-  const heading = guestsOnly
-    ? m.order_email_title_guests({ title })
-    : m.order_email_title({ title })
+  const heading = group
+    ? m.order_email_title_group({ count: tickets.length, title })
+    : guestsOnly
+      ? m.order_email_title_guests({ title })
+      : m.order_email_title({ title })
   const url = ticketsUrl(event.slug, baseUrl)
-  const viewTickets =
-    tickets.length === 1 ? m.event_changed_email_view() : m.registration_view_tickets()
+  const join = joinUrl ? <EmailButton href={joinUrl}>{m.order_email_join()}</EmailButton> : null
   const message = await eventMessage(
     org,
     heading,
     <EmailFrame
       preview={previewOf(
         event,
-        guestsOnly
+        guestsOnly && !group
           ? m.order_email_guests()
           : joinUrl
             ? m.ticket_email_join_inside()
@@ -123,9 +131,30 @@ export async function registrationEmail({
     >
       <EmailHeading>{heading}</EmailHeading>
       {intro.length ? <EmailText>{intro.join(' ')}</EmailText> : null}
-      {coded.map(({ ticket, code }) => (
-        <EmailTicket key={ticket.id} ticket={ticket} event={event} code={code} />
-      ))}
+      {shown ? <EmailTicket ticket={shown} event={event} code={code} /> : null}
+      {group ? (
+        <>
+          {shown ? (
+            <>
+              {join}
+              <EmailText margin="28px 0 8px">
+                <b>{m.order_email_others({ count: others.length })}</b>
+              </EmailText>
+            </>
+          ) : null}
+          <EmailTicketList tickets={others} emailed={emailed} attached={pdfs.length > 0} />
+          {canName ? (
+            <EmailText margin="18px 0 0">
+              {pdfs.length
+                ? m.order_email_name_pdfs({ count: pdfs.length })
+                : m.order_email_name_online()}
+            </EmailText>
+          ) : null}
+          <EmailButton href={url}>
+            {canName ? m.order_email_name_and_send() : m.registration_view_tickets()}
+          </EmailButton>
+        </>
+      ) : null}
       <WhenRow times={event} />
       <WhereRow location={location} hideJoinLink={!joinUrl} />
       {invoicedRegistrationId ? (
@@ -137,39 +166,40 @@ export async function registrationEmail({
           </EmailLink>
         </EmailRow>
       ) : null}
-      {joinUrl ? (
-        <EmailButton href={joinUrl}>{m.order_email_join()}</EmailButton>
+      {group ? null : join ? (
+        <>
+          {join}
+          <EmailSmallText margin="0 0 12px">
+            {own && !paid ? (
+              withMarkup(m.order_email_cancel_online.parts(), url)
+            ) : (
+              <EmailLink href={url}>{m.event_changed_email_view()}</EmailLink>
+            )}
+          </EmailSmallText>
+        </>
       ) : (
-        <EmailButton href={url}>{viewTickets}</EmailButton>
+        <EmailButton href={url}>{m.event_changed_email_view()}</EmailButton>
       )}
-      {joinUrl ? (
-        <EmailSmallText margin="0 0 12px">
-          {own && !paid ? (
-            withMarkup(m.order_email_cancel_online.parts(), url)
-          ) : (
-            <EmailLink href={url}>{viewTickets}</EmailLink>
-          )}
-        </EmailSmallText>
-      ) : null}
       {guestsOnly ? null : (
-        <EmailSmallText margin="0 0 12px">{m.order_email_calendar()}</EmailSmallText>
+        <EmailSmallText margin={group ? '16px 0 12px' : '0 0 12px'}>
+          {m.order_email_calendar()}
+        </EmailSmallText>
       )}
       {paid ? (
-        <EmailSmallText>{m.order_email_cancel_paid({ org: org.name })}</EmailSmallText>
-      ) : own && !joinUrl ? (
+        <EmailSmallText margin={group && guestsOnly ? '16px 0 0' : '0'}>
+          {m.order_email_cancel_paid({ org: org.name })}
+        </EmailSmallText>
+      ) : own && (group || !joinUrl) ? (
         <EmailSmallText>{m.order_email_cancel()}</EmailSmallText>
       ) : null}
     </EmailFrame>,
   )
-  const attachments = [
-    ...(guestsOnly ? [] : [calendarFile(event, baseUrl)]),
-    ...(await unnamedTicketPdfs(event, buyer.name, tickets, codes)),
-  ]
+  const attachments = [...(guestsOnly ? [] : [calendarFile(event, baseUrl)]), ...pdfs]
   return {
     ...message,
     to: [{ email: buyer.email }],
     ...(attachments.length ? { attachments } : {}),
-    ...(images.length ? { inlineImages: images } : {}),
+    ...(code ? { inlineImages: [code.image] } : {}),
   }
 }
 
@@ -215,7 +245,11 @@ export async function namedTicketEmail({
   questions: { lastDay: string | null } | undefined
   baseUrl: string
   /** `claimed` once its holder signed in, which they may do while its Order is being paid. */
-  ticket: OrderTicket & { number: number; token: string | null; claimed: boolean }
+  ticket: ShownTicket & {
+    number: number
+    token: string | null
+    claimed: boolean
+  }
 }): Promise<EmailMessage> {
   const { title, location, org } = event
   const code = await codeOf(ticket, ticket.number, ticket.token)

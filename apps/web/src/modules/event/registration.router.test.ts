@@ -1349,7 +1349,7 @@ describe('event.register', () => {
       vi.restoreAllMocks()
     })
 
-    it('sends one confirmation to the Buyer listing each ticket in this Order', async () => {
+    it('sends one confirmation to the Buyer listing only the tickets in this Order', async () => {
       const org = await orgWithPublishedEvent()
       const vip = await addFreeTicketType(org)
       const buyer = { ...(await signedInPerson('Ada')), mailer: new InMemoryMailer() }
@@ -1360,13 +1360,9 @@ describe('event.register', () => {
       await call(event.register, { code: org.code, tickets }, { context: buyer })
       expect(buyer.mailer.sent).toHaveLength(1)
       const [sent] = sentTo(buyer.mailer, await emailOf(buyer))
-      expect(sent?.inlineImages).toHaveLength(5)
-      expect(new Set(sent?.inlineImages?.map((image) => image.contentId)).size).toBe(5)
-      for (const body of [sent?.html.replace(/<img[^>]*>/g, ''), sent?.text]) {
-        expect(body?.match(/General admission/g)).toHaveLength(3)
-        expect(body?.match(/VIP/g)).toHaveLength(2)
-        expect(body?.match(/Unnamed/g)).toHaveLength(4)
-      }
+      expect(sent?.inlineImages).toHaveLength(1)
+      expect(sent?.text).toContain('2 General admission tickets')
+      expect(sent?.text).toContain('2 VIP tickets')
       await call(
         event.register,
         {

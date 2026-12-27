@@ -256,12 +256,12 @@ describe('choosing a paid Ticket Type', () => {
     })
     const messages = sentTo(org.mailer, await emailOf(buyer))
     expect(messages).toHaveLength(1)
-    expect(messages[0]?.inlineImages).toHaveLength(3)
+    expect(messages[0]?.inlineImages).toHaveLength(1)
     const { text, html } = messages[0] ?? {}
     expect(text?.match(/Acme\s+General admission\s+20 May\s+Wed · 09:00\s+Buyer/g)).toHaveLength(1)
-    expect(text?.match(/Acme\s+VIP\s+20 May\s+Wed · 09:00\s+Unnamed/g)).toHaveLength(2)
-    // Their looks' colours: aurora, then gold for both VIP tickets.
-    expect(html?.match(/#3bcabb|#f1b638/g)?.sort()).toEqual(['#3bcabb', '#f1b638', '#f1b638'])
+    expect(text).toContain('2 VIP tickets')
+    // Their looks' colours: aurora on the Buyer's ticket, gold in the list for VIP.
+    expect(html?.match(/#3bcabb|#f1b638/g)).toEqual(['#3bcabb', '#f1b638'])
     expect(text).toContain(`/registrations/${registrationId}/invoice`)
   })
 
