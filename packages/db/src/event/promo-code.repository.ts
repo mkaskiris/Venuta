@@ -32,6 +32,12 @@ const own: Record<'orgId' | 'eventId' | 'id', SQL> = {
   id: qualified(promoCode, promoCode.id),
 }
 
+const status: SQL = qualified(registration, registration.status)
+const itsRegistrations: SQL = sql`from ${registration}
+    where ${qualified(registration, registration.promoCodeId)} = ${own.id}
+      and ${qualified(registration, registration.eventId)} = ${own.eventId}
+      and ${qualified(registration, registration.organizationId)} = ${own.orgId}`
+
 const promoCodeFields = {
   id: promoCode.id,
   code: promoCode.code,
@@ -57,16 +63,16 @@ const promoCodeFields = {
       and ${qualified(promoCodeTicketType, promoCodeTicketType.eventId)} = ${own.eventId}
       and ${qualified(promoCodeTicketType, promoCodeTicketType.organizationId)} = ${own.orgId})`,
   /** The places it holds: its pending and active Registrations. */
-  usedCount: sql<number>`(select count(*)::int from ${registration}
-    where ${qualified(registration, registration.promoCodeId)} = ${own.id}
-      and ${qualified(registration, registration.eventId)} = ${own.eventId}
-      and ${qualified(registration, registration.organizationId)} = ${own.orgId}
-      and ${qualified(registration, registration.status)} in ('pending', 'active'))`,
+  usedCount: sql<number>`(select count(*)::int ${itsRegistrations}
+    and ${status} in ('pending', 'active'))`,
+  /** The tickets it sold: its active Registrations. */
+  soldCount: sql<number>`(select count(*)::int ${itsRegistrations} and ${status} = 'active')`,
+  /** The sum of the prices they sold at. */
+  salesCents:
+    sql<number>`(select coalesce(sum(${qualified(registration, registration.priceCents)}), 0)
+    ${itsRegistrations} and ${status} = 'active')`.mapWith(Number),
   /** Whether a Registration ever carried it, a cancelled one too. */
-  hasRegistrations: sql<boolean>`exists (select 1 from ${registration}
-    where ${qualified(registration, registration.promoCodeId)} = ${own.id}
-      and ${qualified(registration, registration.eventId)} = ${own.eventId}
-      and ${qualified(registration, registration.organizationId)} = ${own.orgId})`,
+  hasRegistrations: sql<boolean>`exists (select 1 ${itsRegistrations})`,
 } as const
 
 /** A promo code as its Event's workspace shows it. */

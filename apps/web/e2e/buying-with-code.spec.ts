@@ -49,11 +49,16 @@ async function typeCode(page: Page, code: string) {
 const free = { kind: 'percentage', bp: 10_000 } as const
 const fifthOff = { kind: 'percentage', bp: 2000 } as const
 
-test('a visitor opens the link of a 100% code and registers without a payment page', async ({
+test('a visitor opens the link of a 100% code and registers without a payment page, and an owner sees the ticket', async ({
   page,
+  browser,
   request,
 }) => {
-  const slug = await eventWithCode(request, { code: 'GUEST', discount: free })
+  const organizer = await (await browser.newContext({ viewport: desktop })).newPage()
+  const { owner, org, slug } = await summit(request, {
+    organizer: await signInPage(organizer, 'Olive Owner'),
+  })
+  await addPromoCode(owner, org, slug, { code: 'GUEST', discount: free })
   await signInPage(page, 'Ada King')
   const shot = screenshots(page)
   await page.setViewportSize(desktop)
@@ -75,6 +80,12 @@ test('a visitor opens the link of a 100% code and registers without a payment pa
   await expect(panel(page).getByText("You're registered")).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=GUEST$`))
   await shot('registered')
+
+  await gotoHydrated(organizer, `/orgs/${org.slug}/events/${slug}/promo-codes`)
+  await expect(organizer.getByRole('main').getByRole('listitem')).toHaveText([
+    /^GUESTWorkingFree1 ticket€0\.00sales/,
+  ])
+  await shot('sold', organizer)
 })
 
 test('a Buyer whose code ran out while choosing is told so, and sees the full price before trying again', async ({

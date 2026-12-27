@@ -8,13 +8,16 @@ import { emailOf, onOwnConnection, sentTo, signedInPerson } from '#/testing/auth
 import {
   addPromoCode,
   buy,
+  cancelEvent,
   cancelOwnTicket,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   register,
+  updatePromoCode,
+  versionOf,
 } from '#/testing/event'
 import { setTermsUrl } from '#/testing/organization'
-import { checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
+import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
 type PaidOrg = Awaited<ReturnType<typeof orgWithPaidTicketType>>
@@ -72,14 +75,16 @@ function view(context: ORPCContext, code: string, promoCode?: string) {
   return call(event.getPublished, { code, promoCode }, { context })
 }
 
-async function usedOf(org: PaidOrg) {
+async function codesOf(org: PaidOrg) {
   const { items } = await call(
     event.promoCodes,
     { orgSlug: org.slug, code: org.code },
     { context: org.owner },
   )
-  return items.map(({ usedCount }) => usedCount)
+  return items
 }
+
+const usedOf = async (org: PaidOrg) => (await codesOf(org)).map(({ usedCount }) => usedCount)
 
 describe('an Order with a promo code', () => {
   // VIP is 121.00 with 21% VAT, which is 21/121 of any price.
@@ -393,6 +398,95 @@ describe('starting the Checkout of an Order with a promo code again', () => {
     expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }])
     expect((await liveOf(org)).map(({ status }) => status)).toEqual(['active', 'active', 'active'])
     expect(sentTo(buyer.mailer, await emailOf(buyer))).toHaveLength(1)
+  })
+})
+
+describe('what a promo code brought', () => {
+  /** Each code's text, places used, tickets sold and sales, in alphabetical order. */
+  async function broughtBy(org: PaidOrg) {
+    return (await codesOf(org))
+      .map(({ code, usedCount, soldCount, salesCents }) => [code, usedCount, soldCount, salesCents])
+      .sort()
+  }
+
+  /** An Event where NEWSLETTER, which covers VIP only, and MARIA, without a discount, sold paid tickets. */
+  async function sold() {
+    const org = await orgWithPaidTicketType()
+    await addPromoCode(org.owner, org, {
+      code: 'NEWSLETTER',
+      discount: quarterOff,
+      ticketTypeIds: [org.paidTicketTypeId],
+      maxTickets: 10,
+    })
+    await addPromoCode(org.owner, org, { code: 'MARIA' })
+    const pay = async (tickets: ReturnType<typeof vips>, promoCode: string) => {
+      const { checkoutId } = await buy(await buyerOf(org), org, { tickets, promoCode })
+      await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), org.mailer)
+    }
+    await pay(mixed(org, 2), 'NEWSLETTER')
+    await pay(vips(org, 1), 'MARIA')
+    return org
+  }
+
+  it('is its tickets sold and the prices they sold at, without the tickets it does not cover or another code brought', async () => {
+    const org = await sold()
+
+    expect(await broughtBy(org)).toEqual([
+      ['MARIA', 1, 1, 12100],
+      ['NEWSLETTER', 2, 2, 18150],
+    ])
+  })
+
+  it('counts an unpaid Checkout as places used only, until it expires', async () => {
+    const org = await sold()
+    const held = await buy(await buyerOf(org), org, {
+      tickets: vips(org, 3),
+      promoCode: 'NEWSLETTER',
+    })
+
+    expect((await broughtBy(org))[1]).toEqual(['NEWSLETTER', 5, 2, 18150])
+    await deliverStripeWebhook(checkoutExpired(org.accountId, held.checkoutId), org.mailer)
+    expect((await broughtBy(org))[1]).toEqual(['NEWSLETTER', 2, 2, 18150])
+  })
+
+  it('drops a cancelled ticket, and every ticket of a cancelled Event', async () => {
+    const org = await sold()
+    const ticket = (await registrationsOf(org)).find(({ priceCents }) => priceCents === 9075)
+
+    await call(
+      event.cancelAttendeeRegistration,
+      { orgSlug: org.slug, code: org.code, registrationId: ticket?.id ?? '' },
+      { context: { ...org.owner, payments: org.payments, mailer: org.mailer } },
+    )
+    expect(await broughtBy(org)).toEqual([
+      ['MARIA', 1, 1, 12100],
+      ['NEWSLETTER', 1, 1, 9075],
+    ])
+
+    await cancelEvent(org.owner, org, await versionOf(org))
+    expect(await broughtBy(org)).toEqual([
+      ['MARIA', 0, 0, 0],
+      ['NEWSLETTER', 0, 0, 0],
+    ])
+  })
+
+  it('stays with the code an edit or a turn off returns', async () => {
+    const org = await sold()
+    const [, stored] = await codesOf(org)
+    const at = { orgSlug: org.slug, code: org.code }
+    const brought = { usedCount: 2, soldCount: 2, salesCents: 18150 }
+
+    const edited = await updatePromoCode(org.owner, org, stored ?? { id: '', version: 0 }, {
+      code: 'NEWSLETTER',
+    })
+    expect(edited).toMatchObject(brought)
+    await expect(
+      call(
+        event.turnPromoCode,
+        { ...at, promoCodeId: edited.id, on: false },
+        { context: org.owner },
+      ),
+    ).resolves.toMatchObject(brought)
   })
 })
 

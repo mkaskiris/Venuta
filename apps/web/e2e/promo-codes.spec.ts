@@ -4,13 +4,12 @@ import {
   addMember,
   addPromoCode,
   addTicketType,
-  cancelEvent,
   createEvent,
   createOrg,
   priceTicketTypes,
   promoCodeEntry,
-  publishEvent,
   register,
+  setRegistrations,
   signedInPerson,
   signInPage,
   summit,
@@ -71,7 +70,7 @@ test('an owner adds a code with a percentage and a ticket limit and copies its l
   await save(page).click()
 
   await expect(dialog(page)).toHaveCount(0)
-  await expect(codes(page)).toHaveText([/^NEWSLETTER20Working20% off · up to 50 tickets/])
+  await expect(codes(page)).toHaveText([/^NEWSLETTER20Working20% off0 of 50 tickets€0\.00sales/])
   await page.getByRole('button', { name: 'Copy link for NEWSLETTER20' }).click()
   await expect(page.getByRole('button', { name: 'Link for NEWSLETTER20 copied' })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
@@ -213,14 +212,14 @@ test('an owner edits a used code but not its text, and keeps the places used', a
   await form.getByRole('button', { name: 'Save code' }).click()
   await expect(form).toHaveCount(0)
   await expect(codes(page)).toHaveText([
-    /^MARIAEnded20% off · ended Jan 15, 2021, 11:59 PM GMT\+2 · up to 2 tickets/,
+    /^MARIAEnded20% off · ended Jan 15, 2021, 11:59 PM GMT\+22 of 2 tickets/,
   ])
   // Its end has passed, and it still saves without moving it.
   await edit(page, 'MARIA').click()
   await form.getByLabel('Number of tickets').fill('')
   await form.getByRole('button', { name: 'Save code' }).click()
   await expect(form).toHaveCount(0)
-  await expect(codes(page)).toHaveText([/ended Jan 15, 2021, 11:59 PM GMT\+2Copy link/])
+  await expect(codes(page)).toHaveText([/ended Jan 15, 2021, 11:59 PM GMT\+22 tickets€0\.00sales/])
   await shot('saved')
 })
 
@@ -255,7 +254,7 @@ test('an owner whose copy is outdated reloads it before saving, and it stays lim
   await form.getByRole('button', { name: 'Save code' }).click()
   await expect(form).toHaveCount(0)
   await expect(codes(page)).toHaveText([
-    /^SPEAKEROffNo discount · General admission only · up to 8 tickets/,
+    /^SPEAKEROffNo discount · General admission only0 of 8 tickets/,
   ])
   await shot('saved')
 })
@@ -303,7 +302,7 @@ test('an owner whose page is behind sees the new text before deleting a code, an
   await form.getByRole('button', { name: 'Save code' }).click()
   await expect(form).toHaveCount(0)
   await expect(codes(page)).toHaveText([
-    /^NEWWorkingNo discount · General admission and Club only · up to 5 tickets/,
+    /^NEWWorkingNo discount · General admission and Club only0 of 5 tickets/,
   ])
   await shot('still-limited-to-both')
 })
@@ -348,18 +347,39 @@ test('an owner deletes a ticket type only once the code limited to it is gone', 
   await shot('ticket-type-deleted')
 })
 
-test('staff see the codes and copy a link, but cannot add one', async ({ page, request }) => {
+test('staff see what each code sold and copy a link, but cannot add one', async ({
+  page,
+  request,
+}) => {
   const staff = await signInPage(page, 'Sam Staff')
   const owner = await signedInPerson(request, 'Olive Owner')
-  const { org, slug, url } = await eventWithPaidTicketTypes(owner)
+  const { org, slug } = await summit(request, { organizer: owner })
   await addPromoCode(owner, org, slug, { code: 'MARIA' })
+  await addPromoCode(owner, org, slug, { code: 'NEWSLETTER20', maxTickets: 10 })
   await addMember(owner, org, staff, 'staff')
+  for (const [name, promoCode, tickets, status] of [
+    ['Ada King', 'MARIA', 1, 'active'],
+    ['Grace Hopper', 'NEWSLETTER20', 3, 'active'],
+    ['Lin Chen', 'NEWSLETTER20', 2, 'pending'],
+  ] as const) {
+    const buyer = await signedInPerson(request, name)
+    await register(buyer, slug, tickets, [], false, promoCode)
+    await setRegistrations(buyer, slug, { status, priceCents: 3500 })
+  }
   const shot = screenshots(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
 
-  await gotoHydrated(page, url)
-  await expect(codes(page)).toHaveText([/^MARIAWorkingNo discount/])
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/promo-codes`)
+  await expect(codes(page)).toHaveText([
+    /^NEWSLETTER20WorkingNo discount5 of 10 tickets2 being paid€105\.00sales/,
+    /^MARIAWorkingNo discount1 ticket€35\.00sales/,
+  ])
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await shot(`sold-${colorScheme}`)
+  }
   await expect(page.getByText('Only owners and admins can change this Event.')).toBeVisible()
-  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Copy link'])
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Copy link', 'Copy link'])
   // Without the permission to write to the clipboard, the link is there to copy by hand.
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error('Denied'))
@@ -369,21 +389,31 @@ test('staff see the codes and copy a link, but cannot add one', async ({ page, r
   await shot('staff')
 })
 
-test('a cancelled Event keeps its codes and takes no new one', async ({ page }) => {
+test('an owner cancels the Event, and its codes stay with nothing sold and take no new one', async ({
+  page,
+  request,
+}) => {
   const owner = await signInPage(page, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Pricing in a Downturn' })
-  await addPromoCode(owner, org, slug, { code: 'MARIA' })
-  await publishEvent(owner, org, slug)
-  await cancelEvent(owner, org, slug)
+  const { org, slug } = await summit(request, { organizer: owner })
+  await addPromoCode(owner, org, slug, { code: 'MARIA', maxTickets: 5 })
+  const buyer = await signedInPerson(request, 'Ada King')
+  await register(buyer, slug, 2, [], false, 'MARIA')
+  await setRegistrations(buyer, slug, { status: 'active', priceCents: 3500 })
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/promo-codes`)
-  await expect(codes(page)).toHaveCount(1)
+  await expect(codes(page)).toHaveText([/2 of 5 tickets€70\.00sales/])
+  await shot('sold')
+  await choose(page, 'Tech Summit', 'Cancel Event')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel Event' }).click()
   await expect(page.getByRole('main')).toContainText(
     "This Event was cancelled, so it can't be edited.",
   )
-  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Copy link'])
+  await expect(codes(page)).toHaveText([/^MARIAWorkingNo discount0 of 5 tickets€0\.00sales/])
+  await expect(page.getByRole('main').getByRole('listitem').getByRole('button')).toHaveText([
+    'Copy link',
+  ])
+  await expect(add(page)).toHaveCount(0)
   await shot('read-only')
 })
 
@@ -404,7 +434,7 @@ test.describe('on a phone', () => {
     const shot = screenshots(page)
 
     await gotoHydrated(page, url)
-    await expect(codes(page)).toHaveText([/Free · from .* until .* · up to 1,000,000 tickets/])
+    await expect(codes(page)).toHaveText([/Free · from .* until .*0 of 1,000,000 tickets/])
     await fitsViewport(page)
     await shot('list')
     await add(page).click()

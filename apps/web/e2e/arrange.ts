@@ -624,7 +624,8 @@ export async function registerAsSold(
   await setRegistrations(person, slug, sold)
 }
 
-async function setRegistrations(
+/** Makes every Registration `person` bought for the Event at URL segment `slug` as `sold` says, straight in the app's database. */
+export async function setRegistrations(
   person: ApiPerson,
   slug: string,
   sold: { status: 'pending' | 'active' | 'cancelled'; priceCents: number },
