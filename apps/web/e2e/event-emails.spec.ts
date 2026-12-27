@@ -8,6 +8,7 @@ import {
   createEvent,
   createOrg,
   editEvent,
+  inThreeDays,
   newEmail,
   publishEvent,
   register,
@@ -159,6 +160,33 @@ test('the confirmation of a group Order with every ticket named says who was ema
   await fitsViewport(page)
   await expect(page.getByText('We emailed them their ticket')).toHaveCount(2)
   await expect(page.getByRole('link')).toHaveText(['View your tickets', 'Get directions', /@/])
+})
+
+test('the confirmation of more tickets for an online Event is only a list, with nothing to name once details have closed', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, { ...designHour, ...inThreeDays() })
+  await closeDetails(owner, org, slug, 7)
+  await publishEvent(owner, org, slug)
+  const buyer = await signedInPerson(request, 'Eleni Markou')
+  await register(buyer, slug)
+  const code = shortCodeOf(slug)
+  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
+    'event/getPublished',
+    { code },
+  )
+  await buyer.rpc('event/register', {
+    code,
+    tickets: [{ ticketTypeId: event.ticketTypes[0]?.id, quantity: 2 }],
+    additional: true,
+  })
+
+  await openEmailTo(page, buyer.email, 'Your 2 tickets for Remote Design Hour')
+  await layoutShots(page, screenshots(page), 'only-list')
+  await expect(page.locator('.ticket')).toHaveCount(0)
+  await expect(page.getByText('No names yet', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'View your tickets' })).toBeVisible()
 })
 
 test('a Buyer goes from the confirmation to My tickets and names a ticket, which emails it to that person', async ({

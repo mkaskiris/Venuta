@@ -16,10 +16,11 @@ export function EmailTicketList({
   emailed: ReadonlySet<string>
   attached: boolean
 }) {
-  const unnamed = new Map<string, { look: OrderTicket['look']; count: number }>()
-  for (const { attendeeName, ticketType, look } of tickets) {
-    if (attendeeName !== null) continue
-    unnamed.set(ticketType, { look, count: (unnamed.get(ticketType)?.count ?? 0) + 1 })
+  const unnamed = new Map<string, { ticket: OrderTicket; count: number }>()
+  for (const ticket of tickets) {
+    if (ticket.attendeeName !== null) continue
+    const { count = 0 } = unnamed.get(ticket.ticketTypeId) ?? {}
+    unnamed.set(ticket.ticketTypeId, { ticket, count: count + 1 })
   }
   return (
     <>
@@ -33,11 +34,11 @@ export function EmailTicketList({
           />
         ),
       )}
-      {Array.from(unnamed, ([type, { look, count }]) => (
+      {Array.from(unnamed, ([ticketTypeId, { ticket, count }]) => (
         <TicketRow
-          key={type}
-          look={look}
-          title={m.order_email_unnamed({ count, type })}
+          key={ticketTypeId}
+          look={ticket.look}
+          title={m.order_email_unnamed({ count, type: ticket.ticketType })}
           detail={
             attached ? m.order_email_no_names_pdfs({ count }) : m.order_email_no_names({ count })
           }

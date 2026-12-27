@@ -24,7 +24,7 @@ export function EmailTicket({
   event,
   code,
 }: {
-  ticket: OrderTicket
+  ticket: Omit<OrderTicket, 'ticketTypeId'>
   event: Pick<RegisteredEvent, 'startsAt' | 'timeZone' | 'org'>
   code: { src: string; label: string } | undefined
 }) {

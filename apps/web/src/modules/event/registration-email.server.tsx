@@ -41,7 +41,11 @@ type EmailedEvent = Pick<
 > & { coverUrl: string | null }
 
 /** A ticket's QR code as an image inside its email, or undefined without a `token`. */
-async function codeOf(ticket: OrderTicket, number: number, token: string | null | undefined) {
+async function codeOf(
+  ticket: Omit<OrderTicket, 'ticketTypeId'>,
+  number: number,
+  token: string | null | undefined,
+) {
   if (!token) return undefined
   const contentId = `ticket-${number}`
   return {
@@ -243,7 +247,11 @@ export async function namedTicketEmail({
   questions: { lastDay: string | null } | undefined
   baseUrl: string
   /** `claimed` once its holder signed in, which they may do while its Order is being paid. */
-  ticket: OrderTicket & { number: number; token: string | null; claimed: boolean }
+  ticket: Omit<OrderTicket, 'ticketTypeId'> & {
+    number: number
+    token: string | null
+    claimed: boolean
+  }
 }): Promise<EmailMessage> {
   const { title, location, org } = event
   const code = await codeOf(ticket, ticket.number, ticket.token)

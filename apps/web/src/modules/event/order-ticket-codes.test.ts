@@ -180,6 +180,30 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     expect(groupTextOf(confirmation)).toBe(['Your 2 tickets for Tech Summit', ...shows].join(' '))
   })
 
+  it('lists two Ticket Types with the same name apart, each in its own look', async () => {
+    const org = await orgWithPublishedEvent()
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const tickets = [
+      { ticketTypeId: org.ticketTypeId, quantity: 1 },
+      { ticketTypeId: (await addFreeTicketType(org)).id, quantity: 1 },
+      { ticketTypeId: (await addFreeTicketType(org)).id, quantity: 2 },
+    ]
+
+    await call(event.register, { code: org.code, tickets }, { context: buyer })
+
+    const [confirmation] = mailer.sent
+    expect(groupTextOf(confirmation)).toContain(
+      '1 VIP ticket No name yet · Attached as a PDF 2 VIP tickets No names yet · Attached as PDFs',
+    )
+    // Aurora on the Buyer's ticket, then gold and frost in the list.
+    expect(confirmation?.html.match(/#3bcabb|#f1b638|#b9d2e2/g)).toEqual([
+      '#3bcabb',
+      '#f1b638',
+      '#b9d2e2',
+    ])
+  })
+
   it('doesn’t say it emailed someone else a ticket named with the Buyer’s own email', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = await signedInPerson('Ada')
