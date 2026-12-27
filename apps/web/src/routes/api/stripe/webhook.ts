@@ -13,6 +13,7 @@ export const Route = createFileRoute('/api/stripe/webhook')({
         const scope = currentRequestScope()
         return handleStripeWebhook(request, {
           db: scope.getDb(),
+          auth: scope.getAuth(),
           mailer: scope.mailer,
           imageUrl: scope.imageUrl,
           payments: scope.payments,

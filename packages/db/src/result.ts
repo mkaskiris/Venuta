@@ -44,6 +44,8 @@ export type BusinessErrorCode =
   | 'REGISTRATION_CONFLICT'
   /** The ticket's Attendee email has been changed as often as it may be. */
   | 'ATTENDEE_EMAIL_LIMIT'
+  /** The address a ticket names was sent as many guest ticket emails as it may get in an hour. */
+  | 'GUEST_EMAIL_LIMIT'
   /** The buyer didn't accept the Org's current terms URL before paying. */
   | 'TERMS_NOT_ACCEPTED'
   /** The Registration was cancelled already. */

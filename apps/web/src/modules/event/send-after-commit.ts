@@ -46,13 +46,18 @@ export async function sendAfterCommit(
 
 type Delivery = { db: Db; mailer: Mailer; imageUrl: ImageUrl; baseUrl: string }
 
+/** Counts a guest's ticket email toward its address's limit. Call it only once the email is sent. */
+export type RecordGuestEmail = (email: string) => Promise<void>
+
+type GuestDelivery = Delivery & { recordGuestEmail: RecordGuestEmail }
+
 /**
  * Confirms an Order that became active to its Buyer, and tells each named guest about their
  * ticket. Each seat's code goes only to its holder: a guest's to that guest, the Buyer's own
  * and unnamed ones to the Buyer.
  */
 export async function sendOrderEmails(
-  context: Delivery,
+  context: GuestDelivery,
   what: string,
   {
     buyer,
@@ -66,7 +71,7 @@ export async function sendOrderEmails(
     payment?: { invoicedRegistrationId: string | null }
   },
 ) {
-  const { db, mailer, baseUrl } = context
+  const { db, mailer, baseUrl, recordGuestEmail } = context
   const guests = tickets.flatMap((ticket, index) => {
     const email = ticket.attendeeEmail
     if (ticket.own || !email || email === buyer.email.toLowerCase()) return []
@@ -107,6 +112,7 @@ export async function sendOrderEmails(
           ticket: { ...ticket, ...seat },
         }),
       )
+      await recordGuestEmail(email)
     })
   }
 }
@@ -118,10 +124,14 @@ export async function claimWaitingTickets(
 ) {
   if (!person.emailVerified) return
   const changes = await claimTickets(context.db, person.id, person.email)
-  for (const change of changes) await sendChangedTicket(context, change)
+  for (const change of changes) await sendNewCode(context, change)
 }
 
-export async function sendChangedTicket(context: Delivery, change: TicketChange) {
+export async function sendChangedTicket(context: GuestDelivery, change: TicketChange) {
+  await sendNewCode(context, change, 'invitedBy' in change ? context.recordGuestEmail : undefined)
+}
+
+async function sendNewCode(context: Delivery, change: TicketChange, record?: RecordGuestEmail) {
   await sendAfterCommit('Ticket replacement email', change.id, async (emails) => {
     const changed = await changedTicketEmail(context.db, change)
     if (!changed) return
@@ -129,5 +139,6 @@ export async function sendChangedTicket(context: Delivery, change: TicketChange)
     await context.mailer.send(
       await emails.namedTicketEmail({ ...changed, event, baseUrl: context.baseUrl }),
     )
+    await record?.(change.email)
   })
 }

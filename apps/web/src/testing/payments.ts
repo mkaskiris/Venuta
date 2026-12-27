@@ -5,7 +5,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { handleStripeWebhook } from '#/modules/event/checkout-webhook.server'
 import type { ORPCContext } from '#/orpc/procedures'
-import { testBaseUrl, testImageUrl } from './auth'
+import { createTestAuth, testBaseUrl, testImageUrl } from './auth'
 import { testDb } from './db'
 import { buy } from './event'
 
@@ -85,6 +85,7 @@ export function deliverStripeWebhook(
   })
   return handleStripeWebhook(request, {
     db: testDb(),
+    auth: createTestAuth().auth,
     mailer,
     imageUrl: testImageUrl,
     payments,

@@ -78,6 +78,7 @@ import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
 import { calendarFile } from '#/modules/event/calendar-file'
 import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
+import { guestDelivery } from '#/modules/event/guest-email-record'
 import {
   claimWaitingTickets,
   sendAfterCommit,
@@ -116,6 +117,7 @@ const registeringErrors = {
   ),
   ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
   ATTENDEE_DUPLICATE: { ...businessErrors.ATTENDEE_DUPLICATE, data: refusedTicket },
+  GUEST_EMAIL_LIMIT: { ...businessErrors.GUEST_EMAIL_LIMIT, data: refusedTicket },
   ANSWER_REQUIRED: {
     ...businessErrors.ANSWER_REQUIRED,
     data: refusedTicket.extend({ questionId: z.string() }),
@@ -326,6 +328,7 @@ export const event = {
         'REGISTRATION_CONFLICT',
         'ATTENDEE_EMAIL_LIMIT',
         'ATTENDEE_DUPLICATE',
+        'GUEST_EMAIL_LIMIT',
         'ANSWERS_OUTDATED',
         'ANSWER_REQUIRED',
       ),
@@ -346,7 +349,7 @@ export const event = {
         })
       }
       const { version, change } = orThrow(result, errors)
-      if (change) await sendChangedTicket({ ...context, db: context.getDb() }, change)
+      if (change) await sendChangedTicket(guestDelivery(context), change)
       return { version }
     }),
 
@@ -1098,6 +1101,12 @@ async function sendCancelledEmail(
   )
 }
 
+const ticketRefusals = {
+  ATTENDEE_REQUIRED: m.registration_ticket_required,
+  ATTENDEE_DUPLICATE: m.registration_ticket_duplicate,
+  GUEST_EMAIL_LIMIT: m.registration_ticket_guest_email_limit,
+}
+
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
 async function answerRegistration(
   context: ORPCContext,
@@ -1118,18 +1127,10 @@ async function answerRegistration(
   }
   if (!result.ok && 'ticket' in result) {
     const { reason, ticket } = result
-    const message =
-      reason === 'ATTENDEE_REQUIRED'
-        ? m.registration_ticket_required({ ticket })
-        : m.registration_ticket_duplicate({ ticket })
-    throw errors[reason]({ message, data: { ticket } })
+    throw errors[reason]({ message: ticketRefusals[reason]({ ticket }), data: { ticket } })
   }
   const registered = orThrow(result, errors)
   if (registered.checkoutUrl !== null) return { checkoutUrl: registered.checkoutUrl }
-  await sendOrderEmails(
-    { ...context, db: context.getDb() },
-    `Registration email for Event ${code}`,
-    registered,
-  )
+  await sendOrderEmails(guestDelivery(context), `Registration email for Event ${code}`, registered)
   return { checkoutUrl: null }
 }

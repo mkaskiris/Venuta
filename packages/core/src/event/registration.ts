@@ -32,6 +32,7 @@ import {
   supportEmailOf,
   toEvent,
 } from './event.ts'
+import { guestEmailIssue } from './guest-email-limit.ts'
 import {
   type AttendeeIssue,
   attendeeIssue,
@@ -104,6 +105,9 @@ export async function startCheckoutAgain(
   if (!held) return undefined
   if ((await findRegistration(db, shortCode, buyer.id)).registered)
     return fail('ALREADY_REGISTERED')
+  // Before the open Checkout is given up, so the Buyer keeps their places.
+  const issue = await guestEmailIssue(db, held.tickets, buyer.email)
+  if (issue) return issue
   // Without a checkout id, its creation is under way; `startCheckout` expires one it can no longer store.
   if (held.checkoutId) {
     const expired = await payments.expireCheckout(held.accountId, held.checkoutId)
@@ -262,6 +266,8 @@ async function register(
         seats.map((seat) => seat.answers),
       )
       if (issue) return issue
+      const limited = await guestEmailIssue(tx, tickets, attendee.email)
+      if (limited) return limited
     }
     const items = lines.flatMap((line) =>
       line.priceCents === 0
@@ -366,6 +372,7 @@ export async function editTicket(
       | 'REGISTRATION_CONFLICT'
       | 'ATTENDEE_EMAIL_LIMIT'
       | 'ATTENDEE_DUPLICATE'
+      | 'GUEST_EMAIL_LIMIT'
     >
   | AnswerEditIssue
   | undefined
@@ -403,6 +410,8 @@ export async function editTicket(
       )
       if (others.some((other) => other.attendeeEmail === attendee.email))
         return fail('ATTENDEE_DUPLICATE')
+      if (await guestEmailIssue(tx, [{ attendees: [attendee] }], ownEmail))
+        return fail('GUEST_EMAIL_LIMIT')
       const holdsOne = others.some((other) => other.personId === person.id)
       if (attendee.email === ownEmail && !holdsOne) personId = person.id
     }
