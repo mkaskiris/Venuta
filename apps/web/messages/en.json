@@ -791,16 +791,33 @@
   "promo_codes_from_until": "from {start} until {end}",
   "promo_codes_ended": "ended {end}",
   "promo_codes_only": "{ticketTypes} only",
-  "promo_codes_limit": [
+  "promo_codes_tickets_sold": [
     {
       "declarations": ["input count", "input tickets", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "up to {tickets} ticket",
-        "countPlural=other": "up to {tickets} tickets"
+        "countPlural=one": "{tickets} ticket",
+        "countPlural=other": "{tickets} tickets"
       }
     }
   ],
+  "promo_codes_places_used": [
+    {
+      "declarations": [
+        "input count",
+        "input used",
+        "input tickets",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{used} of {tickets} ticket",
+        "countPlural=other": "{used} of {tickets} tickets"
+      }
+    }
+  ],
+  "promo_codes_being_paid": "{tickets} being paid",
+  "promo_codes_sales": "sales",
   "promo_codes_field_code": "Code",
   "promo_codes_field_code_hint": "2 to 40 letters, digits, hyphens or underscores",
   "promo_codes_field_discount": "Discount",

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import type { PromoCode } from '@venuta/core'
-import type { Currency } from '@venuta/core/rules'
+import { type Currency, formatMoney } from '@venuta/core/rules'
 import { Check, CircleCheck, CircleOff, Link, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
@@ -8,6 +8,7 @@ import { CardLoadMore } from '#/components/load-more'
 import { ReloadAlert } from '#/components/reload-alert'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { CapacityBar } from '#/components/ui/capacity-bar'
 import {
   Card,
   CardAction,
@@ -149,6 +150,7 @@ function PromoCodeItem({
           </div>
           <p className="mt-0.5 text-muted-foreground">{termsOf(promoCode, event)}</p>
         </div>
+        <Brought promoCode={promoCode} currency={event.currency} />
         <div className="flex items-center gap-1">
           <Button
             variant="outline"
@@ -192,6 +194,43 @@ function PromoCodeItem({
     </li>
   )
 }
+
+/** The tickets a promo code sold, or its places used when it has a limit, and its sales. */
+function Brought({ promoCode, currency }: { promoCode: PromoCode; currency: Currency }) {
+  const { maxTickets, usedCount, soldCount, salesCents } = promoCode
+  const unpaid = usedCount - soldCount
+  return (
+    <div className="flex w-full items-center gap-6 text-sm tabular-nums sm:w-auto">
+      <div className="w-40">
+        {maxTickets === null ? (
+          m.promo_codes_tickets_sold({ count: soldCount, tickets: numberText(soldCount) })
+        ) : (
+          <div className="space-y-1.5">
+            <p>
+              {m.promo_codes_places_used({
+                count: maxTickets,
+                used: numberText(usedCount),
+                tickets: numberText(maxTickets),
+              })}
+            </p>
+            <CapacityBar taken={usedCount} capacity={maxTickets} />
+            {unpaid ? (
+              <p className="text-muted-foreground">
+                {m.promo_codes_being_paid({ tickets: numberText(unpaid) })}
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+      <div className="min-w-24">
+        <p className="font-semibold">{formatMoney(salesCents, currency, getLocale())}</p>
+        <p className="text-muted-foreground">{m.promo_codes_sales()}</p>
+      </div>
+    </div>
+  )
+}
+
+const numberText = (count: number) => count.toLocaleString(getLocale())
 
 /** Turns a promo code off or on, and deletes one nobody has used once the organizer confirms. */
 function PromoCodeMenu({
@@ -291,19 +330,15 @@ function PromoCodeMenu({
   )
 }
 
-/** What the promo code gives and its limits, such as "20% off · until Jan 15, 2027, 11:59 PM GMT+1". */
+/** What the promo code gives, when and on what, such as "20% off · until Jan 15, 2027, 11:59 PM GMT+1". */
 function termsOf(promoCode: PromoCode, { currency, timeZone }: Event) {
-  const { ticketTypes, maxTickets } = promoCode
-  const names = ticketTypes.map(({ name }) => name)
+  const names = promoCode.ticketTypes.map(({ name }) => name)
   return [
     discountLabel(promoCode.discount, currency),
     periodLabel(promoCode, timeZone),
     names.length
       ? m.promo_codes_only({ ticketTypes: new Intl.ListFormat(getLocale()).format(names) })
       : null,
-    maxTickets === null
-      ? null
-      : m.promo_codes_limit({ count: maxTickets, tickets: maxTickets.toLocaleString(getLocale()) }),
   ]
     .filter(Boolean)
     .join(' · ')

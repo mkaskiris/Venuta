@@ -170,6 +170,8 @@ describe('event.addPromoCode', () => {
       endsAt: new Date('2098-01-15T21:59:00Z'),
       version: 0,
       usedCount: 0,
+      soldCount: 0,
+      salesCents: 0,
       hasRegistrations: false,
       state: 'scheduled',
     })
@@ -284,6 +286,8 @@ describe('event.updatePromoCode', () => {
       endsAt: new Date('2098-01-15T21:59:00Z'),
       version: off.version + 1,
       usedCount: 0,
+      soldCount: 0,
+      salesCents: 0,
       hasRegistrations: false,
       state: 'off',
     })
