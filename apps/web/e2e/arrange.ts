@@ -443,6 +443,29 @@ async function moveEvent(slug: string, day: string, endsAt?: Date) {
   )
 }
 
+/** Ends the promo code `promoCode` of the Event at URL segment `slug`, straight in the app's database: no procedure accepts an end that has passed. */
+export async function endPromoCode(slug: string, promoCode: string) {
+  const code = shortCodeOf(slug)
+  if (!code) throw new Error(`No short code in ${slug}`)
+  await inAppDb((db) =>
+    db
+      .update(schema.promoCode)
+      .set({ endsAt: new Date('2026-01-01T00:00:00Z') })
+      .where(
+        and(
+          eq(schema.promoCode.code, promoCode),
+          inArray(
+            schema.promoCode.eventId,
+            db
+              .select({ id: schema.event.id })
+              .from(schema.event)
+              .where(eq(schema.event.shortCode, code)),
+          ),
+        ),
+      ),
+  )
+}
+
 /**
  * Prices every Ticket Type of the Event at URL segment `slug`, or its one called `name`, at `priceCents`,
  * straight in the app's database: a paid price needs a Stripe account.
