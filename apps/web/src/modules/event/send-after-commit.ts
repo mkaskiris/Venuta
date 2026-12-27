@@ -72,7 +72,7 @@ export async function sendOrderEmails(
     if (!codes) return
     await mailer.send(
       await emails.registrationEmail({
-        to: buyer.email,
+        buyer,
         event: withCoverUrl(context, event, 'page'),
         tickets,
         codes,

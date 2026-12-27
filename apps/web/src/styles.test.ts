@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { ticketLooks } from '@venuta/core/rules'
 import { describe, expect, it } from 'vitest'
-import { ticketLookColors } from '#/modules/event/ticket-look-colors'
+import { gradientOf, ticketLookColors } from '#/modules/event/ticket-look-colors'
 
 const statuses = ['success', 'warning', 'destructive']
 /** Surfaces, stacked bottom to top where a translucent one sits on another, and the text on each. */
@@ -138,6 +138,7 @@ it.each(
 
 it.each(ticketLooks)('a ticket in an email has the colours of the %s look', (look) => {
   const value = css.match(new RegExp(`\\[data-look='${look}'\\][^}]*--look:([^;]+);`))?.[1]
-  const { flat, gradient } = ticketLookColors[look]
-  expect(`${gradient}, ${flat}`).toBe(value?.trim().replace(/\s+/g, ' '))
+  expect(`${gradientOf(look)}, ${ticketLookColors[look].flat}`).toBe(
+    value?.trim().replace(/\s+/g, ' '),
+  )
 })
