@@ -12,8 +12,13 @@
     "apps/web": {
       // Started by a command built at run time and through with-env.sh, neither of which knip can read.
       "entry": ["e2e/image-store.mjs", "e2e/webkit.mjs"],
-      // `cloudflare:workers` is the Workers runtime, not a package.
-      "ignoreDependencies": ["cloudflare"]
+      // `cloudflare:workers` is the Workers runtime, not a package. The inlang plugins are loaded by
+      // path from project.inlang/settings.json, which knip doesn't read.
+      "ignoreDependencies": [
+        "cloudflare",
+        "@inlang/plugin-m-function-matcher",
+        "@inlang/plugin-message-format"
+      ]
     }
   },
   "ignoreIssues": {
