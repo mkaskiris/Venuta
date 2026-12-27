@@ -8,6 +8,7 @@ import {
   createEvent,
   createOrg,
   priceTicketTypes,
+  promoCodeEntry,
   publishEvent,
   register,
   signedInPerson,
@@ -283,15 +284,7 @@ test('an owner whose page is behind sees the new text before deleting a code, an
     ...at,
     promoCodeId: items[0]?.id,
     version: items[0]?.version,
-    promoCode: {
-      code: 'NEW',
-      discount: null,
-      ticketTypeIds: types.map(({ id }) => id),
-      maxTickets: null,
-      startsAt: null,
-      endsAt: null,
-      timeZone: 'Europe/Athens',
-    },
+    promoCode: promoCodeEntry({ code: 'NEW', ticketTypeIds: types.map(({ id }) => id) }),
   })
 
   await choose(page, 'OLD', 'Delete')

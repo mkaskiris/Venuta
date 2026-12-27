@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { PromoCode, TicketType } from '@venuta/core'
+import type { PromoCode } from '@venuta/core'
 import {
   amountText,
   discountedPrice,
@@ -47,9 +47,16 @@ import {
 } from '#/modules/event/promo-code-input'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
 import { timeErrors } from '#/modules/event/time-errors'
-import { toWallClock } from '#/modules/event/wall-clock'
+import { dateAndTime, toWallClock } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
+
+/** What to say when a write to a promo code was refused because the copy it came from is outdated, or null. */
+export function outdatedMessage(error: unknown) {
+  if (isCode(error, 'PROMO_CODE_CONFLICT')) return m.promo_codes_conflict()
+  if (isCode(error, 'PROMO_CODE_TEXT_FIXED')) return m.promo_codes_text_fixed_error()
+  return isCode(error, 'NOT_FOUND') ? m.promo_codes_gone() : null
+}
 
 /** Adds a promo code to the Event, or edits `promoCode`, in a dialog that `trigger` opens. */
 export function PromoCodeDialog({
@@ -100,12 +107,7 @@ export function PromoCodeDialog({
     }),
   )
   const save = loaded.promoCode ? update : add
-  const outdated =
-    isCode(update.error, 'PROMO_CODE_CONFLICT') || isCode(update.error, 'PROMO_CODE_TEXT_FIXED')
-      ? errorMessage(update.error)
-      : isCode(update.error, 'NOT_FOUND')
-        ? m.promo_codes_gone()
-        : null
+  const outdated = outdatedMessage(update.error)
   // Held here, not in the alert, so the dialog can't close while it runs.
   const reload = useMutation({
     mutationFn: async () =>
@@ -185,16 +187,13 @@ const blankValues = {
 
 type PromoCodeValues = typeof blankValues
 
-/** Its price is unknown while only the promo code names it. */
-type CoveredTicketType = Pick<TicketType, 'id' | 'name'> & Partial<Pick<TicketType, 'priceCents'>>
+type CoveredTicketType = PromoCode['ticketTypes'][number]
 
 /** The form for `promoCode`, its times as wall-clock times in `timeZone`. */
 function valuesOf(promoCode: PromoCode, timeZone: string): PromoCodeValues {
   const { code, discount, ticketTypes, maxTickets, startsAt, endsAt } = promoCode
-  const [startDate = '', startTime = ''] = startsAt
-    ? toWallClock(startsAt, timeZone).split('T')
-    : []
-  const [endDate = '', endTime = ''] = endsAt ? toWallClock(endsAt, timeZone).split('T') : []
+  const [startDate, startTime] = startsAt ? dateAndTime(toWallClock(startsAt, timeZone)) : ['', '']
+  const [endDate, endTime] = endsAt ? dateAndTime(toWallClock(endsAt, timeZone)) : ['', '']
   return {
     code,
     discountKind: discount?.kind ?? 'none',
@@ -237,12 +236,11 @@ function toInput(
   const { ticked, maxTickets } = values
   const ids = ticketTypes.map(({ id }) => id)
   const covered = ids.filter((id) => !ticked || ticked.includes(id))
-  const asBefore =
-    covered.length === limitedTo.length && limitedTo.every(({ id }) => covered.includes(id))
+  const wasLimitedToAll = limitedTo.length === ids.length
   return {
     code: values.code,
     discount: discountOf(values),
-    ticketTypeIds: covered.length === ids.length && !asBefore ? null : covered,
+    ticketTypeIds: covered.length === ids.length && !wasLimitedToAll ? null : covered,
     maxTickets: maxTickets.trim() ? Number(maxTickets) : null,
     startsAt: wallClockOf(values.startDate, values.startTime),
     endsAt: wallClockOf(values.endDate, values.endTime),
@@ -389,7 +387,7 @@ function PromoCodeForm({
                   ticketTypes={ticketTypes}
                   ticked={field.state.value}
                   priceOf={({ priceCents }, covered) => {
-                    if (!priceCents) return null
+                    if (priceCents === 0) return null
                     const before = priceLabel(priceCents, event.currency)
                     if (!covered || !discount) return before
                     const after = priceLabel(discountedPrice(priceCents, discount), event.currency)

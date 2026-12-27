@@ -58,6 +58,12 @@ export function toWallClock(instant: Date, timeZone: string) {
     .toString({ smallestUnit: 'minute' })
 }
 
+/** `wallClock` (`YYYY-MM-DDTHH:mm`) as the form's date and time. */
+export function dateAndTime(wallClock: string): [date: string, time: string] {
+  const at = wallClock.indexOf('T')
+  return [wallClock.slice(0, at), wallClock.slice(at + 1)]
+}
+
 /** `instant` as a date and time in `timeZone`, with the zone's name, in the page's locale. */
 export function formatInZone(instant: Date, timeZone: string) {
   return new Date(instant).toLocaleString(getLocale(), {

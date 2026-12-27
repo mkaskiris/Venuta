@@ -365,25 +365,30 @@ export async function publishEvent(manager: ApiPerson, org: ApiOrg, slug: string
   })
 }
 
+type PromoCodeEntry = Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>
+
+/** What the promo code form sends for `promoCode`: no discount or limits unless it has them. */
+export const promoCodeEntry = (promoCode: PromoCodeEntry): PromoCodeFormInput => ({
+  discount: null,
+  ticketTypeIds: null,
+  maxTickets: null,
+  startsAt: null,
+  endsAt: null,
+  timeZone: defaultEvent.timeZone,
+  ...promoCode,
+})
+
 /** `manager` adds a promo code to the Org's Event at URL segment `slug`: no discount or limits unless `promoCode` has them. */
 export async function addPromoCode(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  promoCode: Partial<PromoCodeFormInput> & Pick<PromoCodeFormInput, 'code'>,
+  promoCode: PromoCodeEntry,
 ) {
   await manager.rpc('event/addPromoCode', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
-    promoCode: {
-      discount: null,
-      ticketTypeIds: null,
-      maxTickets: null,
-      startsAt: null,
-      endsAt: null,
-      timeZone: defaultEvent.timeZone,
-      ...promoCode,
-    },
+    promoCode: promoCodeEntry(promoCode),
   })
 }
 

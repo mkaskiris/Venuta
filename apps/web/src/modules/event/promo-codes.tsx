@@ -20,7 +20,7 @@ import {
 } from '#/components/ui/card'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { StatusText } from '#/components/ui/status-text'
-import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { errorMessage } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
 import {
   cachePromoCodes,
@@ -29,7 +29,7 @@ import {
   reloadPromoCode,
 } from '#/modules/event/event.queries'
 import { discountText } from '#/modules/event/price'
-import { PromoCodeDialog } from '#/modules/event/promo-code-form'
+import { outdatedMessage, PromoCodeDialog } from '#/modules/event/promo-code-form'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
@@ -209,11 +209,7 @@ function PromoCodeMenu({
   const remove = useMutation(orpc.event.deletePromoCode.mutationOptions())
   // The copy the person confirms. A background refetch mustn't have them delete a newer one unseen.
   const [loaded, setLoaded] = useState(promoCode)
-  const outdated = isCode(remove.error, 'PROMO_CODE_CONFLICT')
-    ? m.promo_codes_conflict()
-    : isCode(remove.error, 'NOT_FOUND')
-      ? m.promo_codes_gone()
-      : null
+  const outdated = outdatedMessage(remove.error)
   const [confirming, setConfirming] = useState(false)
   const isOff = promoCode.state === 'off'
 
@@ -281,6 +277,10 @@ function PromoCodeMenu({
                 cachePromoCodes(queryClient, orgSlug, event.shortCode, (cached) =>
                   cached.filter(({ id }) => id !== loaded.id),
                 )
+                // Read again whole: the next page may start after the one deleted.
+                void queryClient.invalidateQueries({
+                  queryKey: promoCodesQuery(orgSlug, event.shortCode).queryKey,
+                })
                 close()
               },
             },

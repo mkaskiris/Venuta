@@ -73,8 +73,7 @@ export function cachePromoCodes(
         pages: cached.pages.map((page) => ({ ...page, items: update(page.items) })),
       },
   )
-  // Read again whole: the next page may start after one just deleted.
-  void queryClient.invalidateQueries({ queryKey })
+  restartFetch(queryClient, queryKey)
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
 }
 

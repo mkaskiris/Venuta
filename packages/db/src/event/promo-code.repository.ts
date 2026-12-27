@@ -29,9 +29,10 @@ const promoCodeFields = {
   turnedOffAt: promoCode.turnedOffAt,
   version: promoCode.version,
   /** The Ticket Types it is limited to, first created first; none when it covers all. */
-  ticketTypes: sql<{ id: string; name: string }[]>`(select coalesce(
+  ticketTypes: sql<{ id: string; name: string; priceCents: number }[]>`(select coalesce(
       json_agg(json_build_object('id', ${qualified(ticketType, ticketType.id)},
-        'name', ${qualified(ticketType, ticketType.name)})
+        'name', ${qualified(ticketType, ticketType.name)},
+        'priceCents', ${qualified(ticketType, ticketType.priceCents)})
         order by ${qualified(ticketType, ticketType.createdAt)}, ${qualified(ticketType, ticketType.id)}),
       '[]')
     from ${promoCodeTicketType}
@@ -151,6 +152,7 @@ export async function areOnEvent(
   of: LockedEvent,
   ticketTypeIds: string[],
 ): Promise<boolean> {
+  if (!ticketTypeIds.length) return true
   const found = await tx
     .select({ id: ticketType.id })
     .from(ticketType)
