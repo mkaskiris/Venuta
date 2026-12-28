@@ -1,29 +1,13 @@
-import { createRequestHandler, defaultRenderHandler } from '@tanstack/react-router/ssr/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { runInRequestScope } from '#/request-scope.server'
-import { getRouter } from '#/router'
 import { createTestAuth, signedInPerson, testBaseUrl, testContext } from '#/testing/auth'
 import { orgWithPaidTicketType } from '#/testing/event'
 import { buyInvoiced } from '#/testing/payments'
+import { visit, visitHeaders } from '#/testing/visit'
 
-// Start keeps the request in storage only its own server entry can fill, and Vitest runs without it.
-const request = vi.hoisted(() => ({ headers: new Headers() }))
-vi.mock('@tanstack/react-start/server', () => ({ getRequestHeaders: () => request.headers }))
+vi.mock('@tanstack/react-start/server', () => ({ getRequestHeaders: () => visitHeaders.current }))
 // The router imports every route, and the webhook's reads the server's environment, which tests don't set.
 vi.mock('#/env', () => ({ env: {} }))
-
-/** The app's response to a visit to `path`, through its router. */
-function visit(path: string, context: ORPCContext) {
-  request.headers = context.headers
-  const handle = createRequestHandler({
-    createRouter: getRouter,
-    request: new Request(`${testBaseUrl}${path}`, { headers: context.headers }),
-  })
-  return runInRequestScope({ ...context, close: async () => {} }, () =>
-    handle(defaultRenderHandler),
-  )
-}
 
 describe('the invoice address', () => {
   let path: string
