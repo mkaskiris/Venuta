@@ -12,7 +12,14 @@ import {
 import { expect, test } from './fixtures'
 import { fitsViewport, layoutShots, mainButtonIs } from './layout'
 import { linkInEmailTo } from './mailpit'
-import { confirmEmail, gotoHydrated, reloadHydrated, setOwnClientIp, signIn } from './session'
+import {
+  confirmEmail,
+  gotoHydrated,
+  reloadHydrated,
+  setOwnClientIp,
+  showsHome,
+  signIn,
+} from './session'
 import { screenshots } from './shots'
 
 const invitationSubject = "You're invited"
@@ -152,7 +159,7 @@ test('an invited Person accepts from the home page', async ({ page, request }) =
   expect(await serverHtml(page, '/')).toContain('Acme invited you as staff.')
   await gotoHydrated(page, '/')
   await expect(page.getByText('Acme invited you as staff.')).toBeVisible()
-  await mainButtonIs(page, 'Create an organization')
+  await mainButtonIs(page, 'Accept')
   await layoutShots(page, shot, 'home-invitation')
 
   await page.getByRole('button', { name: 'Accept' }).click()
@@ -250,6 +257,6 @@ test('an invitee can read a long Org name on a phone and decline', async ({ page
   await shot('invitation-long-name')
   await page.getByRole('button', { name: 'Decline' }).click()
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByText('Signed in as Ivy Invitee')).toBeVisible()
+  await showsHome(page, 'Ivy Invitee')
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
 })

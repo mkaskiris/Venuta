@@ -9,7 +9,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { linkInEmailTo } from './mailpit'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, setOwnClientIp, showsHome, signIn } from './session'
 import { screenshots } from './shots'
 
 const headerSignIn = (page: Page) => page.getByRole('banner').getByRole('link', { name: 'Sign in' })
@@ -142,5 +142,5 @@ test('the reset and sign-in pages ignore a return address on another site', asyn
 
   await gotoHydrated(page, `/sign-in${elsewhere}`)
   await signIn(page, email, password)
-  await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
+  await showsHome(page, 'Ada Lovelace')
 })

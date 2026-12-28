@@ -67,9 +67,9 @@ test('a Person registers, gets the confirmation email, cancels and registers aga
   ])
 
   await gotoHydrated(page, '/')
-  await expect(page.getByRole('link', { name: 'Tech Summit' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await shot('home')
-  await page.getByRole('link', { name: 'Tech Summit' }).click()
+  await page.getByRole('link', { name: 'See tickets' }).click()
 
   await page
     .getByRole('button', { name: 'Cancel this General admission ticket (Your ticket)' })
@@ -314,7 +314,7 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await tickets.scrollIntoViewIfNeeded()
   await shot('claimed-ticket')
   await gotoHydrated(page, '/')
-  await expect(page.getByRole('link', { name: 'Tech Summit' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await shot('home')
 })
 

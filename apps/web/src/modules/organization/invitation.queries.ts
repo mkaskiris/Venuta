@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authClient } from '#/auth/auth-client'
 import { isMemberRole, type MemberRole } from '#/auth/roles'
 import { paging, updateItems } from '#/lib/paging'
-import { invalidatePublishedEvents } from '#/modules/event/event.queries'
+import { eventsYouRunQuery, invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -56,13 +56,14 @@ export function useAnswerInvitation() {
       )
     },
     // On failure too: the invitation may have expired or been revoked. An accepted
-    // Org shows in the Org switcher and on public Event pages.
+    // Org shows in the Org switcher, on home with its Events and on public Event pages.
     onSettled: (_data, _error, { invitationId }) =>
       Promise.all([
         // The lists only: all of `orpc.invitation.key()` would refetch the invitation's page too.
         queryClient.invalidateQueries({ queryKey: orpc.invitation.listMine.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.invitation.listOfOrg.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.org.list.queryKey() }),
+        queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey }),
         invalidatePublishedEvents(queryClient),
         // No refetch: its page is still showing it until the navigation lands.
         queryClient.invalidateQueries({

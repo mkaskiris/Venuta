@@ -608,11 +608,11 @@ export async function findCheckoutOrder(
 type PersonalStatus = 'attending' | 'others' | 'pending' | 'ticket_cancelled' | 'cancelled'
 
 /**
- * `home` has only live tickets of Published Events; one `shortCode` is that Event, ended or not.
+ * One `shortCode` is that Event, ended or not.
  * An ended Event is in the `collection` when it took place and the Person holds an active ticket
  * for it, and else in `otherPast`.
  */
-type PersonalSection = 'home' | 'upcoming' | 'collection' | 'otherPast' | { shortCode: string }
+type PersonalSection = 'upcoming' | 'collection' | 'otherPast' | { shortCode: string }
 
 export async function listOfPerson(
   db: Db,
@@ -636,19 +636,14 @@ export async function listOfPerson(
   const active = eq(registration.status, 'active')
   const held = eq(registration.personId, personId)
   const scope = and(
-    section === 'home'
-      ? eq(event.status, 'published')
-      : inArray(event.status, ['published', 'cancelled']),
+    inArray(event.status, ['published', 'cancelled']),
     one !== undefined
       ? eq(event.shortCode, one)
       : past
         ? lte(event.endsAt, sql`now()`)
         : gt(event.endsAt, sql`now()`),
     or(
-      and(
-        section === 'home' ? active : eq(order.status, 'completed'),
-        or(held, eq(order.personId, personId)),
-      ),
+      and(eq(order.status, 'completed'), or(held, eq(order.personId, personId))),
       section === 'upcoming' || one !== undefined ? pendingOrderOf(personId) : undefined,
     ),
   )

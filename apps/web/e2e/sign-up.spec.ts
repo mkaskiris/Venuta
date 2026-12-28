@@ -3,7 +3,14 @@ import type { Page } from '@playwright/test'
 import { newEmail, password, personWithPassword, publishedEvent, signedInPerson } from './arrange'
 import { expect, test } from './fixtures'
 import { codeFor } from './mailpit'
-import { confirmEmail, gotoHydrated, savesWithPassword, setOwnClientIp, signIn } from './session'
+import {
+  confirmEmail,
+  gotoHydrated,
+  savesWithPassword,
+  setOwnClientIp,
+  showsHome,
+  signIn,
+} from './session'
 import { screenshots } from './shots'
 
 const lastStep = (page: Page) => page.getByRole('heading', { name: 'Finish your account' })
@@ -36,7 +43,7 @@ test('a visitor signs up with a code and a password, creates an Org, signs out a
   await page.getByLabel('Name').fill('Ada Lovelace')
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Save and continue' }).click()
-  await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
+  await showsHome(page, 'Ada Lovelace')
   await shot('signed-in')
 
   // A new Person creates an Org, becomes its owner and lands on its page.
@@ -106,7 +113,7 @@ test('a Person with a password who signs up again is signed in and keeps it', as
   await setOwnClientIp(page)
   await gotoHydrated(page, '/sign-up')
   await confirmEmail(page, email)
-  await expect(page.getByText(`Signed in as Grace Hopper (${email})`)).toBeVisible()
+  await showsHome(page, 'Grace Hopper')
   await shot('signed-in')
 })
 

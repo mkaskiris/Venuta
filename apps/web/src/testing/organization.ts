@@ -3,7 +3,7 @@ import type { PaymentAccount } from '@venuta/core'
 import type { InMemoryPayments } from '@venuta/core/testing'
 import { paymentAccount } from '#/modules/organization/payment-account.router'
 import type { ORPCContext } from '#/orpc/procedures'
-import { authPost } from './auth'
+import { authPost, emailOf } from './auth'
 
 /**
  * Connects a new Stripe account for the Org as its owner, and has Stripe
@@ -33,6 +33,16 @@ export async function setTermsUrl(
     org.owner.headers,
   )
   if (!response.ok) throw new Error(`Terms URL not set: ${response.status}`)
+}
+
+/** Makes the context's Person a Member of the Org with `role`, invited by its owner. */
+export async function join(
+  context: ORPCContext,
+  org: { owner: ORPCContext; orgId: string },
+  role: 'admin' | 'staff',
+) {
+  const { id: invitationId } = await invite(org.owner, org.orgId, await emailOf(context), role)
+  await context.getAuth().api.acceptInvitation({ body: { invitationId }, headers: context.headers })
 }
 
 /** Invites `email` to the Org as the context's Person, through Better Auth's endpoint. */

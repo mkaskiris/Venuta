@@ -4,7 +4,6 @@ import { isCode } from '#/lib/orpc-errors'
 import { toSignIn } from '#/lib/redirect'
 import {
   invalidatePublishedEvents,
-  nextTicketQuery,
   personalEventsQuery,
   ticketsQuery,
 } from '#/modules/event/event.queries'
@@ -24,6 +23,8 @@ function myTicketsSearch(search: Record<string, unknown>): MyTicketsSearch {
 
 export const Route = createFileRoute('/my-tickets')({
   ssr: 'data-only',
+  // Loading it claims the tickets waiting for the Person, which a hover must not do.
+  preload: false,
   validateSearch: myTicketsSearch,
   // Moving between tickets changes only the address; the page fetches the one in front itself.
   shouldReload: ({ cause }) => cause === 'enter',
@@ -46,11 +47,7 @@ export const Route = createFileRoute('/my-tickets')({
       if (isCode(error, 'UNAUTHORIZED')) throw toSignIn(location, 'code')
       throw error
     }
-    // A ticket claimed here changes both home and the public Event page.
-    void queryClient.invalidateQueries({
-      queryKey: nextTicketQuery().queryKey,
-      refetchType: 'none',
-    })
+    // A ticket claimed here changes the public Event page.
     invalidatePublishedEvents(queryClient)
   },
   component: MyTicketsPage,

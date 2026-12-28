@@ -18,11 +18,12 @@ export const org = {
     role: context.role,
   })),
 
-  /** The caller's Orgs, for the Org switcher. */
+  /** The caller's Orgs and Member role in each, for the Org switcher and home. */
   list: authed.handler(async ({ context }) =>
-    (await listOrgsOfPerson(context.getDb(), context.person.id)).map(({ name, slug }) => ({
+    (await listOrgsOfPerson(context.getDb(), context.person.id)).map(({ name, slug, role }) => ({
       name,
       slug,
+      role,
     })),
   ),
 

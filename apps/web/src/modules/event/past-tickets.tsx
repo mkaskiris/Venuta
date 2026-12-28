@@ -47,7 +47,6 @@ export function PastTickets({
                 <Link
                   to="/my-tickets"
                   search={{ tab: 'past', event: item.slug }}
-                  preload={false}
                   resetScroll={false}
                   className="grid gap-4 rounded-md no-underline"
                 >

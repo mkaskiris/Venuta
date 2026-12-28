@@ -60,12 +60,12 @@ export async function findMembership(
 }
 
 /**
- * The Orgs a Person is a Member of, by name. Not scoped to one Org: it reads
- * only the Person's own memberships.
+ * The Orgs a Person is a Member of, by name, with their role in each. Not scoped to one Org:
+ * it reads only the Person's own memberships.
  */
-export function listForPerson(db: Db, personId: string): Promise<OrgFields[]> {
+export function listForPerson(db: Db, personId: string): Promise<(OrgFields & { role: string })[]> {
   return db
-    .select(fields)
+    .select({ ...fields, role: member.role })
     .from(member)
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.personId, personId))

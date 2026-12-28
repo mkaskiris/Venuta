@@ -6,7 +6,7 @@ import { StatusText } from '#/components/ui/status-text'
 import { paymentLabel } from '#/modules/event/attendee-status'
 import { directionsUrl } from '#/modules/event/directions'
 import type { TicketsPage } from '#/modules/event/event-tickets'
-import { isLive, type PersonalEvent } from '#/modules/event/personal-events'
+import { badge, isLive, type PersonalEvent } from '#/modules/event/personal-events'
 import { priceLabel } from '#/modules/event/price'
 import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
@@ -208,8 +208,6 @@ function OrderFacts({
     </>
   )
 }
-
-const badge = 'rounded-full px-2.5 py-0.5 text-xs font-semibold'
 
 const facts = 'grid gap-x-6 gap-y-4.5 border-t pt-5 text-[15px] sm:grid-cols-2'
 

@@ -13,6 +13,9 @@ export type PersonalEvent = Awaited<ReturnType<typeof client.event.listPersonal>
 export const isLive = ({ status, endsAt }: PersonalEvent) =>
   status !== 'cancelled' && status !== 'ticket_cancelled' && !hasPassed(endsAt)
 
+/** The pill above the front ticket's title. */
+export const badge = 'rounded-full px-2.5 py-0.5 text-xs font-semibold'
+
 const labels = {
   pending: m.registration_payment_pending,
   others: m.my_tickets_others,
@@ -55,7 +58,6 @@ export function PersonalEvents({ items, tab }: { items: Items; tab?: 'past' }) {
                 className="font-semibold"
                 to="/my-tickets"
                 search={{ ...(tab ? { tab } : {}), event: event.slug }}
-                preload={false}
                 resetScroll={!tab}
               >
                 {event.title}
