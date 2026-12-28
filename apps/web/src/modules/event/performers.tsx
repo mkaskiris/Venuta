@@ -6,7 +6,13 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query'
-import { type SpeakerInput, speakerInput, speakerLimits } from '@venuta/core/rules'
+import {
+  type PerformerInput,
+  type PerformerKind,
+  performerInput,
+  performerKinds,
+  performerLimits,
+} from '@venuta/core/rules'
 import { Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { CheckedForm } from '#/components/checked-form'
@@ -15,7 +21,7 @@ import { ImagePicker } from '#/components/image-picker'
 import { LoadMore } from '#/components/load-more'
 import { MoveButtons } from '#/components/move-buttons'
 import { ReloadAlert } from '#/components/reload-alert'
-import { TextAreaField, TextField } from '#/components/text-field'
+import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
@@ -36,49 +42,51 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
-import { textFieldProps } from '#/lib/form-field'
+import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
+import { fieldProps, textFieldProps } from '#/lib/form-field'
 import { checkedBy, fieldErrors } from '#/lib/form-issues'
 import { inOrderOf } from '#/lib/in-order-of'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { useKeptRow } from '#/lib/use-kept-row'
 import {
-  cacheSpeakers,
+  cachePerformers,
   type Event,
-  type Speaker,
+  type Performer,
+  performerMatchesQuery,
+  performersQuery,
   sessionsQuery,
-  speakerMatchesQuery,
-  speakersQuery,
 } from '#/modules/event/event.queries'
-import { SpeakerRole } from '#/modules/event/public-speakers'
+import { performerKindNames } from '#/modules/event/performer-kind'
+import { PerformerHeadline, PerformerRole } from '#/modules/event/public-performers'
 import { PersonAvatar } from '#/modules/identity/person-avatar'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-interface SpeakersProps {
+interface PerformersProps {
   orgSlug: string
   event: Event
 }
 
 /**
- * An Event's Speakers, in the order its public page lists them. Owners and admins add, edit and
+ * An Event's Performers, in the order its public page lists them. Owners and admins add, edit and
  * remove them unless `readOnly` says why not, which shows each bio in the list instead.
  */
-export function Speakers({
+export function Performers({
   orgSlug,
   event,
   readOnly,
-}: SpeakersProps & { readOnly: string | null }) {
-  const { data: latest } = useSuspenseQuery(speakersQuery(orgSlug, event.shortCode))
-  const { rows: speakers, keep } = useKeptRow(latest)
+}: PerformersProps & { readOnly: string | null }) {
+  const { data: latest } = useSuspenseQuery(performersQuery(orgSlug, event.shortCode))
+  const { rows: performers, keep } = useKeptRow(latest)
   const queryClient = useQueryClient()
   const code = event.shortCode
   const reorder = useMutation(
-    orpc.event.reorderSpeakers.mutationOptions({
-      onSuccess: (_, { speakerIds }) =>
-        cacheSpeakers(queryClient, orgSlug, code, (cached) => inOrderOf(speakerIds, cached)),
+    orpc.event.reorderPerformers.mutationOptions({
+      onSuccess: (_, { performerIds }) =>
+        cachePerformers(queryClient, orgSlug, code, (cached) => inOrderOf(performerIds, cached)),
       // Awaited, so the refusal shows together with the current list.
       onError: () =>
-        queryClient.invalidateQueries({ queryKey: speakersQuery(orgSlug, code).queryKey }),
+        queryClient.invalidateQueries({ queryKey: performersQuery(orgSlug, code).queryKey }),
     }),
   )
   const reorderError = errorMessage(reorder.error)
@@ -86,17 +94,17 @@ export function Speakers({
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2">{m.speakers_title()}</CardTitle>
-        <CardDescription>{readOnly ?? m.speakers_description()}</CardDescription>
+        <CardTitle as="h2">{m.performers_title()}</CardTitle>
+        <CardDescription>{readOnly ?? m.performers_description()}</CardDescription>
         {readOnly ? null : (
           <CardAction>
-            <SpeakerDialog
+            <PerformerDialog
               orgSlug={orgSlug}
               event={event}
               trigger={
                 <Button>
                   <Plus aria-hidden />
-                  {m.speakers_add()}
+                  {m.performers_add()}
                 </Button>
               }
             />
@@ -110,46 +118,51 @@ export function Speakers({
           </Alert>
         </CardContent>
       ) : null}
-      {speakers.length ? (
+      {performers.length ? (
         <CardRows>
-          {speakers.map((speaker, index) => (
-            <li key={speaker.id}>
+          {performers.map((performer, index) => (
+            <li key={performer.id}>
               <CardRow className="flex-wrap">
                 <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
-                  <PersonAvatar person={speaker} size="sm" />
+                  <PersonAvatar person={performer} size="sm" />
                   <div className="min-w-0 wrap-anywhere">
-                    <p className="font-semibold">{speaker.name}</p>
-                    <SpeakerRole speaker={speaker} />
-                    {readOnly && speaker.bio ? (
-                      <p className="mt-2 max-w-[60ch] text-sm whitespace-pre-line">{speaker.bio}</p>
+                    <p className="font-semibold">
+                      {performer.name}
+                      <PerformerRole kind={performer.kind} />
+                    </p>
+                    <PerformerHeadline performer={performer} />
+                    {readOnly && performer.bio ? (
+                      <p className="mt-2 max-w-[60ch] text-sm whitespace-pre-line">
+                        {performer.bio}
+                      </p>
                     ) : null}
                   </div>
                 </div>
                 {readOnly ? null : (
                   <div className="flex gap-2">
                     <MoveButtons
-                      ids={speakers.map(({ id }) => id)}
+                      ids={performers.map(({ id }) => id)}
                       index={index}
-                      name={speaker.name}
+                      name={performer.name}
                       pending={reorder.isPending}
-                      onMove={(speakerIds) => reorder.mutate({ orgSlug, code, speakerIds })}
+                      onMove={(performerIds) => reorder.mutate({ orgSlug, code, performerIds })}
                     />
-                    <SpeakerDialog
+                    <PerformerDialog
                       orgSlug={orgSlug}
                       event={event}
-                      speaker={speaker}
-                      onOpenChange={(open) => keep(open ? speaker : null)}
+                      performer={performer}
+                      onOpenChange={(open) => keep(open ? performer : null)}
                       trigger={
                         <Button
                           variant="outline"
                           size="sm"
-                          aria-label={m.speakers_edit_named({ name: speaker.name })}
+                          aria-label={m.performers_edit_named({ name: performer.name })}
                         >
-                          {m.speakers_edit()}
+                          {m.performers_edit()}
                         </Button>
                       }
                     />
-                    <RemoveSpeaker orgSlug={orgSlug} event={event} speaker={speaker} />
+                    <RemovePerformer orgSlug={orgSlug} event={event} performer={performer} />
                   </div>
                 )}
               </CardRow>
@@ -157,48 +170,48 @@ export function Speakers({
           ))}
         </CardRows>
       ) : (
-        <CardContent className="text-muted-foreground">{m.speakers_none()}</CardContent>
+        <CardContent className="text-muted-foreground">{m.performers_none()}</CardContent>
       )}
     </Card>
   )
 }
 
-/** Whether a write was refused because the Speaker changed, or was removed, since the page loaded them. */
+/** Whether a write was refused because the Performer changed, or was removed, since the page loaded them. */
 function isOutdated(error: unknown) {
-  return isCode(error, 'SPEAKER_CONFLICT') || isCode(error, 'NOT_FOUND')
+  return isCode(error, 'PERFORMER_CONFLICT') || isCode(error, 'NOT_FOUND')
 }
 
-/** Offers the latest Speakers after an outdated write; `onReloaded` gets none when they were removed. */
+/** Offers the latest Performers after an outdated write; `onReloaded` gets none when they were removed. */
 function OutdatedAlert({
   orgSlug,
   event,
-  speakerId,
+  performerId,
   onReloaded,
-}: SpeakersProps & { speakerId: string; onReloaded: (latest: Speaker | undefined) => void }) {
+}: PerformersProps & { performerId: string; onReloaded: (latest: Performer | undefined) => void }) {
   const queryClient = useQueryClient()
   return (
     <ReloadAlert
-      message={m.speakers_conflict()}
+      message={m.performers_conflict()}
       onReload={async () => {
-        const speakers = await queryClient.fetchQuery({
-          ...speakersQuery(orgSlug, event.shortCode),
+        const performers = await queryClient.fetchQuery({
+          ...performersQuery(orgSlug, event.shortCode),
           staleTime: 0,
         })
-        onReloaded(speakers.find(({ id }) => id === speakerId))
+        onReloaded(performers.find(({ id }) => id === performerId))
       }}
     />
   )
 }
 
-/** Adds a Speaker, new or picked from another Event, or edits `speaker` and their photo, in a dialog. */
-function SpeakerDialog({
+/** Adds a Performer, new or picked from another Event, or edits `performer` and their photo, in a dialog. */
+function PerformerDialog({
   orgSlug,
   event,
-  speaker,
+  performer,
   trigger,
   onOpenChange,
-}: SpeakersProps & {
-  speaker?: Speaker
+}: PerformersProps & {
+  performer?: Performer
   trigger: ReactNode
   onOpenChange?: (open: boolean) => void
 }) {
@@ -208,37 +221,37 @@ function SpeakerDialog({
     onOpenChange?.(next)
   }
   // The copy the form edits. A background refetch mustn't replace what is being typed.
-  const [loaded, setLoaded] = useState(speaker)
+  const [loaded, setLoaded] = useState(performer)
   // Keys the picker and the form, so only a Reload, not a new photo, drops what is typed.
   const [reloads, setReloads] = useState(0)
   const queryClient = useQueryClient()
   const code = event.shortCode
-  const onSaved = (saved: Speaker) => {
-    cacheSpeakers(queryClient, orgSlug, code, (cached) =>
-      speaker ? cached.map((each) => (each.id === saved.id ? saved : each)) : [...cached, saved],
+  const onSaved = (saved: Performer) => {
+    cachePerformers(queryClient, orgSlug, code, (cached) =>
+      performer ? cached.map((each) => (each.id === saved.id ? saved : each)) : [...cached, saved],
     )
     show(false)
   }
-  const add = useMutation(orpc.event.addSpeaker.mutationOptions({ onSuccess: onSaved }))
+  const add = useMutation(orpc.event.addPerformer.mutationOptions({ onSuccess: onSaved }))
   const copy = useMutation(
-    orpc.event.copySpeaker.mutationOptions({
+    orpc.event.copyPerformer.mutationOptions({
       onSuccess: onSaved,
-      // A refusal means the Speakers changed elsewhere.
+      // A refusal means the Performers changed elsewhere.
       onError: () => {
-        void queryClient.invalidateQueries({ queryKey: speakersQuery(orgSlug, code).queryKey })
-        void queryClient.invalidateQueries({ queryKey: orpc.event.speakerMatches.key() })
+        void queryClient.invalidateQueries({ queryKey: performersQuery(orgSlug, code).queryKey })
+        void queryClient.invalidateQueries({ queryKey: orpc.event.performerMatches.key() })
       },
     }),
   )
-  const update = useMutation(orpc.event.updateSpeaker.mutationOptions({ onSuccess: onSaved }))
+  const update = useMutation(orpc.event.updatePerformer.mutationOptions({ onSuccess: onSaved }))
   const save = loaded ? update : add
   const setPhoto = useMutation(
-    orpc.event.setSpeakerPhoto.mutationOptions({
+    orpc.event.setPerformerPhoto.mutationOptions({
       onMutate: () => update.reset(),
-      onSuccess: (saved, { speakerId }) => {
+      onSuccess: (saved, { performerId }) => {
         setLoaded((current) => current && { ...current, ...saved })
-        cacheSpeakers(queryClient, orgSlug, code, (cached) =>
-          cached.map((each) => (each.id === speakerId ? { ...each, ...saved } : each)),
+        cachePerformers(queryClient, orgSlug, code, (cached) =>
+          cached.map((each) => (each.id === performerId ? { ...each, ...saved } : each)),
         )
       },
     }),
@@ -249,7 +262,7 @@ function SpeakerDialog({
       <OutdatedAlert
         orgSlug={orgSlug}
         event={event}
-        speakerId={loaded.id}
+        performerId={loaded.id}
         onReloaded={(latest) => {
           update.reset()
           setPhoto.reset()
@@ -268,7 +281,7 @@ function SpeakerDialog({
         save.reset()
         copy.reset()
         setPhoto.reset()
-        setLoaded(speaker)
+        setLoaded(performer)
         show(next)
       }}
     >
@@ -280,13 +293,13 @@ function SpeakerDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {loaded ? m.speakers_edit_named({ name: loaded.name }) : m.speakers_add_title()}
+            {loaded ? m.performers_edit_named({ name: loaded.name }) : m.performers_add_title()}
           </DialogTitle>
         </DialogHeader>
         {loaded ? (
           <ImagePicker
             key={`photo-${reloads}`}
-            label={m.speakers_photo()}
+            label={m.performers_photo()}
             preview={<PersonAvatar person={loaded} size="xl" />}
             hasImage={loaded.photoUrl !== null}
             compact
@@ -296,41 +309,41 @@ function SpeakerDialog({
             writing={writing}
             alert={outdatedAlert(setPhoto.error) ?? undefined}
             save={async (file) => {
-              const { id: speakerId, version } = loaded
-              await setPhoto.mutateAsync({ orgSlug, code, speakerId, version, file })
+              const { id: performerId, version } = loaded
+              await setPhoto.mutateAsync({ orgSlug, code, performerId, version, file })
             }}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">{m.speakers_photo_later()}</p>
+          <p className="text-sm text-muted-foreground">{m.performers_photo_later()}</p>
         )}
-        <SpeakerForm
+        <PerformerForm
           key={`form-${reloads}`}
-          speaker={loaded}
+          performer={loaded}
           saving={save.isPending}
           writing={writing}
           error={saveOutdated ? null : errorMessage(save.error)}
           matches={(name) =>
             loaded ? null : (
-              <SpeakerMatches
+              <PerformerMatches
                 orgSlug={orgSlug}
                 event={event}
                 name={name}
                 writing={writing}
                 error={errorMessage(copy.error)}
-                onPick={(speakerId) => {
+                onPick={(performerId) => {
                   add.reset()
-                  copy.mutate({ orgSlug, code, speakerId })
+                  copy.mutate({ orgSlug, code, performerId })
                 }}
               />
             )
           }
           onSave={(input) => {
             if (loaded) {
-              const { id: speakerId, version } = loaded
-              update.mutate({ orgSlug, code, speakerId, version, speaker: input })
+              const { id: performerId, version } = loaded
+              update.mutate({ orgSlug, code, performerId, version, performer: input })
             } else {
               copy.reset()
-              add.mutate({ orgSlug, code, speaker: input })
+              add.mutate({ orgSlug, code, performer: input })
             }
           }}
         />
@@ -340,22 +353,22 @@ function SpeakerDialog({
   )
 }
 
-function SpeakerMatches({
+function PerformerMatches({
   orgSlug,
   event,
   name,
   writing,
   error,
   onPick,
-}: SpeakersProps & {
+}: PerformersProps & {
   name: string
   writing: boolean
   error: string | null
-  onPick: (speakerId: string) => void
+  onPick: (performerId: string) => void
 }) {
   const search = name.trim()
   const found = useInfiniteQuery({
-    ...speakerMatchesQuery(orgSlug, event.shortCode, search),
+    ...performerMatchesQuery(orgSlug, event.shortCode, search),
     enabled: search !== '',
     placeholderData: keepPreviousData,
   })
@@ -363,7 +376,11 @@ function SpeakerMatches({
   return (
     <>
       <p aria-live="polite" className="text-sm text-muted-foreground not-empty:mt-2">
-        {found.isError ? m.speakers_matches_failed() : matches.length ? m.speakers_matches() : null}
+        {found.isError
+          ? m.performers_matches_failed()
+          : matches.length
+            ? m.performers_matches()
+            : null}
       </p>
       {matches.length ? (
         <ul className="mt-2 max-h-52 divide-y overflow-y-auto rounded-md border">
@@ -380,8 +397,11 @@ function SpeakerMatches({
               >
                 <PersonAvatar person={match} size="sm" />
                 <span className="min-w-0 wrap-anywhere">
-                  <span className="block font-semibold">{match.name}</span>
-                  <SpeakerRole speaker={match} />
+                  <span className="block font-semibold">
+                    {match.name}
+                    <PerformerRole kind={match.kind} />
+                  </span>
+                  <PerformerHeadline performer={match} />
                 </span>
               </button>
             </li>
@@ -406,40 +426,41 @@ function SpeakerMatches({
   )
 }
 
-const invalidMessage: Record<keyof SpeakerInput, () => string> = {
-  name: m.speakers_name_invalid,
-  headline: m.speakers_headline_invalid,
-  company: m.speakers_company_invalid,
-  bio: m.speakers_bio_invalid,
+const invalidMessage: Record<Exclude<keyof PerformerInput, 'kind'>, () => string> = {
+  name: m.performers_name_invalid,
+  headline: m.performers_headline_invalid,
+  company: m.performers_company_invalid,
+  bio: m.performers_bio_invalid,
 }
 
 const fieldAtPath = { name: 'name', headline: 'headline', company: 'company', bio: 'bio' } as const
 
-function SpeakerForm({
-  speaker,
+function PerformerForm({
+  performer,
   saving,
   writing,
   error,
   matches,
   onSave,
 }: {
-  speaker: Speaker | undefined
+  performer: Performer | undefined
   saving: boolean
   writing: boolean
   error: string | null
   matches: (name: string) => ReactNode
-  onSave: (input: SpeakerInput) => void
+  onSave: (input: PerformerInput) => void
 }) {
   const [typedName, setTypedName] = useState('')
   const form = useForm({
     defaultValues: {
-      name: speaker?.name ?? '',
-      headline: speaker?.headline ?? '',
-      company: speaker?.company ?? '',
-      bio: speaker?.bio ?? '',
+      kind: performer?.kind ?? performerKinds[0],
+      name: performer?.name ?? '',
+      headline: performer?.headline ?? '',
+      company: performer?.company ?? '',
+      bio: performer?.bio ?? '',
     },
-    ...checkedBy((values: SpeakerInput) =>
-      fieldErrors(speakerInput.safeParse(values), fieldAtPath, invalidMessage, values),
+    ...checkedBy((values: PerformerInput) =>
+      fieldErrors(performerInput.safeParse(values), fieldAtPath, invalidMessage, values),
     ),
     onSubmit: ({ value }) => onSave(value),
   })
@@ -454,8 +475,8 @@ function SpeakerForm({
           {(field) => (
             <TextField
               {...textFieldProps(field)}
-              label={m.speakers_field_name()}
-              maxLength={speakerLimits.name}
+              label={m.performers_field_name()}
+              maxLength={performerLimits.name}
               autoComplete="off"
               required
             />
@@ -463,12 +484,32 @@ function SpeakerForm({
         </form.Field>
         {matches(typedName)}
       </div>
+      <form.Field name="kind">
+        {(field) => (
+          <Field {...fieldProps(field)} label={m.performers_field_kind()}>
+            {(control) => (
+              <NativeSelect
+                {...control}
+                onBlur={field.handleBlur}
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value as PerformerKind)}
+              >
+                {performerKinds.map((kind) => (
+                  <NativeSelectOption key={kind} value={kind}>
+                    {performerKindNames[kind]({ count: 1 })}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
+        )}
+      </form.Field>
       <form.Field name="headline">
         {(field) => (
           <TextField
             {...textFieldProps(field)}
-            label={m.speakers_field_headline()}
-            maxLength={speakerLimits.headline}
+            label={m.performers_field_headline()}
+            maxLength={performerLimits.headline}
           />
         )}
       </form.Field>
@@ -476,8 +517,8 @@ function SpeakerForm({
         {(field) => (
           <TextField
             {...textFieldProps(field)}
-            label={m.speakers_field_company()}
-            maxLength={speakerLimits.company}
+            label={m.performers_field_company()}
+            maxLength={performerLimits.company}
             autoComplete="off"
           />
         )}
@@ -486,8 +527,8 @@ function SpeakerForm({
         {(field) => (
           <TextAreaField
             {...textFieldProps(field)}
-            label={m.speakers_field_bio()}
-            maxLength={speakerLimits.bio}
+            label={m.performers_field_bio()}
+            maxLength={performerLimits.bio}
           />
         )}
       </form.Field>
@@ -500,22 +541,28 @@ function SpeakerForm({
       </DialogMessage>
       <div className="flex justify-end">
         <Button type="submit" pending={writing} working={saving}>
-          {saving ? m.events_saving() : m.speakers_save()}
+          {saving ? m.events_saving() : m.performers_save()}
         </Button>
       </div>
     </CheckedForm>
   )
 }
 
-/** Removes a Speaker once the organizer confirms. */
-function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: Speaker }) {
+/** Removes a Performer once the organizer confirms. */
+function RemovePerformer({
+  orgSlug,
+  event,
+  performer,
+}: PerformersProps & { performer: Performer }) {
   const queryClient = useQueryClient()
   const code = event.shortCode
   // The copy the person confirms. A background refetch mustn't have them remove a newer one unseen.
-  const [loaded, setLoaded] = useState(speaker)
+  const [loaded, setLoaded] = useState(performer)
   const { data: sessions } = useSuspenseQuery(sessionsQuery(orgSlug, code))
-  const theirs = sessions.filter(({ speakers }) => speakers.some(({ id }) => id === speaker.id))
-  const remove = useMutation(orpc.event.removeSpeaker.mutationOptions())
+  const theirs = sessions.filter(({ performers }) =>
+    performers.some(({ id }) => id === performer.id),
+  )
+  const remove = useMutation(orpc.event.removePerformer.mutationOptions())
 
   return (
     <ConfirmCancel
@@ -523,29 +570,29 @@ function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: S
         <Button
           variant="outline"
           size="sm"
-          aria-label={m.speakers_remove_named({ name: speaker.name })}
-          onClick={() => setLoaded(speaker)}
+          aria-label={m.performers_remove_named({ name: performer.name })}
+          onClick={() => setLoaded(performer)}
         >
-          {m.speakers_remove()}
+          {m.performers_remove()}
         </Button>
       }
-      title={m.speakers_remove_title({ name: loaded.name })}
+      title={m.performers_remove_title({ name: loaded.name })}
       description={[
-        m.speakers_remove_description(),
+        m.performers_remove_description(),
         ...(theirs.length
-          ? [m.speakers_remove_sessions({ titles: theirs.map(({ title }) => title).join(', ') })]
+          ? [m.performers_remove_sessions({ titles: theirs.map(({ title }) => title).join(', ') })]
           : []),
       ]}
-      keepLabel={m.speakers_remove_keep()}
-      confirmLabel={m.speakers_remove()}
-      pendingLabel={m.speakers_removing()}
+      keepLabel={m.performers_remove_keep()}
+      confirmLabel={m.performers_remove()}
+      pendingLabel={m.performers_removing()}
       mutation={remove}
       alert={
         isOutdated(remove.error) ? (
           <OutdatedAlert
             orgSlug={orgSlug}
             event={event}
-            speakerId={speaker.id}
+            performerId={performer.id}
             onReloaded={(latest) => {
               if (latest) setLoaded(latest)
               remove.reset()
@@ -555,11 +602,11 @@ function RemoveSpeaker({ orgSlug, event, speaker }: SpeakersProps & { speaker: S
       }
       onConfirm={(close) =>
         remove.mutate(
-          { orgSlug, code, speakerId: speaker.id, version: loaded.version },
+          { orgSlug, code, performerId: performer.id, version: loaded.version },
           {
             onSuccess: () => {
-              cacheSpeakers(queryClient, orgSlug, code, (cached) =>
-                cached.filter((each) => each.id !== speaker.id),
+              cachePerformers(queryClient, orgSlug, code, (cached) =>
+                cached.filter((each) => each.id !== performer.id),
               )
               close()
             },

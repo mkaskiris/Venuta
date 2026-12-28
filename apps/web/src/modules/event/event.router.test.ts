@@ -761,7 +761,7 @@ describe('event.getPublished', () => {
         soldOut: false,
         namedTickets: false,
         currency: 'EUR',
-        speakers: [],
+        performers: [],
         sessions: [],
         questions: [],
         promoCode: null,

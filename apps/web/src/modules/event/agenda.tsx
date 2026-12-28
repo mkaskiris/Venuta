@@ -37,9 +37,9 @@ import { byDay, dayLabel, daysToChoose, sessionTimes } from '#/modules/event/age
 import {
   cacheSessions,
   type Event,
-  type Speaker,
+  type Performer,
+  performersQuery,
   sessionsQuery,
-  speakersQuery,
 } from '#/modules/event/event.queries'
 import { type EventWriter, useSettingHandlers, WriteRefusal } from '#/modules/event/event-writer'
 import { orpc } from '#/orpc/client'
@@ -65,7 +65,7 @@ export function Agenda({
 }) {
   const { orgSlug, event } = writer
   const { data: latest } = useSuspenseQuery(sessionsQuery(orgSlug, event.shortCode))
-  const { data: speakers } = useSuspenseQuery(speakersQuery(orgSlug, event.shortCode))
+  const { data: performers } = useSuspenseQuery(performersQuery(orgSlug, event.shortCode))
   // The list as it was when a Session's edit opened. A refetch that moves or drops its row
   // would close the dialog and lose what was typed.
   const [whileEditing, setWhileEditing] = useState<Session[] | null>(null)
@@ -83,7 +83,7 @@ export function Agenda({
               <SessionDialog
                 orgSlug={orgSlug}
                 event={event}
-                speakers={speakers}
+                performers={performers}
                 trigger={
                   <Button>
                     <Plus aria-hidden />
@@ -118,7 +118,7 @@ export function Agenda({
                       <SessionDialog
                         orgSlug={orgSlug}
                         event={event}
-                        speakers={speakers}
+                        performers={performers}
                         session={session}
                         onOpenChange={(open) => setWhileEditing(open ? latest : null)}
                         trigger={
@@ -178,7 +178,7 @@ function SessionSummary({
   session: Session
   withDescription: boolean
 }) {
-  const where = [session.room, session.speakers.map(({ name }) => name).join(', ')]
+  const where = [session.room, session.performers.map(({ name }) => name).join(', ')]
   return (
     <div className="min-w-0 flex-1 basis-60">
       <p className="text-sm text-muted-foreground">{sessionTimes(session)}</p>
@@ -215,8 +215,8 @@ function OutdatedAlert({
           ...sessionsQuery(orgSlug, code),
           staleTime: 0,
         })
-        // Read after the Sessions, so a Speaker they name and this lacks really was removed.
-        await queryClient.fetchQuery({ ...speakersQuery(orgSlug, code), staleTime: 0 })
+        // Read after the Sessions, so a Performer they name and this lacks really was removed.
+        await queryClient.fetchQuery({ ...performersQuery(orgSlug, code), staleTime: 0 })
         onReloaded(sessions.find(({ id }) => id === sessionId))
       }}
     />
@@ -227,12 +227,12 @@ function OutdatedAlert({
 function SessionDialog({
   orgSlug,
   event,
-  speakers,
+  performers,
   session,
   trigger,
   onOpenChange,
 }: AgendaProps & {
-  speakers: Speaker[]
+  performers: Performer[]
   session?: Session
   trigger: ReactNode
   onOpenChange?: (open: boolean) => void
@@ -254,9 +254,9 @@ function SessionDialog({
     show(false)
   }
   const onError = (error: unknown) => {
-    // The form then marks which of the picked Speakers is gone.
-    if (isCode(error, 'SPEAKER_NOT_ON_EVENT')) {
-      void queryClient.invalidateQueries({ queryKey: speakersQuery(orgSlug, code).queryKey })
+    // The form then marks which of the picked Performers is gone.
+    if (isCode(error, 'PERFORMER_NOT_ON_EVENT')) {
+      void queryClient.invalidateQueries({ queryKey: performersQuery(orgSlug, code).queryKey })
     }
   }
   const add = useMutation(orpc.event.addSession.mutationOptions({ onSuccess: onSaved, onError }))
@@ -289,7 +289,7 @@ function SessionDialog({
         <SessionForm
           key={loaded?.version}
           event={event}
-          speakers={speakers}
+          performers={performers}
           session={loaded}
           pending={save.isPending}
           error={outdated ? null : errorMessage(save.error)}
@@ -337,9 +337,9 @@ const fieldAtPath = {
   description: 'description',
 } as const
 
-type PickedSpeaker = Session['speakers'][number]
+type PickedPerformer = Session['performers'][number]
 
-type SessionValues = Omit<SessionInput, 'speakerIds'> & { speakers: PickedSpeaker[] }
+type SessionValues = Omit<SessionInput, 'performerIds'> & { performers: PickedPerformer[] }
 
 function checkSession(values: SessionValues) {
   const { error } = sessionInput.safeParse(values)
@@ -352,14 +352,14 @@ function checkSession(values: SessionValues) {
 
 function SessionForm({
   event,
-  speakers,
+  performers,
   session,
   pending,
   error,
   onSave,
 }: {
   event: Event
-  speakers: Speaker[]
+  performers: Performer[]
   session: Session | undefined
   pending: boolean
   error: string | null
@@ -372,13 +372,13 @@ function SessionForm({
     endsAt: session?.endsAt ?? '',
     room: session?.room ?? '',
     description: session?.description ?? '',
-    speakers: session?.speakers ?? [],
+    performers: session?.performers ?? [],
   }
   const form = useForm({
     defaultValues,
     ...checkedBy(checkSession),
-    onSubmit: ({ value: { speakers, ...rest } }) =>
-      onSave({ ...rest, speakerIds: speakers.map(({ id }) => id) }),
+    onSubmit: ({ value: { performers, ...rest } }) =>
+      onSave({ ...rest, performerIds: performers.map(({ id }) => id) }),
   })
 
   return (
@@ -445,10 +445,10 @@ function SessionForm({
           />
         )}
       </form.Field>
-      <form.Field name="speakers">
+      <form.Field name="performers">
         {(field) => (
-          <SpeakerPicker
-            speakers={speakers}
+          <PerformerPicker
+            performers={performers}
             picked={field.state.value}
             onPick={field.handleChange}
           />
@@ -479,41 +479,41 @@ function SessionForm({
   )
 }
 
-/** Picks a Session's Speakers from the Event's. One picked and since removed stays, to be unpicked. */
-function SpeakerPicker({
-  speakers,
+/** Picks a Session's Performers from the Event's. One picked and since removed stays, to be unpicked. */
+function PerformerPicker({
+  performers,
   picked,
   onPick,
 }: {
-  speakers: Speaker[]
-  picked: PickedSpeaker[]
-  onPick: (picked: PickedSpeaker[]) => void
+  performers: Performer[]
+  picked: PickedPerformer[]
+  onPick: (picked: PickedPerformer[]) => void
 }) {
-  const removed = picked.filter(({ id }) => !speakers.some((speaker) => speaker.id === id))
+  const removed = picked.filter(({ id }) => !performers.some((performer) => performer.id === id))
   const choices = [
-    ...speakers.map(({ id, name }) => ({ id, name, label: name })),
-    ...removed.map(({ id, name }) => ({ id, name, label: m.agenda_speaker_removed({ name }) })),
+    ...performers.map(({ id, name }) => ({ id, name, label: name })),
+    ...removed.map(({ id, name }) => ({ id, name, label: m.agenda_performer_removed({ name }) })),
   ]
   const hint = !choices.length
-    ? m.agenda_field_speakers_none()
+    ? m.agenda_field_performers_none()
     : picked.length > 1
-      ? m.agenda_field_speakers_order({ names: picked.map(({ name }) => name).join(', ') })
-      : m.agenda_field_speakers_hint()
+      ? m.agenda_field_performers_order({ names: picked.map(({ name }) => name).join(', ') })
+      : m.agenda_field_performers_hint()
   return (
-    <fieldset className="min-w-0 space-y-1.5" aria-describedby="speakers-hint">
-      <legend className="text-sm leading-tight font-semibold">{m.agenda_field_speakers()}</legend>
+    <fieldset className="min-w-0 space-y-1.5" aria-describedby="performers-hint">
+      <legend className="text-sm leading-tight font-semibold">{m.agenda_field_performers()}</legend>
       {choices.length ? (
         <div className="max-h-48 space-y-2 overflow-y-auto border-y py-2 wrap-anywhere">
           {choices.map(({ id, name, label }) => (
             <Label key={id}>
               <input
                 type="checkbox"
-                checked={picked.some((speaker) => speaker.id === id)}
+                checked={picked.some((performer) => performer.id === id)}
                 onChange={(e) =>
                   onPick(
                     e.target.checked
                       ? [...picked, { id, name }]
-                      : picked.filter((speaker) => speaker.id !== id),
+                      : picked.filter((performer) => performer.id !== id),
                   )
                 }
               />
@@ -522,7 +522,7 @@ function SpeakerPicker({
           ))}
         </div>
       ) : null}
-      <p id="speakers-hint" className="text-sm wrap-anywhere text-muted-foreground">
+      <p id="performers-hint" className="text-sm wrap-anywhere text-muted-foreground">
         {hint}
       </p>
     </fieldset>

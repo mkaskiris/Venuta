@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 import { images } from '@venuta/core/testing'
 import {
   addMember,
+  addPerformer,
   addSession,
-  addSpeaker,
   addTicketType,
   cancelTicket,
   checkIn as checkInTicket,
@@ -92,21 +92,21 @@ test('an owner keeps the focus on Save on the Event form, which sends one save, 
   await shot('saved')
 })
 
-test('an owner keeps the focus on Save in a Speaker’s dialog when the save fails', async ({
+test('an owner keeps the focus on Save in a Performer’s dialog when the save fails', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/line-up`)
   await button(page, 'Edit Ada Lovelace').click()
   await dialog.getByLabel('Headline').fill('Countess')
-  await button(page, 'Save Speaker').focus()
-  const fail = await holdFailure(page, 'event/updateSpeaker')
+  await button(page, 'Save person').focus()
+  const fail = await holdFailure(page, 'event/updatePerformer')
   await page.keyboard.press('Enter')
   await expect(button(page, 'Saving…')).toBeFocused()
   // The ✕ and Escape wait for the save too.
@@ -116,8 +116,8 @@ test('an owner keeps the focus on Save in a Speaker’s dialog when the save fai
   await button(page, 'Saving…').focus()
   fail()
   await expect(dialog.getByRole('alert')).toHaveText('Something went wrong. Try again.')
-  await expect(button(page, 'Save Speaker')).toBeEnabled()
-  await expect(button(page, 'Save Speaker')).toBeFocused()
+  await expect(button(page, 'Save person')).toBeEnabled()
+  await expect(button(page, 'Save person')).toBeFocused()
   await shot('save-failed')
 })
 
@@ -301,22 +301,22 @@ test('an owner who holds Enter on the Event form sends one save, and adds lines 
   await shot('saved')
 })
 
-test('an owner who holds Enter on Save in a Speaker’s dialog saves once and stays out of it', async ({
+test('an owner who holds Enter on Save in a Performer’s dialog saves once and stays out of it', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   const shot = screenshots(page)
-  const saves = countRequests(page, 'event/updateSpeaker')
+  const saves = countRequests(page, 'event/updatePerformer')
   const dialog = page.getByRole('dialog')
   const edit = button(page, 'Edit Ada Lovelace')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/line-up`)
   await edit.click()
   await dialog.getByLabel('Headline').fill('Countess')
-  await button(page, 'Save Speaker').focus()
+  await button(page, 'Save person').focus()
   await page.keyboard.down('Enter')
   await expect(edit).toBeFocused()
   await keepHolding(page)
@@ -363,26 +363,26 @@ for (const key of ['Enter', 'Space']) {
   })
 }
 
-test('an owner who holds Escape in the photo crop stays in the Speaker’s dialog', async ({
+test('an owner who holds Escape in the photo crop stays in the Performer’s dialog', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
-  const speaker = page.getByRole('dialog', { name: /^Edit / })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
+  const performer = page.getByRole('dialog', { name: /^Edit / })
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/line-up`)
   await button(page, 'Edit Ada Lovelace').press('Enter')
-  await speaker.getByLabel('Headline').fill('Countess')
+  await performer.getByLabel('Headline').fill('Countess')
   await pick(pickerOf(page, 'Photo'), 'Add', 'ada.png', await quadrants(page))
   await expect(cropper(page)).toContainText('100%')
   await page.keyboard.down('Escape')
   await expect(cropper(page)).toHaveCount(0)
   await keepHolding(page, 'Escape')
   await page.keyboard.up('Escape')
-  await expect(speaker).toHaveAttribute('data-state', 'open')
-  await expect(speaker.getByLabel('Headline')).toHaveValue('Countess')
+  await expect(performer).toHaveAttribute('data-state', 'open')
+  await expect(performer.getByLabel('Headline')).toHaveValue('Countess')
 })
 
 test('an owner who publishes an Event, or moves it to Draft, is on its title', async ({ page }) => {
@@ -408,13 +408,13 @@ test('an owner who publishes an Event, or moves it to Draft, is on its title', a
   await expect(page.getByRole('link', { name: 'Preview' })).toBeFocused()
 })
 
-test('an owner who removes a Speaker, or deletes a Ticket Type or a Session, stays in its section', async ({
+test('an owner who removes a Performer, or deletes a Ticket Type or a Session, stays in its section', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   await addTicketType(owner, org, slug, { name: 'VIP', priceCents: 0, vatRateBp: 0 })
   for (const [title, startsAt, endsAt] of [
     ['Keynote', '10:00', '11:00'],
@@ -424,13 +424,13 @@ test('an owner who removes a Speaker, or deletes a Ticket Type or a Session, sta
   const shot = screenshots(page)
   const dialog = page.getByRole('alertdialog')
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/line-up`)
   await button(page, 'Remove Ada Lovelace').press('Enter')
   await dialog.getByRole('button', { name: 'Remove' }).press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(button(page, 'Remove Ada Lovelace')).toHaveCount(0)
-  await expect(heading(page, 'Speakers')).toBeFocused()
-  await shot('speaker-removed')
+  await expect(heading(page, 'Line-up')).toBeFocused()
+  await shot('performer-removed')
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
   await menuOf(page, 'VIP').press('Enter')

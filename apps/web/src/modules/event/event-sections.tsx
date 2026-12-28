@@ -35,10 +35,10 @@ export const sections = {
     label: m.events_media_title,
     icon: Image,
   },
-  speakers: {
-    routeId: '/orgs/$orgSlug_/events/$slug/speakers',
-    to: '/orgs/$orgSlug/events/$slug/speakers',
-    label: m.speakers_title,
+  lineUp: {
+    routeId: '/orgs/$orgSlug_/events/$slug/line-up',
+    to: '/orgs/$orgSlug/events/$slug/line-up',
+    label: m.performers_title,
     icon: Mic,
   },
   agenda: {
@@ -82,7 +82,7 @@ const groups: { label: () => string; icon: typeof Ticket; items: [Section, ...Se
   {
     label: m.events_section_event,
     icon: CalendarDays,
-    items: ['details', 'media', 'speakers', 'agenda'],
+    items: ['details', 'media', 'lineUp', 'agenda'],
   },
   {
     label: m.events_section_tickets,

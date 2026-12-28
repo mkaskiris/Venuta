@@ -7,7 +7,7 @@ import { m } from '#/paraglide/messages'
 type PublicPage = Awaited<ReturnType<typeof client.event.getPublished>>['event']
 
 /**
- * The agenda part of an Event's public page, its Speakers links when `linked`, which keep the
+ * The agenda part of an Event's public page, its Performers links when `linked`, which keep the
  * `promoCode` in the page's URL. Apart from `agenda.tsx`, so visitors don't download the
  * organizer's forms.
  */
@@ -30,15 +30,15 @@ export function PublicAgenda({
           <ul className="divide-y border-t">
             {sessions.map((session) => (
               <PublicSession key={session.id} session={session} when={sessionTimes(session)}>
-                {session.speakers.length ? (
+                {session.performers.length ? (
                   <p className="text-sm">
-                    {session.speakers.map(({ id, name }, index) => (
+                    {session.performers.map(({ id, name }, index) => (
                       <Fragment key={id}>
                         {index ? ', ' : null}
                         {linked ? (
                           <Link
-                            to="/events/$slug/speakers/$speakerId"
-                            params={{ slug: event.slug, speakerId: id }}
+                            to="/events/$slug/line-up/$performerId"
+                            params={{ slug: event.slug, performerId: id }}
                             search={{ code: promoCode }}
                           >
                             {name}

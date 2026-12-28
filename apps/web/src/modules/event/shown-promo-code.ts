@@ -27,7 +27,7 @@ export function promoCodeStarts(
 
 /**
  * Why the page's promo code lowers no price, or null while it does. One that gives no discount is
- * null too: someone who only opened a Speaker's link needn't know about its code.
+ * null too: someone who only opened a Performer's link needn't know about its code.
  */
 export function promoCodeProblem(promoCode: ShownPromoCode, timeZone: string) {
   switch (promoCode.state) {

@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { PerformerKind } from '@venuta/core/rules'
 import { InMemoryImageStore, images } from '@venuta/core/testing'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
@@ -15,10 +16,19 @@ import {
 import { event } from './event.router'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
-type SpeakerFields = { name: string; headline?: string; company?: string; bio?: string }
+type PerformerFields = {
+  kind?: PerformerKind
+  name: string
+  headline?: string
+  company?: string
+  bio?: string
+}
 type EventKey = { slug: string; code: string }
 
+const withKind = (fields: PerformerFields) => ({ kind: 'speaker' as const, ...fields })
+
 const ada = {
+  kind: 'instructor' as const,
   name: 'Ada Lovelace',
   headline: 'Mathematician',
   company: 'Analytical Engines',
@@ -29,31 +39,35 @@ const png = () => new File([images.png], 'ada.png')
 const jpeg = () => new File([images.jpeg], 'ada.jpg')
 
 /** The calls on one of the Org's Events, as its owner and on one image store. */
-function speakersOf(org: Org, code: string, imageStore: InMemoryImageStore) {
+function performersOf(org: Org, code: string, imageStore: InMemoryImageStore) {
   const context = { ...org.owner, imageStore }
   const target = { orgSlug: org.slug, code }
   return {
-    list: () => call(event.speakers, target, { context }),
-    add: (speaker: SpeakerFields = ada) =>
-      call(event.addSpeaker, { ...target, speaker }, { context }),
-    update: ({ id, version }: { id: string; version: number }, speaker: SpeakerFields) =>
-      call(event.updateSpeaker, { ...target, speakerId: id, version, speaker }, { context }),
+    list: () => call(event.performers, target, { context }),
+    add: (fields: PerformerFields = ada) =>
+      call(event.addPerformer, { ...target, performer: withKind(fields) }, { context }),
+    update: ({ id, version }: { id: string; version: number }, fields: PerformerFields) =>
+      call(
+        event.updatePerformer,
+        { ...target, performerId: id, version, performer: withKind(fields) },
+        { context },
+      ),
     remove: ({ id, version }: { id: string; version: number }) =>
-      call(event.removeSpeaker, { ...target, speakerId: id, version }, { context }),
+      call(event.removePerformer, { ...target, performerId: id, version }, { context }),
     setPhoto: ({ id, version }: { id: string; version: number }, file: File | null) =>
-      call(event.setSpeakerPhoto, { ...target, speakerId: id, version, file }, { context }),
+      call(event.setPerformerPhoto, { ...target, performerId: id, version, file }, { context }),
     matches: (search: string) => matches(context, { slug: org.slug, code }, search),
     copy: ({ id }: { id: string }) => copy(context, { slug: org.slug, code }, id),
   }
 }
 
 async function matches(context: ORPCContext, { slug, code }: EventKey, search: string) {
-  const page = await call(event.speakerMatches, { orgSlug: slug, code, search }, { context })
+  const page = await call(event.performerMatches, { orgSlug: slug, code, search }, { context })
   return page.items
 }
 
-function copy(context: ORPCContext, { slug, code }: EventKey, speakerId: string) {
-  return call(event.copySpeaker, { orgSlug: slug, code, speakerId }, { context })
+function copy(context: ORPCContext, { slug, code }: EventKey, performerId: string) {
+  return call(event.copyPerformer, { orgSlug: slug, code, performerId }, { context })
 }
 
 /** Another Event of the Org, a Draft. */
@@ -63,7 +77,7 @@ async function anotherEvent(org: Org, imageStore: InMemoryImageStore) {
     { orgSlug: org.slug, event: summit },
     { context: org.owner },
   )
-  return speakersOf(org, shortCode, imageStore)
+  return performersOf(org, shortCode, imageStore)
 }
 
 /** An Org with Ada, photo and all, on its `earlier` Draft and nobody on its Published `current`. */
@@ -81,7 +95,7 @@ async function twoEvents({
   return {
     org,
     earlier,
-    current: speakersOf(org, org.code, imageStore),
+    current: performersOf(org, org.code, imageStore),
     original,
     imageStore,
     keys: () => [...imageStore.objects.keys()],
@@ -90,13 +104,15 @@ async function twoEvents({
 
 const names = (listed: { name: string }[]) => listed.map(({ name }) => name)
 
-describe('event.speakerMatches', () => {
-  it("finds the Org's Speakers on other Events by part of their name", async () => {
+describe('event.performerMatches', () => {
+  it("finds the Org's Performers on other Events by part of their name", async () => {
     const { earlier, current, original } = await twoEvents()
     await earlier.add({ name: 'Νίκος Παπάς' })
-    const { id, name, headline, company, photoUrl } = original
+    const { id, kind, name, headline, company, photoUrl } = original
 
-    expect(await current.matches(' LOVE ')).toEqual([{ id, name, headline, company, photoUrl }])
+    expect(await current.matches(' LOVE ')).toEqual([
+      { id, kind, name, headline, company, photoUrl },
+    ])
     expect(names(await current.matches('ΝΊΚΟΣ'))).toEqual(['Νίκος Παπάς'])
     expect(await current.matches('%')).toEqual([])
     expect(await current.matches(' ')).toEqual([])
@@ -132,7 +148,7 @@ describe('event.speakerMatches', () => {
     let cursor: string | undefined
     do {
       const page = await call(
-        event.speakerMatches,
+        event.performerMatches,
         { orgSlug: org.slug, code: org.code, search: 'ad', cursor, limit: 1 },
         { context: org.owner },
       )
@@ -154,8 +170,8 @@ describe('event.speakerMatches', () => {
   })
 })
 
-describe('event.copySpeaker', () => {
-  it('adds them to the end of the list with the same details and a photo of their own', async () => {
+describe('event.copyPerformer', () => {
+  it('adds them to the end of the list with the same role, details and a photo of their own', async () => {
     const { org, current, original, imageStore, keys } = await twoEvents()
     const grace = await current.add({ name: 'Grace Hopper' })
     const eventVersion = await versionOf(org)
@@ -171,7 +187,7 @@ describe('event.copySpeaker', () => {
     expect(copied.id).not.toBe(original.id)
     expect(await current.list()).toEqual([grace, copied])
     const [, key = ''] = keys()
-    expect(key).toMatch(new RegExp(`^events/${org.id}/speakers/[0-9a-f-]{36}$`))
+    expect(key).toMatch(new RegExp(`^events/${org.id}/performers/[0-9a-f-]{36}$`))
     expect(copied.photoUrl).toContain(key)
     expect(imageStore.objects.get(key)).toEqual({ contentType: 'image/png', bytes: images.png })
     expect(await versionOf(org)).toBe(eventVersion)
@@ -186,7 +202,7 @@ describe('event.copySpeaker', () => {
     expect(keys()).toEqual(before)
   })
 
-  it('keeps them the same human, unlike a new Speaker with the same name', async () => {
+  it('keeps them the same human, unlike a new Performer with the same name', async () => {
     const { org, current, original, imageStore } = await twoEvents()
     const next = await anotherEvent(org, imageStore)
 
@@ -213,7 +229,7 @@ describe('event.copySpeaker', () => {
         ? [copied, current, earlier, original, originalKey]
         : [original, earlier, current, copied, copiedKey]
 
-    const updated = await on.update(changed, { name: 'Ada King' })
+    const updated = await on.update(changed, { kind: 'host', name: 'Ada King' })
     const { version } = await on.setPhoto(updated, jpeg())
     expect(await other.list()).toEqual([kept])
     await on.remove({ id: changed.id, version })
@@ -236,7 +252,7 @@ describe('event.copySpeaker', () => {
       'EVENT_ENDED',
       (org: Org) => moveEvent(org.owner, org.id, past),
     ],
-    ['a Speaker already on the Event', 'SPEAKER_ALREADY_ADDED', async () => {}],
+    ['a Performer already on the Event', 'PERFORMER_ALREADY_ADDED', async () => {}],
   ] as const)('refuses %s with %s, leaving no copied photo', async (_, code, arrange) => {
     const { org, current, original, keys } = await twoEvents()
     const copied = await current.copy(original)
@@ -269,17 +285,17 @@ describe('event.copySpeaker', () => {
     const { current, original } = await twoEvents({ org, imageStore })
 
     await current.copy(original)
-    await expect(current.copy(original)).rejects.toMatchObject({ code: 'SPEAKER_ALREADY_ADDED' })
+    await expect(current.copy(original)).rejects.toMatchObject({ code: 'PERFORMER_ALREADY_ADDED' })
 
     expect(calls).toEqual(['put', 'copy', 'copy', 'delete'])
   })
 })
 
 describe("another Org's owner", () => {
-  it("never finds or copies the first Org's Speakers at their own Event", async () => {
+  it("never finds or copies the first Org's Performers at their own Event", async () => {
     const { original, imageStore, keys } = await twoEvents()
     const mine = await orgWithPublishedEvent()
-    const event = speakersOf(mine, mine.code, imageStore)
+    const event = performersOf(mine, mine.code, imageStore)
 
     expect(await event.matches('ada')).toEqual([])
     await expect(event.copy(original)).rejects.toMatchObject({ code: 'NOT_FOUND' })

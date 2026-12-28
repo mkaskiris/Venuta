@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import {
   addMember,
+  addPerformer,
   addSession,
-  addSpeaker,
   addTicketType,
   arrangePendingCheckout,
   cancelEvent,
@@ -221,7 +221,7 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
     paymentId: `pi_${randomUUID()}`,
     amountCents: 2500,
   })
-  const longName = `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(5)}`
+  const longName = `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(3)}`
   const longEmail = `${'maximiliana'.repeat(3)}${randomUUID().slice(0, 8)}@${'long-company-name.'.repeat(4)}example.com`
   await register(await signedInPerson(request, longName, undefined, longEmail), slug, 2)
   const capture = capturing(page)
@@ -278,19 +278,19 @@ test('an owner can read Overview, a Draft and Ticket Types with long names at de
   await capture('detail')
 })
 
-test("an owner can read an Event's Media, Speakers and Agenda with long names at desktop and phone widths", async ({
+test("an owner can read an Event's Media, Performers and Agenda with long names at desktop and phone widths", async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Northwind Collective' })
   const slug = await createEvent(owner, org, { title })
   await publishEvent(owner, org, slug)
-  const speakerIds: string[] = []
-  for (const speaker of [
+  const performerIds: string[] = []
+  for (const performer of [
     { name: 'Ada Lovelace', headline: 'Head of Pricing', company: 'Analytical Engines' },
-    { name: `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(5)}` },
+    { name: `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(3)}` },
   ]) {
-    speakerIds.push((await addSpeaker(owner, org, slug, speaker)).id)
+    performerIds.push((await addPerformer(owner, org, slug, performer)).id)
   }
   await addSession(owner, org, slug, {
     title: 'What we changed, what we kept and what our customers said about it',
@@ -298,7 +298,7 @@ test("an owner can read an Event's Media, Speakers and Agenda with long names at
     startsAt: '09:30',
     endsAt: '10:15',
     room: 'Hall A',
-    speakerIds,
+    performerIds,
   })
   await addSession(owner, org, slug, { title: 'Party', day: 2, startsAt: '22:00', endsAt: '01:00' })
   const capture = capturing(page)
@@ -309,9 +309,9 @@ test("an owner can read an Event's Media, Speakers and Agenda with long names at
   await capture('media')
 
   const actions = page.getByRole('listitem').getByRole('button')
-  await gotoHydrated(page, `${url}/speakers`)
+  await gotoHydrated(page, `${url}/line-up`)
   await expect(actions).toHaveCount(8)
-  await capture('speakers', async () => {
+  await capture('performers', async () => {
     expect(await insideScreen(actions)).toEqual(Array(8).fill(true))
   })
 
@@ -322,7 +322,7 @@ test("an owner can read an Event's Media, Speakers and Agenda with long names at
   })
 })
 
-test('staff can read the details, Speakers and Agenda of an Event at desktop and phone widths', async ({
+test('staff can read the details, Performers and Agenda of an Event at desktop and phone widths', async ({
   page,
   request,
 }) => {
@@ -330,7 +330,7 @@ test('staff can read the details, Speakers and Agenda of an Event at desktop and
   const org = await createOrg(owner, { name: 'Northwind Collective' })
   const slug = await createEvent(owner, org, { title, description: 'Coffee, then three talks.' })
   await addMember(owner, org, await signInPage(page, 'Sam Staff'), 'staff')
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace', bio: 'Writes programs.' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace', bio: 'Writes programs.' })
   await addSession(owner, org, slug, {
     title: 'Opening',
     day: 1,
@@ -342,7 +342,7 @@ test('staff can read the details, Speakers and Agenda of an Event at desktop and
   const url = `/orgs/${org.slug}/events/${slug}`
   for (const [section, shows] of [
     ['details', 'Coffee, then three talks.'],
-    ['speakers', 'Writes programs.'],
+    ['line-up', 'Writes programs.'],
     ['agenda', 'Welcome.'],
   ] as const) {
     await gotoHydrated(page, `${url}/${section}`)

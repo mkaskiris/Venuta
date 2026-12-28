@@ -8,7 +8,7 @@ import {
   type RowOf,
   underEvent,
 } from './event.repository.ts'
-import { agendaSession, event, eventSpeaker, sessionSpeaker } from './event.schema.ts'
+import { agendaSession, event, eventPerformer, sessionPerformer } from './event.schema.ts'
 
 /** What an owner or admin sets on a Session, as stored. */
 export type SessionValues = Pick<
@@ -22,8 +22,8 @@ const toMinute = (
 ): SQL<string> => sql<string>`to_char(${column}, 'HH24:MI')`
 
 const sessionColumn = (column: Column): SQL => qualified(agendaSession, column)
-const speakerColumn = (column: Column): SQL => qualified(eventSpeaker, column)
-const pickColumn = (column: Column): SQL => qualified(sessionSpeaker, column)
+const performerColumn = (column: Column): SQL => qualified(eventPerformer, column)
+const pickColumn = (column: Column): SQL => qualified(sessionPerformer, column)
 
 const publicFields = {
   id: agendaSession.id,
@@ -34,15 +34,15 @@ const publicFields = {
   endsAt: toMinute(agendaSession.endsAt),
   room: agendaSession.room,
   /** In the order they were picked. */
-  speakers: sql<{ id: string; name: string }[]>`(select coalesce(
-      json_agg(json_build_object('id', ${speakerColumn(eventSpeaker.id)},
-        'name', ${speakerColumn(eventSpeaker.name)}) order by ${pickColumn(sessionSpeaker.position)}),
+  performers: sql<{ id: string; name: string }[]>`(select coalesce(
+      json_agg(json_build_object('id', ${performerColumn(eventPerformer.id)},
+        'name', ${performerColumn(eventPerformer.name)}) order by ${pickColumn(sessionPerformer.position)}),
       '[]')
-    from ${sessionSpeaker} inner join ${eventSpeaker}
-      on ${speakerColumn(eventSpeaker.id)} = ${pickColumn(sessionSpeaker.eventSpeakerId)}
-      and ${speakerColumn(eventSpeaker.organizationId)} = ${pickColumn(sessionSpeaker.organizationId)}
-    where ${pickColumn(sessionSpeaker.sessionId)} = ${sessionColumn(agendaSession.id)}
-      and ${pickColumn(sessionSpeaker.organizationId)} = ${sessionColumn(agendaSession.organizationId)})`,
+    from ${sessionPerformer} inner join ${eventPerformer}
+      on ${performerColumn(eventPerformer.id)} = ${pickColumn(sessionPerformer.eventPerformerId)}
+      and ${performerColumn(eventPerformer.organizationId)} = ${pickColumn(sessionPerformer.organizationId)}
+    where ${pickColumn(sessionPerformer.sessionId)} = ${sessionColumn(agendaSession.id)}
+      and ${pickColumn(sessionPerformer.organizationId)} = ${sessionColumn(agendaSession.organizationId)})`,
 } as const
 
 export type PublicSessionRow = RowOf<typeof publicFields>
@@ -112,29 +112,29 @@ export async function findVersion(
   return found?.version
 }
 
-/** Adds the Session with `speakerIds`, in that order. */
+/** Adds the Session with `performerIds`, in that order. */
 export async function insert(
   tx: EventTx,
   of: LockedEvent,
   id: string,
   values: SessionValues,
-  speakerIds: string[],
+  performerIds: string[],
 ): Promise<SessionRow> {
   await tx
     .insert(agendaSession)
     .values({ ...values, id, organizationId: of.organizationId, eventId: of.id })
-  await insertSpeakers(tx, of, id, speakerIds)
+  await insertPerformers(tx, of, id, performerIds)
   return read(tx, of, id)
 }
 
-/** Changes the Session at `version` and replaces its Speakers with `speakerIds`, in that order. */
+/** Changes the Session at `version` and replaces its Performers with `performerIds`, in that order. */
 export async function update(
   tx: EventTx,
   of: LockedEvent,
   id: string,
   version: number,
   values: SessionValues,
-  speakerIds: string[],
+  performerIds: string[],
 ): Promise<SessionRow | undefined> {
   const [updated] = await tx
     .update(agendaSession)
@@ -143,9 +143,9 @@ export async function update(
     .returning({ id: agendaSession.id })
   if (!updated) return undefined
   await tx
-    .delete(sessionSpeaker)
-    .where(and(underEvent(of, sessionSpeaker), eq(sessionSpeaker.sessionId, id)))
-  await insertSpeakers(tx, of, id, speakerIds)
+    .delete(sessionPerformer)
+    .where(and(underEvent(of, sessionPerformer), eq(sessionPerformer.sessionId, id)))
+  await insertPerformers(tx, of, id, performerIds)
   return read(tx, of, id)
 }
 
@@ -158,19 +158,19 @@ export async function remove(
   await tx.delete(agendaSession).where(and(theSession(of, id), eq(agendaSession.version, version)))
 }
 
-async function insertSpeakers(
+async function insertPerformers(
   tx: EventTx,
   of: LockedEvent,
   sessionId: string,
-  speakerIds: string[],
+  performerIds: string[],
 ): Promise<void> {
-  if (!speakerIds.length) return
-  await tx.insert(sessionSpeaker).values(
-    speakerIds.map((eventSpeakerId, position) => ({
+  if (!performerIds.length) return
+  await tx.insert(sessionPerformer).values(
+    performerIds.map((eventPerformerId, position) => ({
       organizationId: of.organizationId,
       eventId: of.id,
       sessionId,
-      eventSpeakerId,
+      eventPerformerId,
       position,
     })),
   )

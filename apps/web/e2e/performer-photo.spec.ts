@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import { redPng } from '@venuta/core/testing'
 import {
-  addSpeaker,
+  addPerformer,
   createEvent,
   createOrg,
   publishEvent,
@@ -37,7 +37,7 @@ const row = (page: Page, name: string) =>
 const photoIn = (page: Page, name: string) => row(page, name).locator('[data-slot=avatar] img')
 const apply = (page: Page) => cropper(page).getByRole('button', { name: 'Apply' })
 
-test("an owner adds, replaces and removes a Speaker's photo beside unsaved text", async ({
+test("an owner adds, replaces and removes a Performer's photo beside unsaved text", async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
@@ -45,11 +45,11 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
-  await page.getByRole('button', { name: 'Add Speaker' }).click()
-  await expect(page.getByText('You can add a photo once the Speaker is saved.')).toBeVisible()
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/line-up`)
+  await page.getByRole('button', { name: 'Add person' }).click()
+  await expect(page.getByText('You can add a photo once this person is saved.')).toBeVisible()
   await page.getByLabel('Name').fill('Ada Lovelace')
-  await page.getByRole('button', { name: 'Save Speaker' }).click()
+  await page.getByRole('button', { name: 'Save person' }).click()
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await expect(placeOf(picker(page), 'Add')).toBeVisible()
   await expect(removeOf(picker(page))).toHaveCount(0)
@@ -79,7 +79,7 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   await expect(editing(page).getByLabel('Headline')).toHaveValue('Mathematician')
   await shot('photo-added')
 
-  await editing(page).getByRole('button', { name: 'Save Speaker' }).click()
+  await editing(page).getByRole('button', { name: 'Save person' }).click()
   await expect(editing(page)).toHaveCount(0)
   await expect(row(page, 'Ada Lovelace')).toContainText('Mathematician')
   await expect(photoIn(page, 'Ada Lovelace')).toBeVisible()
@@ -109,16 +109,16 @@ test("an owner adds, replaces and removes a Speaker's photo beside unsaved text"
   await shot('photo-removed')
 })
 
-test("a visitor sees each Speaker's photo, or their initials", async ({ page, request }) => {
+test("a visitor sees each Performer's photo, or their initials", async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await publishEvent(owner, org, slug)
-  const ada = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
-  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  const ada = await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Grace Hopper' })
   await owner.upload(
-    'event/setSpeakerPhoto',
-    { orgSlug: org.slug, code: shortCodeOf(slug), speakerId: ada.id, version: ada.version },
+    'event/setPerformerPhoto',
+    { orgSlug: org.slug, code: shortCodeOf(slug), performerId: ada.id, version: ada.version },
     redPng,
   )
   const shot = screenshots(page)
@@ -131,20 +131,21 @@ test("a visitor sees each Speaker's photo, or their initials", async ({ page, re
   await shot('public')
 })
 
-test('a photo is refused when the Speaker changed elsewhere, until the owner reloads', async ({
+test('a photo is refused when the Performer changed elsewhere, until the owner reloads', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  const { id: speakerId } = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
-  const target = { orgSlug: org.slug, code: shortCodeOf(slug), speakerId }
+  const { id: performerId } = await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
+  const target = { orgSlug: org.slug, code: shortCodeOf(slug), performerId }
   const changeElsewhere = (version: number, name: string) =>
-    owner.rpc('event/updateSpeaker', { ...target, version, speaker: { name } })
-  const changed = 'This Speaker changed since you opened it. Reload to see the latest version.'
+    owner.rpc('event/updatePerformer', { ...target, version, performer: { kind: 'speaker', name } })
+  const changed =
+    "This person's details changed since you opened them. Reload to see the latest version."
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/speakers`)
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/line-up`)
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await changeElsewhere(0, 'Ada King')
   await pick(picker(page), 'Add', 'ada.png', await quadrants(page))
