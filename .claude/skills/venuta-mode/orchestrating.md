@@ -2,12 +2,7 @@
 
 For work the user asked you to orchestrate, or that splits into independent parts running at the same time. You make the judgement calls and own every subagent's output: read its diff before you report it. Briefs carry the decision, not the debate.
 
-| Work | Who |
-|---|---|
-| Wide search, long logs, diffs or test output, summaries | `venuta-scout` |
-| Mechanical edit, rename, docs, bug fix with known cause, small ticket with a clear spec | `venuta-builder-lite` |
-| Every other code change: tickets, migrations, performance, auth, payments, `org_id` | `venuta-builder` |
-| Talking with the user, design, specs, debugging hypotheses | you |
+Pick the agent by its `description` in `.claude/agents/`. Talking with the user, design, specs and debugging hypotheses stay with you.
 
 - **Parallel builders** each get their own worktree and branch, and parts that touch different files. Parts that depend on each other run one after another.
 - **Brief by pointer**: ticket id, spec, files, commit. State the done criterion ("acceptance criteria met, `pnpm verify` green") and what the report must contain. A builder's reported `pnpm verify` output is proof for its `HEAD`; rerun it only after you change code yourself.
