@@ -15,7 +15,7 @@ import {
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { choose, menuOf } from './menu'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const main = (page: Page) => page.getByRole('main')
@@ -63,7 +63,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
   await shot('published')
 
   // From a page that opened Published, so nothing has loaded the Ticket Types.
-  await page.reload()
+  await reloadHydrated(page)
   await choose(page, 'Tech Summit', 'Move to Draft')
   await expect(ready(page)).toBeVisible()
   await expect(row(page, /^Ticket types General admission · Free$/)).toBeVisible()
@@ -98,7 +98,7 @@ test('an admin with a cover, a banner and a paid Ticket Type is asked to review 
 
   await addTicketType(owner, org, slug, { name: 'V'.repeat(120), priceCents: 0, vatRateBp: 0 })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.reload()
+  await reloadHydrated(page)
   const tickets = row(page, /^Ticket types General admission · €121\.00 V{120} · Free$/)
   await expect(tickets).toBeVisible()
   await fitsViewport(page)

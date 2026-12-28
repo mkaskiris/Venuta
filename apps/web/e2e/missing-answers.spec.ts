@@ -16,7 +16,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const questionsOf = (org: ApiOrg, slug: string) => `/orgs/${org.slug}/events/${slug}/questions`
@@ -84,7 +84,7 @@ test('a guest answers later, and the owner sets a closing day and finds who is s
   await expect(rows(page)).toHaveCount(2)
   await expect(rows(page).filter({ hasText: 'Grace Hopper' })).toHaveCount(0)
   await shot('who-is-missing')
-  await page.reload()
+  await reloadHydrated(page)
   await expect(bar(page)).toBeVisible()
   await expect(rows(page)).toHaveCount(2)
 
@@ -155,7 +155,7 @@ test('an owner opens a question to the count per choice, five until they ask for
     await register(buyer, slug, [{ name, email: buyer.email }], [pick(...workshops), step])
   }
 
-  await page.reload()
+  await reloadHydrated(page)
   await expect(count).toHaveText('2 of 2 answered')
   await expect(workshops.getByRole('link')).toHaveCount(0)
   await expect(question(page, 'Accessibility needs')).toContainText('2 of 2 answered')

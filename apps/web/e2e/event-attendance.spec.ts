@@ -17,7 +17,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const main = (page: Page) => page.getByRole('main')
@@ -154,7 +154,7 @@ test('an online Event shows only its registrations, before and after it ends', a
   await shot('online')
 
   await endEvent(slug)
-  await page.reload()
+  await reloadHydrated(page)
   await showsCounts(page, { Registered: '1 of 50' }, 1)
   await expect(checkInLink(page)).toHaveCount(0)
   await expect(checkInOpen(page)).toHaveCount(0)

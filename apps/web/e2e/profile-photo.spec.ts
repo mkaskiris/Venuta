@@ -19,7 +19,7 @@ import {
   yellow,
 } from './image-picker'
 import { fitsViewport, layoutShots } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const photoGroup = (page: Page) => pickerOf(page, 'Photo')
@@ -86,7 +86,7 @@ test('a Person crops, replaces and removes their Profile photo', async ({ page }
   expectColors(saved.corners, [red, green, blue, yellow])
   await shot('saved')
 
-  await page.reload()
+  await reloadHydrated(page)
   await expect(preview(page)).toBeVisible()
   const first = await preview(page).getAttribute('src')
 

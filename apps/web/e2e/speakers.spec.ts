@@ -15,7 +15,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport, refusalIsInView } from './layout'
-import { gotoHydrated, refocus } from './session'
+import { gotoHydrated, refocus, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const ada = {
@@ -481,7 +481,7 @@ test('an owner cannot change the Speakers of a Cancelled Event', async ({ page }
   await expect(dialog.getByRole('alert')).toBeVisible()
   await shot('edit-refused-as-cancelled')
 
-  await page.reload()
+  await reloadHydrated(page)
   await expect(speakers(page)).toContainText(ada.name)
   await expect(main(page).getByRole('button')).toHaveCount(0)
 })

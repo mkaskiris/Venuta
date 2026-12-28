@@ -22,7 +22,14 @@ import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { codeFor, emailTo } from './mailpit'
 import { choose } from './menu'
-import { gotoHydrated, holdRequest, setOwnClientIp, signIn } from './session'
+import {
+  gotoHydrated,
+  holdRequest,
+  reloadHydrated,
+  reloadOutsidePage,
+  setOwnClientIp,
+  signIn,
+} from './session'
 import { screenshots } from './shots'
 import { inStack, qrCode } from './stack'
 import { deliverCheckoutCompleted, deliverEvent, refundInStripe } from './stripe'
@@ -555,7 +562,7 @@ test('an owner cancels an Event while a buyer is in Checkout, who can no longer 
   await page.getByRole('link', { name: 'Tickets' }).click()
   await expect(ticketSection(page).vip).toContainText('0 taken')
 
-  await buyerPage.reload()
+  await reloadOutsidePage(buyerPage)
   await expectCheckoutExpired(buyerPage)
   await shot('checkout-expired', buyerPage)
   await buyerContext.close()
@@ -595,13 +602,13 @@ test('an owner sees refunds made in Stripe in the attendee list, partly refunded
   await shot('paid')
 
   await refund(5000)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(status('Paid Claimed Payment Partly refunded (€50.00)')).toBeVisible()
   await status('Paid Claimed Payment Partly refunded (€50.00)').scrollIntoViewIfNeeded()
   await shot('partly-refunded')
 
   await refund(7100)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(status('Paid Claimed Payment Refunded')).toBeVisible()
   await status('Paid Claimed Payment Refunded').scrollIntoViewIfNeeded()
   await shot('refunded')

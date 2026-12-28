@@ -13,7 +13,7 @@ import {
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { choose, menuOf } from './menu'
-import { gotoHydrated, holdRequest } from './session'
+import { gotoHydrated, holdRequest, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Event sections' })
@@ -83,7 +83,7 @@ test('an owner moves between the sections of an Event, each at its own URL', asy
 
   await page.goBack()
   await expect(page).toHaveURL(`${url}/attendees`)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByRole('heading', { name: 'Attendees' })).toBeVisible()
 
   // A link pasted from before a rename keeps its section.

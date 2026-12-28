@@ -12,7 +12,7 @@ import { eventGroup } from './event-group'
 import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 test('an admin creates a Draft Event and edits it', async ({ page, request }) => {
@@ -76,7 +76,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await expect(page.getByText('Event saved.')).toBeVisible()
   await expect(page).toHaveURL(/\/events\/tech-summit-2027-[a-z2-9]{8}\/details$/)
 
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByRole('heading', { name: 'Tech Summit 2027' })).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Online' })).toBeChecked()
   await expect(page.getByLabel('Join link')).toHaveValue('https://meet.example.com/summit')
@@ -267,6 +267,6 @@ test('a new Event is saved in the currency its form shows', async ({ page }) => 
 
   await expect(page.getByRole('heading', { name: 'Tech Summit' })).toBeVisible()
   await page.getByRole('link', { name: 'Event', exact: true }).click()
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByRole('radio', { name: 'GBP' })).toBeChecked()
 })

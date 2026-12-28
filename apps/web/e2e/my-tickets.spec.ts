@@ -30,7 +30,7 @@ import { boxOf } from './image-picker'
 import { fitsViewport, layoutShots, settled } from './layout'
 import { codeFor, emailTo, linkInEmailTo, messagesTo, ticketsLink } from './mailpit'
 import { scan } from './scan'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, reloadHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 import { drag, qrCode, stack, swipe } from './stack'
 
@@ -46,7 +46,7 @@ test('a visitor chooses to use a password and returns to empty My tickets', asyn
   await expect(usePassword).toBeVisible()
   await expect(page.getByLabel('Password')).toHaveCount(0)
   await shot('sign-in')
-  await gotoHydrated(page, page.url())
+  await reloadHydrated(page)
   await usePassword.click()
   await expect(page.getByLabel('Password')).toBeVisible()
   await shot('use-password')
@@ -275,7 +275,7 @@ test('a Buyer sees how much of a cancelled Event was refunded, before and after 
   await shot('partly-refunded')
 
   await recordRefund(buyer, slug, 7100)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(order).toHaveText('€121.00 · Refunded')
   await order.scrollIntoViewIfNeeded()
   await shot('refunded')
@@ -591,7 +591,7 @@ test('the stack has upcoming tickets, soonest first, and every way to move betwe
   await expectFront(page, 'Winter Gala')
   await settled(page)
   await shot('also-coming-up')
-  await page.reload()
+  await reloadHydrated(page)
   await expectFront(page, 'Winter Gala')
 })
 

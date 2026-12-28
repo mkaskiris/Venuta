@@ -12,7 +12,7 @@ import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { layoutShots } from './layout'
 import { choose, menuOf } from './menu'
-import { gotoHydrated, holdRequest } from './session'
+import { gotoHydrated, holdRequest, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 function memberRow(page: Page, email: string) {
@@ -45,7 +45,7 @@ test("an owner changes a Member's role and removes them", async ({ page, request
 
   await role.selectOption('admin')
   await expect(role).toHaveValue('admin')
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByLabel('Role of Stacy Staff')).toHaveValue('admin')
   await shot('role-changed')
 

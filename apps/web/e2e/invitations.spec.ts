@@ -12,7 +12,7 @@ import {
 import { expect, test } from './fixtures'
 import { fitsViewport, layoutShots, mainButtonIs } from './layout'
 import { linkInEmailTo } from './mailpit'
-import { confirmEmail, gotoHydrated, setOwnClientIp, signIn } from './session'
+import { confirmEmail, gotoHydrated, reloadHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 const invitationSubject = "You're invited"
@@ -71,7 +71,7 @@ test('an owner invites someone, who signs up and accepts from the emailed link',
   await expect(invitee.getByText('You are admin of this organization.')).toBeVisible()
   await inviteeShot('member-of-org')
 
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByText('No pending invitations.')).toBeVisible()
   await shot('no-pending-invitations')
 })

@@ -15,7 +15,7 @@ import {
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { emailTo, mailpitUrl } from './mailpit'
-import { confirmEmail, gotoHydrated, setOwnClientIp } from './session'
+import { confirmEmail, gotoHydrated, reloadHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 import { inStack } from './stack'
 
@@ -57,7 +57,7 @@ test('a Buyer answers for an unnamed ticket later, without naming it', async ({
   await shot('can-still-add')
 
   await addPresetQuestion(owner, org, slug, 'job_title')
-  await page.reload()
+  await reloadHydrated(page)
   await loaded()
   await expect(needed).toBeVisible()
   const colour = (text: typeof needed) => text.evaluate((el) => getComputedStyle(el).color)
