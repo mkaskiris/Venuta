@@ -21,8 +21,8 @@ export const sessionInput = z
     startsAt: clockTime,
     endsAt: clockTime,
     room: optionalText(sessionLimits.room),
-    /** Each Speaker's `id` on the Event, in the order they show. */
-    speakerIds: z
+    /** Each Performer's `id` on the Event, in the order they show. */
+    performerIds: z
       .array(z.string())
       .transform((ids) => [...new Set(ids)])
       .default([]),

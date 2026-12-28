@@ -2,8 +2,8 @@ import type { Locator, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
+  addPerformer,
   addSession,
-  addSpeaker,
   createEvent,
   createOrg,
   editEvent,
@@ -38,8 +38,8 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
-  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Grace Hopper' })
   await addSession(owner, org, slug, {
     ...keynote,
     title: 'Lunch',
@@ -130,12 +130,14 @@ test('an owner builds the agenda of a Draft by day, and it moves with the start 
   await shot('phone')
 })
 
-test('an owner whose Session or Speaker changed elsewhere reloads and saves', async ({ page }) => {
+test('an owner whose Session or Performer changed elsewhere reloads and saves', async ({
+  page,
+}) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   const event = { orgSlug: org.slug, code: shortCodeOf(slug) }
-  const ada = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  const ada = await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   const { id: sessionId } = await addSession(owner, org, slug, keynote)
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
@@ -153,12 +155,12 @@ test('an owner whose Session or Speaker changed elsewhere reloads and saves', as
   await expect(dialog.getByLabel('Title')).toHaveValue('Closing keynote')
 
   await dialog.getByLabel('Ada Lovelace').check()
-  await owner.rpc('event/removeSpeaker', { ...event, speakerId: ada.id, version: 0 })
+  await owner.rpc('event/removePerformer', { ...event, performerId: ada.id, version: 0 })
   await save(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText('no longer on the Event')
   const gone = dialog.getByLabel('Ada Lovelace (no longer on the Event)')
   await expect(gone).toBeChecked()
-  await shot('speaker-removed')
+  await shot('performer-removed')
   await gone.click()
   await expect(gone).toHaveCount(0)
   await save(dialog).click()
@@ -193,7 +195,7 @@ test('a refetch under an open edit that deletes or moves its Session keeps what 
   await expect(page.getByText('No Sessions yet.')).toBeVisible()
 })
 
-test('Reload shows a Speaker added meanwhile as picked, and marks one removed meanwhile', async ({
+test('Reload shows a Performer added meanwhile as picked, and marks one removed meanwhile', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
@@ -207,15 +209,15 @@ test('Reload shows a Speaker added meanwhile as picked, and marks one removed me
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
   await page.getByRole('button', { name: 'Edit Opening keynote' }).click()
-  const ada = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
-  const session = { ...keynote, speakerIds: [ada.id] }
+  const ada = await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
+  const session = { ...keynote, performerIds: [ada.id] }
   await owner.rpc('event/updateSession', { ...event, sessionId, version: 0, session })
   await save(dialog).click()
   await reload.click()
   await expect(dialog.getByLabel('Ada Lovelace', { exact: true })).toBeChecked()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await dialog.getByLabel('Ada Lovelace').scrollIntoViewIfNeeded()
-  await shot('reloaded-with-new-speaker')
+  await shot('reloaded-with-new-performer')
   await save(dialog).click()
   await expect(dialog).toHaveCount(0)
   await expect(sessions(page)).toHaveText([/Hall A · Ada Lovelace/])
@@ -224,14 +226,14 @@ test('Reload shows a Speaker added meanwhile as picked, and marks one removed me
   await owner.rpc('event/updateSession', { ...event, sessionId, version: 2, session })
   await save(dialog).click()
   // Removed once the Session is read, so the form gets a Session that still names her.
-  const release = await holdRequest(page, '**/api/rpc/event/speakers*')
+  const release = await holdRequest(page, '**/api/rpc/event/performers*')
   const read = page.waitForResponse('**/api/rpc/event/sessions*')
   await reload.click()
   await (await read).finished()
-  await owner.rpc('event/removeSpeaker', { ...event, speakerId: ada.id, version: 0 })
+  await owner.rpc('event/removePerformer', { ...event, performerId: ada.id, version: 0 })
   release()
   await expect(dialog.getByLabel('Ada Lovelace (no longer on the Event)')).toBeChecked()
-  await shot('reloaded-with-removed-speaker')
+  await shot('reloaded-with-removed-performer')
 })
 
 for (const { action, title } of [
@@ -281,8 +283,8 @@ test('staff see the agenda but cannot change it, and visitors do not see it', as
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await publishEvent(owner, org, slug)
-  const { id } = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
-  await addSession(owner, org, slug, { ...keynote, speakerIds: [id] })
+  const { id } = await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
+  await addSession(owner, org, slug, { ...keynote, performerIds: [id] })
   await addMember(owner, org, await signInPage(page, 'Sam Staff'), 'staff')
   const shot = screenshots(page)
 
@@ -313,7 +315,7 @@ test('an owner builds the agenda of a Published Event unseen, shows it, moves th
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await publishEvent(owner, org, slug)
-  const ada = await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  const ada = await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   const visitor = await (await browser.newContext()).newPage()
   const shot = screenshots(page)
   const visitorShot = screenshots(visitor)
@@ -367,13 +369,13 @@ test('an owner builds the agenda of a Published Event unseen, shows it, moves th
   await fitsViewport(visitor)
 
   await publicAgenda(visitor).getByRole('link', { name: 'Ada Lovelace' }).click()
-  await expect(visitor).toHaveURL(`/events/${slug}/speakers/${ada.id}`)
+  await expect(visitor).toHaveURL(`/events/${slug}/line-up/${ada.id}`)
   await expect(visitor.getByRole('heading', { name: 'Sessions' })).toBeVisible()
   await expect(sessions(visitor)).toHaveText([
     /^Day 1 · Monday 1 June · 9:00.AM – 10:00.AM · Hall AOpening keynoteWhere/,
   ])
   await fitsViewport(visitor)
-  await visitorShot('speaker-page')
+  await visitorShot('performer-page')
 
   await sections.getByRole('link', { name: 'Agenda' }).click()
   await hide.click()
@@ -394,11 +396,11 @@ test('a Draft’s preview has the agenda once it is shown and has a Session, wit
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
   const preview = page.getByRole('link', { name: 'Preview', exact: true })
-  const inPreview = page.getByRole('heading', { level: 2, name: 'Speakers' })
+  const inPreview = page.getByRole('heading', { level: 2, name: 'Speaker' })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/agenda`)
   await page.getByRole('button', { name: 'Show to visitors' }).click()
@@ -435,14 +437,14 @@ test('a Draft’s preview has the agenda once it is shown and has a Session, wit
 
   await page
     .getByRole('navigation', { name: 'Event sections' })
-    .getByRole('link', { name: 'Speakers' })
+    .getByRole('link', { name: 'Line-up' })
     .click()
   await page.getByRole('button', { name: 'Remove Ada Lovelace' }).click()
   const confirm = page.getByRole('alertdialog', { name: 'Remove Ada Lovelace?' })
   await expect(
     confirm.getByText('These Sessions stay on the agenda without them: Panel.'),
   ).toBeVisible()
-  await shot('confirm-remove-speaker')
+  await shot('confirm-remove-performer')
 })
 
 test('an owner whose Event changed elsewhere reloads and then shows its agenda', async ({

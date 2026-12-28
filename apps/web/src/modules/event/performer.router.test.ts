@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { PerformerKind } from '@venuta/core/rules'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, createTestAuth, ownedOrg, refusals, testContext } from '#/testing/auth'
@@ -14,9 +15,16 @@ import {
 import { event } from './event.router'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
-type SpeakerFields = { name: string; headline?: string; company?: string; bio?: string }
+type PerformerFields = {
+  kind?: PerformerKind
+  name: string
+  headline?: string
+  company?: string
+  bio?: string
+}
 
 const ada = {
+  kind: 'instructor' as const,
   name: 'Ada Lovelace',
   headline: 'Mathematician',
   company: 'Analytical Engines',
@@ -24,45 +32,51 @@ const ada = {
 }
 
 function list(context: ORPCContext, org: Org) {
-  return call(event.speakers, { orgSlug: org.slug, code: org.code }, { context })
+  return call(event.performers, { orgSlug: org.slug, code: org.code }, { context })
 }
 
-function add(context: ORPCContext, org: Org, speaker: SpeakerFields = ada) {
-  return call(event.addSpeaker, { orgSlug: org.slug, code: org.code, speaker }, { context })
+function add(context: ORPCContext, org: Org, fields: PerformerFields = ada) {
+  const performer = { kind: 'speaker' as const, ...fields }
+  return call(event.addPerformer, { orgSlug: org.slug, code: org.code, performer }, { context })
 }
 
 function update(
   context: ORPCContext,
   org: Org,
   { id, version }: { id: string; version: number },
-  speaker: SpeakerFields,
+  fields: PerformerFields,
 ) {
+  const performer = { kind: 'speaker' as const, ...fields }
   return call(
-    event.updateSpeaker,
-    { orgSlug: org.slug, code: org.code, speakerId: id, version, speaker },
+    event.updatePerformer,
+    { orgSlug: org.slug, code: org.code, performerId: id, version, performer },
     { context },
   )
 }
 
 function remove(context: ORPCContext, org: Org, { id, version }: { id: string; version: number }) {
   return call(
-    event.removeSpeaker,
-    { orgSlug: org.slug, code: org.code, speakerId: id, version },
+    event.removePerformer,
+    { orgSlug: org.slug, code: org.code, performerId: id, version },
     { context },
   )
 }
 
-function reorder(context: ORPCContext, org: Org, speakerIds: string[]) {
-  return call(event.reorderSpeakers, { orgSlug: org.slug, code: org.code, speakerIds }, { context })
+function reorder(context: ORPCContext, org: Org, performerIds: string[]) {
+  return call(
+    event.reorderPerformers,
+    { orgSlug: org.slug, code: org.code, performerIds },
+    { context },
+  )
 }
 
-async function publicSpeakers(org: Org) {
+async function publicPerformers(org: Org) {
   const page = await call(
     event.getPublished,
     { code: org.code },
     { context: testContext(createTestAuth()) },
   )
-  return page.event.speakers
+  return page.event.performers
 }
 
 async function withAda({ draft = false } = {}) {
@@ -81,18 +95,18 @@ async function withThree({ draft = false } = {}) {
 async function changesRefusedWith(
   context: ORPCContext,
   org: Org,
-  speaker: { id: string; version: number },
+  performer: { id: string; version: number },
 ) {
   const results = await Promise.allSettled([
     add(context, org, { name: 'Taken' }),
-    update(context, org, speaker, { name: 'Taken' }),
-    remove(context, org, speaker),
-    reorder(context, org, [speaker.id, 'since-removed']),
+    update(context, org, performer, { name: 'Taken' }),
+    remove(context, org, performer),
+    reorder(context, org, [performer.id, 'since-removed']),
   ])
   return results.map((result) => result.status === 'rejected' && result.reason.code)
 }
 
-describe('event.speakers', () => {
+describe('event.performers', () => {
   it.each(refusals(null))('as %s: refused with %s', async (caller, refusal) => {
     const { org, added } = await withAda()
 
@@ -102,14 +116,14 @@ describe('event.speakers', () => {
     else await expect(listed).resolves.toEqual([added])
   })
 
-  it('is empty for an Event without Speakers', async () => {
+  it('is empty for an Event without Performers', async () => {
     const org = await orgWithPublishedEvent()
 
     expect(await list(org.owner, org)).toEqual([])
   })
 })
 
-describe('event.addSpeaker', () => {
+describe('event.addPerformer', () => {
   it('adds one with only a name to the end of the list', async () => {
     const { org, added } = await withAda()
 
@@ -117,6 +131,7 @@ describe('event.addSpeaker', () => {
 
     expect(grace).toEqual({
       id: expect.any(String),
+      kind: 'speaker',
       name: 'Grace Hopper',
       headline: '',
       company: '',
@@ -153,12 +168,16 @@ describe('event.addSpeaker', () => {
   })
 })
 
-describe('event.updateSpeaker', () => {
-  it.each(
-    refusals('FORBIDDEN'),
-  )('as %s, every text field: refused with %s', async (caller, refusal) => {
+describe('event.updatePerformer', () => {
+  it.each(refusals('FORBIDDEN'))('as %s, every field: refused with %s', async (caller, refusal) => {
     const { org, added } = await withAda()
-    const changed = { name: 'Ada King', headline: 'Countess', company: '', bio: 'Notes on G.' }
+    const changed = {
+      kind: 'host' as const,
+      name: 'Ada King',
+      headline: 'Countess',
+      company: '',
+      bio: 'Notes on G.',
+    }
 
     const updated = update(await contextOf(caller, org), org, added, changed)
 
@@ -168,7 +187,7 @@ describe('event.updateSpeaker', () => {
   })
 })
 
-describe('event.removeSpeaker', () => {
+describe('event.removePerformer', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const { org, added } = await withAda()
 
@@ -180,7 +199,7 @@ describe('event.removeSpeaker', () => {
   })
 })
 
-describe('event.reorderSpeakers', () => {
+describe('event.reorderPerformers', () => {
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
     const { org, ada, grace, hedy } = await withThree()
 
@@ -188,7 +207,7 @@ describe('event.reorderSpeakers', () => {
 
     if (refusal) await expect(reordered).rejects.toMatchObject({ code: refusal })
     else await expect(reordered).resolves.toBeUndefined()
-    // Whole rows, so each Speaker's version is as it was.
+    // Whole rows, so each Performer's version is as it was.
     expect(await list(org.owner, org)).toEqual(refusal ? [ada, grace, hedy] : [hedy, ada, grace])
   })
 
@@ -197,12 +216,12 @@ describe('event.reorderSpeakers', () => {
     ['has one removed since', (ids) => [...ids, 'since-removed']],
     ['has one removed and misses one added since', (ids) => ['since-removed', ...ids.slice(1)]],
     ['repeats one', ([first = '', second = '']) => [first, second, second]],
-  ])('refuses an order that %s with SPEAKERS_CHANGED', async (_, outdated) => {
+  ])('refuses an order that %s with PERFORMERS_CHANGED', async (_, outdated) => {
     const { org, ada, grace, hedy } = await withThree()
 
     const reordered = reorder(org.owner, org, outdated([hedy.id, grace.id, ada.id]))
 
-    await expect(reordered).rejects.toMatchObject({ code: 'SPEAKERS_CHANGED', defined: true })
+    await expect(reordered).rejects.toMatchObject({ code: 'PERFORMERS_CHANGED', defined: true })
     expect(await list(org.owner, org)).toEqual([ada, grace, hedy])
   })
 
@@ -217,11 +236,11 @@ describe('event.reorderSpeakers', () => {
 })
 
 describe('a change that is refused', () => {
-  it('leaves a Speaker who changed since it was loaded, with SPEAKER_CONFLICT', async () => {
+  it('leaves a Performer who changed since it was loaded, with PERFORMER_CONFLICT', async () => {
     const { org, added } = await withAda()
     const latest = await update(org.owner, org, added, { ...ada, name: 'First save' })
 
-    const refused = { code: 'SPEAKER_CONFLICT', defined: true }
+    const refused = { code: 'PERFORMER_CONFLICT', defined: true }
     await expect(
       update(org.owner, org, added, { ...ada, name: 'Second save' }),
     ).rejects.toMatchObject(refused)
@@ -229,7 +248,7 @@ describe('a change that is refused', () => {
     expect(await list(org.owner, org)).toEqual([latest])
   })
 
-  it('names Cancelled before ended, and either before an outdated Speaker', async () => {
+  it('names Cancelled before ended, and either before an outdated Performer', async () => {
     const { org, added } = await withAda()
     const outdated = { ...added, version: added.version + 1 }
 
@@ -261,7 +280,7 @@ describe('a change that is refused', () => {
     expect(await list(org.owner, org)).toEqual([added])
   })
 
-  it("can't reach another Org's Speaker through its own Event", async () => {
+  it("can't reach another Org's Performer through its own Event", async () => {
     const { org, added } = await withAda()
     const mine = await orgWithPublishedEvent()
 
@@ -269,13 +288,13 @@ describe('a change that is refused', () => {
       false,
       'NOT_FOUND',
       'NOT_FOUND',
-      'SPEAKERS_CHANGED',
+      'PERFORMERS_CHANGED',
     ])
     expect(await list(org.owner, org)).toEqual([added])
   })
 })
 
-it("changing Speakers doesn't make an open Details form stale", async () => {
+it("changing Performers doesn't make an open Details form stale", async () => {
   const org = await orgWithPublishedEvent()
   const opened = await versionOf(org)
   const added = await add(org.owner, org)
@@ -298,21 +317,28 @@ it("changing Speakers doesn't make an open Details form stale", async () => {
 })
 
 describe('the public page', () => {
-  it('shows the Speakers in list order as soon as they are added, without their bio', async () => {
+  it('shows the Performers in list order as soon as they are added, without their bio', async () => {
     const { org, added } = await withAda()
     const grace = await add(org.owner, org, { name: 'Grace Hopper' })
-    const { name, headline, company } = ada
+    const { kind, name, headline, company } = ada
 
-    expect(await publicSpeakers(org)).toEqual([
-      { id: added.id, name, headline, company, photoUrl: null },
-      { id: grace.id, name: 'Grace Hopper', headline: '', company: '', photoUrl: null },
+    expect(await publicPerformers(org)).toEqual([
+      { id: added.id, kind, name, headline, company, photoUrl: null },
+      {
+        id: grace.id,
+        kind: 'speaker',
+        name: 'Grace Hopper',
+        headline: '',
+        company: '',
+        photoUrl: null,
+      },
     ])
   })
 
-  it("is previewed with a Draft's Speakers in their new order, which nobody else sees yet", async () => {
+  it("is previewed with a Draft's Performers in their new order, which nobody else sees yet", async () => {
     const { org, ada, grace, hedy } = await withThree({ draft: true })
     await reorder(org.owner, org, [hedy.id, ada.id, grace.id])
-    await expect(publicSpeakers(org)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(publicPerformers(org)).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
     const preview = await call(
       event.preview,
@@ -321,11 +347,11 @@ describe('the public page', () => {
     )
     await publish(org.owner, org.slug, org.current)
 
-    expect(preview.event.speakers).toMatchObject([
+    expect(preview.event.performers).toMatchObject([
       { name: 'Hedy Lamarr' },
       { name: 'Ada Lovelace' },
       { name: 'Grace Hopper' },
     ])
-    expect(await publicSpeakers(org)).toEqual(preview.event.speakers)
+    expect(await publicPerformers(org)).toEqual(preview.event.performers)
   })
 })

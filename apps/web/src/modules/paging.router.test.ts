@@ -48,11 +48,11 @@ const membersOf =
   (page) =>
     call(member.listOfOrg, { orgSlug: org.slug, ...page }, { context: org.owner })
 
-const speakersOffered =
+const performersOffered =
   (org: PublishedOrg): PageOf =>
   (page) =>
     call(
-      event.speakerMatches,
+      event.performerMatches,
       { orgSlug: org.slug, code: org.code, search: 'ada', ...page },
       { context: org.owner },
     )
@@ -86,8 +86,8 @@ async function withMembers() {
   }
 }
 
-/** An Org whose other Event has three Speakers to offer. */
-async function withSpeakers() {
+/** An Org whose other Event has three Performers to offer. */
+async function withPerformers() {
   const org = await orgWithPublishedEvent()
   const other = await call(
     event.create,
@@ -96,15 +96,19 @@ async function withSpeakers() {
   )
   const target = { orgSlug: org.slug, code: other.shortCode }
   for (const name of ['Ada A', 'Ada B', 'Ada C']) {
-    await call(event.addSpeaker, { ...target, speaker: { name } }, { context: org.owner })
+    await call(
+      event.addPerformer,
+      { ...target, performer: { kind: 'speaker', name } },
+      { context: org.owner },
+    )
   }
   return {
     org,
-    read: speakersOffered(org),
+    read: performersOffered(org),
     remove: async (id: string) => {
       await call(
-        event.removeSpeaker,
-        { ...target, speakerId: id, version: 0 },
+        event.removePerformer,
+        { ...target, performerId: id, version: 0 },
         { context: org.owner },
       )
     },
@@ -158,7 +162,7 @@ describe('Load more, once the last row shown is gone', () => {
   it.each([
     ['promo codes', withPromoCodes],
     ['Members', withMembers],
-    ['offered Speakers', withSpeakers],
+    ['offered Performers', withPerformers],
   ])('brings the %s that followed it', async (_, arrange) => {
     const { read, remove } = await arrange()
     const all = idsOf(await read({}))
@@ -299,7 +303,7 @@ describe("a cursor from another Org's list", () => {
   const lists: [string, () => Promise<PageOf>][] = [
     ['promo codes', async () => (await withPromoCodes()).read],
     ['Members', async () => (await withMembers()).read],
-    ['offered Speakers', async () => (await withSpeakers()).read],
+    ['offered Performers', async () => (await withPerformers()).read],
     ["an Org's Events", async () => (await dated["an Org's Events"]()).read],
     ['attendees', async () => (await dated.attendees()).read],
     ["an Org's invitations", async () => (await dated["an Org's invitations"]()).read],
@@ -348,7 +352,7 @@ describe('a cursor that no list gave', () => {
     ...anywhere,
     ['has a name Postgres can’t read', JSON.stringify(['Ada\0', 'a'])],
   ])('is refused by a list sorted by name: %s', async (_, cursor) => {
-    const read = speakersOffered(await orgWithPublishedEvent())
+    const read = performersOffered(await orgWithPublishedEvent())
     await expect(read({ cursor })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
 })

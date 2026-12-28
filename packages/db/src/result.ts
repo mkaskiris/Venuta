@@ -76,16 +76,16 @@ export type BusinessErrorCode =
   | 'CAPACITY_BELOW_REGISTERED'
   /** An Event keeps at least one Ticket Type. */
   | 'LAST_TICKET_TYPE'
-  /** The Speaker changed since the write's copy (docs/adr/0005). */
-  | 'SPEAKER_CONFLICT'
-  /** A Speaker was added to or removed from the Event since its list was read. */
-  | 'SPEAKERS_CHANGED'
+  /** The Performer changed since the write's copy (docs/adr/0005). */
+  | 'PERFORMER_CONFLICT'
+  /** A Performer was added to or removed from the Event since its list was read. */
+  | 'PERFORMERS_CHANGED'
   /** The same human is on the Event already. */
-  | 'SPEAKER_ALREADY_ADDED'
+  | 'PERFORMER_ALREADY_ADDED'
   /** The Session changed since the write's copy (docs/adr/0005). */
   | 'SESSION_CONFLICT'
-  /** A Session names a Speaker who was removed from its Event, or was never on it. */
-  | 'SPEAKER_NOT_ON_EVENT'
+  /** A Session names a Performer who was removed from its Event, or was never on it. */
+  | 'PERFORMER_NOT_ON_EVENT'
   /** The question changed since the write's copy (docs/adr/0005). */
   | 'QUESTION_CONFLICT'
   /** A ticket answered the question, so its type can't change. */

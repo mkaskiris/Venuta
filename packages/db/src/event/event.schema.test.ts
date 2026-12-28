@@ -495,7 +495,7 @@ async function describeTables(db: Db, tables: string[], added: string[]) {
   }
 }
 
-describe('Speakers and Sessions', () => {
+describe('Performers and Sessions', () => {
   it.each([
     ['an empty database', false],
     ['a database that already holds an Event', true],
@@ -523,11 +523,96 @@ describe('Speakers and Sessions', () => {
     }
   })
 
-  const insertSpeaker = (id: string, eventId: string, speakerId = id) =>
+  it('keep every row, now a Speaker, when they are renamed from speakers', async () => {
+    const upgrade = await createEmptyTestDatabase()
+    const db = createDb(upgrade.url)
+    try {
+      const performersMigration = 29
+      await applyMigrations(db, 0, performersMigration)
+      await db.$client.query(eventFixture)
+      await db.$client.query(`
+        insert into event_speaker
+          (id, org_id, event_id, speaker_id, name, headline, company, bio, photo_key, position, version)
+          values
+            ('ada-1', 'org', 'event', 'ada', 'Ada', 'Countess', 'Engines', 'Wrote it.',
+              'events/event/speakers/ada', 1, 4),
+            ('grace-1', 'org', 'event', 'grace', 'Grace', '', '', '', null, 0, 0);
+        insert into agenda_session (id, org_id, event_id, title, day, starts_at, ends_at)
+          values ('keynote', 'org', 'event', 'Keynote', 1, '10:00', '11:00');
+        insert into session_speaker (org_id, event_id, session_id, event_speaker_id, position)
+          values ('org', 'event', 'keynote', 'ada-1', 1), ('org', 'event', 'keynote', 'grace-1', 0);
+      `)
+      await applyMigrations(db, performersMigration, performersMigration + 1)
+
+      const performers = await db.$client.query(
+        `select id, performer_id, kind, name, headline, company, bio, photo_key, position, version
+          from event_performer where org_id = 'org' order by position`,
+      )
+      expect(performers.rows).toEqual([
+        {
+          id: 'grace-1',
+          performer_id: 'grace',
+          kind: 'speaker',
+          name: 'Grace',
+          headline: '',
+          company: '',
+          bio: '',
+          photo_key: null,
+          position: 0,
+          version: 0,
+        },
+        {
+          id: 'ada-1',
+          performer_id: 'ada',
+          kind: 'speaker',
+          name: 'Ada',
+          headline: 'Countess',
+          company: 'Engines',
+          bio: 'Wrote it.',
+          photo_key: 'events/event/speakers/ada',
+          position: 1,
+          version: 4,
+        },
+      ])
+      const picked = await db.$client.query(
+        `select session_id, event_performer_id from session_performer
+          where org_id = 'org' order by position`,
+      )
+      expect(picked.rows).toEqual([
+        { session_id: 'keynote', event_performer_id: 'grace-1' },
+        { session_id: 'keynote', event_performer_id: 'ada-1' },
+      ])
+      const names = await db.$client.query<{ name: string }>(
+        `select conname::text as name from pg_constraint
+            where conrelid in ('event_performer'::regclass, 'session_performer'::regclass)
+          union select indexrelid::regclass::text from pg_index
+            where indrelid in ('event_performer'::regclass, 'session_performer'::regclass)`,
+      )
+      expect(names.rows.map(({ name }) => name).sort()).toEqual([
+        'event_performer_event_id_performer_id_unique',
+        'event_performer_kind',
+        'event_performer_org_id_event_id_event_org_id_id_fk',
+        'event_performer_org_id_event_id_id_unique',
+        'event_performer_org_id_organization_id_fk',
+        'event_performer_org_id_performer_id_idx',
+        'event_performer_pkey',
+        'session_performer_event_performer_id_idx',
+        'session_performer_org_id_event_id_event_performer_id_fk',
+        'session_performer_org_id_event_id_session_id_fk',
+        'session_performer_org_id_organization_id_fk',
+        'session_performer_session_id_event_performer_id_pk',
+      ])
+    } finally {
+      await db.$client.end()
+      await upgrade.drop()
+    }
+  })
+
+  const insertPerformer = (id: string, eventId: string, performerId = id) =>
     pool.query(
-      `insert into event_speaker (id, org_id, event_id, speaker_id, name, position)
+      `insert into event_performer (id, org_id, event_id, performer_id, name, position)
         values ($1, 'org', $2, $3, 'Grace', 0)`,
-      [id, eventId, speakerId],
+      [id, eventId, performerId],
     )
   const insertSession = (id: string, { day = 1, startsAt = '10:00', endsAt = '11:00' } = {}) =>
     pool.query(
@@ -535,11 +620,11 @@ describe('Speakers and Sessions', () => {
         values ($1, 'org', 'event', 'Keynote', $2, $3, $4)`,
       [id, day, startsAt, endsAt],
     )
-  const assignSpeaker = (sessionId: string, eventSpeakerId: string, eventId = 'event') =>
+  const assignPerformer = (sessionId: string, eventPerformerId: string, eventId = 'event') =>
     pool.query(
-      `insert into session_speaker (org_id, event_id, session_id, event_speaker_id, position)
+      `insert into session_performer (org_id, event_id, session_id, event_performer_id, position)
         values ('org', $3, $1, $2, 0)`,
-      [sessionId, eventSpeakerId, eventId],
+      [sessionId, eventPerformerId, eventId],
     )
 
   beforeAll(async () => {
@@ -552,36 +637,38 @@ describe('Speakers and Sessions', () => {
             'Europe/Athens', 'https://example.com/join', 'efgh2345', 'EUR'),
           ('other-event', 'other-org', 'Expo', '2026-08-01T10:00Z', '2026-08-01T18:00Z',
             'Europe/Athens', 'https://example.com/join', 'jkmn2345', 'EUR');
-      insert into event_speaker (id, org_id, event_id, speaker_id, name, position)
-        values ('other-org-speaker', 'other-org', 'other-event', 'linus', 'Linus', 0);
+      insert into event_performer (id, org_id, event_id, performer_id, name, position)
+        values ('other-org-performer', 'other-org', 'other-event', 'linus', 'Linus', 0);
     `)
   })
 
-  it('refuse a Session a Speaker from another Event', async () => {
+  it('refuse a Session a Performer from another Event', async () => {
     await insertSession('session-own')
-    await insertSpeaker('own-speaker', 'event')
-    await insertSpeaker('event-2-speaker', 'event-2')
+    await insertPerformer('own-performer', 'event')
+    await insertPerformer('event-2-performer', 'event-2')
 
-    for (const speaker of ['event-2-speaker', 'other-org-speaker']) {
-      await expect(assignSpeaker('session-own', speaker)).rejects.toMatchObject({
+    for (const performer of ['event-2-performer', 'other-org-performer']) {
+      await expect(assignPerformer('session-own', performer)).rejects.toMatchObject({
         code: '23503',
-        constraint: 'session_speaker_org_id_event_id_event_speaker_id_fk',
+        constraint: 'session_performer_org_id_event_id_event_performer_id_fk',
       })
     }
-    await expect(assignSpeaker('session-own', 'event-2-speaker', 'event-2')).rejects.toMatchObject({
+    await expect(
+      assignPerformer('session-own', 'event-2-performer', 'event-2'),
+    ).rejects.toMatchObject({
       code: '23503',
-      constraint: 'session_speaker_org_id_event_id_session_id_fk',
+      constraint: 'session_performer_org_id_event_id_session_id_fk',
     })
-    await expect(assignSpeaker('session-own', 'own-speaker')).resolves.toBeDefined()
+    await expect(assignPerformer('session-own', 'own-performer')).resolves.toBeDefined()
   })
 
   it('allow one human on two Events but not twice on one', async () => {
-    await insertSpeaker('hopper-1', 'event', 'hopper')
-    await expect(insertSpeaker('hopper-2', 'event', 'hopper')).rejects.toMatchObject({
+    await insertPerformer('hopper-1', 'event', 'hopper')
+    await expect(insertPerformer('hopper-2', 'event', 'hopper')).rejects.toMatchObject({
       code: '23505',
-      constraint: 'event_speaker_event_id_speaker_id_unique',
+      constraint: 'event_performer_event_id_performer_id_unique',
     })
-    await expect(insertSpeaker('hopper-3', 'event-2', 'hopper')).resolves.toBeDefined()
+    await expect(insertPerformer('hopper-3', 'event-2', 'hopper')).resolves.toBeDefined()
   })
 
   it.each([
@@ -603,21 +690,21 @@ describe('Speakers and Sessions', () => {
     await expect(insertSession(`session-${next++}`, values)).resolves.toBeDefined()
   })
 
-  it('keep the Session when one of its Speakers is deleted', async () => {
+  it('keep the Session when one of its Performers is deleted', async () => {
     await insertSession('panel')
-    await insertSpeaker('leaving', 'event')
-    await insertSpeaker('staying', 'event')
-    await assignSpeaker('panel', 'leaving')
-    await assignSpeaker('panel', 'staying')
+    await insertPerformer('leaving', 'event')
+    await insertPerformer('staying', 'event')
+    await assignPerformer('panel', 'leaving')
+    await assignPerformer('panel', 'staying')
 
-    await pool.query(`delete from event_speaker where org_id = 'org' and id = 'leaving'`)
+    await pool.query(`delete from event_performer where org_id = 'org' and id = 'leaving'`)
 
     const { rows } = await pool.query(`
-      select s.id, ss.event_speaker_id from agenda_session s
-      left join session_speaker ss on ss.session_id = s.id
+      select s.id, ss.event_performer_id from agenda_session s
+      left join session_performer ss on ss.session_id = s.id
       where s.org_id = 'org' and s.id = 'panel'
     `)
-    expect(rows).toEqual([{ id: 'panel', event_speaker_id: 'staying' }])
+    expect(rows).toEqual([{ id: 'panel', event_performer_id: 'staying' }])
   })
 })
 

@@ -1,10 +1,10 @@
 import { ORPCError, type ORPCErrorConstructorMap } from '@orpc/server'
 import {
+  addPerformer,
   addPresetQuestion,
   addPromoCode,
   addQuestion,
   addSession,
-  addSpeaker,
   addTicketType,
   attendanceFilters,
   attendanceOfEvent,
@@ -15,7 +15,7 @@ import {
   changeEventStatus,
   checkInAttendee,
   checkInByCode,
-  copySpeaker,
+  copyPerformer,
   correctTicket,
   countAnswers,
   createEvent,
@@ -30,18 +30,18 @@ import {
   findHeldEvent,
   findInvoiceUrl,
   findOrgMembership,
+  findPerformerMatches,
   findPublishedEvent,
-  findPublishedSpeaker,
+  findPublishedPerformer,
   findRegistration,
-  findSpeakerMatches,
   findTicketDetails,
   listEventsOfOrg,
+  listPerformers,
   listPromoCodes,
   listQuestions,
   listRegisteredEvents,
   listRegistrationsOfEvent,
   listSessions,
-  listSpeakers,
   listTicketCodes,
   listTicketTypes,
   listVisibleTickets,
@@ -49,21 +49,21 @@ import {
   orderTickets,
   pageByDate,
   pageByName,
+  performerInput,
   questionEdit,
   questionInput,
   questionPresets,
   registerForEvent,
+  removePerformer,
   removeQuestion,
-  removeSpeaker,
+  reorderPerformers,
   reorderQuestions,
-  reorderSpeakers,
   searchInput,
   sessionInput,
   setAgendaShown,
   setDetailsClose,
   setEventImage,
-  setSpeakerPhoto,
-  speakerInput,
+  setPerformerPhoto,
   startCheckoutAgain,
   statusTargets,
   ticketAnswers,
@@ -72,10 +72,10 @@ import {
   turnPromoCode,
   undoCheckIn,
   updateEvent,
+  updatePerformer,
   updatePromoCode,
   updateQuestion,
   updateSession,
-  updateSpeaker,
   updateTicketType,
 } from '@venuta/core'
 import { z } from 'zod'
@@ -99,12 +99,12 @@ import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 const code = z.string()
-/** The `version` of the Event, Ticket Type, question, Speaker or Session the change was made from; an outdated one is refused. */
+/** The `version` of the Event, Ticket Type, question, Performer or Session the change was made from; an outdated one is refused. */
 const version = z.number().int().nonnegative()
 const ticketTypeId = z.string()
 const promoCodeId = z.string()
-/** The Speaker's `id` on its Event, never the one its copies on other Events share. */
-const speakerId = z.string()
+/** The Performer's `id` on its Event, never the one its copies on other Events share. */
+const performerId = z.string()
 const sessionId = z.string()
 const questionId = z.string()
 /** Whether the buyer of a paid Ticket Type asks for an invoice; a free one ignores it. */
@@ -150,7 +150,7 @@ function withPublicImageUrls(context: ORPCContext, event: PublicPage) {
     // The cover is only blurred behind the page, so the small one does.
     ...withImageUrls(context, event, 'card'),
     org: { ...org, logoUrl: logoUrl(context, { logo }) },
-    speakers: event.speakers.map((speaker) => withPhotoUrl(context, speaker)),
+    performers: event.performers.map((performer) => withPhotoUrl(context, performer)),
   }
 }
 
@@ -217,13 +217,13 @@ export const event = {
       }
     }),
 
-  /** The Speaker `speakerId` of the Published Event with short code `code`, for anyone. */
-  getPublishedSpeaker: pub
-    .input(z.object({ code, speakerId }))
+  /** The Performer `performerId` of the Published Event with short code `code`, for anyone. */
+  getPublishedPerformer: pub
+    .input(z.object({ code, performerId }))
     .handler(async ({ context, input }) => {
-      const found = await findPublishedSpeaker(context.getDb(), input.code, input.speakerId)
+      const found = await findPublishedPerformer(context.getDb(), input.code, input.performerId)
       if (!found) throw new ORPCError('NOT_FOUND')
-      return { ...found, speaker: withPhotoUrl(context, found.speaker) }
+      return { ...found, performer: withPhotoUrl(context, found.performer) }
     }),
 
   getTickets: authed
@@ -989,93 +989,98 @@ export const event = {
       orThrow(result, errors)
     }),
 
-  /** The Speakers of the Org's Event with short code `code`, in the order its public page lists them. */
-  speakers: orgScopedWith({ code }).handler(async ({ context, input }) => {
-    const listed = await listSpeakers(context.getDb(), context.org.id, input.code)
+  /** The Performers of the Org's Event with short code `code`, in the order its public page lists them. */
+  performers: orgScopedWith({ code }).handler(async ({ context, input }) => {
+    const listed = await listPerformers(context.getDb(), context.org.id, input.code)
     if (!listed) throw new ORPCError('NOT_FOUND')
-    return listed.map((speaker) => withPhotoUrl(context, speaker))
+    return listed.map((performer) => withPhotoUrl(context, performer))
   }),
 
-  /** Adds a Speaker at the end of the list of the Org's Event with short code `code`. */
-  addSpeaker: orgScopedWith({ code, speaker: speakerInput })
+  /** Adds a Performer at the end of the list of the Org's Event with short code `code`. */
+  addPerformer: orgScopedWith({ code, performer: performerInput })
     .errors(errorsFor('EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const result = await addSpeaker(context.getDb(), context.org.id, input.code, input.speaker)
-      if (!result) throw new ORPCError('NOT_FOUND')
-      return withPhotoUrl(context, orThrow(result, errors))
-    }),
-
-  /** The Org's Speakers named like `search` who aren't on its Event with short code `code` yet. */
-  speakerMatches: orgScopedWith({ code, search: searchInput, ...pageByName.shape }).handler(
-    async ({ context, input }) => {
-      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const { org, getDb } = context
-      const found = await findSpeakerMatches(getDb(), org.id, input.code, input.search, input)
-      if (!found) throw new ORPCError('NOT_FOUND')
-      return {
-        items: found.items.map((speaker) => withPhotoUrl(context, speaker)),
-        nextCursor: found.nextCursor,
-      }
-    },
-  ),
-
-  /** Adds a copy of the Speaker `speakerId` of another of the Org's Events to the one with `code`. */
-  copySpeaker: orgScopedWith({ code, speakerId })
-    .errors(errorsFor('SPEAKER_ALREADY_ADDED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
-    .handler(async ({ context, input, errors }) => {
-      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const result = await copySpeaker(
+      const result = await addPerformer(
         context.getDb(),
-        context.imageStore,
         context.org.id,
         input.code,
-        input.speakerId,
+        input.performer,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return withPhotoUrl(context, orThrow(result, errors))
     }),
 
-  /** Changes the Speaker `speakerId` of the Org's Event with short code `code`. */
-  updateSpeaker: orgScopedWith({ code, speakerId, version, speaker: speakerInput })
-    .errors(errorsFor('SPEAKER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+  /** The Org's Performers named like `search` who aren't on its Event with short code `code` yet. */
+  performerMatches: orgScopedWith({ code, search: searchInput, ...pageByName.shape }).handler(
+    async ({ context, input }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const { org, getDb } = context
+      const found = await findPerformerMatches(getDb(), org.id, input.code, input.search, input)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return {
+        items: found.items.map((performer) => withPhotoUrl(context, performer)),
+        nextCursor: found.nextCursor,
+      }
+    },
+  ),
+
+  /** Adds a copy of the Performer `performerId` of another of the Org's Events to the one with `code`. */
+  copyPerformer: orgScopedWith({ code, performerId })
+    .errors(errorsFor('PERFORMER_ALREADY_ADDED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const result = await updateSpeaker(
+      const result = await copyPerformer(
+        context.getDb(),
+        context.imageStore,
+        context.org.id,
+        input.code,
+        input.performerId,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      return withPhotoUrl(context, orThrow(result, errors))
+    }),
+
+  /** Changes the Performer `performerId` of the Org's Event with short code `code`. */
+  updatePerformer: orgScopedWith({ code, performerId, version, performer: performerInput })
+    .errors(errorsFor('PERFORMER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await updatePerformer(
         context.getDb(),
         context.org.id,
         input.code,
-        input.speakerId,
+        input.performerId,
         input.version,
-        input.speaker,
+        input.performer,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return withPhotoUrl(context, orThrow(result, errors))
     }),
 
   /**
-   * Sets the photo of the Speaker `speakerId` of the Org's Event with short code `code` to
-   * `file`, or removes it when null. Returns the photo's URL and the Speaker's new version.
+   * Sets the photo of the Performer `performerId` of the Org's Event with short code `code` to
+   * `file`, or removes it when null. Returns the photo's URL and the Performer's new version.
    */
-  setSpeakerPhoto: orgScopedWith({ code, speakerId, version, file: z.file().nullable() })
+  setPerformerPhoto: orgScopedWith({ code, performerId, version, file: z.file().nullable() })
     .errors(
       errorsFor(
         'IMAGE_TOO_LARGE',
         'IMAGE_UNSUPPORTED',
         'IMAGE_TOO_MANY_PIXELS',
-        'SPEAKER_CONFLICT',
+        'PERFORMER_CONFLICT',
         'EVENT_CANCELLED',
         'EVENT_ENDED',
       ),
     )
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const result = await setSpeakerPhoto(
+      const result = await setPerformerPhoto(
         context.getDb(),
         context.imageStore,
         context.org.id,
         input.code,
-        input.speakerId,
+        input.performerId,
         input.version,
         input.file,
       )
@@ -1084,28 +1089,28 @@ export const event = {
       return { photoUrl, version }
     }),
 
-  /** Puts the Speakers of the Org's Event with short code `code` in the order of `speakerIds`. */
-  reorderSpeakers: orgScopedWith({ code, speakerIds: z.array(speakerId) })
-    .errors(errorsFor('SPEAKERS_CHANGED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+  /** Puts the Performers of the Org's Event with short code `code` in the order of `performerIds`. */
+  reorderPerformers: orgScopedWith({ code, performerIds: z.array(performerId) })
+    .errors(errorsFor('PERFORMERS_CHANGED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const { org, getDb } = context
-      const result = await reorderSpeakers(getDb(), org.id, input.code, input.speakerIds)
+      const result = await reorderPerformers(getDb(), org.id, input.code, input.performerIds)
       if (!result) throw new ORPCError('NOT_FOUND')
       orThrow(result, errors)
     }),
 
-  /** Removes the Speaker `speakerId` from the Org's Event with short code `code`, and their photo. */
-  removeSpeaker: orgScopedWith({ code, speakerId, version })
-    .errors(errorsFor('SPEAKER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+  /** Removes the Performer `performerId` from the Org's Event with short code `code`, and their photo. */
+  removePerformer: orgScopedWith({ code, performerId, version })
+    .errors(errorsFor('PERFORMER_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
-      const result = await removeSpeaker(
+      const result = await removePerformer(
         context.getDb(),
         context.imageStore,
         context.org.id,
         input.code,
-        input.speakerId,
+        input.performerId,
         input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
@@ -1157,9 +1162,9 @@ export const event = {
       return withImageUrls(context, orThrow(result, errors))
     }),
 
-  /** Adds a Session with its Speakers to the agenda of the Org's Event with short code `code`. */
+  /** Adds a Session with its Performers to the agenda of the Org's Event with short code `code`. */
   addSession: orgScopedWith({ code, session: sessionInput })
-    .errors(errorsFor('SPEAKER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .errors(errorsFor('PERFORMER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await addSession(context.getDb(), context.org.id, input.code, input.session)
@@ -1167,9 +1172,11 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Changes the Session `sessionId` of the Org's Event with short code `code`, its Speakers included. */
+  /** Changes the Session `sessionId` of the Org's Event with short code `code`, its Performers included. */
   updateSession: orgScopedWith({ code, sessionId, version, session: sessionInput })
-    .errors(errorsFor('SESSION_CONFLICT', 'SPEAKER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .errors(
+      errorsFor('SESSION_CONFLICT', 'PERFORMER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'),
+    )
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await updateSession(

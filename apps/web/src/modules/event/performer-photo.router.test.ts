@@ -22,7 +22,7 @@ const urlOf = (key: string | undefined) =>
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
 type Caller = { as?: ORPCContext; orgSlug?: string; code?: string }
 
-/** An Org's Event with the Speaker `ada`, and the calls that reach one image store. */
+/** An Org's Event with the Performer `ada`, and the calls that reach one image store. */
 async function withAda({
   org,
   imageStore = new InMemoryImageStore(),
@@ -32,25 +32,29 @@ async function withAda({
 } = {}) {
   org ??= await orgWithPublishedEvent()
   const ada = await call(
-    event.addSpeaker,
-    { orgSlug: org.slug, code: org.code, speaker: { name: 'Ada Lovelace' } },
+    event.addPerformer,
+    { orgSlug: org.slug, code: org.code, performer: { kind: 'speaker', name: 'Ada Lovelace' } },
     { context: org.owner },
   )
   const target = ({ orgSlug = org.slug, code = org.code }: Caller) => ({
     orgSlug,
     code,
-    speakerId: ada.id,
+    performerId: ada.id,
   })
   const setPhoto = (file: File | null, version: number, caller: Caller = {}) =>
     call(
-      event.setSpeakerPhoto,
+      event.setPerformerPhoto,
       { ...target(caller), version, file },
       { context: { ...(caller.as ?? org.owner), imageStore } },
     )
   const removeAda = (version: number) =>
-    call(event.removeSpeaker, { ...target({}), version }, { context: { ...org.owner, imageStore } })
+    call(
+      event.removePerformer,
+      { ...target({}), version },
+      { context: { ...org.owner, imageStore } },
+    )
   const list = () =>
-    call(event.speakers, { orgSlug: org.slug, code: org.code }, { context: org.owner })
+    call(event.performers, { orgSlug: org.slug, code: org.code }, { context: org.owner })
   return {
     org,
     ada,
@@ -62,7 +66,7 @@ async function withAda({
   }
 }
 
-describe('event.setSpeakerPhoto', () => {
+describe('event.setPerformerPhoto', () => {
   it("stores the photo under the Event, and leaves the Event's version alone", async () => {
     const { org, ada, imageStore, setPhoto, list } = await withAda()
     const eventVersion = await versionOf(org)
@@ -71,7 +75,7 @@ describe('event.setSpeakerPhoto', () => {
 
     const [[key, object] = [], ...others] = imageStore.objects
     expect(others).toEqual([])
-    expect(key).toMatch(new RegExp(`^events/${org.id}/speakers/[0-9a-f-]{36}$`))
+    expect(key).toMatch(new RegExp(`^events/${org.id}/performers/[0-9a-f-]{36}$`))
     expect(object).toEqual({ contentType: 'image/png', bytes: images.png })
     expect(saved).toEqual({ photoUrl: urlOf(key), version: 1 })
     expect(await list()).toEqual([{ ...ada, ...saved }])
@@ -83,13 +87,13 @@ describe('event.setSpeakerPhoto', () => {
     const { photoUrl, version } = await setPhoto(png(), ada.version)
 
     const updated = await call(
-      event.updateSpeaker,
+      event.updatePerformer,
       {
         orgSlug: org.slug,
         code: org.code,
-        speakerId: ada.id,
+        performerId: ada.id,
         version,
-        speaker: { name: 'Ada King' },
+        performer: { kind: 'speaker', name: 'Ada King' },
       },
       { context: org.owner },
     )
@@ -140,8 +144,8 @@ describe('event.setSpeakerPhoto', () => {
       'EVENT_ENDED',
       (org: Org) => moveEvent(org.owner, org.id, past),
     ],
-    ['a Speaker changed since they were loaded', 'SPEAKER_CONFLICT', async () => {}],
-  ] as const)('refuses %s with %s, as removing the Speaker is, keeping their photo', async (_, code, arrange) => {
+    ['a Performer changed since they were loaded', 'PERFORMER_CONFLICT', async () => {}],
+  ] as const)('refuses %s with %s, as removing the Performer is, keeping their photo', async (_, code, arrange) => {
     const { org, ada, keys, setPhoto, removeAda, list } = await withAda()
     await setPhoto(png(), ada.version)
     await arrange(org)
@@ -191,7 +195,7 @@ async function callerOf(caller: string, org: Org): Promise<Caller> {
   return { as: await contextOf(caller as Parameters<typeof contextOf>[0], org) }
 }
 
-it('removing a Speaker deletes the file of their photo', async () => {
+it('removing a Performer deletes the file of their photo', async () => {
   const { ada, keys, setPhoto, removeAda, list } = await withAda()
   const { version } = await setPhoto(png(), ada.version)
 
@@ -208,7 +212,7 @@ it('never calls the image store while the Event is locked', async () => {
 
   const first = await setPhoto(png(), ada.version)
   const second = await setPhoto(jpeg(), first.version)
-  await expect(setPhoto(png(), first.version)).rejects.toMatchObject({ code: 'SPEAKER_CONFLICT' })
+  await expect(setPhoto(png(), first.version)).rejects.toMatchObject({ code: 'PERFORMER_CONFLICT' })
   await removeAda(second.version)
 
   expect(calls).toEqual(['put', 'put', 'delete', 'put', 'delete', 'delete'])
@@ -217,12 +221,12 @@ it('never calls the image store while the Event is locked', async () => {
 it.each([
   ['the public page', false],
   ['the Draft preview', true],
-])("%s shows each Speaker's photo, or none, without its key", async (_, draft) => {
+])("%s shows each Performer's photo, or none, without its key", async (_, draft) => {
   const { org, ada, setPhoto } = await withAda({ org: await orgWithPublishedEvent({}, { draft }) })
   const { photoUrl } = await setPhoto(png(), ada.version)
   await call(
-    event.addSpeaker,
-    { orgSlug: org.slug, code: org.code, speaker: { name: 'Grace Hopper' } },
+    event.addPerformer,
+    { orgSlug: org.slug, code: org.code, performer: { kind: 'speaker', name: 'Grace Hopper' } },
     { context: org.owner },
   )
 
@@ -230,8 +234,15 @@ it.each([
     ? await call(event.preview, { orgSlug: org.slug, code: org.code }, { context: org.owner })
     : await call(event.getPublished, { code: org.code }, { context: testContext(createTestAuth()) })
 
-  expect(page.event.speakers).toEqual([
-    { id: ada.id, name: 'Ada Lovelace', headline: '', company: '', photoUrl },
-    { id: expect.any(String), name: 'Grace Hopper', headline: '', company: '', photoUrl: null },
+  expect(page.event.performers).toEqual([
+    { id: ada.id, kind: 'speaker', name: 'Ada Lovelace', headline: '', company: '', photoUrl },
+    {
+      id: expect.any(String),
+      kind: 'speaker',
+      name: 'Grace Hopper',
+      headline: '',
+      company: '',
+      photoUrl: null,
+    },
   ])
 })

@@ -22,7 +22,7 @@ import {
 import { event } from './event.router'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
-type SessionFields = typeof lunch & { description?: string; room?: string; speakerIds?: string[] }
+type SessionFields = typeof lunch & { description?: string; room?: string; performerIds?: string[] }
 
 const keynote = {
   title: 'Keynote',
@@ -63,28 +63,28 @@ function remove(context: ORPCContext, org: Org, { id, version }: { id: string; v
   )
 }
 
-function addSpeaker(org: Org, name: string) {
+function addPerformer(org: Org, name: string) {
   return call(
-    event.addSpeaker,
-    { orgSlug: org.slug, code: org.code, speaker: { name } },
+    event.addPerformer,
+    { orgSlug: org.slug, code: org.code, performer: { kind: 'speaker', name } },
     { context: org.owner },
   )
 }
 
-function removeSpeaker(org: Org, { id, version }: { id: string; version: number }) {
+function removePerformer(org: Org, { id, version }: { id: string; version: number }) {
   return call(
-    event.removeSpeaker,
-    { orgSlug: org.slug, code: org.code, speakerId: id, version },
+    event.removePerformer,
+    { orgSlug: org.slug, code: org.code, performerId: id, version },
     { context: org.owner },
   )
 }
 
-/** An Org whose Event has the Speakers Ada and Grace, and a keynote by Ada. */
+/** An Org whose Event has the Performers Ada and Grace, and a keynote by Ada. */
 async function withKeynote({ draft = false } = {}) {
   const org = await orgWithPublishedEvent({}, { draft })
-  const ada = await addSpeaker(org, 'Ada')
-  const grace = await addSpeaker(org, 'Grace')
-  const added = await add(org.owner, org, { ...keynote, speakerIds: [ada.id] })
+  const ada = await addPerformer(org, 'Ada')
+  const grace = await addPerformer(org, 'Grace')
+  const added = await add(org.owner, org, { ...keynote, performerIds: [ada.id] })
   return { org, ada, grace, added }
 }
 
@@ -93,9 +93,9 @@ async function changesRefusedWith(
   context: ORPCContext,
   org: Org,
   session: { id: string; version: number },
-  speakerIds: string[] = [],
+  performerIds: string[] = [],
 ) {
-  const taken = { ...lunch, title: 'Taken', speakerIds }
+  const taken = { ...lunch, title: 'Taken', performerIds }
   const results = await Promise.allSettled([
     add(context, org, taken),
     update(context, org, session, taken),
@@ -147,7 +147,7 @@ describe('event.addSession', () => {
       startsAt: '22:00',
       endsAt: '01:00',
       room: '',
-      speakers: [],
+      performers: [],
       version: 0,
     })
     expect(await list(org.owner, org)).toEqual([party])
@@ -167,7 +167,7 @@ describe('event.addSession', () => {
 describe('event.updateSession', () => {
   it.each(
     refusals('FORBIDDEN'),
-  )('as %s, every field and the Speakers: refused with %s', async (caller, refusal) => {
+  )('as %s, every field and the Performers: refused with %s', async (caller, refusal) => {
     const { org, ada, grace, added } = await withKeynote()
     const changed = {
       title: 'Panel',
@@ -180,7 +180,7 @@ describe('event.updateSession', () => {
 
     const updated = update(await contextOf(caller, org), org, added, {
       ...changed,
-      speakerIds: [grace.id, ada.id],
+      performerIds: [grace.id, ada.id],
     })
 
     if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal })
@@ -188,7 +188,7 @@ describe('event.updateSession', () => {
       await expect(updated).resolves.toEqual({
         id: added.id,
         ...changed,
-        speakers: [
+        performers: [
           { id: grace.id, name: 'Grace' },
           { id: ada.id, name: 'Ada' },
         ],
@@ -198,12 +198,12 @@ describe('event.updateSession', () => {
     expect(await list(org.owner, org)).toEqual([refusal ? added : await updated])
   })
 
-  it('outdates other copies even when only the Speakers change', async () => {
+  it('outdates other copies even when only the Performers change', async () => {
     const { org, added } = await withKeynote()
 
     const latest = await update(org.owner, org, added, keynote)
 
-    expect(latest).toMatchObject({ speakers: [], version: 1 })
+    expect(latest).toMatchObject({ performers: [], version: 1 })
     await expect(update(org.owner, org, added, keynote)).rejects.toMatchObject({
       code: 'SESSION_CONFLICT',
     })
@@ -226,11 +226,11 @@ describe('a change that is refused', () => {
   it('leaves a Session that changed since it was loaded, with SESSION_CONFLICT', async () => {
     const { org, ada, added } = await withKeynote()
     const latest = await update(org.owner, org, added, { ...keynote, title: 'First save' })
-    await removeSpeaker(org, ada)
+    await removePerformer(org, ada)
 
     const refused = { code: 'SESSION_CONFLICT', defined: true }
     await expect(
-      update(org.owner, org, added, { ...keynote, speakerIds: [ada.id] }),
+      update(org.owner, org, added, { ...keynote, performerIds: [ada.id] }),
     ).rejects.toMatchObject(refused)
     await expect(remove(org.owner, org, added)).rejects.toMatchObject(refused)
     expect(await list(org.owner, org)).toEqual([latest])
@@ -262,8 +262,8 @@ describe('a change that is refused', () => {
     [
       'removed from the Event',
       async (org: Org) => {
-        const removed = await addSpeaker(org, 'Hedy')
-        await removeSpeaker(org, removed)
+        const removed = await addPerformer(org, 'Hedy')
+        await removePerformer(org, removed)
         return removed.id
       },
     ],
@@ -271,33 +271,33 @@ describe('a change that is refused', () => {
       "on another Org's Event",
       async () => {
         const other = await orgWithPublishedEvent()
-        return (await addSpeaker(other, 'Hedy')).id
+        return (await addPerformer(other, 'Hedy')).id
       },
     ],
-  ])('saves nothing when one of its Speakers was %s', async (_, speakerElsewhere) => {
+  ])('saves nothing when one of its Performers was %s', async (_, performerElsewhere) => {
     const { org, ada, added } = await withKeynote()
-    const speakerIds = [ada.id, await speakerElsewhere(org)]
+    const performerIds = [ada.id, await performerElsewhere(org)]
 
-    const refused = { code: 'SPEAKER_NOT_ON_EVENT', defined: true }
-    await expect(add(org.owner, org, { ...lunch, speakerIds })).rejects.toMatchObject(refused)
-    await expect(update(org.owner, org, added, { ...lunch, speakerIds })).rejects.toMatchObject(
+    const refused = { code: 'PERFORMER_NOT_ON_EVENT', defined: true }
+    await expect(add(org.owner, org, { ...lunch, performerIds })).rejects.toMatchObject(refused)
+    await expect(update(org.owner, org, added, { ...lunch, performerIds })).rejects.toMatchObject(
       refused,
     )
     expect(await list(org.owner, org)).toEqual([added])
   })
 
-  it("saves nothing with a Speaker of the same Org's other Event", async () => {
+  it("saves nothing with a Performer of the same Org's other Event", async () => {
     const { org, added } = await withKeynote()
     const other = await call(
       event.create,
       { orgSlug: org.slug, event: { ...summit, title: 'Other' } },
       { context: org.owner },
     )
-    const speaker = await addSpeaker({ ...org, code: other.shortCode }, 'Hedy')
+    const performer = await addPerformer({ ...org, code: other.shortCode }, 'Hedy')
 
     await expect(
-      update(org.owner, org, added, { ...keynote, speakerIds: [speaker.id] }),
-    ).rejects.toMatchObject({ code: 'SPEAKER_NOT_ON_EVENT' })
+      update(org.owner, org, added, { ...keynote, performerIds: [performer.id] }),
+    ).rejects.toMatchObject({ code: 'PERFORMER_NOT_ON_EVENT' })
     expect(await list(org.owner, org)).toEqual([added])
   })
 
@@ -326,12 +326,12 @@ describe('a change that is refused', () => {
   })
 })
 
-it('removing a Speaker from the Event keeps their Sessions, without them', async () => {
+it('removing a Performer from the Event keeps their Sessions, without them', async () => {
   const { org, ada, added } = await withKeynote()
 
-  await removeSpeaker(org, ada)
+  await removePerformer(org, ada)
 
-  expect(await list(org.owner, org)).toEqual([{ ...added, speakers: [] }])
+  expect(await list(org.owner, org)).toEqual([{ ...added, performers: [] }])
 })
 
 describe("changing the Event's times", () => {
@@ -466,8 +466,8 @@ describe('event.setAgendaShown', () => {
 describe('the agenda visitors read', () => {
   const page = (context: ORPCContext, org: Org) =>
     call(event.getPublished, { code: org.code }, { context })
-  const speakerPage = (context: ORPCContext, org: Org, speaker: { id: string }) =>
-    call(event.getPublishedSpeaker, { code: org.code, speakerId: speaker.id }, { context })
+  const performerPage = (context: ORPCContext, org: Org, performer: { id: string }) =>
+    call(event.getPublishedPerformer, { code: org.code, performerId: performer.id }, { context })
   const preview = (org: Org) =>
     call(event.preview, { orgSlug: org.slug, code: org.code }, { context: org.owner })
 
@@ -478,7 +478,7 @@ describe('the agenda visitors read', () => {
 
     const expectNone = async () => {
       for (const context of [visitor(), registered, org.owner]) {
-        const reads = [await page(context, org), await speakerPage(context, org, ada)]
+        const reads = [await page(context, org), await performerPage(context, org, ada)]
         for (const read of reads) expect(JSON.stringify(read)).not.toMatch(/Keynote|Hall A/)
       }
     }
@@ -489,32 +489,37 @@ describe('the agenda visitors read', () => {
     await expectNone()
   })
 
-  it('lists the Sessions in agenda order while shown, each with its Speakers', async () => {
+  it('lists the Sessions in agenda order while shown, each with its Performers', async () => {
     const { org, ada, grace, added } = await withKeynote()
     await add(org.owner, org, { ...lunch, title: 'Breakfast', day: 2, startsAt: '08:00' })
-    await add(org.owner, org, { ...keynote, title: 'Awards', speakerIds: [grace.id, ada.id] })
+    await add(org.owner, org, { ...keynote, title: 'Awards', performerIds: [grace.id, ada.id] })
     await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0 })
     await show(org)
 
     const { sessions } = (await page(visitor(), org)).event
 
     expect(sessions.map(({ title }) => title)).toEqual(['Dinner', 'Awards', 'Keynote', 'Breakfast'])
-    expect(sessions[1]?.speakers.map(({ name }) => name)).toEqual(['Grace', 'Ada'])
+    expect(sessions[1]?.performers.map(({ name }) => name)).toEqual(['Grace', 'Ada'])
     expect(sessions[2]).toEqual({
       id: added.id,
       ...keynote,
-      speakers: [{ id: ada.id, name: 'Ada' }],
+      performers: [{ id: ada.id, name: 'Ada' }],
     })
   })
 
-  it("has only a Speaker's own Sessions on their page, in agenda order", async () => {
+  it("has only a Performer's own Sessions on their page, in agenda order", async () => {
     const { org, ada, grace } = await withKeynote()
-    await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0, speakerIds: [grace.id, ada.id] })
-    await add(org.owner, org, { ...lunch, speakerIds: [grace.id] })
+    await add(org.owner, org, {
+      ...lunch,
+      title: 'Dinner',
+      day: 0,
+      performerIds: [grace.id, ada.id],
+    })
+    await add(org.owner, org, { ...lunch, performerIds: [grace.id] })
     await show(org)
 
-    const titlesOf = async (speaker: { id: string }) =>
-      (await speakerPage(visitor(), org, speaker)).sessions.map(({ title }) => title)
+    const titlesOf = async (performer: { id: string }) =>
+      (await performerPage(visitor(), org, performer)).sessions.map(({ title }) => title)
 
     expect(await titlesOf(ada)).toEqual(['Dinner', 'Keynote'])
     expect(await titlesOf(grace)).toEqual(['Dinner', 'Lunch'])

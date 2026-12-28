@@ -2,13 +2,13 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as answers from '@venuta/db/event/answer.repository'
 import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
+import * as performers from '@venuta/db/event/performer.repository'
 import {
   activeTicketHolders,
   hasCheckIns,
   type TicketHolder,
 } from '@venuta/db/event/registration.repository'
 import * as sessions from '@venuta/db/event/session.repository'
-import * as speakers from '@venuta/db/event/speaker.repository'
 import {
   hasPaid,
   listOfDraft,
@@ -80,7 +80,7 @@ export function detailsClosed(
 export type EventClosed = 'EVENT_CANCELLED' | 'EVENT_ENDED'
 
 /**
- * Why the Event takes no edits, to it, its Ticket Types, questions, Speakers or Sessions, at
+ * Why the Event takes no edits, to it, its Ticket Types, questions, Performers or Sessions, at
  * `now`: it is Cancelled, or Published and ended. Undefined when it takes them.
  */
 export function closedToEdits(
@@ -392,7 +392,7 @@ export async function cancelEvent(
 
 /**
  * The Published or Cancelled Event with `shortCode` as anyone may see it, with
- * its Speakers, its Sessions while its agenda is shown, its Ticket Types and their prices, and its
+ * its Performers, its Sessions while its agenda is shown, its Ticket Types and their prices, and its
  * questions, or undefined. Its prices are after `promoCode`, as typed, while that works. It has no
  * join link: only Members and registered attendees get that.
  */
@@ -400,7 +400,7 @@ export async function findPublishedEvent(db: Db, shortCode: string, promoCode?: 
   const [row, ticketTypes, listed, agenda, questions, promo, offers] = await Promise.all([
     events.findPublishedByShortCode(db, shortCode),
     listOfPublished(db, shortCode),
-    speakers.listOfPublished(db, shortCode),
+    performers.listOfPublished(db, shortCode),
     sessions.listOfPublished(db, shortCode),
     answers.listOfPublished(db, shortCode),
     promoCode === undefined ? undefined : findShownPromoCode(db, shortCode, promoCode),
@@ -423,7 +423,7 @@ export async function findDraftPreview(db: Db, orgId: string, shortCode: string)
   const [row, ticketTypes, listed, agenda, questions] = await Promise.all([
     events.findDraftByShortCode(db, orgId, shortCode),
     listOfDraft(db, orgId, shortCode),
-    speakers.listOfDraft(db, orgId, shortCode),
+    performers.listOfDraft(db, orgId, shortCode),
     sessions.listOfDraft(db, orgId, shortCode),
     answers.listOfDraft(db, orgId, shortCode),
   ])
@@ -434,7 +434,7 @@ async function toPublicPage(
   db: Db,
   row: events.PublishedEventRow,
   ticketTypes: PublishedTicketTypeRow[],
-  listed: speakers.SpeakerSummaryRow[],
+  listed: performers.PerformerSummaryRow[],
   agenda: sessions.PublicSessionRow[],
   questions: answers.AskedQuestionRow[],
   promo?: Partial<Awaited<ReturnType<typeof findShownPromoCode>>> & { offersPromoCode: boolean },
@@ -452,7 +452,7 @@ async function toPublicPage(
     location,
     slug: eventSlug(event.title, event.shortCode),
     org: { name: org.name, slug: org.slug, termsUrl: org.termsUrl, logo: org.logo },
-    speakers: listed,
+    performers: listed,
     sessions: agenda.sort(byAgendaOrder),
     questions,
     detailsLastDay: detailsLastDay(row),

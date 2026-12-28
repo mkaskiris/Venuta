@@ -1,7 +1,7 @@
 import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
+import * as performers from '@venuta/db/event/performer.repository'
 import * as sessions from '@venuta/db/event/session.repository'
-import * as speakers from '@venuta/db/event/speaker.repository'
 import { byAgendaOrder } from './agenda-order.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import type { SessionInput } from './session-input.ts'
@@ -18,26 +18,26 @@ export async function listSessions(db: Db, orgId: string, shortCode: string) {
 }
 
 /**
- * Adds a Session with its Speakers to the Org's Event with `shortCode`, or returns
+ * Adds a Session with its Performers to the Org's Event with `shortCode`, or returns
  * undefined when the Org has none. Callers check the Member may.
  */
 export function addSession(
   db: Db,
   orgId: string,
   shortCode: string,
-  { speakerIds, ...values }: SessionInput,
-): Promise<Result<Session, 'SPEAKER_NOT_ON_EVENT' | EventClosed> | undefined> {
+  { performerIds, ...values }: SessionInput,
+): Promise<Result<Session, 'PERFORMER_NOT_ON_EVENT' | EventClosed> | undefined> {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    if (!(await allOnEvent(tx, event, speakerIds))) return fail('SPEAKER_NOT_ON_EVENT')
-    return ok(await sessions.insert(tx, event, crypto.randomUUID(), values, speakerIds))
+    if (!(await allOnEvent(tx, event, performerIds))) return fail('PERFORMER_NOT_ON_EVENT')
+    return ok(await sessions.insert(tx, event, crypto.randomUUID(), values, performerIds))
   })
 }
 
 /**
- * Changes the Session `id` of the Org's Event with `shortCode` and replaces its Speakers,
+ * Changes the Session `id` of the Org's Event with `shortCode` and replaces its Performers,
  * if it is still at `version`, or returns undefined when the Event has no such Session.
  * Callers check the Member may.
  */
@@ -47,11 +47,13 @@ export function updateSession(
   shortCode: string,
   id: string,
   version: number,
-  { speakerIds, ...values }: SessionInput,
-): Promise<Result<Session, 'SESSION_CONFLICT' | 'SPEAKER_NOT_ON_EVENT' | EventClosed> | undefined> {
+  { performerIds, ...values }: SessionInput,
+): Promise<
+  Result<Session, 'SESSION_CONFLICT' | 'PERFORMER_NOT_ON_EVENT' | EventClosed> | undefined
+> {
   return withSession(db, orgId, shortCode, id, version, async (tx, event) => {
-    if (!(await allOnEvent(tx, event, speakerIds))) return fail('SPEAKER_NOT_ON_EVENT')
-    const updated = await sessions.update(tx, event, id, version, values, speakerIds)
+    if (!(await allOnEvent(tx, event, performerIds))) return fail('PERFORMER_NOT_ON_EVENT')
+    const updated = await sessions.update(tx, event, id, version, values, performerIds)
     return updated && ok(updated)
   })
 }
@@ -90,8 +92,8 @@ function withSession<T, R extends BusinessErrorCode = never>(
   })
 }
 
-async function allOnEvent(tx: events.EventTx, event: events.LockedEvent, speakerIds: string[]) {
-  if (!speakerIds.length) return true
-  const onEvent = await speakers.idsOnEvent(tx, event)
-  return speakerIds.every((id) => onEvent.has(id))
+async function allOnEvent(tx: events.EventTx, event: events.LockedEvent, performerIds: string[]) {
+  if (!performerIds.length) return true
+  const onEvent = await performers.idsOnEvent(tx, event)
+  return performerIds.every((id) => onEvent.has(id))
 }

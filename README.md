@@ -6,7 +6,7 @@ Venuta is in active development. It isn't deployed yet and has no users, so anyt
 
 ## What works today
 
-- **Events:** organizations draft, preview, publish and cancel events, in person or online, with an agenda, speakers and images.
+- **Events:** organizations draft, preview, publish and cancel events, in person or online, with an agenda, a line-up and images.
 - **Tickets:** free and paid ticket types with capacities and VAT rates. Buyers can order up to 10 tickets at once and name each attendee.
 - **Payments:** each organization sells its own tickets through its own Stripe account.
 - **Check-in:** staff scan ticket QR codes from a phone browser, or check people in by hand from the attendee list.

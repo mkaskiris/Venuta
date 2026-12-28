@@ -1,8 +1,8 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
+  addPerformer,
   addPromoCode,
-  addSpeaker,
   arrangePendingCheckout,
   endPromoCode,
   newEmail,
@@ -357,7 +357,7 @@ test('a code that has not started says when it does, and typing another one repl
   await expect(page).toHaveURL(/\?code=EARLY$/)
 })
 
-test("a code for one Ticket Type leaves the others at full price, and stays applied through a Speaker's page", async ({
+test("a code for one Ticket Type leaves the others at full price, and stays applied through a Performer's page", async ({
   page,
   request,
 }) => {
@@ -371,7 +371,7 @@ test("a code for one Ticket Type leaves the others at full price, and stays appl
     discount: free,
     ticketTypeIds: types.filter(({ name }) => name === 'Standard').map(({ id }) => id),
   })
-  await addSpeaker(owner, org, slug, { name: 'Grace Hopper' })
+  await addPerformer(owner, org, slug, { name: 'Grace Hopper' })
   const shot = screenshots(page)
   await page.setViewportSize(desktop)
   await gotoHydrated(page, `/events/${slug}?code=SPEAKER`)
@@ -384,7 +384,7 @@ test("a code for one Ticket Type leaves the others at full price, and stays appl
   await shot('one-ticket-type')
 
   await page.getByRole('link', { name: 'Grace Hopper' }).click()
-  await expect(page).toHaveURL(/\/speakers\/[^/]+\?code=SPEAKER$/)
+  await expect(page).toHaveURL(/\/line-up\/[^/]+\?code=SPEAKER$/)
   // Loaded afresh, as from a shared link.
   await reloadHydrated(page)
   await page.getByRole('main').getByRole('link', { name: 'Tech Summit' }).click()
@@ -392,7 +392,7 @@ test("a code for one Ticket Type leaves the others at full price, and stays appl
   await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=SPEAKER$`))
   await settled(page)
   await applied.scrollIntoViewIfNeeded()
-  await shot('back-from-the-speaker')
+  await shot('back-from-the-performer')
 })
 
 test('a Buyer who needs more places than a code has left removes it and goes on at full price', async ({

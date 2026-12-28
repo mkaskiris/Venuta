@@ -90,7 +90,7 @@ test('an admin creates a Draft Event and edits it', async ({ page, request }) =>
   await shot('listed')
 })
 
-test('an owner creates an Event with a Speaker and a Session on a phone by keyboard alone', async ({
+test('an owner creates an Event with a Performer and a Session on a phone by keyboard alone', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -137,19 +137,19 @@ test('an owner creates an Event with a Speaker and a Session on a phone by keybo
   await expect(page).toHaveURL(/\/media$/)
   await fitsViewport(page)
 
-  await gotoHydrated(page, page.url().replace(/media$/, 'speakers'))
-  await tabTo('Add Speaker')
+  await gotoHydrated(page, page.url().replace(/media$/, 'line-up'))
+  await tabTo('Add person')
   await keyboard.press('Enter')
   await tabTo('Name', dialog)
   await keyboard.type('Ada Lovelace')
   await fitsViewport(page)
-  await tabTo('Save Speaker', dialog)
+  await tabTo('Save person', dialog)
   await keyboard.press('Enter')
   await expect(page.getByRole('listitem')).toContainText('Ada Lovelace')
   await fitsViewport(page)
-  await shot('speaker')
+  await shot('performer')
 
-  await gotoHydrated(page, page.url().replace(/speakers$/, 'agenda'))
+  await gotoHydrated(page, page.url().replace(/line-up$/, 'agenda'))
   await tabTo('Add Session')
   await keyboard.press('Enter')
   await tabTo('Title', dialog)
