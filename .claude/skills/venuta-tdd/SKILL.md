@@ -27,7 +27,7 @@ The red → green loop, plus the rules that make its tests worth keeping.
 | Level | What | Where | How many |
 |---|---|---|---|
 | **Unit** | Pure `core` logic, no I/O | `packages/core` | Most |
-| **Integration** | `core` with real Postgres through `packages/db`, oRPC procedures, adapters | `packages/*`, `apps/web` | Some: each seam that crosses I/O |
+| **Integration** | `core` with real Postgres through `packages/db`, oRPC procedures, adapters, routes (the server's response to a visit: `apps/web/src/testing/visit.ts`) | `packages/*`, `apps/web` | Some: each seam that crosses I/O |
 | **E2E** | What a person sees, in the browser (Playwright), per `venuta-e2e` | `apps/web/e2e` | Few: one per criterion a person can see |
 
 Push each test to the lowest level that can catch its bug.

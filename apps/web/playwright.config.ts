@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 
 // E2E needs Postgres + Mailpit (`pnpm db:up`, `pnpm db:migrate`) and the app's variables in the
@@ -45,6 +46,22 @@ const webkitServer = process.env.E2E_WEBKIT_SERVER
 const browser = webkitServer
   ? { ...devices['Desktop Safari'], connectOptions: { wsEndpoint: webkitServer } }
   : devices['Desktop Chrome']
+
+// Playwright matches a filter against each spec's whole path, so one that also matches this folder's
+// path, such as a word from a worktree's name, would run every spec.
+const e2eDir = fileURLToPath(new URL('./e2e/', import.meta.url))
+const tooWide = process.argv
+  .slice(2)
+  .find(
+    (arg, i, args) =>
+      !/^-/.test(arg) &&
+      !/^--?[\w-]+$/.test(args[i - 1] ?? '') &&
+      arg !== 'test' &&
+      new RegExp(arg, 'i').test(e2eDir),
+  )
+if (tooWide) {
+  throw new Error(`The filter "${tooWide}" matches every spec's path; use e2e/<name>.spec`)
+}
 
 export default defineConfig({
   testDir: './e2e',
