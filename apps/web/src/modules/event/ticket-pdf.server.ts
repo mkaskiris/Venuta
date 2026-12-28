@@ -1,9 +1,8 @@
-import mediumFile from '@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf?inline'
-import extraBoldFile from '@expo-google-fonts/inter/800ExtraBold/Inter_800ExtraBold.ttf?inline'
 import type { EmailAttachment, OrderTicket, RegisteredEvent } from '@venuta/core'
-import { create, type Font } from 'fontkit'
+import type { Font } from 'fontkit'
 import PDFDocument from 'pdfkit'
 import { cityOf } from '#/lib/time-zones'
+import { capitals, drawable, extraBold, medium } from '#/modules/event/inter.server'
 import { ticketCode } from '#/modules/event/ticket-code'
 import { ticketLookColors } from '#/modules/event/ticket-look-colors'
 import { placeOf, rangeOf, ticketDate } from '#/modules/event/when-and-where.server'
@@ -17,16 +16,6 @@ declare global {
     }
   }
 }
-
-function openFont(dataUrl: string) {
-  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
-  const font = create(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)))
-  if ('fonts' in font) throw new Error('Expected one font, not a collection')
-  return font
-}
-// Opened once: given the bytes, pdfkit would open them again for every PDF, which is most of the work.
-const medium = openFont(mediumFile)
-const extraBold = openFont(extraBoldFile)
 
 const ink = '#090f1c'
 // Points, on an A6 page.
@@ -96,20 +85,6 @@ export async function ticketPdf({
 }
 
 type Doc = InstanceType<typeof PDFDocument>
-
-/** `text` without the characters the font lacks, such as emoji, which would print as empty boxes. */
-function drawable(text: string) {
-  return Array.from(text.normalize('NFC').replace(/\p{Default_Ignorable_Code_Point}/gu, ''))
-    .filter((char) => /\s/.test(char) || medium.hasGlyphForCodePoint(char.codePointAt(0) ?? 0))
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-/** In capitals by Greek rules, which drop the accents. Other scripts have the same capitals by them. */
-function capitals(text: string) {
-  return drawable(text.toLocaleUpperCase('el'))
-}
 
 function drawCard(doc: Doc, look: OrderTicket['look']) {
   const { x, y, width, height } = card
