@@ -19,6 +19,11 @@ export function orgEventsQuery(orgSlug: string) {
   })
 }
 
+/** The soonest upcoming Events of all the signed-in Person's Orgs, which home shows. */
+export function eventsYouRunQuery() {
+  return orpc.event.upcomingOfOrgs.queryOptions()
+}
+
 /** The Org's Event with short code `code`. */
 export function eventQuery(orgSlug: string, code: string) {
   return orpc.event.get.queryOptions({ input: { orgSlug, code } })
@@ -31,7 +36,7 @@ export function ticketTypesQuery(orgSlug: string, code: string) {
 
 /**
  * Caches the Event's Ticket Types after a write to one, and marks what shows
- * them stale: the Event's registered count and capacity, its promo codes, and its public page or preview.
+ * them stale: the Event's registered count and capacity, home, its promo codes, and its public page or preview.
  */
 export function cacheTicketTypes(
   queryClient: QueryClient,
@@ -43,6 +48,7 @@ export function cacheTicketTypes(
     cached ? update(cached) : cached,
   )
   restartFetch(queryClient, ticketTypesQuery(orgSlug, code).queryKey)
+  void queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: promoCodesQuery(orgSlug, code).queryKey })
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
@@ -234,6 +240,7 @@ export function refreshSeats(queryClient: QueryClient, orgSlug: string, code: st
   return Promise.all([
     invalidateEventSeats(queryClient, orgSlug, code),
     queryClient.invalidateQueries({ queryKey: eventQuery(orgSlug, code).queryKey }),
+    queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey }),
   ])
 }
 
@@ -290,7 +297,7 @@ export function ticketCodesQuery(code: string) {
 
 /**
  * Marks what a Registration change shows stale: the Event's public page, its tickets, codes for the
- * door, its answer counts, what its promo codes sold and My tickets.
+ * door, its answer counts, what its promo codes sold, My tickets and home.
  */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {
   return Promise.all([
@@ -300,6 +307,7 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
     queryClient.invalidateQueries({ queryKey: orpc.event.answerCounts.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: orpc.event.promoCodes.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey }),
+    queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),
   ])
 }
@@ -309,6 +317,7 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   queryClient.setQueryData(eventQuery(orgSlug, event.shortCode).queryKey, event)
   restartFetch(queryClient, eventQuery(orgSlug, event.shortCode).queryKey)
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
+  void queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey })
   invalidatePublicPages(queryClient, orgSlug, event.shortCode)
   void queryClient.invalidateQueries({
     queryKey: orpc.event.getTickets.key({ input: { code: event.shortCode } }),

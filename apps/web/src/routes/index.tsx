@@ -1,22 +1,23 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { LoadMore } from '#/components/load-more'
+import { SideColumn } from '#/components/page-section'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
+import { Card, CardContent } from '#/components/ui/card'
 import { Headline } from '#/components/ui/headline'
-import { nextTicketQuery } from '#/modules/event/event.queries'
-import { Ticket } from '#/modules/event/ticket'
-import { countdown, formatInZone } from '#/modules/event/wall-clock'
 import {
-  myInvitationsQuery,
-  roleLabel,
-  useAnswerInvitation,
-} from '#/modules/organization/invitation.queries'
-import { OrgLinks } from '#/modules/organization/org-switcher'
-import { type client, orpc } from '#/orpc/client'
+  eventsYouRunQuery,
+  nextTicketQuery,
+  personalEventsQuery,
+} from '#/modules/event/event.queries'
+import { EventsYouRun } from '#/modules/event/events-you-run'
+import { FrontTicket, MoreTickets } from '#/modules/event/home-tickets'
+import { isLive } from '#/modules/event/personal-events'
+import { useTicketStack } from '#/modules/event/ticket-stack'
+import { myInvitationsQuery } from '#/modules/organization/invitation.queries'
+import { MyInvitations } from '#/modules/organization/my-invitations'
+import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
 const meQuery = orpc.me.queryOptions({ retry: false })
@@ -24,184 +25,120 @@ const meQuery = orpc.me.queryOptions({ retry: false })
 export const Route = createFileRoute('/')({
   ssr: true,
   loader: async ({ context: { queryClient } }) => {
-    // A signed-out visitor fails `me`, and has no invitations to fetch.
+    // A signed-out visitor fails `me`, and has nothing else to fetch.
     await queryClient.prefetchQuery(meQuery)
-    if (queryClient.getQueryData(meQuery.queryKey)) {
-      await queryClient.prefetchInfiniteQuery(myInvitationsQuery())
-    }
+    if (!queryClient.getQueryData(meQuery.queryKey)) return
+    await Promise.all([
+      queryClient.prefetchInfiniteQuery(myInvitationsQuery()),
+      queryClient.prefetchQuery(orpc.org.list.queryOptions()),
+      queryClient.prefetchQuery(eventsYouRunQuery()),
+      // In this order: the list claims the tickets waiting for the Person, and the next may be one.
+      queryClient
+        .prefetchInfiniteQuery(personalEventsQuery('upcoming'))
+        .then(() => queryClient.prefetchQuery(nextTicketQuery())),
+    ])
   },
   component: Home,
 })
 
-/** The signed-in Person, with their Profile's name and photo. */
-type Me = Awaited<ReturnType<typeof client.me>>
-
 function Home() {
   const me = useQuery(meQuery)
+  // Not `isPending` or `isError`: a prefetch that failed on the server reports as pending, and a
+  // failed refetch keeps its old data.
+  return me.isSuccess ? <SignedIn /> : <SignedOut />
+}
 
+function SignedOut() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8 wrap-anywhere sm:py-14">
-      <Session me={me} />
+      <Card>
+        <CardContent className="grid justify-items-center gap-6 py-6 text-center sm:py-12">
+          <img src="/venuta.svg" alt="" className="size-16 sm:size-20" />
+          <div className="space-y-3">
+            <Headline>Venuta</Headline>
+            <p className="text-lg text-muted-foreground">{m.auth_sign_up_description()}</p>
+          </div>
+          <Button asChild size="lg">
+            <Link to="/sign-up">
+              {m.auth_sign_up()}
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
     </main>
   )
 }
 
-function Session({ me }: { me: ReturnType<typeof useQuery<Me>> }) {
-  if (me.isPending) return null
-  // A failed refetch keeps the old data, so check isSuccess.
-  if (me.isSuccess) return <SignedIn person={me.data} />
+function SignedIn() {
+  const next = useQuery(nextTicketQuery())
+  const upcoming = useInfiniteQuery(personalEventsQuery('upcoming'))
+  const orgs = useQuery(orpc.org.list.queryOptions())
+  const events = useQuery(eventsYouRunQuery())
+
+  const live = upcoming.data?.pages.flatMap((page) => page.items).filter(isLive) ?? []
+  const stack = useTicketStack(
+    (next.data
+      ? [next.data, ...live.filter(({ shortCode }) => shortCode !== next.data?.shortCode)]
+      : []
+    ).map((item) => ({ ...item, id: item.shortCode })),
+  )
+  const front = stack.chosen
+  const more = live.filter(({ shortCode }) => shortCode !== front?.shortCode)
+  const loaded = next.isSuccess && upcoming.isSuccess && orgs.isSuccess
+  const runsEvents = !!orgs.data?.length
+
+  const eventsYouRun = orgs.data?.length ? (
+    <EventsYouRun as={front ? 'h2' : 'h1'} orgs={orgs.data} events={events.data} />
+  ) : null
+  const moreTickets = more.length ? (
+    <MoreTickets
+      as={front || runsEvents ? 'h2' : 'h1'}
+      title={front ? m.home_more_tickets() : m.my_tickets_title()}
+      items={more}
+    />
+  ) : null
+  return (
+    // Clipped, because a ticket leaving the stack can reach past a phone's edge.
+    <main className="overflow-x-clip">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 pt-4 pb-14 wrap-anywhere sm:px-8">
+        <MyInvitations />
+        {next.isError || upcoming.isError || orgs.isError || events.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
+          </Alert>
+        ) : null}
+        <FrontTicket stack={stack} />
+        {eventsYouRun && moreTickets ? (
+          <SideColumn side={moreTickets}>{eventsYouRun}</SideColumn>
+        ) : (
+          (eventsYouRun ?? moreTickets)
+        )}
+        {loaded && !front && !more.length && !runsEvents ? (
+          <Welcome />
+        ) : (
+          <Link to="/new" className="justify-self-start text-sm text-muted-foreground">
+            {m.org_new_link()}
+          </Link>
+        )}
+      </div>
+    </main>
+  )
+}
+
+/** For a Person with no ticket coming up and no Org. */
+function Welcome() {
   return (
     <Card>
       <CardContent className="grid justify-items-center gap-6 py-6 text-center sm:py-12">
-        <img src="/venuta.svg" alt="" className="size-16 sm:size-20" />
         <div className="space-y-3">
-          <Headline>Venuta</Headline>
-          <p className="text-lg text-muted-foreground">{m.auth_sign_up_description()}</p>
+          <Headline size="compact">{m.home_welcome_title()}</Headline>
+          <p className="text-muted-foreground">{m.home_welcome_description()}</p>
         </div>
-        <Button asChild size="lg">
-          <Link to="/sign-up">
-            {m.auth_sign_up()}
-            <ArrowRight aria-hidden />
-          </Link>
+        <Button asChild variant="outline" size="lg">
+          <Link to="/new">{m.org_new_link()}</Link>
         </Button>
       </CardContent>
     </Card>
-  )
-}
-
-function SignedIn({ person }: { person: Me }) {
-  return (
-    <div className="grid gap-6">
-      <header className="flex flex-col items-start justify-between gap-x-6 gap-y-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <Headline size="compact">Venuta</Headline>
-          <p className="text-muted-foreground">
-            {m.auth_signed_in_as({ name: person.name, email: person.email })}
-          </p>
-        </div>
-        <div className="shrink-0">
-          <Button asChild size="lg">
-            <Link to="/new">{m.org_new_link()}</Link>
-          </Button>
-        </div>
-      </header>
-      <MyInvitations />
-      <NextTicket />
-      <MyOrgs />
-    </div>
-  )
-}
-
-/** One titled card on the home page. */
-function HomeCard({ title, children }: { title: ReactNode; children?: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle as="h2">{title}</CardTitle>
-      </CardHeader>
-      {children ? <CardContent className="grid gap-4">{children}</CardContent> : null}
-    </Card>
-  )
-}
-
-/** The ticket the signed-in Person needs next. */
-function NextTicket() {
-  const { data: next } = useQuery(nextTicketQuery())
-  return (
-    <HomeCard
-      title={
-        <Link className="inline-flex items-center gap-2" to="/my-tickets" preload={false}>
-          {m.my_tickets_title()} <ArrowRight className="size-4" aria-hidden />
-        </Link>
-      }
-    >
-      {next ? (
-        <div className="relative flex items-center gap-5">
-          <div aria-hidden className="w-28 shrink-0 sm:w-36">
-            <Ticket
-              look={next.look}
-              orgName={next.orgName}
-              ticketType={next.ticketType}
-              startsAt={next.startsAt}
-              timeZone={next.timeZone}
-              bannerUrl={next.bannerUrl}
-            />
-          </div>
-          <div className="min-w-0 space-y-1 text-sm">
-            <p className="font-semibold text-accent-foreground">
-              {countdown(next.startsAt, next.timeZone)}
-            </p>
-            <p className="text-lg font-semibold">
-              {/* The link covers the ticket too. */}
-              <Link
-                className="after:absolute after:inset-0"
-                to="/my-tickets"
-                search={{ event: next.slug }}
-                preload={false}
-              >
-                {next.title}
-              </Link>
-            </p>
-            <p className="text-muted-foreground">{formatInZone(next.startsAt, next.timeZone)}</p>
-            <p className="whitespace-pre-line text-muted-foreground">
-              {next.venueName ?? m.events_location_online()}
-            </p>
-            {next.status === 'others' ? <p>{m.my_tickets_others()}</p> : null}
-          </div>
-        </div>
-      ) : null}
-    </HomeCard>
-  )
-}
-
-function MyOrgs() {
-  const orgs = useQuery(orpc.org.list.queryOptions())
-  if (!orgs.isSuccess || !orgs.data.length) return null
-  return (
-    <HomeCard title={m.org_switcher_label()}>
-      <OrgLinks orgs={orgs.data} />
-    </HomeCard>
-  )
-}
-
-/**
- * The signed-in Person's open invitations. A Person who signs up after being
- * invited finds theirs here.
- */
-function MyInvitations() {
-  const invitations = useInfiniteQuery(myInvitationsQuery())
-  const accept = useAnswerInvitation()
-  const items = invitations.data?.pages.flatMap((page) => page.items)
-  if (!items?.length) return null
-
-  return (
-    <HomeCard title={m.home_invitations_title()}>
-      {accept.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{m.invitation_invalid_description()}</AlertDescription>
-        </Alert>
-      ) : null}
-      <ul className="divide-y">
-        {items.map((invitation) => (
-          <li
-            key={invitation.id}
-            className="grid grid-cols-[1fr_auto] items-center gap-4 py-3 first:pt-0 last:pb-0"
-          >
-            {m.home_invitation_item({
-              org: invitation.orgName,
-              role: roleLabel(invitation.role),
-            })}
-            <Button
-              variant="outline"
-              pending={accept.isPending}
-              onClick={() => accept.mutate({ invitationId: invitation.id, answer: 'accept' })}
-            >
-              {m.invitation_accept()}
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <LoadMore query={invitations} />
-    </HomeCard>
   )
 }

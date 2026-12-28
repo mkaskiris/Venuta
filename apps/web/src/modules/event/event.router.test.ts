@@ -19,18 +19,21 @@ import {
   testContext,
 } from '#/testing/auth'
 import {
+  buy,
   cancelEvent,
   cancelOwnTicket,
   moveEvent,
   orgWithEvent,
+  orgWithPaidTicketType,
   orgWithPublishedEvent,
   past,
   publish,
   register,
+  running as runningTimes,
   ticketTypesOf,
   versionOf,
 } from '#/testing/event'
-import { connectStripe } from '#/testing/organization'
+import { connectStripe, join } from '#/testing/organization'
 import { event } from './event.router'
 
 const summit: EventFormInput = {
@@ -554,6 +557,101 @@ describe('event.listOfOrg', () => {
 
     if (refusal) await expect(listed).rejects.toMatchObject({ code: refusal })
     else await expect(listed).resolves.toMatchObject({ items: [{ title: summit.title }] })
+  })
+})
+
+describe('event.upcomingOfOrgs', () => {
+  const on = (day: string) => ({ startsAt: `${day}T09:00`, endsAt: `${day}T17:00` })
+  const add = (org: { owner: ORPCContext; slug: string }, title: string, day: string) =>
+    call(
+      event.create,
+      { orgSlug: org.slug, event: { ...summit, title, ...on(day) } },
+      { context: org.owner },
+    )
+
+  it("lists what is coming up in every Org of the Person, soonest first, and nothing of another's", async () => {
+    const acme = await ownedOrg()
+    const globex = await orgWithPublishedEvent({ title: 'Published', ...on('2099-02-01') })
+    const staff = await signedInMember(globex.orgId, 'staff')
+    await join(staff, acme, 'admin')
+    await add(acme, 'Draft', '2099-03-01')
+    const running = await add(acme, 'Running', '2099-01-01')
+    await moveEvent(acme.owner, running.id, runningTimes)
+    const ended = await add(acme, 'Ended', '2099-01-01')
+    await moveEvent(acme.owner, ended.id, past)
+    const cancelled = await add(globex, 'Cancelled', '2099-01-02')
+    const { version } = await publish(globex.owner, globex.slug, cancelled)
+    await cancelEvent(globex.owner, { slug: globex.slug, code: cancelled.shortCode }, version)
+    await orgWithPublishedEvent({ title: 'Stranger', ...on('2099-01-03') })
+
+    const listed = await call(event.upcomingOfOrgs, undefined, { context: staff })
+
+    expect(listed.map(({ title, status, org }) => [title, status, org.slug])).toEqual([
+      ['Running', 'draft', acme.slug],
+      ['Published', 'published', globex.slug],
+      ['Draft', 'draft', acme.slug],
+    ])
+    expect(listed[1]).toEqual({
+      title: 'Published',
+      startsAt: new Date('2099-02-01T07:00:00Z'),
+      timeZone: 'Europe/Athens',
+      status: 'published',
+      slug: globex.eventSlug,
+      look: 'aurora',
+      registeredCount: 0,
+      capacity: null,
+      org: { name: 'Acme', slug: globex.slug },
+    })
+  })
+
+  it('lists the 5 soonest', async () => {
+    const org = await ownedOrg()
+    for (const day of [6, 5, 4, 3, 2, 1]) await add(org, `Day ${day}`, `2099-07-0${day}`)
+
+    const listed = await call(event.upcomingOfOrgs, undefined, { context: org.owner })
+
+    expect(listed.map(({ title }) => title)).toEqual([1, 2, 3, 4, 5].map((day) => `Day ${day}`))
+  })
+
+  it('counts the pending and active Registrations of all Ticket Types, and their capacity once each has one', async () => {
+    const org = await orgWithPaidTicketType({ capacity: 30 })
+    const attendee = await signedInPerson('Ada')
+    await register(attendee, org.code)
+    await cancelOwnTicket(attendee, org.code)
+    await register(await signedInPerson('Grace'), org.code)
+    await buy(await signedInPerson('Bea'), org)
+    const taken = async () => {
+      const [listed] = await call(event.upcomingOfOrgs, undefined, { context: org.owner })
+      return listed
+    }
+
+    expect(await taken()).toMatchObject({ registeredCount: 2, capacity: null })
+    const [free] = await ticketTypesOf(org.owner, org.id)
+    if (!free) throw new Error('No Ticket Type')
+    await call(
+      event.updateTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketTypeId: free.id,
+        version: free.version,
+        ticketType: { ...free, capacity: 90 },
+      },
+      { context: org.owner },
+    )
+    expect(await taken()).toMatchObject({ registeredCount: 2, capacity: 120 })
+  })
+
+  it('is empty for a Person without an Org, and refused signed out', async () => {
+    await orgWithEvent(summit)
+    const signedOut = testContext(createTestAuth())
+
+    expect(
+      await call(event.upcomingOfOrgs, undefined, { context: await signedInPerson('Ada') }),
+    ).toEqual([])
+    await expect(
+      call(event.upcomingOfOrgs, undefined, { context: signedOut }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
   })
 })
 

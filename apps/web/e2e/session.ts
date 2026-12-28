@@ -25,6 +25,12 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
+/** The home page shows, with `name` signed in. */
+export async function showsHome(page: Page, name: string) {
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('banner').getByRole('button', { name })).toBeVisible()
+}
+
 /** Fills in the email on the sign-up page and the code sent to it. */
 export async function confirmEmail(page: Page, email: string) {
   await page.getByLabel('Email').fill(email)

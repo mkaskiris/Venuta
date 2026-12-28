@@ -12,6 +12,7 @@ export {
   findEvent,
   findPublishedEvent,
   listEventsOfOrg,
+  listUpcomingEventsOfMember,
   setAgendaShown,
   setDetailsClose,
   updateEvent,

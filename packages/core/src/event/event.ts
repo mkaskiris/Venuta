@@ -16,7 +16,7 @@ import {
   type PublishedTicketTypeRow,
 } from '@venuta/db/event/ticket-type.repository'
 import { findPersonsAsShown } from '../identity/index.ts'
-import { findOrg } from '../organization/index.ts'
+import { findOrg, listOrgsOfPerson } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
 import { byAgendaOrder } from './agenda-order.ts'
@@ -481,4 +481,21 @@ export async function listEventsOfOrg(db: Db, orgId: string, page: PageInput) {
     items: items.map((event) => ({ ...event, slug: eventSlug(event.title, event.shortCode) })),
     nextCursor,
   }
+}
+
+/** How many Events `listUpcomingEventsOfMember` gives at most. */
+const upcomingLimit = 5
+
+/** The soonest Drafts and Published Events that haven't ended, across every Org the Person is a Member of. */
+export async function listUpcomingEventsOfMember(db: Db, personId: string) {
+  const orgs = new Map((await listOrgsOfPerson(db, personId)).map((org) => [org.id, org]))
+  const listed = orgs.size
+    ? await events.listUpcomingForOrgs(db, [...orgs.keys()], upcomingLimit)
+    : []
+  return listed.flatMap(({ organizationId, shortCode, ...event }) => {
+    const org = orgs.get(organizationId)
+    if (!org) return []
+    const { name, slug } = org
+    return [{ ...event, slug: eventSlug(event.title, shortCode), org: { name, slug } }]
+  })
 }

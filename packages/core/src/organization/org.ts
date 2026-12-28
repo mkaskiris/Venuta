@@ -26,7 +26,7 @@ export function findOrgMembership(db: Db, orgSlug: string, personId: string) {
   return orgs.findMembership(db, orgSlug, personId)
 }
 
-/** The Orgs the Person is a Member of, by name. */
+/** The Orgs the Person is a Member of, by name, with their role in each. */
 export function listOrgsOfPerson(db: Db, personId: string) {
   return orgs.listForPerson(db, personId)
 }

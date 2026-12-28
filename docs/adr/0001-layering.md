@@ -1,6 +1,6 @@
 # 1. Layering and modules
 
-Status: accepted 2026-11-15 (VEN-12) · amended 2026-11-27 (VEN-56) · amended 2026-12-10 (VEN-78) · amended 2026-12-24 (VEN-175) · amended 2026-12-27 (VEN-241)
+Status: accepted 2026-11-15 (VEN-12) · amended 2026-11-27 (VEN-56) · amended 2026-12-10 (VEN-78) · amended 2026-12-24 (VEN-175) · amended 2026-12-27 (VEN-241) · amended 2026-12-28 (VEN-253)
 
 ## Context
 
@@ -17,7 +17,7 @@ Three layers, enforced by `pnpm depcruise`:
 - **Repository**: `packages/db/src/<module>/<entity>.repository.ts`. Repositories are plain exported functions that take `db` first, with no interfaces or classes, and they own every Drizzle query. A query on a tenant-owned table has one of three access levels, matching the oRPC bases in `apps/web/src/orpc/procedures.ts`:
   - **Org management** (`orgScopedWith`): takes `orgId` as a required parameter and filters by it, so no query can leave it out.
   - **Public** (`pub`): takes no `orgId` and filters to public data, such as Published Events, in its own `WHERE`, so it can return nothing else whoever calls it.
-  - **Signed-in Person** (`authed`): takes `personId` and filters to that Person's own rows.
+  - **Signed-in Person** (`authed`): takes `personId` and filters to that Person's own rows. A read across all their Orgs, such as home's upcoming Events, takes `orgIds`, which its service reads from that Person's memberships in the same call and never from the client.
 
 `packages/db` also keeps the client, the migrations, the shared column helpers (`columns.ts`) and `schema/index.ts`, which collects every module's tables for Drizzle. Better Auth's adapter in `apps/web` keeps using the schema directly, since it imports schema rather than repositories.
 

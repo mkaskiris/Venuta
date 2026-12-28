@@ -1,4 +1,15 @@
-import { and, type Column, eq, type GetColumnData, gt, ne, type SQL, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  type Column,
+  eq,
+  type GetColumnData,
+  gt,
+  inArray,
+  ne,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
@@ -56,6 +67,15 @@ const hasPaidOrders: SQL<boolean> = sql<boolean>`exists (select 1 from ${order}
     and ${order.organizationId} = ${eventColumn(event.organizationId)}
     and ${order.totalCents} > 0 and ${order.status} = 'completed')`
 
+const placeFields = {
+  /** Its Ticket Types' pending and active Registrations. */
+  registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
+    from ${itsTicketTypes})`,
+  /** Its Ticket Types' capacities added up; null when any has no limit. */
+  capacity: sql<number | null>`(select case when bool_or(${ticketType.capacity} is null) then null
+    else sum(${ticketType.capacity})::int end from ${itsTicketTypes})`,
+} as const
+
 const eventDetailFields = {
   id: event.id,
   title: event.title,
@@ -76,12 +96,7 @@ const eventDetailFields = {
   agendaPublishedAt: event.agendaPublishedAt,
   detailsCloseDaysBefore: event.detailsCloseDaysBefore,
   version: event.version,
-  /** Its Ticket Types' pending and active Registrations. */
-  registeredCount: sql<number>`(select coalesce(sum(${ticketType.registeredCount}), 0)::int
-    from ${itsTicketTypes})`,
-  /** Its Ticket Types' capacities added up; null when any has no limit. */
-  capacity: sql<number | null>`(select case when bool_or(${ticketType.capacity} is null) then null
-    else sum(${ticketType.capacity})::int end from ${itsTicketTypes})`,
+  ...placeFields,
   hasOrders,
   hasPaidOrders,
   /** Its active tickets that have been checked in. */
@@ -107,6 +122,19 @@ const listFields = {
 
 /** An Event as the Org's Event list shows it. */
 export type ListedEvent = RowOf<typeof listFields>
+
+const upcomingFields = {
+  organizationId: event.organizationId,
+  title: event.title,
+  startsAt: event.startsAt,
+  timeZone: event.timeZone,
+  status: event.status,
+  shortCode: event.shortCode,
+  /** Its first Ticket Type's. */
+  look: sql<typeof ticketType.$inferSelect.look>`(select ${ticketType.look} from ${itsTicketTypes}
+    order by ${ticketType.createdAt}, ${ticketType.id} limit 1)`,
+  ...placeFields,
+} as const
 
 /** Anyone may see a Published or Cancelled Event; only Members see a Draft. */
 export const isPublic: SQL = ne(event.status, 'draft')
@@ -361,4 +389,27 @@ export async function listForOrg(
     .orderBy(...orderBy)
     .limit(limit + 1)
   return toPage(rows, limit)
+}
+
+/**
+ * The `limit` soonest Drafts and Published Events of the Orgs `orgIds` that haven't ended.
+ * `orgIds` must be the reader's own memberships, never the client's input.
+ */
+export function listUpcomingForOrgs(
+  db: Db,
+  orgIds: string[],
+  limit: number,
+): Promise<RowOf<typeof upcomingFields>[]> {
+  return db
+    .select(upcomingFields)
+    .from(event)
+    .where(
+      and(
+        inArray(event.organizationId, orgIds),
+        ne(event.status, 'cancelled'),
+        gt(event.endsAt, sql`now()`),
+      ),
+    )
+    .orderBy(asc(event.startsAt), asc(event.id))
+    .limit(limit)
 }

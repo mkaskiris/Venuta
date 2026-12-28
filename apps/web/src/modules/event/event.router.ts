@@ -44,6 +44,7 @@ import {
   listSpeakers,
   listTicketCodes,
   listTicketTypes,
+  listUpcomingEventsOfMember,
   listVisibleTickets,
   type Mailer,
   orderTickets,
@@ -164,6 +165,11 @@ export const event = {
     const { items, nextCursor } = await listEventsOfOrg(context.getDb(), context.org.id, input)
     return { items: items.map((item) => withCoverUrl(context, item, 'card')), nextCursor }
   }),
+
+  /** The soonest upcoming Events, Drafts too, of every Org the caller is a Member of, for home. */
+  upcomingOfOrgs: authed.handler(({ context }) =>
+    listUpcomingEventsOfMember(context.getDb(), context.person.id),
+  ),
 
   /** The Org's Event with short code `code`. */
   get: orgScopedWith({ code }).handler(async ({ context, input }) => {
