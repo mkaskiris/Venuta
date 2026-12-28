@@ -3,7 +3,11 @@
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
-      "entry": [".claude/**/*.mjs", "scripts/guardrails/pre-tool-use.mjs", "scripts/**/*.test.mjs"],
+      "entry": [
+        ".claude/skills/**/*.mjs",
+        "scripts/guardrails/pre-tool-use.mjs",
+        "scripts/**/*.test.mjs"
+      ],
       // Codex discovers the same scripts through this symlink.
       "ignore": [".agents/skills/**"],
       // duplicates.mjs loads jscpd through `createRequire`, which knip doesn't follow.
