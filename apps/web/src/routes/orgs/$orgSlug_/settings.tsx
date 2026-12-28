@@ -23,7 +23,7 @@ import { changedFields } from '#/lib/changed-fields'
 import { textFieldProps } from '#/lib/form-field'
 import { blankOr, checkedBy, fieldErrors } from '#/lib/form-issues'
 import { restartFetch } from '#/lib/restart-fetch'
-import { invalidatePublishedEvents } from '#/modules/event/event.queries'
+import { eventsYouRunQuery, invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { OrgContactSection } from '#/modules/organization/org-contact'
 import { loadMembership } from '#/modules/organization/org-guard'
 import { OrgLogo } from '#/modules/organization/org-logo'
@@ -159,6 +159,7 @@ function OrgDetailsSection({ org, orgSlug }: { org: Org; orgSlug: string }) {
     queryClient.setQueryData(orpc.org.list.queryKey(), (orgs) =>
       orgs?.map((cached) => (cached.slug === orgSlug ? { ...cached, name: saved.name } : cached)),
     )
+    void queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey })
     void invalidatePublishedEvents(queryClient)
     await navigate({ to: '/orgs/$orgSlug', params: { orgSlug } })
     return null

@@ -44,6 +44,7 @@ import {
   listSessions,
   listTicketCodes,
   listTicketTypes,
+  listUpcomingEventsOfMember,
   listVisibleTickets,
   type Mailer,
   orderTickets,
@@ -164,6 +165,11 @@ export const event = {
     const { items, nextCursor } = await listEventsOfOrg(context.getDb(), context.org.id, input)
     return { items: items.map((item) => withCoverUrl(context, item, 'card')), nextCursor }
   }),
+
+  /** The soonest upcoming Events, Drafts too, of every Org the caller is a Member of, for home. */
+  upcomingOfOrgs: authed.handler(({ context }) =>
+    listUpcomingEventsOfMember(context.getDb(), context.person.id),
+  ),
 
   /** The Org's Event with short code `code`. */
   get: orgScopedWith({ code }).handler(async ({ context, input }) => {
@@ -563,16 +569,6 @@ export const event = {
       if (!result) throw new ORPCError('NOT_FOUND')
       return orThrow(result, errors)
     }),
-
-  /** The soonest Event the Person has a live ticket for, as home shows it, or null. */
-  nextTicket: authed.handler(async ({ context }) => {
-    const { items } = await listRegisteredEvents(context.getDb(), context.person.id, {
-      section: 'home',
-      limit: 1,
-    })
-    const [next] = items
-    return next ? withImageUrls(context, next, 'card') : null
-  }),
 
   listPersonal: authed
     .input(pageByDate.extend({ section: z.enum(['upcoming', 'collection', 'otherPast']) }))

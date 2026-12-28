@@ -7,7 +7,7 @@ import {
 } from '#/auth/auth-client'
 import type { MemberRole } from '#/auth/roles'
 import { paging } from '#/lib/paging'
-import { invalidatePublishedEvents } from '#/modules/event/event.queries'
+import { eventsYouRunQuery, invalidatePublishedEvents } from '#/modules/event/event.queries'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -90,6 +90,7 @@ export function useLeaveOrg(organizationId: string, orgSlug: string) {
         queryKey: orpc.org.get.queryKey({ input: { orgSlug } }),
         refetchType: 'none',
       })
+      void queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey })
       void invalidatePublishedEvents(queryClient)
     },
   })

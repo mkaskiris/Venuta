@@ -1340,7 +1340,6 @@ describe('the Stripe webhook', () => {
 
     const upcoming = () => call(event.listPersonal, { section: 'upcoming' }, { context: buyer })
     expect((await upcoming()).items).toMatchObject([{ shortCode: org.code, status: 'pending' }])
-    expect(await call(event.nextTicket, undefined, { context: buyer })).toBeNull()
     const first = await deliverStripeWebhook(delivery, mailer)
     const repeat = await deliverStripeWebhook(delivery, mailer)
 

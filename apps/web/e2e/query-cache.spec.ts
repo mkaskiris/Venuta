@@ -11,7 +11,7 @@ import {
 import { expect, test } from './fixtures'
 import { cropper, pick, pickerOf, quadrants } from './image-picker'
 import { navigateInApp, preloadInApp } from './router'
-import { gotoHydrated, refocusSlowly, signIn } from './session'
+import { gotoHydrated, refocusSlowly, showsHome, signIn } from './session'
 import { screenshots } from './shots'
 
 test('fresh data is not refetched on a preload or a refocus', async ({ page }) => {
@@ -179,7 +179,7 @@ test('a slow refetch does not bring back the old headline on the next visit to t
   await expect(page.getByText('Profile saved.')).toBeVisible()
   await answer()
   await page.getByRole('link', { name: 'Back to home' }).click()
-  await expect(page.getByText('Signed in as Grace Hopper')).toBeVisible()
+  await showsHome(page, 'Grace Hopper')
   await navigateInApp(page, '/profile')
   await expect(headline).toHaveValue('Rear admiral')
   await shot('headline-kept')

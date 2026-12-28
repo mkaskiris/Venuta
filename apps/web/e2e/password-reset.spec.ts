@@ -2,7 +2,7 @@ import { password, personWithPassword } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
 import { linkInEmailTo } from './mailpit'
-import { gotoHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, setOwnClientIp, showsHome, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a Person who forgot their password resets it by email and signs in with the new one', async ({
@@ -41,6 +41,6 @@ test('a Person who forgot their password resets it by email and signs in with th
   await signIn(page, email, password)
   await expect(page.getByText('Incorrect email or password.')).toBeVisible()
   await signIn(page, email, newPassword)
-  await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
+  await showsHome(page, 'Ada Lovelace')
   await shot('signed-in')
 })

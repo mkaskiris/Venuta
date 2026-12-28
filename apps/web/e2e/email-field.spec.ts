@@ -11,7 +11,7 @@ import {
 } from './arrange'
 import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { gotoHydrated, setOwnClientIp, showsHome } from './session'
 import { screenshots } from './shots'
 
 /** The browser accepts it, and the server refuses it. */
@@ -79,7 +79,7 @@ test('a Person corrects their email while signing in with a password', async ({
   await gotoHydrated(page, '/sign-in')
   await page.getByLabel('Password').fill(password)
   await correctsEmail(page, page.getByRole('main'), { submit: 'Sign in', email })
-  await expect(page.getByText(`Signed in as Ada King (${email})`)).toBeVisible()
+  await showsHome(page, 'Ada King')
 })
 
 test('a Person corrects their email while signing in with a password in the buying card', async ({

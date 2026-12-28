@@ -17,7 +17,7 @@ export function OrgSwitcher() {
 }
 
 /** Links to each Org, marking the current one. */
-export function OrgLinks({ orgs }: { orgs: { slug: string; name: string }[] }) {
+function OrgLinks({ orgs }: { orgs: { slug: string; name: string }[] }) {
   return (
     <nav aria-label={m.org_switcher_label()}>
       <ul className="space-y-1">

@@ -17,6 +17,7 @@ import {
   signedInPerson,
   testContext,
 } from '#/testing/auth'
+import { join } from '#/testing/organization'
 import { org } from './org.router'
 
 async function orgWithSlug(context: ORPCContext, slug: string) {
@@ -446,18 +447,19 @@ describe('org.get', () => {
 })
 
 describe('org.list', () => {
-  it("lists only the Person's own Orgs, by name", async () => {
+  it("lists only the Person's own Orgs, by name, with their role", async () => {
     const context = await signedInPerson('Member of two')
     const stranger = await signedInPerson('Stranger')
     const zeta = newSlug('zeta')
     const alpha = newSlug('alpha')
     await createOrg(context, { name: 'Zeta Summit', slug: zeta })
-    await createOrg(context, { name: 'Alpha Meetup', slug: alpha })
+    const { id: orgId } = await createOrg(stranger, { name: 'Alpha Meetup', slug: alpha })
     await createOrg(stranger, { name: 'Not mine', slug: newSlug() })
+    await join(context, { owner: stranger, orgId }, 'staff')
 
     expect(await call(org.list, undefined, { context })).toEqual([
-      { name: 'Alpha Meetup', slug: alpha },
-      { name: 'Zeta Summit', slug: zeta },
+      { name: 'Alpha Meetup', slug: alpha, role: 'staff' },
+      { name: 'Zeta Summit', slug: zeta, role: 'owner' },
     ])
   })
 })

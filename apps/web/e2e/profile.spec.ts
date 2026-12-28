@@ -1,7 +1,7 @@
 import { password, personWithPassword, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
-import { gotoHydrated, refocus, reloadHydrated, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, refocus, reloadHydrated, setOwnClientIp, showsHome, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page, request }) => {
@@ -25,7 +25,7 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
   await shot('profile-saved')
 
   await page.getByRole('link', { name: 'Back to home' }).click()
-  await expect(page.getByText('Signed in as Grace Brewster Hopper')).toBeVisible()
+  await showsHome(page, 'Grace Brewster Hopper')
   await expect(page.getByRole('button', { name: 'Grace Brewster Hopper' })).toContainText('GH')
   await shot('home-shows-new-name')
 

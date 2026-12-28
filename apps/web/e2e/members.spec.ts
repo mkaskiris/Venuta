@@ -330,7 +330,7 @@ test('a staff Member leaves the Org', async ({ page, request }) => {
 
   // WebKit reports requests that the next page interrupts as errors.
   const homeLoaded = Promise.all(
-    ['invitation/listMine', 'event/nextTicket'].map(async (query) =>
+    ['invitation/listMine', 'event/listPersonal'].map(async (query) =>
       (await page.waitForResponse(`**/api/rpc/${query}*`)).finished(),
     ),
   )

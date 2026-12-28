@@ -3,7 +3,7 @@ import { newEmail, password, signedInPerson, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { focusIsVisible, layoutShots, mainButtonIs } from './layout'
 import { codeFor } from './mailpit'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { gotoHydrated, setOwnClientIp, showsHome } from './session'
 import { screenshots } from './shots'
 
 /** The page is one rounded card with a plain title in it. */
@@ -59,7 +59,7 @@ test('the home page has one main button, signed out and signed in', async ({ pag
   await layoutShots(page, shot, 'signed-out')
   await signInPage(page, 'Ada Lovelace')
   await gotoHydrated(page, '/')
-  await mainButtonIs(page, 'Create an organization')
+  await mainButtonIs(page, null)
   await layoutShots(page, shot, 'signed-in')
   await focusIsVisible(page)
 })
@@ -88,7 +88,7 @@ test('a visitor signs up by keyboard', async ({ page }) => {
   await page.keyboard.press('Tab')
   await page.keyboard.type(password)
   await page.keyboard.press('Enter')
-  await expect(page.getByText(`Signed in as Ada Lovelace (${email})`)).toBeVisible()
+  await showsHome(page, 'Ada Lovelace')
 })
 
 test('a Person signs in with a code by keyboard', async ({ page, request }) => {
@@ -107,5 +107,5 @@ test('a Person signs in with a code by keyboard', async ({ page, request }) => {
   await field.fill(await codeFor(email))
   await layoutShots(page, shot, 'enter-code')
   await field.press('Enter')
-  await expect(page.getByText('Signed in as Grace Hopper')).toBeVisible()
+  await showsHome(page, 'Grace Hopper')
 })
