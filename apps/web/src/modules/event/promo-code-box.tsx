@@ -94,21 +94,22 @@ export function usePromoCode(
 export function PromoCodeLine({
   event: { promoCode, currency, timeZone },
   order: { canChoose, promoCodeRefused },
-  registered,
+  hasTickets,
   change,
   pending,
 }: {
   event: PublicEvent
   order: Pick<TicketOrder, 'canChoose' | 'promoCodeRefused'>
-  registered: boolean
+  hasTickets: boolean
   change: PromoCodeChange
   pending: boolean
 }) {
   if (!promoCode) return null
   if (promoCode.state !== 'working') {
     const problem = promoCodeProblem(promoCode, timeZone)
-    // The viewer's own tickets or unpaid Checkout can be what used it up. A refusal says it below.
-    if (problem === null || registered || !canChoose || promoCodeRefused) return null
+    // Tickets the viewer bought or holds, or an unpaid Checkout, can be what used it up. A refusal
+    // says it below.
+    if (problem === null || hasTickets || !canChoose || promoCodeRefused) return null
     return (
       <p className="mx-6 mb-4 rounded-md bg-warning/14 px-3.5 py-2.5 text-sm wrap-anywhere">
         {problem}

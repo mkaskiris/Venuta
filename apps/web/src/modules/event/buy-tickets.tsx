@@ -128,7 +128,7 @@ export function BuyTickets({
         <PromoCodeLine
           event={event}
           order={order}
-          registered={!!viewer?.registered}
+          hasTickets={!!viewer?.hasTickets}
           change={promoCode}
           pending={pending}
         />

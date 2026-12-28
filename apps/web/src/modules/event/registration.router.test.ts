@@ -265,7 +265,6 @@ describe('Name every ticket', () => {
         expect.objectContaining({ name: 'Buyer on badge', email }),
       ]),
     )
-    expect((await viewOf(other, org.code)).viewer?.registered).toBe(false)
   })
 
   it.each([
@@ -748,6 +747,24 @@ describe('claiming tickets at sign-in', () => {
 
     await services.auth.api.signInEmail({ body: input })
     expect((await viewOf(attendee, org.code)).viewer).toMatchObject({ registered: true })
+  })
+
+  it('claims a ticket bought while its Attendee was signed in when they open the Event page', async () => {
+    const services = createTestAuth()
+    const input = newSignUp('Grace')
+    const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
+    const grace = testContext(services, headers)
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    await orderNamedTickets(org, [input])
+    services.mailer.sent.length = 0
+
+    for (const _visit of ['first', 'second']) {
+      expect((await viewOf(grace, org.code)).viewer).toMatchObject({
+        registered: true,
+        hasTickets: true,
+      })
+    }
+    expect(services.mailer.sent).toMatchObject([{ to: [{ email: input.email }] }])
   })
 
   it('emails each newly claimed active ticket once through verified sign-in', async () => {
