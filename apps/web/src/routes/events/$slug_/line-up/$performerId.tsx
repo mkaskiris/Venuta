@@ -3,6 +3,7 @@ import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { notFoundIfMissing } from '#/lib/orpc-errors'
 import { publishedPerformerQuery } from '#/modules/event/event.queries'
+import { linkPreviewHead } from '#/modules/event/link-preview-tags'
 import { promoCodeSearch } from '#/modules/event/promo-code-link'
 import { PublicPerformer } from '#/modules/event/public-performer'
 
@@ -14,7 +15,7 @@ export const Route = createFileRoute('/events/$slug_/line-up/$performerId')({
   loader: async ({ context, params: { slug, performerId }, deps: { promoCode } }) => {
     const code = shortCodeOf(slug)
     if (!code) throw notFound()
-    const { event, performer } = await context.queryClient
+    const { event, performer, linkPreview } = await context.queryClient
       .fetchQuery(publishedPerformerQuery(code, performerId))
       .catch(notFoundIfMissing)
     if (event.slug !== slug) {
@@ -25,11 +26,9 @@ export const Route = createFileRoute('/events/$slug_/line-up/$performerId')({
         statusCode: 301,
       })
     }
-    return { title: `${performer.name} · ${event.title}` }
+    return { title: `${performer.name} · ${event.title}`, preview: linkPreview }
   },
-  head: ({ loaderData }) => ({
-    meta: loaderData ? [{ title: `${loaderData.title} · Venuta` }] : [],
-  }),
+  head: ({ loaderData }) => (loaderData ? linkPreviewHead(loaderData) : {}),
   component: PublicPerformerPage,
 })
 

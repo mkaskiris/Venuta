@@ -84,6 +84,7 @@ import { businessErrors, errorsFor, orThrow } from '#/lib/business-errors'
 import { calendarFile } from '#/modules/event/calendar-file'
 import { managedImageUrl, withCoverUrl, withImageUrls } from '#/modules/event/event-image-url'
 import { eventFormInput } from '#/modules/event/event-input'
+import { linkPreview } from '#/modules/event/link-preview.server'
 import { promoCodeFormEdit, promoCodeFormInput } from '#/modules/event/promo-code-input'
 import {
   claimWaitingTickets,
@@ -198,7 +199,8 @@ export const event = {
       const published = await findPublishedEvent(db, input.code, input.promoCode)
       if (!published) throw new ORPCError('NOT_FOUND')
       const shown = withPublicImageUrls(context, published)
-      if (!context.person) return { event: shown, viewer: null }
+      const shared = { event: shown, linkPreview: linkPreview(context, published) }
+      if (!context.person) return { ...shared, viewer: null }
       // Someone may have bought them a ticket since they signed in.
       await claimWaitingTickets({ ...context, db }, context.person)
       const [membership, registration] = await Promise.all([
@@ -208,7 +210,7 @@ export const event = {
       const managed = membership && (await findEvent(db, membership.org.id, input.code))
       const memberJoinLink = managed?.location.kind === 'online' ? managed.location.url : null
       return {
-        event: shown,
+        ...shared,
         viewer: {
           ...registration,
           member: Boolean(membership),
@@ -221,9 +223,17 @@ export const event = {
   getPublishedPerformer: pub
     .input(z.object({ code, performerId }))
     .handler(async ({ context, input }) => {
-      const found = await findPublishedPerformer(context.getDb(), input.code, input.performerId)
-      if (!found) throw new ORPCError('NOT_FOUND')
-      return { ...found, performer: withPhotoUrl(context, found.performer) }
+      const db = context.getDb()
+      const [found, published] = await Promise.all([
+        findPublishedPerformer(db, input.code, input.performerId),
+        findPublishedEvent(db, input.code),
+      ])
+      if (!found || !published) throw new ORPCError('NOT_FOUND')
+      return {
+        ...found,
+        performer: withPhotoUrl(context, found.performer),
+        linkPreview: linkPreview(context, published, found.performer),
+      }
     }),
 
   getTickets: authed

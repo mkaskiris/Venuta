@@ -49,6 +49,11 @@ function zoneOf({ startsAt, endsAt, timeZone }: Times) {
     : m.event_email_zone_changing({ city, first, last })
 }
 
+/** `rangeOf` and the zone it is in. */
+export function rangeInZone(times: Times) {
+  return `${rangeOf(times)}, ${zoneOf(times)}`
+}
+
 /** When an Event is and, once moved, when it was `before`. */
 export function WhenRow({ times, before }: { times: Times; before?: Times }) {
   return (
@@ -58,10 +63,7 @@ export function WhenRow({ times, before }: { times: Times; before?: Times }) {
       {before ? (
         <EmailRowDetail was>
           {m.event_email_was({
-            before:
-              before.timeZone === times.timeZone
-                ? rangeOf(before)
-                : `${rangeOf(before)}, ${zoneOf(before)}`,
+            before: before.timeZone === times.timeZone ? rangeOf(before) : rangeInZone(before),
           })}
         </EmailRowDetail>
       ) : null}
