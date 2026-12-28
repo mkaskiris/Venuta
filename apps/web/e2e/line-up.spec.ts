@@ -478,7 +478,11 @@ test('an owner picks a Performer from an earlier Event by name, or adds a new on
   await shot('picked')
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await expect(dialog.getByLabel('Bio')).toHaveValue(ada.bio)
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog.getByLabel('Role')).toHaveValue('instructor')
+  await dialog.getByLabel('Role').selectOption('Host')
+  await dialog.getByRole('button', { name: 'Save person' }).click()
+  await expect(performers(page)).toHaveText([/Grace Hopper Speaker/, /Ada Lovelace Host/])
+  await shot('role-changed')
 
   await page.getByRole('button', { name: 'Add person' }).click()
   await dialog.getByLabel('Name').fill('Adam Smith')
@@ -498,6 +502,10 @@ test('an owner picks a Performer from an earlier Event by name, or adds a new on
   await shot('already-added')
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(performers(page)).toHaveCount(4)
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${earlier}/line-up`)
+  await expect(performers(page)).toHaveText([/Ada Lovelace Instructor/, /Adam Smith Speaker/])
+  await shot('role-kept-on-the-earlier-event')
 })
 
 test('an owner loads the matches past the first page without saving the form', async ({ page }) => {
