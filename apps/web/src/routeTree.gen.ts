@@ -27,6 +27,7 @@ import { Route as YourEventsSlugRouteImport } from './routes/your-events/$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as EventsSlugPictureDotpngRouteImport } from './routes/events/$slug_/picture[.]png'
 import { Route as OrgsOrgSlugMembersRouteImport } from './routes/orgs/$orgSlug_/members'
 import { Route as OrgsOrgSlugSettingsRouteImport } from './routes/orgs/$orgSlug_/settings'
 import { Route as RegistrationsRegistrationIdInvoiceRouteImport } from './routes/registrations/$registrationId/invoice'
@@ -133,6 +134,11 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsSlugPictureDotpngRoute = EventsSlugPictureDotpngRouteImport.update({
+  id: '/events/$slug_/picture.png',
+  path: '/events/$slug/picture.png',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrgsOrgSlugMembersRoute = OrgsOrgSlugMembersRouteImport.update({
@@ -252,6 +258,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/events/$slug/picture.png': typeof EventsSlugPictureDotpngRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
   '/registrations/$registrationId/invoice': typeof RegistrationsRegistrationIdInvoiceRoute
@@ -289,6 +296,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/events/$slug/picture.png': typeof EventsSlugPictureDotpngRoute
   '/orgs/$orgSlug/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug/settings': typeof OrgsOrgSlugSettingsRoute
   '/registrations/$registrationId/invoice': typeof RegistrationsRegistrationIdInvoiceRoute
@@ -326,6 +334,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/events/$slug_/picture.png': typeof EventsSlugPictureDotpngRoute
   '/orgs/$orgSlug_/members': typeof OrgsOrgSlugMembersRoute
   '/orgs/$orgSlug_/settings': typeof OrgsOrgSlugSettingsRoute
   '/registrations/$registrationId/invoice': typeof RegistrationsRegistrationIdInvoiceRoute
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
+    | '/events/$slug/picture.png'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
     | '/registrations/$registrationId/invoice'
@@ -402,6 +412,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
+    | '/events/$slug/picture.png'
     | '/orgs/$orgSlug/members'
     | '/orgs/$orgSlug/settings'
     | '/registrations/$registrationId/invoice'
@@ -438,6 +449,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/api/stripe/webhook'
+    | '/events/$slug_/picture.png'
     | '/orgs/$orgSlug_/members'
     | '/orgs/$orgSlug_/settings'
     | '/registrations/$registrationId/invoice'
@@ -476,6 +488,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  EventsSlugPictureDotpngRoute: typeof EventsSlugPictureDotpngRoute
   OrgsOrgSlugMembersRoute: typeof OrgsOrgSlugMembersRoute
   OrgsOrgSlugSettingsRoute: typeof OrgsOrgSlugSettingsRoute
   RegistrationsRegistrationIdInvoiceRoute: typeof RegistrationsRegistrationIdInvoiceRoute
@@ -611,6 +624,13 @@ declare module '@tanstack/react-router' {
       path: '/api/stripe/webhook'
       fullPath: '/api/stripe/webhook'
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/$slug_/picture.png': {
+      id: '/events/$slug_/picture.png'
+      path: '/events/$slug/picture.png'
+      fullPath: '/events/$slug/picture.png'
+      preLoaderRoute: typeof EventsSlugPictureDotpngRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/orgs/$orgSlug_/members': {
@@ -785,6 +805,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  EventsSlugPictureDotpngRoute: EventsSlugPictureDotpngRoute,
   OrgsOrgSlugMembersRoute: OrgsOrgSlugMembersRoute,
   OrgsOrgSlugSettingsRoute: OrgsOrgSlugSettingsRoute,
   RegistrationsRegistrationIdInvoiceRoute:

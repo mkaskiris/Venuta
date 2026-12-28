@@ -1,5 +1,6 @@
 import type { TicketLook } from '@venuta/core/rules'
 import type { ReactNode } from 'react'
+import { barcodeDashes, barcodePath } from '#/modules/event/ticket-barcode'
 import { ticketCode } from '#/modules/event/ticket-code'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
@@ -152,10 +153,10 @@ function Barcode() {
   return (
     <svg aria-hidden="true" className="size-full" viewBox="0 0 264 32" preserveAspectRatio="none">
       <path
-        d="M0 16h264"
+        d={barcodePath}
         stroke="currentColor"
         strokeWidth="32"
-        strokeDasharray="2 2 1 3 2.7 1.3 1 3 1.5 2.5 2.8 1.2 1 3 1 3 3 1"
+        strokeDasharray={barcodeDashes}
       />
     </svg>
   )

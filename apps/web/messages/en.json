@@ -1005,6 +1005,10 @@
       }
     }
   ],
+  "link_preview_description": "{when} · {place} · {org}",
+  "link_preview_cancelled": "Cancelled: {title}",
+  "link_preview_performer": "{name} · {title}",
+  "link_preview_picture_alt": "A ticket for {title}: {when}, {place}",
   "ticket_pdf_when": "{times}, {city} time",
   "ticket_pdf_number": [
     {

@@ -3,6 +3,7 @@ import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { notFoundIfMissing } from '#/lib/orpc-errors'
 import { publishedEventQuery } from '#/modules/event/event.queries'
+import { linkPreviewHead } from '#/modules/event/link-preview-tags'
 import { promoCodeSearch } from '#/modules/event/promo-code-link'
 import { PublicEvent } from '#/modules/event/public-event'
 
@@ -31,11 +32,9 @@ export const Route = createFileRoute('/events/$slug')({
         statusCode: 301,
       })
     }
-    return { title: page.event.title }
+    return { title: page.event.title, preview: page.linkPreview }
   },
-  head: ({ loaderData }) => ({
-    meta: loaderData ? [{ title: `${loaderData.title} · Venuta` }] : [],
-  }),
+  head: ({ loaderData }) => (loaderData ? linkPreviewHead(loaderData) : {}),
   component: PublicEventPage,
 })
 

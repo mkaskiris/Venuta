@@ -877,6 +877,7 @@ describe('event.getPublished', () => {
           },
         ],
       },
+      linkPreview: expect.any(Object),
       viewer: null,
     })
   })

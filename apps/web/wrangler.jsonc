@@ -7,11 +7,15 @@
   "compatibility_flags": ["nodejs_compat"],
   "main": "@tanstack/react-start/server-entry",
   "observability": { "enabled": true },
+  // Converts a banner's format for an Event's picture; locally, wrangler does it itself.
+  "images": { "binding": "IMAGES" },
   // TODO: add the Hyperdrive binding (with a local connection string pointing at
   // docker-compose Postgres) once the Hyperdrive configs exist in Cloudflare.
   "env": {
     "staging": {
-      "name": "venuta-staging"
+      "name": "venuta-staging",
+      // Bindings aren't inherited.
+      "images": { "binding": "IMAGES" }
     }
   }
 }

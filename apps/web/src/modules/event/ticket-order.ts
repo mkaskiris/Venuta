@@ -13,7 +13,10 @@ import type { Stack } from '#/modules/event/ticket-stack'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-export type PublishedEventPage = Awaited<ReturnType<typeof client.event.getPublished>>
+export type PublishedEventPage = Omit<
+  Awaited<ReturnType<typeof client.event.getPublished>>,
+  'linkPreview'
+>
 
 export type EventStack = Stack<PublishedEventPage['event']['ticketTypes'][number]>
 

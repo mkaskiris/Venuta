@@ -11,9 +11,10 @@ export async function quadrants(
   page: Page,
   colors = [red, green, blue, yellow],
   [width, height] = [1600, 1200],
+  type = 'image/png',
 ) {
   const base64 = await page.evaluate(
-    async ([width, height, fills]) => {
+    async ([width, height, fills, type]) => {
       const canvas = document.createElement('canvas')
       canvas.width = width
       canvas.height = height
@@ -27,9 +28,9 @@ export async function quadrants(
       context.fillStyle = 'white'
       context.arc(width / 2, height / 2, 200, 0, Math.PI * 2)
       context.fill()
-      return canvas.toDataURL('image/png').split(',')[1] ?? ''
+      return canvas.toDataURL(type).split(',')[1] ?? ''
     },
-    [width, height, colors] as const,
+    [width, height, colors, type] as const,
   )
   return Buffer.from(base64, 'base64')
 }
