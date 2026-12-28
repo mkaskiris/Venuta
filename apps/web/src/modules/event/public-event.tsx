@@ -5,7 +5,7 @@ import { StatusText } from '#/components/ui/status-text'
 import { BuyTickets, TicketsLink } from '#/modules/event/buy-tickets'
 import { ticketPriceText } from '#/modules/event/price'
 import { PublicAgenda } from '#/modules/event/public-agenda'
-import { PublicSpeakers } from '#/modules/event/public-speakers'
+import { PublicPerformers } from '#/modules/event/public-performers'
 import { Ticket } from '#/modules/event/ticket'
 import { TicketBar } from '#/modules/event/ticket-bar'
 import { type PublishedEventPage, useTicketOrder } from '#/modules/event/ticket-order'
@@ -132,8 +132,8 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
                 <p className="max-w-[60ch] whitespace-pre-line">{event.description}</p>
               </section>
             ) : null}
-            <PublicSpeakers
-              speakers={event.speakers}
+            <PublicPerformers
+              performers={event.performers}
               eventSlug={preview ? null : event.slug}
               promoCode={promoCode}
             />

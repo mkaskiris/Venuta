@@ -8,7 +8,7 @@ it('takes a Session with only a title, day and times', () => {
     ...lunch,
     description: '',
     room: '',
-    speakerIds: [],
+    performerIds: [],
   })
 })
 
@@ -21,9 +21,9 @@ it.each([
   expect(sessionInput.parse({ ...lunch, ...change })).toMatchObject(change)
 })
 
-it('keeps the Speakers in the order they were picked, each once', () => {
-  const { speakerIds } = sessionInput.parse({ ...lunch, speakerIds: ['b', 'a', 'b'] })
-  expect(speakerIds).toEqual(['b', 'a'])
+it('keeps the Performers in the order they were picked, each once', () => {
+  const { performerIds } = sessionInput.parse({ ...lunch, performerIds: ['b', 'a', 'b'] })
+  expect(performerIds).toEqual(['b', 'a'])
 })
 
 it.each([

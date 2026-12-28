@@ -36,7 +36,7 @@ test('an owner sees that a simple free Draft is ready, publishes it from Overvie
   const rows = [
     { name: /^Details Tech Summit Done$/, path: '/details' },
     { name: /^Media Optional$/, path: '/media' },
-    { name: /^Speakers Optional$/, path: '/speakers' },
+    { name: /^Line-up Optional$/, path: '/line-up' },
     { name: /^Agenda Optional$/, path: '/agenda' },
     { name: /^Ticket types General admission · Free$/, path: '/tickets' },
   ]
@@ -147,7 +147,7 @@ test('an owner sees that an ended Draft cannot be published', async ({ page }) =
   await endEvent(slug)
   const shot = screenshots(page)
 
-  for (const path of ['/speakers', '']) {
+  for (const path of ['/line-up', '']) {
     await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}${path}`)
     await expect(page.getByText("This Event has ended, so it can't be published.")).toBeVisible()
     await expect(publish(page)).toHaveCount(0)
@@ -173,7 +173,7 @@ test('staff see a Draft’s setup, open its sections read-only and cannot publis
   for (const { name, path, shows } of [
     { name: /^Details /, path: 'details', shows: notice },
     { name: /^Media /, path: 'media', shows: notice },
-    { name: /^Speakers /, path: 'speakers', shows: notice },
+    { name: /^Line-up /, path: 'line-up', shows: notice },
     { name: /^Agenda /, path: 'agenda', shows: notice },
     { name: /^Ticket types /, path: 'tickets', shows: page.getByText('0 taken') },
   ]) {

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { shortCodeOf } from '@venuta/core/rules'
 import { Agenda } from '#/modules/event/agenda'
-import { sessionsQuery, speakersQuery } from '#/modules/event/event.queries'
+import { performersQuery, sessionsQuery } from '#/modules/event/event.queries'
 import { useEventWorkspace } from '#/modules/event/event-workspace'
 
 /** An Event's agenda, which owners and admins change while it takes edits. */
@@ -13,7 +13,7 @@ export const Route = createFileRoute('/orgs/$orgSlug_/events/$slug/agenda')({
     // Never throws: the workspace's loader answers for a missing Event or a signed-out visitor.
     await Promise.all([
       queryClient.prefetchQuery(sessionsQuery(orgSlug, code)),
-      queryClient.prefetchQuery(speakersQuery(orgSlug, code)),
+      queryClient.prefetchQuery(performersQuery(orgSlug, code)),
     ])
   },
   component: AgendaSection,

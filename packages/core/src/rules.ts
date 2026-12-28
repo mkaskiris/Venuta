@@ -43,6 +43,13 @@ export {
   ticketAttendee,
 } from './event/order-input.ts'
 export {
+  type PerformerInput,
+  type PerformerKind,
+  performerInput,
+  performerKinds,
+  performerLimits,
+} from './event/performer-input.ts'
+export {
   type PromoCodeInput,
   promoCodeEdit,
   promoCodeInput,
@@ -61,7 +68,6 @@ export {
 } from './event/question-input.ts'
 export { type SessionInput, sessionInput, sessionLimits } from './event/session-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
-export { type SpeakerInput, speakerInput, speakerLimits } from './event/speaker-input.ts'
 export { nextTicketLook, type TicketLook, ticketLooks } from './event/ticket-look.ts'
 export {
   newEventTicketType,

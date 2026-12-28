@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { addSpeaker, createEvent, createOrg, signInPage } from './arrange'
+import { addPerformer, createEvent, createOrg, signInPage } from './arrange'
 import { closePicker, fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
@@ -139,17 +139,17 @@ test('an owner sees how much of the title and description is used while typing t
   await expect(count(page)).toHaveCount(0)
 })
 
-test('an owner adding a Speaker gets the same errors and count, and closes with the ✕', async ({
+test('an owner adding a Performer gets the same errors and count, and closes with the ✕', async ({
   page,
 }) => {
   const { url } = await ownEvent(page)
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
   const name = dialog.getByLabel('Name')
-  const save = dialog.getByRole('button', { name: 'Save Speaker' })
+  const save = dialog.getByRole('button', { name: 'Save person' })
 
-  await gotoHydrated(page, `${url}/speakers`)
-  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await gotoHydrated(page, `${url}/line-up`)
+  await page.getByRole('button', { name: 'Add person' }).click()
   await expect(name).toHaveAccessibleName('Name')
   await save.click()
   await expect(name).toHaveAccessibleDescription('Add a name')
@@ -157,7 +157,7 @@ test('an owner adding a Speaker gets the same errors and count, and closes with 
   await shot('missing-name')
   await name.fill('Ada Lovelace')
   await expect(errors(dialog)).toHaveCount(0)
-  await expect(count(dialog)).toHaveText('12 / 120')
+  await expect(count(dialog)).toHaveText('12 / 60')
   await name.fill('')
   await expect(name).toHaveAccessibleDescription('Add a name')
   await settled(page)
@@ -172,7 +172,7 @@ test('an owner adding a Speaker gets the same errors and count, and closes with 
 })
 
 for (const { section, add, save, marked } of [
-  { section: 'speakers', add: 'Add Speaker', save: 'Save Speaker', marked: 1 },
+  { section: 'line-up', add: 'Add person', save: 'Save person', marked: 1 },
   { section: 'agenda', add: 'Add Session', save: 'Save Session', marked: 3 },
   { section: 'tickets', add: 'Add ticket type', save: 'Save ticket type', marked: 3 },
   { section: 'questions', add: 'Write your own', save: 'Save question', marked: 1 },
@@ -254,15 +254,15 @@ test('an owner sees a spinner beside Saving…, and neither the ✕ nor Escape c
   page,
 }) => {
   const { owner, org, slug, url } = await ownEvent(page)
-  await addSpeaker(owner, org, slug, { name: 'Ada Lovelace' })
+  await addPerformer(owner, org, slug, { name: 'Ada Lovelace' })
   const dialog = page.getByRole('dialog')
   const saving = dialog.getByRole('button', { name: 'Saving…' })
 
-  await gotoHydrated(page, `${url}/speakers`)
+  await gotoHydrated(page, `${url}/line-up`)
   await page.getByRole('button', { name: 'Edit Ada Lovelace' }).click()
   await dialog.getByLabel('Headline').fill('Countess')
-  const answer = await holdRequest(page, '**/api/rpc/event/updateSpeaker')
-  await dialog.getByRole('button', { name: 'Save Speaker' }).press('Enter')
+  const answer = await holdRequest(page, '**/api/rpc/event/updatePerformer')
+  await dialog.getByRole('button', { name: 'Save person' }).press('Enter')
   await expect(saving).toBeFocused()
   await expect(saving.locator('svg')).toBeVisible()
   await expect.poll(() => animating(saving.locator('svg'))).toBe(1)
@@ -301,7 +301,7 @@ test('nothing moves for an owner who asked for reduced motion, and a press still
   const { url } = await ownEvent(page)
   const dialog = page.getByRole('dialog')
   const name = dialog.getByLabel('Name')
-  const save = dialog.getByRole('button', { name: 'Save Speaker' })
+  const save = dialog.getByRole('button', { name: 'Save person' })
   // Listens from before the press, so an animation too short to catch counts too.
   const moved = () =>
     page.evaluate(
@@ -312,8 +312,8 @@ test('nothing moves for an owner who asked for reduced motion, and a press still
           .length,
     )
 
-  await gotoHydrated(page, `${url}/speakers`)
-  await page.getByRole('button', { name: 'Add Speaker' }).click()
+  await gotoHydrated(page, `${url}/line-up`)
+  await page.getByRole('button', { name: 'Add person' }).click()
   await save.hover()
   await page.mouse.down()
   await expect(save).toHaveCSS('filter', 'brightness(0.9)')
@@ -325,7 +325,7 @@ test('nothing moves for an owner who asked for reduced motion, and a press still
   expect(await moved()).toBe(0)
 
   await name.fill('Ada Lovelace')
-  const answer = await holdRequest(page, '**/api/rpc/event/addSpeaker')
+  const answer = await holdRequest(page, '**/api/rpc/event/addPerformer')
   await save.click()
   await expect(dialog.getByRole('button', { name: 'Saving…' }).locator('svg')).toBeVisible()
   expect(await moved()).toBe(0)

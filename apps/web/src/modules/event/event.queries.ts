@@ -8,8 +8,8 @@ import { type client, orpc } from '#/orpc/client'
 /** An Event as its manage page gets it. */
 export type Event = Awaited<ReturnType<typeof client.event.get>>
 
-/** A Speaker as their Event's workspace gets them. */
-export type Speaker = Awaited<ReturnType<typeof client.event.speakers>>[number]
+/** A Performer as their Event's workspace gets them. */
+export type Performer = Awaited<ReturnType<typeof client.event.performers>>[number]
 
 /** The Org's Events, latest start first. */
 export function orgEventsQuery(orgSlug: string) {
@@ -132,14 +132,14 @@ export function cacheQuestions(
   invalidatePublicPages(queryClient, orgSlug, code)
 }
 
-/** The Speakers of the Org's Event with short code `code`, in the order its public page lists them. */
-export function speakersQuery(orgSlug: string, code: string) {
-  return orpc.event.speakers.queryOptions({ input: { orgSlug, code } })
+/** The Performers of the Org's Event with short code `code`, in the order its public page lists them. */
+export function performersQuery(orgSlug: string, code: string) {
+  return orpc.event.performers.queryOptions({ input: { orgSlug, code } })
 }
 
-/** The Speakers to offer for a name. Not cached past its use: one added or removed since changes them. */
-export function speakerMatchesQuery(orgSlug: string, code: string, search: string) {
-  return orpc.event.speakerMatches.infiniteOptions({
+/** The Performers to offer for a name. Not cached past its use: one added or removed since changes them. */
+export function performerMatchesQuery(orgSlug: string, code: string, search: string) {
+  return orpc.event.performerMatches.infiniteOptions({
     input: (cursor: string | undefined) => ({ orgSlug, code, search, cursor }),
     ...paging,
     gcTime: 0,
@@ -147,17 +147,17 @@ export function speakerMatchesQuery(orgSlug: string, code: string, search: strin
   })
 }
 
-/** Caches the Event's Speakers after a write to one, and marks its Sessions, public pages and preview stale. */
-export function cacheSpeakers(
+/** Caches the Event's Performers after a write to one, and marks its Sessions, public pages and preview stale. */
+export function cachePerformers(
   queryClient: QueryClient,
   orgSlug: string,
   code: string,
-  update: (speakers: Speaker[]) => Speaker[],
+  update: (performers: Performer[]) => Performer[],
 ) {
-  queryClient.setQueryData(speakersQuery(orgSlug, code).queryKey, (cached) =>
+  queryClient.setQueryData(performersQuery(orgSlug, code).queryKey, (cached) =>
     cached ? update(cached) : cached,
   )
-  restartFetch(queryClient, speakersQuery(orgSlug, code).queryKey)
+  restartFetch(queryClient, performersQuery(orgSlug, code).queryKey)
   void queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey })
   invalidatePublicPages(queryClient, orgSlug, code)
 }
@@ -251,19 +251,19 @@ export function publishedEventQuery(code: string, promoCode?: string) {
   })
 }
 
-/** The Speaker `speakerId` of the Published Event with short code `code`, as their public page shows them. */
-export function publishedSpeakerQuery(code: string, speakerId: string) {
-  return orpc.event.getPublishedSpeaker.queryOptions({ input: { code, speakerId } })
+/** The Performer `performerId` of the Published Event with short code `code`, as their public page shows them. */
+export function publishedPerformerQuery(code: string, performerId: string) {
+  return orpc.event.getPublishedPerformer.queryOptions({ input: { code, performerId } })
 }
 
-/** Marks every cached public Speaker page stale: each also lists the Org's other Events. */
-function invalidatePublishedSpeakers(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: orpc.event.getPublishedSpeaker.key() })
+/** Marks every cached public Performer page stale: each also lists the Org's other Events. */
+function invalidatePublishedPerformers(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: orpc.event.getPublishedPerformer.key() })
 }
 
-/** Marks what visitors see of the Event stale: its public page, its Draft preview and Speaker pages. */
+/** Marks what visitors see of the Event stale: its public page, its Draft preview and Performer pages. */
 function invalidatePublicPages(queryClient: QueryClient, orgSlug: string, code: string) {
-  void invalidatePublishedSpeakers(queryClient)
+  void invalidatePublishedPerformers(queryClient)
   void queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey })
   void queryClient.invalidateQueries({ queryKey: draftPreviewQuery(orgSlug, code).queryKey })
 }
@@ -319,11 +319,11 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }
 
-/** Marks every cached public Event page, Speaker page and preview stale: they show their Org's name and logo, and a Member the join link. */
+/** Marks every cached public Event page, Performer page and preview stale: they show their Org's name and logo, and a Member the join link. */
 export function invalidatePublishedEvents(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: orpc.event.getPublished.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.event.preview.key() }),
-    invalidatePublishedSpeakers(queryClient),
+    invalidatePublishedPerformers(queryClient),
   ])
 }

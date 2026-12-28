@@ -1,7 +1,7 @@
 export {
   agendaSession,
   event,
-  eventSpeaker,
+  eventPerformer,
   order,
   payment,
   promoCode,
@@ -11,6 +11,6 @@ export {
   registrationAnswer,
   registrationQuestion,
   registrationQuestionChoice,
-  sessionSpeaker,
+  sessionPerformer,
   ticketType,
 } from './event.schema.ts'

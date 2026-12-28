@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
-import type { QuestionInput, QuestionPreset, TicketAnswer, TicketLook } from '@venuta/core/rules'
+import type {
+  PerformerKind,
+  QuestionInput,
+  QuestionPreset,
+  TicketAnswer,
+  TicketLook,
+} from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { PromoCodeFormInput } from '../src/modules/event/promo-code-input'
@@ -781,17 +787,23 @@ export async function addTicketType(
   })
 }
 
-/** `manager` adds a Speaker to the Org's Event at URL segment `slug`. */
-export function addSpeaker(
+/** `manager` adds a Performer to the Org's Event at URL segment `slug`. */
+export function addPerformer(
   manager: ApiPerson,
   org: ApiOrg,
   slug: string,
-  speaker: { name: string; headline?: string; company?: string; bio?: string },
+  performer: {
+    kind?: PerformerKind
+    name: string
+    headline?: string
+    company?: string
+    bio?: string
+  },
 ) {
-  return manager.rpc<{ id: string; version: number }>('event/addSpeaker', {
+  return manager.rpc<{ id: string; version: number }>('event/addPerformer', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
-    speaker,
+    performer: { kind: 'speaker', ...performer },
   })
 }
 
@@ -806,7 +818,7 @@ export function addSession(
     endsAt: string
     description?: string
     room?: string
-    speakerIds?: string[]
+    performerIds?: string[]
   },
 ) {
   return manager.rpc<{ id: string; version: number }>('event/addSession', {

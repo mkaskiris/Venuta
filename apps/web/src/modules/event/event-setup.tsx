@@ -11,7 +11,7 @@ import {
 } from '#/components/ui/card'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
-import { sessionsQuery, speakersQuery, ticketTypesQuery } from './event.queries'
+import { performersQuery, sessionsQuery, ticketTypesQuery } from './event.queries'
 import { SectionLink, sections } from './event-sections'
 import { useEventWorkspace } from './event-workspace'
 import { hasEnded } from './event-writer'
@@ -23,7 +23,7 @@ export function EventSetup() {
   const { orgSlug, event } = writer
   // Not suspended on: the sections stay in reach even when they fail to load.
   const { data: ticketTypes, isError } = useQuery(ticketTypesQuery(orgSlug, event.shortCode))
-  const speakers = useQuery(speakersQuery(orgSlug, event.shortCode))
+  const performers = useQuery(performersQuery(orgSlug, event.shortCode))
   const sessions = useQuery(sessionsQuery(orgSlug, event.shortCode))
   const images = [
     event.coverUrl && m.events_setup_cover_added(),
@@ -48,7 +48,7 @@ export function EventSetup() {
         <SetupRow section="media" done={images.length > 0}>
           {images.join(' · ') || m.events_setup_optional()}
         </SetupRow>
-        <OptionalRow section="speakers" added={speakers} label={m.speakers_added} />
+        <OptionalRow section="lineUp" added={performers} label={m.performers_added} />
         <OptionalRow section="agenda" added={sessions} label={m.agenda_added} />
         <SetupRow section="tickets">
           {ticketTypes
@@ -72,7 +72,7 @@ function OptionalRow({
   added: { data, isError },
   label,
 }: {
-  section: 'speakers' | 'agenda'
+  section: 'lineUp' | 'agenda'
   added: { data: unknown[] | undefined; isError: boolean }
   label: (inputs: { count: number }) => string
 }) {
@@ -94,7 +94,7 @@ function SetupRow({
   done = false,
   children,
 }: {
-  section: 'details' | 'media' | 'speakers' | 'agenda' | 'tickets'
+  section: 'details' | 'media' | 'lineUp' | 'agenda' | 'tickets'
   done?: boolean
   children: ReactNode
 }) {

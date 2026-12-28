@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
+  addPerformer,
   addSession,
-  addSpeaker,
   createEvent,
   createOrg,
   personWithPassword,
@@ -83,24 +83,24 @@ async function draftWorkspace(page: Page) {
   return { owner, org, slug, url: `/orgs/${org.slug}/events/${slug}` }
 }
 
-test('a slow refetch does not undo a Speaker move, and the next move builds on it', async ({
+test('a slow refetch does not undo a Performer move, and the next move builds on it', async ({
   page,
 }) => {
   const { owner, org, slug, url } = await draftWorkspace(page)
-  for (const name of ['Ada', 'Grace', 'Hedy']) await addSpeaker(owner, org, slug, { name })
-  const speakers = page.getByRole('main').getByRole('listitem')
+  for (const name of ['Ada', 'Grace', 'Hedy']) await addPerformer(owner, org, slug, { name })
+  const performers = page.getByRole('main').getByRole('listitem')
   const shot = screenshots(page)
 
-  await gotoHydrated(page, `${url}/speakers`)
-  await expect(speakers).toContainText(['Ada', 'Grace', 'Hedy'])
-  const answer = await refocusSlowly(page, 'event/speakers')
+  await gotoHydrated(page, `${url}/line-up`)
+  await expect(performers).toContainText(['Ada', 'Grace', 'Hedy'])
+  const answer = await refocusSlowly(page, 'event/performers')
   await page.getByRole('button', { name: 'Move Hedy up' }).click()
-  await expect(speakers).toContainText(['Ada', 'Hedy', 'Grace'])
+  await expect(performers).toContainText(['Ada', 'Hedy', 'Grace'])
   await answer()
   await page.getByRole('button', { name: 'Move Ada down' }).click()
-  await expect(speakers).toContainText(['Hedy', 'Ada', 'Grace'])
+  await expect(performers).toContainText(['Hedy', 'Ada', 'Grace'])
   await shot('both-moves-kept')
-  const saved = await owner.rpc<{ name: string }[]>('event/speakers', {
+  const saved = await owner.rpc<{ name: string }[]>('event/performers', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
   })

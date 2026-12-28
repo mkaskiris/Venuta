@@ -108,7 +108,7 @@ test('staff preview a Draft with a cover, a banner and a paid ticket from any se
     '',
     '/details',
     '/media',
-    '/speakers',
+    '/line-up',
     '/agenda',
     '/tickets',
     '/questions',

@@ -414,9 +414,9 @@ export const refund = pgTable(
   ],
 )
 
-/** A Speaker's details on one Event. Every Event keeps its own copy. */
-export const eventSpeaker = pgTable(
-  'event_speaker',
+/** A Performer's details on one Event. Every Event keeps its own copy. */
+export const eventPerformer = pgTable(
+  'event_performer',
   {
     id: text('id').primaryKey(),
     organizationId: text('org_id')
@@ -424,7 +424,10 @@ export const eventSpeaker = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     eventId: text('event_id').notNull(),
     /** The same on every copy of one human within the Org. No table holds it. */
-    speakerId: text('speaker_id').notNull(),
+    performerId: text('performer_id').notNull(),
+    kind: text('kind', { enum: ['speaker', 'instructor', 'host', 'artist'] })
+      .notNull()
+      .default('speaker'),
     name: text('name').notNull(),
     headline: text('headline').notNull().default(''),
     company: text('company').notNull().default(''),
@@ -440,13 +443,17 @@ export const eventSpeaker = pgTable(
       columns: [table.organizationId, table.eventId],
       foreignColumns: [event.organizationId, event.id],
     }).onDelete('cascade'),
-    unique('event_speaker_org_id_event_id_id_unique').on(
+    unique('event_performer_org_id_event_id_id_unique').on(
       table.organizationId,
       table.eventId,
       table.id,
     ),
-    unique('event_speaker_event_id_speaker_id_unique').on(table.eventId, table.speakerId),
-    index('event_speaker_org_id_speaker_id_idx').on(table.organizationId, table.speakerId),
+    unique('event_performer_event_id_performer_id_unique').on(table.eventId, table.performerId),
+    index('event_performer_org_id_performer_id_idx').on(table.organizationId, table.performerId),
+    check(
+      'event_performer_kind',
+      sql`${table.kind} in ('speaker', 'instructor', 'host', 'artist')`,
+    ),
   ],
 )
 
@@ -485,33 +492,33 @@ export const agendaSession = pgTable(
   ],
 )
 
-/** Who speaks in a Session. Both sides share `event_id`, so they are on the same Event. */
-export const sessionSpeaker = pgTable(
-  'session_speaker',
+/** Who is on in a Session. Both sides share `event_id`, so they are on the same Event. */
+export const sessionPerformer = pgTable(
+  'session_performer',
   {
     organizationId: text('org_id')
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     eventId: text('event_id').notNull(),
     sessionId: text('session_id').notNull(),
-    eventSpeakerId: text('event_speaker_id').notNull(),
+    eventPerformerId: text('event_performer_id').notNull(),
     position: integer('position').notNull(),
     ...timestamps,
   },
   (table) => [
-    primaryKey({ columns: [table.sessionId, table.eventSpeakerId] }),
+    primaryKey({ columns: [table.sessionId, table.eventPerformerId] }),
     // Both named: the default names pass Postgres's 63-character limit.
     foreignKey({
-      name: 'session_speaker_org_id_event_id_session_id_fk',
+      name: 'session_performer_org_id_event_id_session_id_fk',
       columns: [table.organizationId, table.eventId, table.sessionId],
       foreignColumns: [agendaSession.organizationId, agendaSession.eventId, agendaSession.id],
     }).onDelete('cascade'),
     foreignKey({
-      name: 'session_speaker_org_id_event_id_event_speaker_id_fk',
-      columns: [table.organizationId, table.eventId, table.eventSpeakerId],
-      foreignColumns: [eventSpeaker.organizationId, eventSpeaker.eventId, eventSpeaker.id],
+      name: 'session_performer_org_id_event_id_event_performer_id_fk',
+      columns: [table.organizationId, table.eventId, table.eventPerformerId],
+      foreignColumns: [eventPerformer.organizationId, eventPerformer.eventId, eventPerformer.id],
     }).onDelete('cascade'),
-    index('session_speaker_event_speaker_id_idx').on(table.eventSpeakerId),
+    index('session_performer_event_performer_id_idx').on(table.eventPerformerId),
   ],
 )
 

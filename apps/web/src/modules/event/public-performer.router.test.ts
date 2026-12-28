@@ -17,17 +17,18 @@ import {
 import { event } from './event.router'
 
 const ada = {
+  kind: 'instructor' as const,
   name: 'Ada Lovelace',
   headline: 'Mathematician',
   company: 'Analytical Engines',
   bio: 'Wrote the first program.',
 }
 
-/** The Speaker's page as a signed-out visitor reads it. */
-function visit(code: string, speakerId: string) {
+/** The Performer's page as a signed-out visitor reads it. */
+function visit(code: string, performerId: string) {
   return call(
-    event.getPublishedSpeaker,
-    { code, speakerId },
+    event.getPublishedPerformer,
+    { code, performerId },
     { context: testContext(createTestAuth()) },
   )
 }
@@ -39,8 +40,8 @@ function addAda(org: PublishedOrg, code: string, from?: { id: string }) {
   const target = { orgSlug: org.slug, code }
   const context = org.owner
   return from
-    ? call(event.copySpeaker, { ...target, speakerId: from.id }, { context })
-    : call(event.addSpeaker, { ...target, speaker: ada }, { context })
+    ? call(event.copyPerformer, { ...target, performerId: from.id }, { context })
+    : call(event.addPerformer, { ...target, performer: ada }, { context })
 }
 
 /** An Org with Ada on its Published Event. */
@@ -62,28 +63,33 @@ async function anotherWith(
   )
   const { id } = await addAda(org, created.shortCode, from)
   if (!draft) await publish(org.owner, org.slug, created)
-  return { id: created.id, code: created.shortCode, slug: created.slug, speakerId: id }
+  return { id: created.id, code: created.shortCode, slug: created.slug, performerId: id }
 }
 
-describe('event.getPublishedSpeaker', () => {
-  it("shows a visitor the Speaker's details on this Event, not those on a newer one", async () => {
+describe('event.getPublishedPerformer', () => {
+  it("shows a visitor the Performer's details on this Event, not those on a newer one", async () => {
     const { org, added } = await withAda()
-    const target = { orgSlug: org.slug, code: org.code, speakerId: added.id, version: 0 }
+    const target = { orgSlug: org.slug, code: org.code, performerId: added.id, version: 0 }
     const { photoUrl } = await call(
-      event.setSpeakerPhoto,
+      event.setPerformerPhoto,
       { ...target, file: new File([images.png], 'ada.png') },
       { context: org.owner },
     )
     const newer = await anotherWith(org, added, { title: 'Next Summit' })
     await call(
-      event.updateSpeaker,
-      { ...target, code: newer.code, speakerId: newer.speakerId, speaker: { name: 'Ada King' } },
+      event.updatePerformer,
+      {
+        ...target,
+        code: newer.code,
+        performerId: newer.performerId,
+        performer: { kind: 'host', name: 'Ada King' },
+      },
       { context: org.owner },
     )
 
     const page = await visit(org.code, added.id)
 
-    expect(page.speaker).toEqual({ id: added.id, ...ada, photoUrl })
+    expect(page.performer).toEqual({ id: added.id, ...ada, photoUrl })
     expect(page.event).toMatchObject({ title: 'Tech Summit', slug: org.eventSlug })
   })
 
@@ -114,19 +120,19 @@ describe('event.getPublishedSpeaker', () => {
     expect((await visit(org.code, added.id)).otherEvents).toEqual([])
   })
 
-  it("never lists another Org's Event, even one whose Speaker shares the speaker_id", async () => {
+  it("never lists another Org's Event, even one whose Performer shares the performer_id", async () => {
     const { org, added } = await withAda()
     const other = await withAda()
     const db = org.owner.getDb()
     const [mine] = await db
-      .select({ speakerId: schema.eventSpeaker.speakerId })
-      .from(schema.eventSpeaker)
-      .where(eq(schema.eventSpeaker.id, added.id))
+      .select({ performerId: schema.eventPerformer.performerId })
+      .from(schema.eventPerformer)
+      .where(eq(schema.eventPerformer.id, added.id))
     // No procedure shares one across Orgs, so arrange it: only the Org's scope keeps it out.
     await db
-      .update(schema.eventSpeaker)
-      .set({ speakerId: mine?.speakerId })
-      .where(eq(schema.eventSpeaker.id, other.added.id))
+      .update(schema.eventPerformer)
+      .set({ performerId: mine?.performerId })
+      .where(eq(schema.eventPerformer.id, other.added.id))
 
     expect((await visit(org.code, added.id)).otherEvents).toEqual([])
   })
@@ -138,7 +144,7 @@ describe('event.getPublishedSpeaker', () => {
     await cancelEvent(cancelled.org.owner, cancelled.org, await versionOf(cancelled.org))
 
     for (const { org, added } of [ended, cancelled]) {
-      expect((await visit(org.code, added.id)).speaker.name).toBe('Ada Lovelace')
+      expect((await visit(org.code, added.id)).performer.name).toBe('Ada Lovelace')
     }
   })
 
@@ -151,8 +157,8 @@ describe('event.getPublishedSpeaker', () => {
     await expect(visit(other.code, added.id)).rejects.toMatchObject(missing)
 
     await call(
-      event.removeSpeaker,
-      { orgSlug: org.slug, code: org.code, speakerId: added.id, version: added.version },
+      event.removePerformer,
+      { orgSlug: org.slug, code: org.code, performerId: added.id, version: added.version },
       { context: org.owner },
     )
     await expect(visit(org.code, added.id)).rejects.toMatchObject(missing)
