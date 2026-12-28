@@ -318,7 +318,7 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await shot('home')
 })
 
-test('a Person whose ticket arrived after sign-in claims it on their tickets page', async ({
+test('a Person whose ticket arrived after they opened the Event page claims it on their tickets page', async ({
   page,
   request,
 }) => {
@@ -327,9 +327,10 @@ test('a Person whose ticket arrived after sign-in claims it on their tickets pag
   const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
   await publishEvent(buyer, org, slug)
   const { email } = await signInPage(page, 'Grace')
-  await register(buyer, slug, [{ name: 'Grace', email }])
   const shot = screenshots(page)
   await gotoHydrated(page, `/events/${slug}`)
+  // Opening the page claims a ticket already waiting, so it arrives after that.
+  await register(buyer, slug, [{ name: 'Grace', email }])
   await page.getByRole('button', { name: 'Continue · Free' }).click()
   await expect(page.getByRole('group', { name: /Ticket 1/ }).getByLabel('Email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Register', exact: true }).click()

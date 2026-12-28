@@ -199,6 +199,8 @@ export const event = {
       if (!published) throw new ORPCError('NOT_FOUND')
       const shown = withPublicImageUrls(context, published)
       if (!context.person) return { event: shown, viewer: null }
+      // Someone may have bought them a ticket since they signed in.
+      await claimWaitingTickets({ ...context, db }, context.person)
       const [membership, registration] = await Promise.all([
         findOrgMembership(db, published.org.slug, context.person.id),
         findRegistration(db, input.code, context.person.id),

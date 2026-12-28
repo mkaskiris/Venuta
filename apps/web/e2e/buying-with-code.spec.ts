@@ -5,6 +5,7 @@ import {
   addSpeaker,
   arrangePendingCheckout,
   endPromoCode,
+  newEmail,
   register,
   setRegistrations,
   signedInPerson,
@@ -142,6 +143,57 @@ test("a Buyer who takes a code's last place sees they're registered, not that th
   await shot('typed-again')
 })
 
+test("a Buyer who takes a code's last place for a guest sees their tickets, not that the code is used up", async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request, { namedTickets: true })
+  await addPromoCode(owner, org, slug, { code: 'GUEST', discount: free, maxTickets: 1 })
+  // The page asks for a code only while one works.
+  await addPromoCode(owner, org, slug, { code: 'EARLY', discount: fifthOff })
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=GUEST`)
+  await chooseTickets(page, 'Standard', 1)
+  await button(page, 'Continue · Free').click()
+  await panel(page).getByLabel('Name').fill('Grace Hopper')
+  await panel(page).getByLabel('Email').fill(newEmail())
+  await button(page, 'Register').click()
+
+  const tickets = panel(page).getByRole('link', { name: 'View your tickets' })
+  await expect(tickets).toBeVisible()
+  await expect(panel(page).getByText("You're registered")).toHaveCount(0)
+  await expect(panel(page).getByText(usedUp)).toHaveCount(0)
+  await shot('bought-the-last-place-for-a-guest')
+
+  await gotoHydrated(page, page.url())
+  await expect(tickets).toBeVisible()
+  await expect(panel(page).getByText(usedUp)).toHaveCount(0)
+
+  await typeCode(page, 'guest')
+  await expect(page.getByRole('alert')).toHaveText(usedUp)
+  await shot('typed-again')
+})
+
+test("a guest signed in before a code's last place was used for them sees they're registered, not that the code is used up", async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await summit(request, { namedTickets: true })
+  await addPromoCode(owner, org, slug, { code: 'GUEST', discount: free, maxTickets: 1 })
+  const { email } = await signInPage(page, 'Grace Hopper')
+  const buyer = await signedInPerson(request, 'Ada King')
+  await register(buyer, slug, [{ name: 'Grace Hopper', email }], [], false, 'GUEST')
+  const shot = screenshots(page)
+  await page.setViewportSize(desktop)
+  await gotoHydrated(page, `/events/${slug}?code=GUEST`)
+
+  await expect(panel(page).getByText("You're registered")).toBeVisible()
+  await expect(panel(page).getByText(usedUp)).toHaveCount(0)
+  await shot('guest-with-the-last-place')
+})
+
 test('a visitor without a ticket who opens the link of a used-up code is told so', async ({
   page,
   request,
@@ -183,6 +235,8 @@ test('a Buyer whose code ran out before they pay again is told so once', async (
   await page.setViewportSize(desktop)
   await gotoHydrated(page, `/events/${slug}?code=EARLY`)
 
+  await expect(button(page, 'Pay again')).toBeVisible()
+  await expect(panel(page).getByText('EARLY has been used up.')).toHaveCount(0)
   await button(page, 'Pay again').click()
   await expect(page.getByRole('alert')).toHaveText(
     'EARLY has been used up. Tickets are at the normal price.',
