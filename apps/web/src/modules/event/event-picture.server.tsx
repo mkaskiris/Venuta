@@ -8,6 +8,7 @@ import { bytesOf } from '#/lib/data-url'
 import { capitals, drawable, extraBoldBytes, mediumBytes } from '#/modules/event/inter.server'
 import type { EventPicture } from '#/modules/event/link-preview.server'
 import { pictureSize } from '#/modules/event/link-preview-tags'
+import { barcodeDashes, barcodePath } from '#/modules/event/ticket-barcode'
 import { ticketLookColors } from '#/modules/event/ticket-look-colors'
 import { m } from '#/paraglide/messages'
 
@@ -217,16 +218,16 @@ const outline = (() => {
 })()
 
 function Barcode() {
-  const bars = [2, 1, 2.7, 1, 1.5, 2.8, 1, 1, 3]
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', height: 42, marginTop: 42 }}>
-      {Array.from({ length: 66 }, (_, index) => (
-        <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: the bars never change.
-          key={index}
-          style={{ width: bars[index % bars.length], height: 42, backgroundColor: ink }}
-        />
-      ))}
-    </div>
+    <svg
+      aria-hidden="true"
+      width={card.width - 2 * card.padding}
+      height={42}
+      viewBox="0 0 264 32"
+      preserveAspectRatio="none"
+      style={{ marginTop: 42 }}
+    >
+      <path d={barcodePath} stroke={ink} strokeWidth="32" strokeDasharray={barcodeDashes} />
+    </svg>
   )
 }
