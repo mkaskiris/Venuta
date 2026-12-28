@@ -15,7 +15,7 @@ import {
 import { fillEventTimes } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport, refusalIsInView } from './layout'
-import { gotoHydrated, holdRequest, refocus } from './session'
+import { gotoHydrated, holdRequest, refocus, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const keynote = {
@@ -379,7 +379,7 @@ test('an owner builds the agenda of a Published Event unseen, shows it, moves th
   await hide.click()
   await expect(show).toBeEnabled()
   await expect(page.getByText("Visitors can't see the agenda.")).toBeVisible()
-  await visitor.reload()
+  await reloadHydrated(visitor)
   await expect(visitor.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeVisible()
   await expect(sessions(visitor)).toHaveCount(0)
   await gotoHydrated(visitor, `/events/${slug}`)

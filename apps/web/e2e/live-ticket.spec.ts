@@ -14,7 +14,7 @@ import { closePicker } from './event-times'
 import { expect, test } from './fixtures'
 import { quadrants } from './image-picker'
 import { fitsViewport, layoutShots } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 test.use({ timezoneId: 'Europe/Athens', viewport: { width: 1280, height: 800 } })
@@ -154,7 +154,7 @@ test('an admin editing an Event sees its first Ticket Type and banner on the tic
   await expect(live(page)).toContainText('Tech SummitMegaron')
 
   await setEventImage(owner, org, slug, 'banner', await quadrants(page, undefined, [800, 800]))
-  await page.reload()
+  await reloadHydrated(page)
   const banner = ticket(page).locator('img')
   await expect(banner).toBeVisible()
   await expect.poll(() => banner.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)

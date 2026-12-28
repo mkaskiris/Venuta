@@ -50,6 +50,17 @@ export async function gotoHydrated(page: Page, url: string) {
   await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
 }
 
+/** Reloads and waits for React to hydrate. `pnpm check:shots` refuses a plain `reload()` in a spec. */
+export async function reloadHydrated(page: Page) {
+  await page.reload()
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+}
+
+/** Reloads a page that isn't ours, such as Stripe Checkout, which never says it is hydrated. */
+export async function reloadOutsidePage(page: Page) {
+  await page.reload()
+}
+
 /** Holds the next request to `url`, or the next `times`, until the returned function is called. */
 export async function holdRequest(page: Page, url: string, times = 1) {
   let release = () => {}

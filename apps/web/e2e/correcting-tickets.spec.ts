@@ -20,7 +20,7 @@ import {
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { choose, menuOf } from './menu'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 /** A Published Event in 3 days that, with `asks`, asks for company (required) and diet. */
@@ -215,7 +215,7 @@ test('an owner changes only the answers of an unnamed ticket, and nothing on a c
   await expect(dialog).toBeHidden()
 
   await cancelTicket(buyer, slug)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByRole('row', { name: /Ada King.*Cancelled/ })).toBeVisible()
   await answersOf(page, 'Ada King').click()
   await expect(dialog.getByText('Ticket cancelled')).toBeVisible()

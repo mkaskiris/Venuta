@@ -70,7 +70,8 @@ Run the checks for the size, per [gates.md](gates.md). At the retry cap, stop an
 Before you fix a finding, confirm it yourself; answer one that doesn't hold with your evidence in the re-review. Then ask whether the same bug could recur at another call site; if it could, the fix goes at the cause. Where the problem comes from decides which PR fixes it:
 
 - **A regression this PR causes**, however minor: this one. When that fix is about as big as the ticket, ask the user first, with ➡️.
-- **A case the spec missed**, in a ticket built as specced: not this one. While a Project is being built it follows the bug rule in [tracker.md](tracker.md); otherwise it becomes a new ticket.
+- **Another case of the bug this PR fixes**: this one ([bug-fix.md](playbooks/bug-fix.md) step 2).
+- **A case the spec missed**, in a feature built as specced: not this one. While a Project is being built it follows the bug rule in [tracker.md](tracker.md); otherwise it becomes a new ticket.
 
 ## 4. Report
 

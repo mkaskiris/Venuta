@@ -11,7 +11,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { choose } from './menu'
-import { gotoHydrated, holdRequest } from './session'
+import { gotoHydrated, holdRequest, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -73,7 +73,7 @@ test('an owner publishes an Event, the public sees it without the join link, and
   await expect(page.getByRole('link', { name: 'View public page', exact: true })).toHaveCount(0)
   await shot('back-to-draft')
 
-  await visitor.reload()
+  await reloadHydrated(visitor)
   await expect(visitor.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await visitorShot('draft-not-found')
   await visitorContext.close()
@@ -106,7 +106,7 @@ test('an owner cannot move an Event back to Draft while a buyer’s payment is p
   await expect(published).toBeVisible()
   await refusal.scrollIntoViewIfNeeded()
   await shot('back-to-draft-refused')
-  await page.reload()
+  await reloadHydrated(page)
   await expect(published).toBeVisible()
   await choose(page, 'Tech Summit', 'Move to Draft')
   await expect(refusal).toBeVisible()

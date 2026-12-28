@@ -22,7 +22,7 @@ import { oneMore, panel } from './buying'
 import { expect, test } from './fixtures'
 import { cropper, pick, pickerOf, placeOf, quadrants, removeOf } from './image-picker'
 import { menuOf } from './menu'
-import { gotoHydrated, holdRequest } from './session'
+import { gotoHydrated, holdRequest, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 /** Counts the page's requests to the oRPC `procedure`, e.g. `event/update`. */
@@ -544,7 +544,7 @@ test('a Person who removes their photo is on its empty place, and stays in a fie
   await headline.press('Enter')
   await expect(saved).toHaveCount(0)
   await expect(saved).toBeVisible()
-  await page.reload()
+  await reloadHydrated(page)
   await expect(company).toHaveValue('US Navy')
 })
 

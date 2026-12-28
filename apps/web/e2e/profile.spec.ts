@@ -1,7 +1,7 @@
 import { password, personWithPassword, signInPage } from './arrange'
 import { expect, test } from './fixtures'
 import { layoutShots } from './layout'
-import { gotoHydrated, refocus, setOwnClientIp, signIn } from './session'
+import { gotoHydrated, refocus, reloadHydrated, setOwnClientIp, signIn } from './session'
 import { screenshots } from './shots'
 
 test('a signed-in Person edits their Profile', async ({ page, request }) => {
@@ -31,7 +31,7 @@ test('a signed-in Person edits their Profile', async ({ page, request }) => {
 
   await page.getByRole('button', { name: 'Grace Brewster Hopper' }).click()
   await page.getByRole('link', { name: 'Your profile' }).click()
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByLabel('Name')).toHaveValue('Grace Brewster Hopper')
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
@@ -67,7 +67,7 @@ test('saving the Profile form changes only what was typed, and shows what change
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
   await shot('both-changes-saved')
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByLabel('Headline')).toHaveValue('Rear admiral')
   await expect(page.getByLabel('Company')).toHaveValue('US Navy')
 })

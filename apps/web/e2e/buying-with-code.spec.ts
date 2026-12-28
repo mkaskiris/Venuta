@@ -16,7 +16,7 @@ import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, isOnOneLine, settled } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const desktop = { width: 1280, height: 900 }
@@ -134,7 +134,7 @@ test("a Buyer who takes a code's last place sees they're registered, not that th
   await expect(panel(page).getByText(usedUp)).toHaveCount(0)
   await shot('registered-with-the-last-place')
 
-  await gotoHydrated(page, page.url())
+  await reloadHydrated(page)
   await expect(registered).toBeVisible()
   await expect(panel(page).getByText(usedUp)).toHaveCount(0)
 
@@ -167,7 +167,7 @@ test("a Buyer who takes a code's last place for a guest sees their tickets, not 
   await expect(panel(page).getByText(usedUp)).toHaveCount(0)
   await shot('bought-the-last-place-for-a-guest')
 
-  await gotoHydrated(page, page.url())
+  await reloadHydrated(page)
   await expect(tickets).toBeVisible()
   await expect(panel(page).getByText(usedUp)).toHaveCount(0)
 
@@ -386,7 +386,7 @@ test("a code for one Ticket Type leaves the others at full price, and stays appl
   await page.getByRole('link', { name: 'Grace Hopper' }).click()
   await expect(page).toHaveURL(/\/speakers\/[^/]+\?code=SPEAKER$/)
   // Loaded afresh, as from a shared link.
-  await gotoHydrated(page, page.url())
+  await reloadHydrated(page)
   await page.getByRole('main').getByRole('link', { name: 'Tech Summit' }).click()
   await expect(applied).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/events/${slug}\\?code=SPEAKER$`))

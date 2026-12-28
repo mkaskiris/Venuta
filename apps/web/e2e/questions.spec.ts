@@ -12,7 +12,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport, refusalIsInView } from './layout'
-import { gotoHydrated, refocus } from './session'
+import { gotoHydrated, refocus, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const main = (page: Page) => page.getByRole('main')
@@ -77,7 +77,7 @@ test('an owner adds ready-made questions in one click and writes their own', asy
     page.getByText('With 2 required questions, a Buyer of 10 tickets fills in 20 fields.'),
   ).toBeVisible()
 
-  await page.reload()
+  await reloadHydrated(page)
   await expect(questions(page)).toHaveText([/^Dietary needs/, /^Company/, /^Which track/])
   await page.setViewportSize({ width: 390, height: 844 })
   await fitsViewport(page)
@@ -125,7 +125,7 @@ test('an owner edits a question and moves it up, and both stay after a reload', 
   await expect(questions(page)).toHaveText([/^Company/, edited])
   await move('What do you eat?', 'up').click()
   await expect(questions(page)).toHaveText([edited, /^Company/])
-  await page.reload()
+  await reloadHydrated(page)
   await expect(questions(page)).toHaveText([edited, /^Company/])
   await shot('moved')
   await page.setViewportSize({ width: 390, height: 844 })

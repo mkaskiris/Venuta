@@ -26,7 +26,7 @@ import { expect, test } from './fixtures'
 import { fitsViewport, settled } from './layout'
 import { emailTo } from './mailpit'
 import { choose, menuOf } from './menu'
-import { gotoHydrated, holdRequest } from './session'
+import { gotoHydrated, holdRequest, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 /** Scrolls the attendee list to the top of the page for the screenshot. */
@@ -107,7 +107,7 @@ test('an owner sees the attendee list, cancels a Registration and the attendee c
   expect(email.Text).toContain(`/events/${slug}`)
 
   await register(attendee, slug)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(page.getByRole('row', { name: /Ada Attendee/ })).toHaveCount(2)
   await expect(page.getByText('1 of 50 registered')).toBeVisible()
   await showAttendees(page)

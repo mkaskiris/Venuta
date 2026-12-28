@@ -2,7 +2,7 @@ import { test as base, expect } from '@playwright/test'
 
 /**
  * Playwright's `test`, failing any test whose page logs a `console.error`. Against `vite dev`
- * (pr-evidence) that includes React's dev-only warnings, which the production build drops.
+ * that includes React's dev-only warnings, which the production build drops.
  */
 export const test = base.extend<{ expectedConsoleError: RegExp | null }>({
   expectedConsoleError: null,

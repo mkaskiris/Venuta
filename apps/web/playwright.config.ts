@@ -55,6 +55,8 @@ export default defineConfig({
   use: {
     baseURL: appUrl,
     trace: 'retain-on-failure',
+    // With the stills of `shot()` (e2e/shots.ts), for showing motion to a reviewer.
+    video: process.env.SHOTS ? { mode: 'on', size: { width: 1280, height: 720 } } : 'off',
   },
   projects: [
     {

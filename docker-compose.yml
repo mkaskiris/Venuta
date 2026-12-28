@@ -5,6 +5,8 @@ name: venuta
 services:
   postgres:
     image: pgvector/pgvector:pg17
+    # Every worktree shares this server: browser tests beside `pnpm verify` need more than the default 100.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: venuta
       POSTGRES_PASSWORD: venuta

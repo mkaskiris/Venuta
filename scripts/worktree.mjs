@@ -11,7 +11,7 @@ import { parseEnv } from 'node:util'
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-// Short enough for the `_before` pr-evidence.mjs adds; the port is below the ones outgoing connections use.
+// The name fits Postgres's 63 characters; the port is below the ones outgoing connections use.
 export function worktreeOwn(root) {
   const hash = createHash('sha256').update(root).digest('hex').slice(0, 8)
   const folder = basename(root)

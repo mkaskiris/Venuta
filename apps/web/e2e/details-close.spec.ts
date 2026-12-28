@@ -19,7 +19,7 @@ import {
 import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const days = (page: Page) => page.getByLabel('Close details this many days before the Event starts')
@@ -53,7 +53,7 @@ test('an owner closes details some days before the Event, then clears it', async
   await expect(days(page)).toHaveAccessibleDescription('Closes Sunday 8 March, end of day.')
   await save.click()
   await expect(page.getByText('Event saved.')).toBeVisible()
-  await page.reload()
+  await reloadHydrated(page)
   await expect(days(page)).toHaveValue('7')
   await expect(days(page)).toHaveAccessibleDescription('Closes Sunday 8 March, end of day.')
   await shot('closing-day')
@@ -72,7 +72,7 @@ test('an owner closes details some days before the Event, then clears it', async
   await days(page).fill('')
   await save.click()
   await expect(page.getByText('Event saved.')).toBeVisible()
-  await page.reload()
+  await reloadHydrated(page)
   await expect(days(page)).toHaveValue('')
   await page.setViewportSize({ width: 390, height: 844 })
   await fitsViewport(page)
@@ -226,7 +226,7 @@ test('a Buyer reads the details in My tickets once they close', async ({ page, r
   await shot('still-open')
 
   await closeDetails(owner, org, slug, 7)
-  await page.reload()
+  await reloadHydrated(page)
   await expect(tickets.getByRole('button', { name: /Show QR code/ })).toHaveCount(2)
   await expect(
     tickets.getByText(/^Details closed at the end of \w+day .*, so they can't be changed\.$/),
