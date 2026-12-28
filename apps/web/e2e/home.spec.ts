@@ -6,6 +6,7 @@ import {
   createOrg,
   invite,
   publishEvent,
+  publishedEvent,
   register,
   signedInPerson,
   signInPage,
@@ -13,23 +14,20 @@ import {
 import { expect, test } from './fixtures'
 import { focusIsVisible, layoutShots, mainButtonIs } from './layout'
 import { preloadInApp } from './router'
-import { gotoHydrated, reloadHydrated } from './session'
+import { gotoHydrated, refocus, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
 const on = (day: string) => ({ startsAt: `${day}T21:00`, endsAt: `${day}T23:00` })
 
-/** `person` has a ticket for each Event of another Org. */
+/** `person` has a ticket for each Event, all of other Orgs. */
 async function hasTickets(
   request: APIRequestContext,
   person: ApiPerson,
   events: Omit<Parameters<typeof createEvent>[2], 'capacity'>[],
 ) {
-  const organizer = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(organizer, { name: 'Sabor Social' })
   const slugs: string[] = []
   for (const event of events) {
-    const slug = await createEvent(organizer, org, event)
-    await publishEvent(organizer, org, slug)
+    const slug = await publishedEvent(request, event, { name: 'Sabor Social' })
     await register(person, slug)
     slugs.push(slug)
   }
@@ -245,14 +243,12 @@ test('the server sends the sign-up content to a signed-out visitor', async ({ re
 
 /** A Published Event with named tickets, and a way to name `email` on one. */
 async function namedTicket(request: APIRequestContext, email: string) {
+  const slug = await publishedEvent(request, { title: 'Tech Summit', namedTickets: true })
   const buyer = await signedInPerson(request, 'Bo Buyer')
-  const org = await createOrg(buyer, { name: 'Acme' })
-  const slug = await createEvent(buyer, org, { title: 'Tech Summit', namedTickets: true })
-  await publishEvent(buyer, org, slug)
   return () => register(buyer, slug, [{ name: 'Grace Hopper', email }])
 }
 
-test('a hover over a link to home claims no ticket, and going there does', async ({
+test('a hover over a link to home or My tickets claims no ticket, and going there does', async ({
   page,
   request,
 }) => {
@@ -266,16 +262,14 @@ test('a hover over a link to home claims no ticket, and going there does', async
   })
 
   await preloadInApp(page, '/')
+  await preloadInApp(page, '/my-tickets')
   expect(reads).toEqual([])
   await page.getByRole('link', { name: 'Back to home' }).click()
   await expect(section(page, 'Tech Summit')).toBeVisible()
   await shot('claimed')
 })
 
-test('a ticket claimed on returning to home comes to the front, however late the list answers', async ({
-  page,
-  request,
-}) => {
+test('a ticket claimed on returning to home comes to the front', async ({ page, request }) => {
   const { email } = await signInPage(page, 'Grace Hopper')
   const name = await namedTicket(request, email)
   const shot = screenshots(page)
@@ -284,13 +278,7 @@ test('a ticket claimed on returning to home comes to the front, however late the
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your tickets will show here')
   await name()
 
-  const nextRead = page.waitForResponse('**/event/nextTicket*')
-  await page.route('**/event/listPersonal*', async (route) => {
-    await nextRead
-    await route.continue()
-  })
-  await page.clock.fastForward(31_000)
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await refocus(page, 'event/listPersonal')
   await expect(section(page, 'Tech Summit')).toBeVisible()
   await expect(section(page, 'My tickets')).toHaveCount(0)
   await shot('in-front')

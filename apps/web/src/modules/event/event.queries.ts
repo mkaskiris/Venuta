@@ -273,11 +273,6 @@ export function draftPreviewQuery(orgSlug: string, code: string) {
   return orpc.event.preview.queryOptions({ input: { orgSlug, code } })
 }
 
-/** The soonest Event the signed-in Person has a live ticket for, which home shows. */
-export function nextTicketQuery() {
-  return orpc.event.nextTicket.queryOptions()
-}
-
 export function personalEventsQuery(section: 'upcoming' | 'collection' | 'otherPast') {
   return orpc.event.listPersonal.infiniteOptions({
     input: (cursor: string | undefined) => ({ section, cursor }),
@@ -306,7 +301,6 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
     queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.answerCounts.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: orpc.event.promoCodes.key({ input: { code } }) }),
-    queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),
   ])
@@ -322,7 +316,6 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   void queryClient.invalidateQueries({
     queryKey: orpc.event.getTickets.key({ input: { code: event.shortCode } }),
   })
-  void queryClient.invalidateQueries({ queryKey: nextTicketQuery().queryKey })
   void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
 }
 

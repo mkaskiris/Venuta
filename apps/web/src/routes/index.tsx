@@ -8,7 +8,7 @@ import { Card, CardContent } from '#/components/ui/card'
 import { Headline } from '#/components/ui/headline'
 import {
   eventsYouRunQuery,
-  nextTicketQuery,
+  invalidatePublishedEvents,
   personalEventsQuery,
 } from '#/modules/event/event.queries'
 import { EventsYouRun } from '#/modules/event/events-you-run'
@@ -24,7 +24,7 @@ const meQuery = orpc.me.queryOptions({ retry: false })
 
 export const Route = createFileRoute('/')({
   ssr: true,
-  // Its list of tickets claims the ones waiting for the Person, which a hover must not do.
+  // Loading it claims the tickets waiting for the Person, which a hover must not do.
   preload: false,
   loader: async ({ context: { queryClient } }) => {
     // A signed-out visitor fails `me`, and has nothing else to fetch.
@@ -35,8 +35,9 @@ export const Route = createFileRoute('/')({
       queryClient.prefetchQuery(orpc.org.list.queryOptions()),
       queryClient.prefetchQuery(eventsYouRunQuery()),
       queryClient.prefetchInfiniteQuery(personalEventsQuery('upcoming')),
-      queryClient.prefetchQuery(nextTicketQuery()),
     ])
+    // A ticket claimed here changes the public Event page.
+    void invalidatePublishedEvents(queryClient)
   },
   component: Home,
 })
@@ -71,15 +72,13 @@ function SignedOut() {
 }
 
 function SignedIn() {
-  const next = useQuery(nextTicketQuery())
   const upcoming = useInfiniteQuery(personalEventsQuery('upcoming'))
   const orgs = useQuery(orpc.org.list.queryOptions())
   const events = useQuery(eventsYouRunQuery())
 
   const live = upcoming.data?.pages.flatMap((page) => page.items).filter(isLive) ?? []
-  // The list has a ticket it just claimed, which `next` may have missed. `next` is for one that
-  // only a later page of the list has.
-  const first = live.find(({ status }) => status !== 'pending') ?? next.data
+  // One still to be paid for doesn't come first.
+  const first = live.find(({ status }) => status !== 'pending')
   const stack = useTicketStack(
     (first ? [first, ...live.filter(({ shortCode }) => shortCode !== first.shortCode)] : []).map(
       (item) => ({ ...item, id: item.shortCode }),
@@ -87,15 +86,14 @@ function SignedIn() {
   )
   const front = stack.chosen
   const more = live.filter(({ shortCode }) => shortCode !== front?.shortCode)
-  const loaded = next.isSuccess && upcoming.isSuccess && orgs.isSuccess
-  const runsEvents = !!orgs.data?.length
+  const loaded = upcoming.isSuccess && orgs.isSuccess
 
   const eventsYouRun = orgs.data?.length ? (
     <EventsYouRun as={front ? 'h2' : 'h1'} orgs={orgs.data} events={events.data} />
   ) : null
   const moreTickets = more.length ? (
     <MoreTickets
-      as={front || runsEvents ? 'h2' : 'h1'}
+      as={front || eventsYouRun ? 'h2' : 'h1'}
       title={front ? m.home_more_tickets() : m.my_tickets_title()}
       items={more}
     />
@@ -105,7 +103,7 @@ function SignedIn() {
     <main className="overflow-x-clip">
       <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 pt-4 pb-14 wrap-anywhere sm:px-8">
         <MyInvitations />
-        {next.isError || upcoming.isError || orgs.isError || events.isError ? (
+        {upcoming.isError || orgs.isError || events.isError ? (
           <Alert variant="destructive">
             <AlertDescription>{m.auth_something_wrong()}</AlertDescription>
           </Alert>
@@ -116,7 +114,7 @@ function SignedIn() {
         ) : (
           (eventsYouRun ?? moreTickets)
         )}
-        {loaded && !front && !more.length && !runsEvents ? (
+        {loaded && !front && !eventsYouRun && !moreTickets ? (
           <Welcome />
         ) : (
           <Link to="/new" className="justify-self-start text-sm text-muted-foreground">

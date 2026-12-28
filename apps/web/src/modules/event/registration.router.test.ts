@@ -837,9 +837,10 @@ describe('claiming tickets at sign-in', () => {
     expect(await registrationsOf(cancelled.owner, cancelled.id)).toMatchObject([
       { personId: null, status: 'cancelled' },
     ])
-    expect(await call(event.nextTicket, undefined, { context: attendee })).toMatchObject({
-      shortCode: active.code,
-    })
+    const upcoming = await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })
+    expect(upcoming.items).toContainEqual(
+      expect.objectContaining({ shortCode: active.code, status: 'attending' }),
+    )
     const viewer = await ticketsOf(attendee, active.code)
     expect(viewer).toMatchObject({
       tickets: [{ own: true, attendeeName: named.name, orderId: null }],
@@ -2327,7 +2328,6 @@ describe('event.listPersonal', () => {
       [org.owner, 'others'],
       [buyer, 'attending'],
     ] as const) {
-      expect(await call(event.nextTicket, undefined, { context })).toMatchObject({ status })
       expect(await call(event.listPersonal, { section: 'upcoming' }, { context })).toMatchObject({
         items: [{ status }],
       })
@@ -2485,8 +2485,8 @@ describe('event.listPersonal', () => {
   })
 })
 
-describe('event.nextTicket', () => {
-  it("is the Person's soonest live ticket for an Event that hasn't ended, across Orgs", async () => {
+describe('event.listPersonal upcoming', () => {
+  it("lists the Person's Events that haven't ended, soonest first, across Orgs", async () => {
     const attendee = await signedInPerson('Attendee')
     const later = await orgWithPublishedEvent({
       title: 'Later',
@@ -2506,19 +2506,18 @@ describe('event.nextTicket', () => {
     await cancelEvent(eventCancelled.owner, eventCancelled, eventCancelled.current.version)
     await register(await signedInPerson('Someone else'), notRegistered.code)
 
-    const next = await call(event.nextTicket, undefined, { context: attendee })
-
     const upcoming = await call(event.listPersonal, { section: 'upcoming' }, { context: attendee })
     expect(upcoming.items).toHaveLength(4)
     expect(upcoming.items).toEqual(
       expect.arrayContaining([
-        next,
         expect.objectContaining({ title: 'Later', slug: later.eventSlug, status: 'attending' }),
         expect.objectContaining({ shortCode: cancelled.code, status: 'ticket_cancelled' }),
         expect.objectContaining({ shortCode: eventCancelled.code, status: 'cancelled' }),
       ]),
     )
-    expect(next).toEqual({
+    const attending = upcoming.items.filter(({ status }) => status === 'attending')
+    expect(attending.map(({ title }) => title)).toEqual(['Sooner', 'Later'])
+    expect(attending[0]).toEqual({
       title: 'Sooner',
       orgName: expect.any(String),
       ticketType: 'General admission',
@@ -2550,7 +2549,6 @@ describe('event.nextTicket', () => {
       await signedInMember(org.orgId, 'staff'),
       other.owner,
     ]) {
-      expect(await call(event.nextTicket, undefined, { context })).toBeNull()
       expect(await ticketsOf(context, org.code)).toMatchObject({
         item: null,
         tickets: [],
@@ -2566,11 +2564,6 @@ describe('event.nextTicket', () => {
     await expect(
       call(event.listPersonal, { section: 'collection' }, { context: signedOut() }),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
-    await expect(call(event.nextTicket, undefined, { context: signedOut() })).rejects.toMatchObject(
-      {
-        code: 'UNAUTHORIZED',
-      },
-    )
   })
 })
 
@@ -2691,7 +2684,8 @@ describe('event.cancel', () => {
     )
     expect(text).toContain('Reply to this email or write to help@acme.example.')
     expect(text).toContain('Sent by Venuta for Acme.')
-    expect(await call(event.nextTicket, undefined, { context: ada })).toBeNull()
+    const upcoming = await call(event.listPersonal, { section: 'upcoming' }, { context: ada })
+    expect(upcoming.items).toMatchObject([{ shortCode: org.code, status: 'cancelled' }])
     expect((await viewOf(ada, org.code)).viewer).toMatchObject({ registered: false })
   })
 

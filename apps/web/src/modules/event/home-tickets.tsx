@@ -4,7 +4,7 @@ import { Card, CardAction, CardHeader, CardRow, CardRows } from '#/components/ui
 import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
-import { type PersonalEvent, PersonalTicket } from './personal-events'
+import { badge, type PersonalEvent, PersonalTicket } from './personal-events'
 import { TicketSwatch } from './ticket'
 import { type Stack, StackDots, TicketStack } from './ticket-stack'
 import { countdown, formatInZone, formatLongDate } from './wall-clock'
@@ -51,7 +51,7 @@ export function FrontTicket({ stack }: { stack: HomeStack }) {
         </div>
         <div className="mt-2 flex flex-wrap gap-3">
           <Button asChild size="lg">
-            <Link to="/my-tickets" search={{ event: slug }} preload={false}>
+            <Link to="/my-tickets" search={{ event: slug }}>
               {/* Only an own ticket to an in-person Event always has a code there. */}
               {status === 'attending' && venueName !== null
                 ? m.my_tickets_show_code()
@@ -68,8 +68,6 @@ export function FrontTicket({ stack }: { stack: HomeStack }) {
     </section>
   )
 }
-
-const badge = 'rounded-full px-2.5 py-0.5 text-xs font-semibold'
 
 const shownTickets = 5
 
@@ -92,9 +90,7 @@ export function MoreTickets({
           </Headline>
           <CardAction className="-mr-4">
             <Button asChild variant="link">
-              <Link to="/my-tickets" preload={false}>
-                {m.home_see_all()}
-              </Link>
+              <Link to="/my-tickets">{m.home_see_all()}</Link>
             </Button>
           </CardAction>
         </CardHeader>
@@ -102,7 +98,7 @@ export function MoreTickets({
           {items.slice(0, shownTickets).map((item) => (
             <li key={item.shortCode}>
               <CardRow asChild>
-                <Link to="/my-tickets" search={{ event: item.slug }} preload={false}>
+                <Link to="/my-tickets" search={{ event: item.slug }}>
                   <TicketSwatch look={item.look} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{item.title}</p>

@@ -570,16 +570,6 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** The soonest Event the Person has a live ticket for, as home shows it, or null. */
-  nextTicket: authed.handler(async ({ context }) => {
-    const { items } = await listRegisteredEvents(context.getDb(), context.person.id, {
-      section: 'home',
-      limit: 1,
-    })
-    const [next] = items
-    return next ? withImageUrls(context, next, 'card') : null
-  }),
-
   listPersonal: authed
     .input(pageByDate.extend({ section: z.enum(['upcoming', 'collection', 'otherPast']) }))
     .handler(async ({ context, input }) => {
