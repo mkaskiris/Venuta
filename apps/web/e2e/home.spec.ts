@@ -2,6 +2,8 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import {
   type ApiPerson,
   addMember,
+  arrangePendingCheckout,
+  cancelTicket,
   createEvent,
   createOrg,
   invite,
@@ -245,24 +247,21 @@ test('the server sends the sign-up content to a signed-out visitor', async ({ re
 async function namedTicket(request: APIRequestContext, email: string) {
   const slug = await publishedEvent(request, { title: 'Tech Summit', namedTickets: true })
   const buyer = await signedInPerson(request, 'Bo Buyer')
-  return () => register(buyer, slug, [{ name: 'Grace Hopper', email }])
+  return { slug, name: () => register(buyer, slug, [{ name: 'Grace Hopper', email }]) }
 }
 
-test('a hover over a link to home or My tickets claims no ticket, and going there does', async ({
-  page,
-  request,
-}) => {
+test('a hover claims no waiting ticket, and going home does', async ({ page, request }) => {
   const { email } = await signInPage(page, 'Grace Hopper')
-  await (await namedTicket(request, email))()
+  const { slug, name } = await namedTicket(request, email)
+  await name()
   const shot = screenshots(page)
   await gotoHydrated(page, '/profile')
   const reads: string[] = []
   page.on('request', (sent) => {
-    if (sent.url().includes('/event/listPersonal')) reads.push(sent.url())
+    if (/\/event\/(listPersonal|getPublished|getTickets)\b/.test(sent.url())) reads.push(sent.url())
   })
 
-  await preloadInApp(page, '/')
-  await preloadInApp(page, '/my-tickets')
+  for (const path of ['/', '/my-tickets', `/events/${slug}`]) await preloadInApp(page, path)
   expect(reads).toEqual([])
   await page.getByRole('link', { name: 'Back to home' }).click()
   await expect(section(page, 'Tech Summit')).toBeVisible()
@@ -271,7 +270,7 @@ test('a hover over a link to home or My tickets claims no ticket, and going ther
 
 test('a ticket claimed on returning to home comes to the front', async ({ page, request }) => {
   const { email } = await signInPage(page, 'Grace Hopper')
-  const name = await namedTicket(request, email)
+  const { name } = await namedTicket(request, email)
   const shot = screenshots(page)
   await page.clock.install()
   await gotoHydrated(page, '/')
@@ -282,4 +281,25 @@ test('a ticket claimed on returning to home comes to the front', async ({ page, 
   await expect(section(page, 'Tech Summit')).toBeVisible()
   await expect(section(page, 'My tickets')).toHaveCount(0)
   await shot('in-front')
+})
+
+test('an unpaid or cancelled ticket never comes to the front', async ({ page, request }) => {
+  const ana = await signInPage(page, 'Ana Kovač')
+  const unpaid = await publishedEvent(request, { title: 'Unpaid', ...on('2099-01-10') })
+  await arrangePendingCheckout(ana, unpaid, 12100)
+  const shot = screenshots(page)
+  await gotoHydrated(page, '/')
+  await expect(section(page, 'My tickets').getByRole('listitem')).toHaveText([/Unpaid/])
+  await expect(page.locator('main [data-slot=ticket]')).toHaveCount(0)
+  await shot('only-unpaid')
+
+  const [cancelled = ''] = await hasTickets(request, ana, [
+    { title: 'Cancelled', ...on('2099-01-20') },
+    { title: 'Noche de Salsa', ...on('2099-02-13') },
+  ])
+  await cancelTicket(ana, cancelled)
+  await reloadHydrated(page)
+  await expect(section(page, 'Noche de Salsa')).toBeVisible()
+  await expect(section(page, 'More tickets').getByRole('listitem')).toHaveText([/Unpaid/])
+  await shot('active-in-front')
 })

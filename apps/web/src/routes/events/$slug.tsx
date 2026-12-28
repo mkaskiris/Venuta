@@ -13,6 +13,8 @@ import { PublicEvent } from '#/modules/event/public-event'
  */
 export const Route = createFileRoute('/events/$slug')({
   ssr: true,
+  // Loading it claims the tickets waiting for the Person, which a hover must not do.
+  preload: false,
   validateSearch: promoCodeSearch,
   loaderDeps: ({ search }) => ({ promoCode: search.code }),
   loader: async ({ context, params: { slug }, deps: { promoCode } }) => {
