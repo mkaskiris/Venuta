@@ -157,7 +157,7 @@ test('an owner adding a Performer gets the same errors and count, and closes wit
   await shot('missing-name')
   await name.fill('Ada Lovelace')
   await expect(errors(dialog)).toHaveCount(0)
-  await expect(count(dialog)).toHaveText('12 / 120')
+  await expect(count(dialog)).toHaveText('12 / 60')
   await name.fill('')
   await expect(name).toHaveAccessibleDescription('Add a name')
   await settled(page)

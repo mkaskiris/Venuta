@@ -8,9 +8,9 @@ export type PerformerKind = (typeof performerKinds)[number]
 
 /** Limits shared by the schema and the Performer form. */
 export const performerLimits = {
-  name: 120,
-  headline: 160,
-  company: 120,
+  name: 60,
+  headline: 60,
+  company: 60,
   bio: 3000,
 }
 

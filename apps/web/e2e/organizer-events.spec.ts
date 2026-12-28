@@ -221,7 +221,7 @@ test('an owner can edit an Event and read its attendees at desktop and phone wid
     paymentId: `pi_${randomUUID()}`,
     amountCents: 2500,
   })
-  const longName = `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(5)}`
+  const longName = `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(3)}`
   const longEmail = `${'maximiliana'.repeat(3)}${randomUUID().slice(0, 8)}@${'long-company-name.'.repeat(4)}example.com`
   await register(await signedInPerson(request, longName, undefined, longEmail), slug, 2)
   const capture = capturing(page)
@@ -288,7 +288,7 @@ test("an owner can read an Event's Media, Performers and Agenda with long names 
   const performerIds: string[] = []
   for (const performer of [
     { name: 'Ada Lovelace', headline: 'Head of Pricing', company: 'Analytical Engines' },
-    { name: `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(5)}` },
+    { name: `Wolfeschlegelsteinhausen${'bergerdorff'.repeat(3)}` },
   ]) {
     performerIds.push((await addPerformer(owner, org, slug, performer)).id)
   }

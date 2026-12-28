@@ -14,7 +14,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { fitsViewport, refusalIsInView } from './layout'
+import { fitsViewport, isOnOneLine, refusalIsInView } from './layout'
 import { gotoHydrated, refocus, reloadHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -147,11 +147,15 @@ test('an owner adds an Instructor to a Session, and a visitor finds them under t
   await visitorShot('instructor-page')
 
   await addPerformer(owner, org, slug, { name: 'Grace Hopper', kind: 'host' })
+  await addPerformer(owner, org, slug, { name: 'H'.repeat(60), kind: 'artist' })
   await gotoHydrated(visitor, `/events/${slug}`)
   await expect(title(visitor)).toHaveText('Line-up')
   await expect(main(visitor).getByText('Ada Lovelace Instructor')).toBeVisible()
   await expect(main(visitor).getByText('Grace Hopper Host')).toBeVisible()
   await performers(visitor).filter({ hasText: ada.name }).first().scrollIntoViewIfNeeded()
+  const artist = main(visitor).getByText('Artist', { exact: true })
+  await artist.scrollIntoViewIfNeeded()
+  await expect(artist).toBeInViewport({ ratio: 1 })
   await visitorShot('public-mixed-roles')
   await visitor.context().close()
 })
@@ -174,8 +178,8 @@ test('a visitor sees the Performers in order as soon as they are added, and no P
   await expect(title(page)).toHaveCount(0)
 
   await addPerformer(owner, org, slug, ada)
-  await addPerformer(owner, org, slug, { name: 'Grace Hopper', headline: 'g'.repeat(160) })
-  await addPerformer(owner, org, slug, { name: 'H'.repeat(120), company: 'Bell Labs' })
+  await addPerformer(owner, org, slug, { name: 'Grace Hopper', headline: 'g'.repeat(60) })
+  await addPerformer(owner, org, slug, { name: 'H'.repeat(60), company: 'Bell Labs' })
   await gotoHydrated(page, `/events/${slug}`)
   const shown = main(page)
     .locator('section', { has: page.getByRole('heading', { name: 'Speakers', exact: true }) })
@@ -186,6 +190,9 @@ test('a visitor sees the Performers in order as soon as they are added, and no P
     /Bell Labs$/,
   ])
   await expect(page.getByText(ada.bio)).toHaveCount(0)
+  for (const line of [shown.getByRole('link').last(), shown.getByText(/^g+$/)]) {
+    await isOnOneLine(line)
+  }
   await title(page).scrollIntoViewIfNeeded()
   await shot('public')
 
@@ -330,8 +337,8 @@ test('a visitor opens the shared page of a Performer with no other Events, under
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { title: 'Tech Summit' })
   await publishEvent(owner, org, slug)
-  const name = 'H'.repeat(120)
-  const performer = { name, headline: 'g'.repeat(160), bio: `First line.\n${'b'.repeat(300)}` }
+  const name = 'H'.repeat(60)
+  const performer = { name, headline: 'g'.repeat(60), bio: `First line.\n${'b'.repeat(300)}` }
   const { id, version } = await addPerformer(owner, org, slug, performer)
   const target = { orgSlug: org.slug, code: shortCodeOf(slug), performerId: id, version }
   await owner.upload('event/setPerformerPhoto', target, redPng)
