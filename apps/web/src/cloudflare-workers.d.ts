@@ -16,3 +16,9 @@ declare module 'cloudflare:workers' {
     }
   }
 }
+
+/** On Workers, a compiled module and not its address. */
+declare module '@resvg/resvg-wasm/index_bg.wasm' {
+  const module: WebAssembly.Module
+  export default module
+}

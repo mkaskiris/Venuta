@@ -28,6 +28,7 @@
     "@orpc/tanstack-query": "^1.13.6",
     "@orpc/zod": "^1.13.6",
     "@posthog/react": "^1.7.0",
+    "@resvg/resvg-wasm": "^2.6.2",
     "@t3-oss/env-core": "^0.13.10",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.14",

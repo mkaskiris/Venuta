@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers'
 import antonFile from '@fontsource/anton/files/anton-latin-400-normal.woff?inline'
+import { initWasm, Resvg } from '@resvg/resvg-wasm'
+import resvgFile from '@resvg/resvg-wasm/index_bg.wasm'
 import type { CSSProperties } from 'react'
 import { ImageResponse } from 'workers-og'
 import { bytesOf } from '#/lib/data-url'
@@ -8,6 +10,8 @@ import type { EventPicture } from '#/modules/event/link-preview.server'
 import { pictureSize } from '#/modules/event/link-preview-tags'
 import { ticketLookColors } from '#/modules/event/ticket-look-colors'
 import { m } from '#/paraglide/messages'
+
+await initWasm(resvgFile)
 
 const fonts = [
   { name: 'Inter', data: mediumBytes.buffer, weight: 500 as const },
@@ -26,11 +30,27 @@ const maxOnOneLine = 22
 export async function drawEventPicture(picture: EventPicture) {
   const { bannerUrl } = picture.ticket
   const banner = bannerUrl && (await drawableBanner(bannerUrl))
-  // Read whole, or a failed drawing would be sent as an empty picture and cached.
-  return new ImageResponse(<Picture picture={picture} banner={banner} />, {
+  const svg = await new ImageResponse(<Picture picture={picture} banner={banner} />, {
     ...pictureSize,
     fonts,
-  }).arrayBuffer()
+    format: 'svg',
+  })
+  return pngOf(await svg.text())
+}
+
+/** `workers-og` can make the PNG too, but never frees its memory: 3 MB a picture, in a Worker of 128 MB. */
+function pngOf(svg: string) {
+  const resvg = new Resvg(svg)
+  try {
+    const image = resvg.render()
+    try {
+      return new Uint8Array(image.asPng())
+    } finally {
+      image.free()
+    }
+  } finally {
+    resvg.free()
+  }
 }
 
 /** The banner as a data URL of a JPEG: they are stored as WebP, which Satori can't read. */
