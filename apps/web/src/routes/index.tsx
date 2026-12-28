@@ -24,6 +24,8 @@ const meQuery = orpc.me.queryOptions({ retry: false })
 
 export const Route = createFileRoute('/')({
   ssr: true,
+  // Its list of tickets claims the ones waiting for the Person, which a hover must not do.
+  preload: false,
   loader: async ({ context: { queryClient } }) => {
     // A signed-out visitor fails `me`, and has nothing else to fetch.
     await queryClient.prefetchQuery(meQuery)
@@ -32,10 +34,8 @@ export const Route = createFileRoute('/')({
       queryClient.prefetchInfiniteQuery(myInvitationsQuery()),
       queryClient.prefetchQuery(orpc.org.list.queryOptions()),
       queryClient.prefetchQuery(eventsYouRunQuery()),
-      // In this order: the list claims the tickets waiting for the Person, and the next may be one.
-      queryClient
-        .prefetchInfiniteQuery(personalEventsQuery('upcoming'))
-        .then(() => queryClient.prefetchQuery(nextTicketQuery())),
+      queryClient.prefetchInfiniteQuery(personalEventsQuery('upcoming')),
+      queryClient.prefetchQuery(nextTicketQuery()),
     ])
   },
   component: Home,
@@ -77,11 +77,13 @@ function SignedIn() {
   const events = useQuery(eventsYouRunQuery())
 
   const live = upcoming.data?.pages.flatMap((page) => page.items).filter(isLive) ?? []
+  // The list has a ticket it just claimed, which `next` may have missed. `next` is for one that
+  // only a later page of the list has.
+  const first = live.find(({ status }) => status !== 'pending') ?? next.data
   const stack = useTicketStack(
-    (next.data
-      ? [next.data, ...live.filter(({ shortCode }) => shortCode !== next.data?.shortCode)]
-      : []
-    ).map((item) => ({ ...item, id: item.shortCode })),
+    (first ? [first, ...live.filter(({ shortCode }) => shortCode !== first.shortCode)] : []).map(
+      (item) => ({ ...item, id: item.shortCode }),
+    ),
   )
   const front = stack.chosen
   const more = live.filter(({ shortCode }) => shortCode !== front?.shortCode)
