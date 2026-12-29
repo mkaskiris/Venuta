@@ -1281,6 +1281,7 @@ describe('Promo codes', () => {
 
 const admissionTables = {
   columns: [
+    "agenda_session entry text not null default 'chosen'::text",
     'agenda_session places integer null',
     'session_place checked_in_at timestamp with time zone null',
     'session_place created_at timestamp with time zone not null default now()',
@@ -1351,6 +1352,7 @@ describe('What a ticket admits to', () => {
             'session_scope',
             'sales_start_at',
             'sales_end_at',
+            'entry',
             'places',
             'registration_event_id_person_id_active_idx',
             'registration_event_id_attendee_email_active_idx',
@@ -1358,7 +1360,7 @@ describe('What a ticket admits to', () => {
         ),
       ).toEqual(admissionTables)
       const { rows } = await db.$client.query(`
-        select r.id, admits, session_count, session_scope, sales_start_at, sales_end_at, places
+        select r.id, admits, session_count, session_scope, sales_start_at, sales_end_at, entry, places
           from registration r join ticket_type t on t.id = r.ticket_type_id
           join agenda_session s on s.event_id = r.event_id
       `)
@@ -1370,6 +1372,7 @@ describe('What a ticket admits to', () => {
           session_scope: 'any',
           sales_start_at: null,
           sales_end_at: null,
+          entry: 'chosen',
           places: null,
         },
       ])
@@ -1481,13 +1484,31 @@ describe('What a ticket admits to', () => {
     await expect(setSale(sale)).resolves.toMatchObject({ rowCount: 1 })
   })
 
-  it.each([0, -1])('refuses a Session with %i places', async (places) => {
-    await expect(
-      pool.query(
-        `update agenda_session set places = $1 where org_id = 'org' and id = 'admits-session'`,
-        [places],
-      ),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'agenda_session_places' })
+  const setEntry = (entry: string, places: number | null, session = 'admits-session') =>
+    pool.query(
+      `update agenda_session set entry = $1, places = $2 where org_id = 'org' and id = $3`,
+      [entry, places, session],
+    )
+
+  it.each<[string, string, number | null, string]>([
+    ['0 places', 'chosen', 0, 'places'],
+    ['fewer than 0 places', 'chosen', -1, 'places'],
+    ['places while it is open', 'open', 24, 'open_without_places'],
+    ['an unknown entry', 'invited', null, 'entry'],
+  ])('refuses a Session with %s', async (_case, entry, places, constraint) => {
+    await expect(setEntry(entry, places)).rejects.toMatchObject({
+      code: '23514',
+      constraint: `agenda_session_${constraint}`,
+    })
+  })
+
+  it('keeps the places people chose when a Session loses its limit or becomes open', async () => {
+    await insertEventWithSession('admits-opened')
+    await givePlace('org', 'admits-opened', 'admits-opened-ticket', 'admits-opened-session')
+    for (const entry of ['chosen', 'open']) {
+      await setEntry(entry, null, 'admits-opened-session')
+      expect(await admissionOf('admits-opened')).toEqual(['place'])
+    }
   })
 
   it.each([-1, 1001])('refuses day %i', async (day) => {

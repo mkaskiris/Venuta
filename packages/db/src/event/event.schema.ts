@@ -513,7 +513,11 @@ export const agendaSession = pgTable(
     startsAt: time('starts_at').notNull(),
     endsAt: time('ends_at').notNull(),
     room: text('room').notNull().default(''),
-    /** Null when it is open to every ticket that covers its day. */
+    /** `open` admits every ticket that covers its day, and nobody chooses it. */
+    entry: text('entry', { enum: ['chosen', 'open'] })
+      .notNull()
+      .default('chosen'),
+    /** Its limit; null for none. */
     places: integer('places'),
     version: integer('version').notNull().default(0),
     ...timestamps,
@@ -530,7 +534,12 @@ export const agendaSession = pgTable(
     ),
     check('agenda_session_day', sql`${table.day} between 0 and 1000`),
     check('agenda_session_ends_at', sql`${table.endsAt} <> ${table.startsAt}`),
+    check('agenda_session_entry', sql`${table.entry} in ('chosen', 'open')`),
     check('agenda_session_places', sql`${table.places} > 0`),
+    check(
+      'agenda_session_open_without_places',
+      sql`${table.entry} <> 'open' or ${table.places} is null`,
+    ),
   ],
 )
 
@@ -560,7 +569,7 @@ export const ticketTypeSession = pgTable(
   ],
 )
 
-/** Taken only while its Registration is pending or active; a cancelled one keeps its rows. */
+/** A Session a ticket chose. Counts only while its Registration is pending or active. */
 export const sessionPlace = pgTable(
   'session_place',
   {

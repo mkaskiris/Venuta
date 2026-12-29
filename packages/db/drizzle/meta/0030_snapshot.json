@@ -1,5 +1,5 @@
 {
-  "id": "22ba3e7b-25ff-4817-94b4-93a656e1a3d1",
+  "id": "7592128a-6b7a-4221-87f0-e0329ca4cff0",
   "prevId": "4def0c1f-df40-4715-b356-f656da311680",
   "version": "7",
   "dialect": "postgresql",
@@ -63,6 +63,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "entry": {
+          "name": "entry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'chosen'"
         },
         "places": {
           "name": "places",
@@ -145,9 +152,17 @@
           "name": "agenda_session_ends_at",
           "value": "\"agenda_session\".\"ends_at\" <> \"agenda_session\".\"starts_at\""
         },
+        "agenda_session_entry": {
+          "name": "agenda_session_entry",
+          "value": "\"agenda_session\".\"entry\" in ('chosen', 'open')"
+        },
         "agenda_session_places": {
           "name": "agenda_session_places",
           "value": "\"agenda_session\".\"places\" > 0"
+        },
+        "agenda_session_open_without_places": {
+          "name": "agenda_session_open_without_places",
+          "value": "\"agenda_session\".\"entry\" <> 'open' or \"agenda_session\".\"places\" is null"
         }
       },
       "isRLSEnabled": false
