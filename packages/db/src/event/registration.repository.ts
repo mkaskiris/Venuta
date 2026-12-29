@@ -381,7 +381,7 @@ export async function findRegisterState(
   buyerId: string,
   emails: string[],
 ): Promise<RegisterState> {
-  // Match both partial unique indexes, including a named ticket awaiting claim.
+  // No index refuses a second ticket, so this finds each live one of theirs or naming one of `emails`.
   const existing = await tx
     .select({
       personId: registration.personId,

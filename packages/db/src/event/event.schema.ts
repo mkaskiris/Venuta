@@ -13,7 +13,6 @@ import {
   time,
   timestamp,
   unique,
-  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
@@ -95,6 +94,20 @@ export const ticketType = pgTable(
      * so a write under the Event's lock checks capacity without counting them.
      */
     registeredCount: integer('registered_count').notNull().default(0),
+    /** Whole Event, the days in `ticket_type_day`, or `session_count` Sessions the Buyer picks. */
+    admits: text('admits', { enum: ['event', 'days', 'sessions'] })
+      .notNull()
+      .default('event'),
+    sessionCount: integer('session_count'),
+    /**
+     * Which Sessions with places it covers: any, or those in `ticket_type_session`. Stored, or
+     * deleting the last listed Session would make it cover all of them.
+     */
+    sessionScope: text('session_scope', { enum: ['any', 'listed'] })
+      .notNull()
+      .default('any'),
+    salesStartAt: timestamp('sales_start_at', { withTimezone: true }),
+    salesEndAt: timestamp('sales_end_at', { withTimezone: true }),
     /** The colours of its ticket. */
     look: text('look', { enum: ['aurora', 'gold', 'frost', 'ember', 'violet'] })
       .notNull()
@@ -123,6 +136,38 @@ export const ticketType = pgTable(
     check('ticket_type_price_cents', sql`${table.priceCents} >= 0`),
     check('ticket_type_look', sql`${table.look} in ('aurora', 'gold', 'frost', 'ember', 'violet')`),
     check('ticket_type_vat_rate_bp', sql`${table.vatRateBp} between 0 and 10000`),
+    check('ticket_type_admits', sql`${table.admits} in ('event', 'days', 'sessions')`),
+    check(
+      'ticket_type_session_count',
+      sql`(${table.admits} = 'sessions') = (${table.sessionCount} is not null)
+        and ${table.sessionCount} between 1 and 20`,
+    ),
+    check('ticket_type_session_scope', sql`${table.sessionScope} in ('any', 'listed')`),
+    check('ticket_type_sales_end_after_start', sql`${table.salesEndAt} > ${table.salesStartAt}`),
+  ],
+)
+
+/** The agenda days a Ticket Type that admits to `days` is for. */
+export const ticketTypeDay = pgTable(
+  'ticket_type_day',
+  {
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    ticketTypeId: text('ticket_type_id').notNull(),
+    /** Counted like a Session's: 1 is the Event's start date. */
+    day: integer('day').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ticketTypeId, table.day] }),
+    // Named: the default name passes Postgres's 63-character limit.
+    foreignKey({
+      name: 'ticket_type_day_org_id_event_id_ticket_type_id_fk',
+      columns: [table.organizationId, table.eventId, table.ticketTypeId],
+      foreignColumns: [ticketType.organizationId, ticketType.eventId, ticketType.id],
+    }).onDelete('cascade'),
+    check('ticket_type_day_day', sql`${table.day} between 0 and 1000`),
   ],
 )
 
@@ -298,10 +343,10 @@ export const registration = pgTable(
       table.id,
     ),
     // Pending and active rows: a cancelled Registration stays in the attendee list.
-    uniqueIndex('registration_event_id_person_id_active_unique')
+    index('registration_event_id_person_id_active_idx')
       .on(table.eventId, table.personId)
       .where(sql`${table.status} in ('pending', 'active')`),
-    uniqueIndex('registration_event_id_attendee_email_active_unique')
+    index('registration_event_id_attendee_email_active_idx')
       .on(table.eventId, table.attendeeEmail)
       .where(sql`${table.status} in ('pending', 'active')`),
     index('registration_attendee_email_unclaimed_idx')
@@ -474,6 +519,11 @@ export const agendaSession = pgTable(
     startsAt: time('starts_at').notNull(),
     endsAt: time('ends_at').notNull(),
     room: text('room').notNull().default(''),
+    /**
+     * How many people it takes, each with a row in `session_place`; null when it is open to
+     * every ticket that covers its day.
+     */
+    places: integer('places'),
     version: integer('version').notNull().default(0),
     ...timestamps,
   },
@@ -489,6 +539,69 @@ export const agendaSession = pgTable(
     ),
     check('agenda_session_day', sql`${table.day} between 0 and 1000`),
     check('agenda_session_ends_at', sql`${table.endsAt} <> ${table.startsAt}`),
+    check('agenda_session_places', sql`${table.places} > 0`),
+  ],
+)
+
+/** The Sessions a Ticket Type whose `session_scope` is `listed` covers. */
+export const ticketTypeSession = pgTable(
+  'ticket_type_session',
+  {
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    ticketTypeId: text('ticket_type_id').notNull(),
+    sessionId: text('session_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ticketTypeId, table.sessionId] }),
+    // Both named: the default names pass Postgres's 63-character limit.
+    foreignKey({
+      name: 'ticket_type_session_org_id_event_id_ticket_type_id_fk',
+      columns: [table.organizationId, table.eventId, table.ticketTypeId],
+      foreignColumns: [ticketType.organizationId, ticketType.eventId, ticketType.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'ticket_type_session_org_id_event_id_session_id_fk',
+      columns: [table.organizationId, table.eventId, table.sessionId],
+      foreignColumns: [agendaSession.organizationId, agendaSession.eventId, agendaSession.id],
+    }).onDelete('cascade'),
+    index('ticket_type_session_session_id_idx').on(table.sessionId),
+  ],
+)
+
+/**
+ * A Registration's place in a Session, taken only while the Registration is pending or active:
+ * count through it, under the Event's lock. A cancelled one keeps its rows.
+ */
+export const sessionPlace = pgTable(
+  'session_place',
+  {
+    organizationId: text('org_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    registrationId: text('registration_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    /** Its Check-in at the Session, apart from the Registration's at the entrance. */
+    checkedInAt: timestamp('checked_in_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.registrationId, table.sessionId] }),
+    // Both named: the default names pass Postgres's 63-character limit.
+    foreignKey({
+      name: 'session_place_org_id_event_id_registration_id_fk',
+      columns: [table.organizationId, table.eventId, table.registrationId],
+      foreignColumns: [registration.organizationId, registration.eventId, registration.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'session_place_org_id_event_id_session_id_fk',
+      columns: [table.organizationId, table.eventId, table.sessionId],
+      foreignColumns: [agendaSession.organizationId, agendaSession.eventId, agendaSession.id],
+    }).onDelete('cascade'),
+    index('session_place_session_id_idx').on(table.sessionId),
   ],
 )
 

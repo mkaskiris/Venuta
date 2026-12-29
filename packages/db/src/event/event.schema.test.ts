@@ -293,30 +293,11 @@ describe('a Registration', () => {
     await insertRegistration({})
   })
 
-  it.each([
-    'pending',
-    'active',
-  ])('reserves the attendee email while %s, even before claim', async (status) => {
-    const attendee = { attendee_name: 'Bob', attendee_email: `${status}@example.com` }
-    await insertRegistration({ ...attendee, status: 'cancelled' })
-    await insertRegistration({ ...attendee, status })
-
-    await expect(insertRegistration(attendee)).rejects.toMatchObject({ code: '23505' })
-  })
-
-  it('may be pending, which counts as the Person’s one place at the Event', async () => {
+  it('of one Person and Attendee email may be live several times at one Event', async () => {
     const ada = { person_id: 'ada', attendee_name: 'Ada', attendee_email: 'ada@example.com' }
-    await insertRegistration({
-      ...ada,
-      status: 'pending',
-      price_cents: 12100,
-      vat_rate_bp: 2100,
-      vat_amount_cents: 2100,
-    })
-
-    await expect(
-      insertRegistration({ ...ada, attendee_email: 'other@example.com' }),
-    ).rejects.toMatchObject({ code: '23505' })
+    await insertRegistration({ ...ada, status: 'pending' })
+    await insertRegistration({ ...ada, status: 'active' })
+    await insertRegistration({ ...ada, status: 'active' })
   })
 })
 
@@ -1295,5 +1276,277 @@ describe('Promo codes', () => {
     } finally {
       await db.$client.end()
     }
+  })
+})
+
+const admissionTables = {
+  columns: [
+    'agenda_session places integer null',
+    'session_place checked_in_at timestamp with time zone null',
+    'session_place created_at timestamp with time zone not null default now()',
+    'session_place event_id text not null',
+    'session_place org_id text not null',
+    'session_place registration_id text not null',
+    'session_place session_id text not null',
+    'session_place updated_at timestamp with time zone not null default now()',
+    "ticket_type admits text not null default 'event'::text",
+    'ticket_type sales_end_at timestamp with time zone null',
+    'ticket_type sales_start_at timestamp with time zone null',
+    'ticket_type session_count integer null',
+    "ticket_type session_scope text not null default 'any'::text",
+    'ticket_type_day day integer not null',
+    'ticket_type_day event_id text not null',
+    'ticket_type_day org_id text not null',
+    'ticket_type_day ticket_type_id text not null',
+    'ticket_type_session event_id text not null',
+    'ticket_type_session org_id text not null',
+    'ticket_type_session session_id text not null',
+    'ticket_type_session ticket_type_id text not null',
+  ],
+  constraints: [
+    'session_place FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'session_place FOREIGN KEY (org_id, event_id, registration_id) REFERENCES registration(org_id, event_id, id) ON DELETE CASCADE',
+    'session_place FOREIGN KEY (org_id, event_id, session_id) REFERENCES agenda_session(org_id, event_id, id) ON DELETE CASCADE',
+    'session_place PRIMARY KEY (registration_id, session_id)',
+    'ticket_type_day CHECK (((day >= 0) AND (day <= 1000)))',
+    'ticket_type_day FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'ticket_type_day FOREIGN KEY (org_id, event_id, ticket_type_id) REFERENCES ticket_type(org_id, event_id, id) ON DELETE CASCADE',
+    'ticket_type_day PRIMARY KEY (ticket_type_id, day)',
+    'ticket_type_session FOREIGN KEY (org_id) REFERENCES organization(id) ON DELETE CASCADE',
+    'ticket_type_session FOREIGN KEY (org_id, event_id, session_id) REFERENCES agenda_session(org_id, event_id, id) ON DELETE CASCADE',
+    'ticket_type_session FOREIGN KEY (org_id, event_id, ticket_type_id) REFERENCES ticket_type(org_id, event_id, id) ON DELETE CASCADE',
+    'ticket_type_session PRIMARY KEY (ticket_type_id, session_id)',
+  ],
+  indexes: [
+    "registration USING btree (event_id, attendee_email) WHERE (status = ANY (ARRAY['pending'::text, 'active'::text]))",
+    "registration USING btree (event_id, person_id) WHERE (status = ANY (ARRAY['pending'::text, 'active'::text]))",
+    'session_place USING btree (session_id)',
+    'ticket_type_session USING btree (session_id)',
+  ],
+}
+
+describe('What a ticket admits to', () => {
+  it('gets exactly its tables on a database that already sold tickets, which stay for the whole Event', async () => {
+    const upgrade = await createEmptyTestDatabase()
+    const db = createDb(upgrade.url)
+    try {
+      const admissionMigration = 30
+      await applyMigrations(db, 0, admissionMigration)
+      await db.$client.query(eventFixture)
+      await db.$client.query(`
+        insert into registration (id, org_id, event_id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
+          values ('old', 'org', 'event', 'tt', 'order', 0, 0, 0);
+        insert into agenda_session (id, org_id, event_id, title, day, starts_at, ends_at)
+          values ('keynote', 'org', 'event', 'Keynote', 1, '10:00', '11:00');
+      `)
+      await applyMigrations(db, admissionMigration, admissionMigration + 1)
+
+      expect(
+        await describeTables(
+          db,
+          ['ticket_type_day', 'ticket_type_session', 'session_place'],
+          [
+            'admits',
+            'session_count',
+            'session_scope',
+            'sales_start_at',
+            'sales_end_at',
+            'places',
+            'registration_event_id_person_id_active_idx',
+            'registration_event_id_attendee_email_active_idx',
+          ],
+        ),
+      ).toEqual(admissionTables)
+      const { rows } = await db.$client.query(`
+        select r.id, admits, session_count, session_scope, sales_start_at, sales_end_at, places
+          from registration r join ticket_type t on t.id = r.ticket_type_id
+          join agenda_session s on s.event_id = r.event_id
+      `)
+      expect(rows).toEqual([
+        {
+          id: 'old',
+          admits: 'event',
+          session_count: null,
+          session_scope: 'any',
+          sales_start_at: null,
+          sales_end_at: null,
+          places: null,
+        },
+      ])
+    } finally {
+      await db.$client.end()
+      await upgrade.drop()
+    }
+  })
+
+  interface Sale {
+    admits?: string
+    count?: number
+    scope?: string
+    start?: string
+    end?: string
+  }
+
+  const setSale = ({ admits = 'event', count, scope = 'any', start, end }: Sale) =>
+    pool.query(
+      `update ticket_type set admits = $1, session_count = $2, session_scope = $3,
+        sales_start_at = $4, sales_end_at = $5 where org_id = 'org' and id = 'admits-tt'`,
+      [admits, count ?? null, scope, start ?? null, end ?? null],
+    )
+
+  /** An Event with a Ticket Type, a ticket `<id>-ticket` and a Session `<id>-session`. */
+  async function insertEventWithSession(id: string, org = 'org') {
+    await insertEvent(id, org)
+    await pool.query(
+      `insert into registration
+        (org_id, event_id, id, ticket_type_id, order_id, price_cents, vat_rate_bp, vat_amount_cents)
+        values ($1, $2, $3, $4, $5, 0, 0, 0)`,
+      [org, id, `${id}-ticket`, `${id}-tt`, `${id}-order`],
+    )
+    await pool.query(
+      `insert into agenda_session (org_id, event_id, id, title, day, starts_at, ends_at, places)
+        values ($1, $2, $3, 'Workshop', 1, '10:00', '11:00', 24)`,
+      [org, id, `${id}-session`],
+    )
+  }
+
+  const addDay = (org: string, event: string, ticketType: string, day = 1) =>
+    pool.query(
+      `insert into ticket_type_day (org_id, event_id, ticket_type_id, day) values ($1, $2, $3, $4)`,
+      [org, event, ticketType, day],
+    )
+  const listSession = (org: string, event: string, ticketType: string, session: string) =>
+    pool.query(
+      `insert into ticket_type_session (org_id, event_id, ticket_type_id, session_id)
+        values ($1, $2, $3, $4)`,
+      [org, event, ticketType, session],
+    )
+  const givePlace = (org: string, event: string, ticket: string, session: string) =>
+    pool.query(
+      `insert into session_place (org_id, event_id, registration_id, session_id)
+        values ($1, $2, $3, $4)`,
+      [org, event, ticket, session],
+    )
+
+  /** Which of the Event's days, listed Sessions and places are left. */
+  async function admissionOf(event: string) {
+    const { rows } = await pool.query<{ row: string }>(
+      `select 'day' as row from ticket_type_day where event_id = $1
+        union all select 'listed' from ticket_type_session where event_id = $1
+        union all select 'place' from session_place where event_id = $1`,
+      [event],
+    )
+    return rows.map(({ row }) => row).sort()
+  }
+
+  beforeAll(async () => {
+    await insertEventWithSession('admits')
+    await insertEventWithSession('admits-sibling')
+    await insertEventWithSession('admits-foreign', 'admits-rival')
+  })
+
+  it.each<[string, Sale, string]>([
+    ['an unknown kind', { admits: 'weekend' }, 'admits'],
+    ['an unknown scope', { scope: 'some' }, 'session_scope'],
+    ['a number of Sessions for the whole Event', { count: 3 }, 'session_count'],
+    ['a number of Sessions for days', { admits: 'days', count: 3 }, 'session_count'],
+    ['Sessions without their number', { admits: 'sessions' }, 'session_count'],
+    ['0 Sessions', { admits: 'sessions', count: 0 }, 'session_count'],
+    ['21 Sessions', { admits: 'sessions', count: 21 }, 'session_count'],
+    [
+      'an end of sales at their start',
+      { start: '2026-06-01T10:00Z', end: '2026-06-01T10:00Z' },
+      'sales_end_after_start',
+    ],
+    [
+      'an end of sales before their start',
+      { start: '2026-06-01T10:00Z', end: '2026-06-01T09:00Z' },
+      'sales_end_after_start',
+    ],
+  ])('refuses %s', async (_case, sale, constraint) => {
+    await expect(setSale(sale)).rejects.toMatchObject({
+      code: '23514',
+      constraint: `ticket_type_${constraint}`,
+    })
+  })
+
+  it.each<[string, Sale]>([
+    ['days', { admits: 'days' }],
+    ['1 Session', { admits: 'sessions', count: 1 }],
+    ['20 listed Sessions', { admits: 'sessions', count: 20, scope: 'listed' }],
+    ['only a start of sales', { start: '2026-06-01T10:00Z' }],
+    ['only an end of sales', { end: '2026-06-01T10:00Z' }],
+    ['a sale period', { start: '2026-06-01T10:00Z', end: '2026-06-01T10:01Z' }],
+  ])('allows %s', async (_case, sale) => {
+    await expect(setSale(sale)).resolves.toMatchObject({ rowCount: 1 })
+  })
+
+  it.each([0, -1])('refuses a Session with %i places', async (places) => {
+    await expect(
+      pool.query(
+        `update agenda_session set places = $1 where org_id = 'org' and id = 'admits-session'`,
+        [places],
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'agenda_session_places' })
+  })
+
+  it.each([-1, 1001])('refuses day %i', async (day) => {
+    await expect(addDay('org', 'admits', 'admits-tt', day)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'ticket_type_day_day',
+    })
+  })
+
+  it.each([
+    ['another Event', 'admits-sibling'],
+    ['another Org', 'admits-foreign'],
+  ])('refuses to join rows of %s', async (_case, other) => {
+    const refused = (constraint: string) => ({ code: '23503', constraint })
+    await expect(addDay('org', 'admits', `${other}-tt`)).rejects.toMatchObject(
+      refused('ticket_type_day_org_id_event_id_ticket_type_id_fk'),
+    )
+    await expect(
+      listSession('org', 'admits', `${other}-tt`, 'admits-session'),
+    ).rejects.toMatchObject(refused('ticket_type_session_org_id_event_id_ticket_type_id_fk'))
+    await expect(
+      listSession('org', 'admits', 'admits-tt', `${other}-session`),
+    ).rejects.toMatchObject(refused('ticket_type_session_org_id_event_id_session_id_fk'))
+    await expect(
+      givePlace('org', 'admits', `${other}-ticket`, 'admits-session'),
+    ).rejects.toMatchObject(refused('session_place_org_id_event_id_registration_id_fk'))
+    await expect(
+      givePlace('org', 'admits', 'admits-ticket', `${other}-session`),
+    ).rejects.toMatchObject(refused('session_place_org_id_event_id_session_id_fk'))
+  })
+
+  it('refuses rows filed under another Org than their Event’s', async () => {
+    const refused = { code: '23503' }
+    await expect(addDay('admits-rival', 'admits', 'admits-tt')).rejects.toMatchObject(refused)
+    await expect(
+      listSession('admits-rival', 'admits', 'admits-tt', 'admits-session'),
+    ).rejects.toMatchObject(refused)
+    await expect(
+      givePlace('admits-rival', 'admits', 'admits-ticket', 'admits-session'),
+    ).rejects.toMatchObject(refused)
+  })
+
+  it.each([
+    ['Session', 'agenda_session', '-session', ['day']],
+    ['ticket', 'registration', '-ticket', ['day', 'listed']],
+    ['Ticket Type', 'ticket_type', '-tt', []],
+    ['Event', 'event', '', []],
+    ['Org', 'organization', '-org', []],
+  ])('goes with the %s it belongs to', async (_case, table, suffix, left) => {
+    const event = `admits-gone-${table}`
+    const org = `${event}-org`
+    await insertEventWithSession(event, org)
+    await addDay(org, event, `${event}-tt`)
+    await listSession(org, event, `${event}-tt`, `${event}-session`)
+    await givePlace(org, event, `${event}-ticket`, `${event}-session`)
+    expect(await admissionOf(event)).toEqual(['day', 'listed', 'place'])
+
+    await pool.query(`delete from ${table} where id = $1`, [`${event}${suffix}`])
+
+    expect(await admissionOf(event)).toEqual(left)
   })
 })

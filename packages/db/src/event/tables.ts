@@ -12,5 +12,8 @@ export {
   registrationQuestion,
   registrationQuestionChoice,
   sessionPerformer,
+  sessionPlace,
   ticketType,
+  ticketTypeDay,
+  ticketTypeSession,
 } from './event.schema.ts'
