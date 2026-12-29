@@ -720,7 +720,6 @@ test('a Person adds a ticket from My tickets, and cancelling one of their own le
   const { id: questionId } = await addPresetQuestion(owner, org, slug, 'job_title')
   await publishEvent(owner, org, slug)
   await register(person, slug, 1, [{ questionId, text: 'Engineer' }])
-  await checkIn(person.email)
   const shot = screenshots(page)
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
   const own = page
@@ -728,6 +727,10 @@ test('a Person adds a ticket from My tickets, and cancelling one of their own le
     .getByRole('listitem')
     .filter({ hasText: 'Your ticket' })
   await expect(own).toHaveCount(1)
+  await own.getByRole('button', { name: /^Edit/ }).click()
+  await expect(own.getByLabel('Job title')).toHaveValue('Engineer')
+  await own.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await checkIn(person.email)
   const add = page.getByRole('link', { name: 'Add tickets' })
   await expect(add).toBeVisible()
   await shot('add-tickets')

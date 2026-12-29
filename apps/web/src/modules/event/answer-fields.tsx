@@ -10,7 +10,7 @@ export type AskedQuestion = Awaited<
 >['event']['questions'][number]
 
 /** What is typed and picked so far for a question; the organizer may change which of them it takes. */
-type AnswerDraft = { text: string; choiceIds: string[] }
+export type AnswerDraft = { text: string; choiceIds: string[] }
 
 /** A ticket's drafts by question id. One for a question since removed stays, and is never sent. */
 export type AnswerDrafts = Record<string, AnswerDraft>

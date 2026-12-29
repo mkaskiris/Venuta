@@ -672,7 +672,7 @@ const ticketFields = {
   checkedIn,
 } as const
 
-const claimedBy = (personId: string): SQL<boolean> =>
+export const claimedBy = (personId: string): SQL<boolean> =>
   sql<boolean>`coalesce(${registration.personId} = ${personId}, false)`
 
 /**

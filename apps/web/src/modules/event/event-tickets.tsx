@@ -393,7 +393,7 @@ function DetailsForm({
           pending={save.isPending}
           fieldId={fieldId}
           onChange={setAttendee}
-          onAnswer={(answered) => setDrafts({ ...drafts, ...answered })}
+          onAnswer={(questionId, draft) => setDrafts({ ...drafts, [questionId]: draft })}
         />
         {attendee ? (
           <p className="text-muted-foreground sm:col-span-2">{m.registration_ticket_edit_hint()}</p>

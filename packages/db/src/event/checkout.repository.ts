@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
+import { claimedBy } from './registration.repository.ts'
 
 function quantities(
   rows: { ticketTypeId: string }[],
@@ -41,7 +42,7 @@ export async function findHeldOf(
     .select({
       orderId: order.id,
       registrationId: registration.id,
-      own: sql<boolean>`coalesce(${registration.personId} = ${personId}, false)`,
+      own: claimedBy(personId),
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
       paymentId: payment.id,

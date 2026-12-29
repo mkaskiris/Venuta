@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TicketAttendee } from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
+import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
@@ -30,7 +30,7 @@ export function hasHistory({ registered, paymentPending, cancelled, hasTickets }
 /** Where the Buyer's own answers are drafted, besides under their ticket's key. */
 const ownDrafts = 'own'
 
-/** Where the Buyer's answers for ticket `key` are drafted once they differ from those. */
+/** Where the Buyer's optional answers for ticket `key` of a named Order are drafted. */
 const ownDraftsOf = (key: string) => `own:${key}`
 
 export type TicketOrder = ReturnType<typeof useTicketOrder>
@@ -117,15 +117,6 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       )
     : []
   const untouched = (!viewer?.registered || asFirst) && seats.every(({ key }) => !details[key])
-  // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
-  // One made required since still does, until some ticket has its own.
-  const ownOptional = Object.fromEntries(
-    event.questions.flatMap(({ id, required }) => {
-      const draft = drafts[ownDrafts]?.[id]
-      const follows = !required || seats.every(({ key }) => !drafts[key]?.[id])
-      return draft && follows ? [[id, draft]] : []
-    }),
-  )
   // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
   const company = companyOf(event.questions)
   const ownCompany =
@@ -143,6 +134,17 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   })
   // The Buyer can have several here. Only the first takes the answers that follow them.
   const ownKey = attended.find(({ own }) => own)?.key
+  // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
+  // One made required since still does, until some ticket has its own. One that a ticket still
+  // theirs has stays there.
+  const ownOptional = Object.fromEntries(
+    event.questions.flatMap(({ id, required }) => {
+      const draft = drafts[ownDrafts]?.[id]
+      const follows = !required || seats.every(({ key }) => !drafts[key]?.[id])
+      const kept = attended.some(({ key, own }) => own && drafts[ownDraftsOf(key)]?.[id])
+      return draft && follows && !kept ? [[id, draft]] : []
+    }),
+  )
   const tickets = attended.map((seat) => {
     const { own } = seat
     const followed = seat.key === ownKey
@@ -152,8 +154,9 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       questions: event.questions.filter(({ required }) => own || required || event.detailsClosed),
       drafts: {
         ...(own && !(followed && hasOwnCompany) ? ownCompany : null),
+        ...(followed && seat.attendee ? ownOptional : null),
         ...drafts[seat.key],
-        ...(followed ? ownOptional : null),
+        ...(followed && !seat.attendee ? ownOptional : null),
         ...(own ? drafts[ownDraftsOf(seat.key)] : null),
       },
     }
@@ -356,25 +359,21 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       keepAttendees({ [key]: attendee })
       settleRefusal()
     },
-    answer(key: string, answered: AnswerDrafts) {
+    answer(key: string, id: string, draft: AnswerDraft) {
       const own = tickets.some((ticket) => ticket.key === key && ticket.own)
-      const isRequired = (id: string) =>
-        event.questions.some((question) => question.id === id && question.required)
-      // The Buyer's own optional answers leave with them, so they are never sent for someone else.
-      const [ofTicket, ofBuyer] = own
-        ? [
-            Object.fromEntries(Object.entries(answered).filter(([id]) => isRequired(id))),
-            Object.fromEntries(Object.entries(answered).filter(([id]) => !isRequired(id))),
-          ]
-        : [answered, {}]
+      const required = event.questions.some((question) => question.id === id && question.required)
       const apart = ownDraftsOf(key)
-      const follows = key === ownKey && !Object.keys(answered).some((id) => drafts[apart]?.[id])
+      // The Buyer's own optional answers leave with them, so they are never sent for someone else.
+      const slots = [
+        ...(!own || required ? [key] : []),
+        ...(key === ownKey ? [ownDrafts] : []),
+        // An answer there is the one shown, so later ones go there too. Unnamed, only one ticket is
+        // ever theirs, and the shared drafts do.
+        ...(event.namedTickets && ((own && !required) || drafts[apart]?.[id]) ? [apart] : []),
+      ]
       setDrafts((all) => ({
         ...all,
-        [key]: { ...all[key], ...ofTicket },
-        ...(follows
-          ? { [ownDrafts]: { ...all[ownDrafts], ...answered } }
-          : { [apart]: { ...all[apart], ...ofBuyer } }),
+        ...Object.fromEntries(slots.map((slot) => [slot, { ...all[slot], [id]: draft }])),
       }))
       settleRefusal()
     },
