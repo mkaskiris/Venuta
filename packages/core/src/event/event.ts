@@ -30,6 +30,7 @@ import { canTakePayments } from './payment-account.ts'
 import { discountedPrice } from './promo-code-rules.ts'
 import { findShownPromoCode, offersPromoCode } from './promo-code-sale.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
+import { eventSales, saleState, type TicketSales } from './ticket-sales.ts'
 import { newEventTicketType } from './ticket-type-input.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
@@ -441,6 +442,15 @@ async function toPublicPage(
 ) {
   const { venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
   const org = await orgOfEvent(db, organizationId)
+  const now = new Date()
+  const offered = ticketTypes.map(({ salesStartAt, salesEndAt, ...ticket }) => {
+    const limit = quantityLimit(ticket)
+    const hasRoom = limit > 0
+    const period = saleState({ salesStartAt, salesEndAt }, row, now)
+    const sales: TicketSales =
+      period.state === 'on_sale' && !hasRoom ? { state: 'sold_out' } : period
+    return { ticket, limit, hasRoom, sales }
+  })
   // The schema's CHECK guarantees a venue or a join link; no venue means online.
   const location =
     venueName === null
@@ -456,21 +466,23 @@ async function toPublicPage(
     sessions: agenda.sort(byAgendaOrder),
     questions,
     detailsLastDay: detailsLastDay(row),
-    detailsClosed: detailsClosed(row, new Date()),
+    detailsClosed: detailsClosed(row, now),
     /** Null when the page has none. */
     promoCode: promo?.shown ?? null,
     offersPromoCode: promo?.offersPromoCode ?? false,
-    ticketTypes: ticketTypes.map(({ capacity, registeredCount, ...ticket }) => {
-      const limit = quantityLimit({ capacity, registeredCount })
-      const discount = promo?.sale?.covers(ticket.id) ? promo.sale.discount : null
-      return {
-        ...ticket,
-        priceCents: discountedPrice(ticket.priceCents, discount),
-        fullPriceCents: ticket.priceCents,
-        soldOut: limit === 0,
-        maxQuantity: limit,
-      }
-    }),
+    sales: eventSales(offered),
+    ticketTypes: offered.map(
+      ({ ticket: { capacity, registeredCount, ...ticket }, limit, sales }) => {
+        const discount = promo?.sale?.covers(ticket.id) ? promo.sale.discount : null
+        return {
+          ...ticket,
+          priceCents: discountedPrice(ticket.priceCents, discount),
+          fullPriceCents: ticket.priceCents,
+          sales,
+          maxQuantity: limit,
+        }
+      },
+    ),
   }
 }
 

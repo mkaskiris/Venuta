@@ -24,6 +24,7 @@ import {
   type TicketOrder,
 } from '#/modules/event/ticket-order'
 import { TicketPrice } from '#/modules/event/ticket-price'
+import { salesText } from '#/modules/event/ticket-sales'
 import { formatDay } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
@@ -54,12 +55,13 @@ export function BuyTickets({
   const asksPromoCode =
     step === 'tickets' &&
     order.canChoose &&
-    !event.soldOut &&
+    event.sales.state === 'on_sale' &&
     event.offersPromoCode &&
     event.promoCode?.state !== 'working'
   const screen = step === 'signIn' ? order.signIn.screen : step
   const focusedScreen = useRef(screen)
   const refused = order.attendees.refusedTicket !== undefined
+  const notOnSale = salesText(event.sales, event.timeZone)
   const total = priceLabel(order.totalCents, event.currency)
   const sellsPaid = event.ticketTypes.some(({ priceCents }) => priceCents > 0)
   const showsRefundPolicy = viewer?.registered ? viewer.paid : sellsPaid
@@ -82,7 +84,7 @@ export function BuyTickets({
     if (order.registering) {
       return order.paid ? m.registration_buying() : m.registration_registering()
     }
-    if (event.soldOut) return m.registration_sold_out()
+    if (notOnSale) return notOnSale
     if (!count) return m.registration_choose()
     if (!isLast) return m.registration_continue({ total })
     if (order.paid) return m.registration_buy({ total })
@@ -176,7 +178,7 @@ export function BuyTickets({
             </div>
           ) : null}
           {asksPromoCode ? <PromoCodeBox change={promoCode} pending={pending} /> : null}
-          {order.canChoose && (order.available.length || event.soldOut) ? (
+          {order.canChoose && (order.available.length || notOnSale) ? (
             <>
               <BuyingOptions order={order} event={event} registered={!!viewer?.registered} />
               <div className="grid gap-3 px-6 py-4 max-lg:sticky max-lg:bottom-0 max-lg:z-1 max-lg:border-t max-lg:bg-popover max-lg:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
@@ -216,7 +218,9 @@ function Standing({
 }) {
   if (!viewer || !hasHistory(viewer)) return null
   const { registered, paymentPending, canResumeCheckout, cancelled, hasTickets } = viewer
-  const canOnlyAddFree = event.ticketTypes.some((type) => !type.soldOut && type.priceCents > 0)
+  const canOnlyAddFree = event.ticketTypes.some(
+    (type) => type.sales.state === 'on_sale' && type.priceCents > 0,
+  )
   return (
     <div className="space-y-3 px-6 pb-4 text-sm">
       {hasTickets ? <TicketsLink slug={event.slug} registered={registered} /> : null}
@@ -347,14 +351,13 @@ function TicketTypeList({
               key={ticketType.id}
               ticketType={ticketType}
               currency={event.currency}
+              timeZone={event.timeZone}
               group={group}
               chosen={ticketType === stack.chosen}
               inOrder={!!quantity}
               onChoose={() => stack.choose(ticketType.id)}
             >
-              {ticketType.soldOut ? (
-                <p className="font-semibold text-muted-foreground">{m.registration_sold_out()}</p>
-              ) : quantity === undefined ? null : (
+              {quantity === undefined ? null : (
                 <QuantityStepper
                   name={ticketType.name}
                   value={quantity}
@@ -376,6 +379,7 @@ function TicketTypeList({
 function TicketTypeRow({
   ticketType,
   currency,
+  timeZone,
   group,
   chosen,
   inOrder,
@@ -384,21 +388,23 @@ function TicketTypeRow({
 }: {
   ticketType: PublishedEventPage['event']['ticketTypes'][number]
   currency: Currency
+  timeZone: string
   group: string
   chosen: boolean
   inOrder: boolean
   onChoose: () => void
   children: ReactNode
 }) {
-  const { name, description, look, soldOut } = ticketType
+  const { name, description, look, sales } = ticketType
+  const notOnSale = salesText(sales, timeZone)
   return (
     <li
       className={`relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-6 py-3.5 text-sm has-[[type=radio]:focus-visible]:outline-2 has-[[type=radio]:focus-visible]:-outline-offset-2 has-[[type=radio]:focus-visible]:outline-ring ${inOrder ? 'bg-primary/12' : ''}`}
     >
-      <TicketSwatch look={look} soldOut={soldOut} />
+      <TicketSwatch look={look} faded={notOnSale !== null} />
       <div className="min-w-0 wrap-anywhere">
         <label
-          className={`cursor-pointer text-[15px] font-semibold after:absolute after:inset-0 ${soldOut ? 'text-muted-foreground' : ''}`}
+          className={`cursor-pointer text-[15px] font-semibold after:absolute after:inset-0 ${notOnSale ? 'text-muted-foreground' : ''}`}
         >
           <input
             type="radio"
@@ -414,14 +420,18 @@ function TicketTypeRow({
         {description ? (
           <p className="whitespace-pre-line text-muted-foreground">{description}</p>
         ) : null}
+        {sales.state === 'scheduled' ? <p className="font-semibold">{notOnSale}</p> : null}
       </div>
       <p
-        className={`text-right text-lg font-bold tracking-[-0.02em] ${soldOut ? 'text-muted-foreground' : ''}`}
+        className={`text-right text-lg last:col-span-2 font-bold tracking-[-0.02em] ${notOnSale ? 'text-muted-foreground' : ''}`}
       >
         <TicketPrice ticketType={ticketType} currency={currency} stacked />
       </p>
       {/* Above the label, which covers the row. */}
       {children ? <div className="relative">{children}</div> : null}
+      {notOnSale && sales.state !== 'scheduled' ? (
+        <p className="font-semibold text-muted-foreground">{notOnSale}</p>
+      ) : null}
     </li>
   )
 }

@@ -370,7 +370,15 @@ type RegisterState = {
   existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
   types: Pick<
     typeof ticketType.$inferSelect,
-    'id' | 'name' | 'look' | 'priceCents' | 'vatRateBp' | 'capacity' | 'registeredCount'
+    | 'id'
+    | 'name'
+    | 'look'
+    | 'priceCents'
+    | 'vatRateBp'
+    | 'capacity'
+    | 'registeredCount'
+    | 'salesStartAt'
+    | 'salesEndAt'
   >[]
 }
 
@@ -410,6 +418,8 @@ export async function findRegisterState(
       vatRateBp: ticketType.vatRateBp,
       capacity: ticketType.capacity,
       registeredCount: ticketType.registeredCount,
+      salesStartAt: ticketType.salesStartAt,
+      salesEndAt: ticketType.salesEndAt,
     })
     .from(ticketType)
     .where(and(underEvent(of, ticketType), inArray(ticketType.id, ticketTypeIds)))

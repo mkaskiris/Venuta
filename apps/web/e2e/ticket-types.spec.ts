@@ -5,6 +5,7 @@ import {
   type ApiPerson,
   addMember,
   addTicketType,
+  alwaysOnSale,
   cancelEvent,
   connectStripe,
   createEvent,
@@ -176,7 +177,14 @@ test('editing a Ticket Type keeps what is typed when it is changed, then deleted
     ...event,
     ticketTypeId,
     version: 0,
-    ticketType: { name: 'VIP', description: 'Lounge', priceCents: 0, vatRateBp: 0, capacity: 50 },
+    ticketType: {
+      ...alwaysOnSale,
+      name: 'VIP',
+      description: 'Lounge',
+      priceCents: 0,
+      vatRateBp: 0,
+      capacity: 50,
+    },
   })
   await refocus(page, 'event/ticketTypes')
   await expect(page.getByText('0 of 50 taken')).toBeAttached()

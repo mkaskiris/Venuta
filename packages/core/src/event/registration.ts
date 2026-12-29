@@ -4,6 +4,7 @@ import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as questions from '@venuta/db/event/question.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
+import { listOfPublished } from '@venuta/db/event/ticket-type.repository'
 import { z } from 'zod'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, type Org, orgNamesOf } from '../organization/index.ts'
@@ -54,6 +55,7 @@ import {
 } from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
 import type { TicketLook } from './ticket-look.ts'
+import { type SalesIssue, salesIssue } from './ticket-sales.ts'
 import { vatAmountCents } from './vat.ts'
 
 export async function claimTickets(db: Db, personId: string, verifiedEmail: string) {
@@ -106,7 +108,8 @@ export function registerForEvent(
 /**
  * Expire the old Checkout outside the Event lock, then reserve the same tickets
  * with the terms previously accepted and the promo code they were held with. The Buyer chooses whether to invoice again.
- * Refused first when the Event is closed, so a Checkout open when it ends stays payable.
+ * Refused first when the Event is closed or a ticket isn't on sale, so an open Checkout stays payable
+ * and keeps its places.
  */
 export async function startCheckoutAgain(
   db: Db,
@@ -117,12 +120,17 @@ export async function startCheckoutAgain(
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
   const event = await events.findPublishedByShortCode(db, shortCode)
-  if (event && closedToRegistration(event, new Date())) return fail('REGISTRATION_CLOSED')
+  const now = new Date()
+  if (event && closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
   const held = await checkouts.findHeldOf(db, shortCode, buyer.id)
   if (!held) return undefined
   if ((await findRegistration(db, shortCode, buyer.id)).registered)
     return fail('ALREADY_REGISTERED')
-  // Before the open Checkout is given up, so the Buyer keeps their places.
+  // All before the open Checkout is given up, so the Buyer keeps their places.
+  const heldIds = held.tickets.map(({ ticketTypeId }) => ticketTypeId)
+  const types = (await listOfPublished(db, shortCode)).filter(({ id }) => heldIds.includes(id))
+  const notOnSale = event && salesIssue(types, event, now)
+  if (notOnSale) return notOnSale
   const guests = emailsOn(held.tickets).filter((email) => email !== buyer.email.toLowerCase())
   const refused = await findGuestAtLimit(db, guests)
   if (refused) return guestEmailIssue(held.tickets, refused)
@@ -183,6 +191,7 @@ type Registered =
   | PromoCodeIssue
   | AttendeeIssue
   | AnswerIssue
+  | SalesIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
 
 /**
@@ -238,6 +247,9 @@ async function register(
         return fail('EVENT_CONFLICT')
     } else if (existing.length) return fail('ALREADY_REGISTERED')
     if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
+    // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
+    const notOnSale = releasing ? undefined : salesIssue(types, event, now)
+    if (notOnSale) return notOnSale
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
     // Ascending, which is how an Order's tickets are listed and numbered.
     const ids = Array.from({ length: total }, () => crypto.randomUUID()).sort()

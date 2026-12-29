@@ -6,7 +6,14 @@ import { describe, expect, it } from 'vitest'
 import { event } from '#/modules/event/event.router'
 import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, onOwnConnection, ownedOrg, refusals, testBaseUrl } from '#/testing/auth'
-import { cancelEvent, moveEvent, orgWithPublishedEvent, past, versionOf } from '#/testing/event'
+import {
+  alwaysOnSale,
+  cancelEvent,
+  moveEvent,
+  orgWithPublishedEvent,
+  past,
+  versionOf,
+} from '#/testing/event'
 import { connectStripe } from '#/testing/organization'
 import { paymentAccount } from './payment-account.router'
 
@@ -280,7 +287,13 @@ describe('paymentAccount.disconnect', () => {
       {
         orgSlug: org.slug,
         code: org.code,
-        ticketType: { name: 'VIP', priceCents: 5000, vatRateBp: 2100, capacity: null },
+        ticketType: {
+          name: 'VIP',
+          priceCents: 5000,
+          vatRateBp: 2100,
+          capacity: null,
+          ...alwaysOnSale,
+        },
       },
       { context: org.owner },
     )

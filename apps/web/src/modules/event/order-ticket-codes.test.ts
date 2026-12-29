@@ -16,6 +16,7 @@ import {
 } from '#/testing/auth'
 import {
   addFreeTicketType,
+  alwaysOnSale,
   buy,
   cancelTicket,
   closeDetails,
@@ -449,7 +450,7 @@ describe('ticket codes in Order emails', () => {
         code: org.code,
         ticketTypeId: vip.id,
         version: vip.version,
-        ticketType: { ...vip, name: 'Zone A' },
+        ticketType: { ...vip, ...alwaysOnSale, name: 'Zone A' },
       },
       { context: org.owner },
     )

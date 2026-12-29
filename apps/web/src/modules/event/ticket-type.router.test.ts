@@ -1,24 +1,27 @@
 import { call } from '@orpc/server'
-import type { TicketTypeInput } from '@venuta/core'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, onOwnConnection, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
 import {
+  alwaysOnSale,
   cancelEvent,
   cancelOwnTicket,
   moveEvent,
   orgWithPublishedEvent,
   past,
   register,
+  setSales,
   ticketTypesOf,
   versionOf,
 } from '#/testing/event'
 import { connectStripe } from '#/testing/organization'
 import { event } from './event.router'
+import type { TicketTypeFormInput } from './ticket-type-input'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
 
-const vip: TicketTypeInput = {
+const vip: TicketTypeFormInput = {
+  ...alwaysOnSale,
   name: 'VIP',
   description: 'Lounge access',
   priceCents: 0,
@@ -30,7 +33,7 @@ function list(context: ORPCContext, org: Org) {
   return call(event.ticketTypes, { orgSlug: org.slug, code: org.code }, { context })
 }
 
-function add(context: ORPCContext, org: Org, ticketType: TicketTypeInput = vip) {
+function add(context: ORPCContext, org: Org, ticketType: TicketTypeFormInput = vip) {
   return call(event.addTicketType, { orgSlug: org.slug, code: org.code, ticketType }, { context })
 }
 
@@ -38,7 +41,7 @@ function update(
   context: ORPCContext,
   org: Org,
   ticket: { id: string; version: number },
-  ticketType: TicketTypeInput,
+  ticketType: TicketTypeFormInput,
 ) {
   return call(
     event.updateTicketType,
@@ -82,6 +85,9 @@ describe('event.ticketTypes', () => {
         capacity: null,
         registeredCount: 0,
         look: 'aurora',
+        salesStartAt: null,
+        salesEndAt: null,
+        sales: { state: 'on_sale' },
         version: 0,
       },
       added,
@@ -105,7 +111,14 @@ describe('event.addTicketType', () => {
 
     expect(added).toEqual({
       id: expect.any(String),
-      ...vip,
+      name: 'VIP',
+      description: 'Lounge access',
+      priceCents: 0,
+      vatRateBp: 2100,
+      capacity: 20,
+      salesStartAt: null,
+      salesEndAt: null,
+      sales: { state: 'on_sale' },
       registeredCount: 0,
       look: 'gold',
       version: 0,
@@ -223,6 +236,7 @@ describe('event.updateTicketType', () => {
     await connectStripe(org)
 
     const updated = await update(org.owner, org, added, {
+      ...alwaysOnSale,
       name: 'VIP lounge',
       description: '',
       priceCents: 5000,
@@ -239,9 +253,59 @@ describe('event.updateTicketType', () => {
       capacity: null,
       registeredCount: 0,
       look: 'gold',
+      salesStartAt: null,
+      salesEndAt: null,
+      sales: { state: 'on_sale' },
       version: 1,
     })
     expect((await list(org.owner, org))[1]).toEqual(updated)
+  })
+
+  it('sets, changes and clears when it is on sale, in the Event’s time zone, also once sold', async () => {
+    const org = await orgWithPublishedEvent()
+    const [general] = await list(org.owner, org)
+    if (!general) throw new Error('No Ticket Type')
+    await register(await signedInPerson('Ada'), org.code)
+    const stored = async () => (await list(org.owner, org))[0]
+    const input = { ...general, ...alwaysOnSale }
+
+    const set = await update(org.owner, org, general, {
+      ...input,
+      salesStartAt: '2099-03-05T10:00',
+      salesEndAt: '2099-04-01T00:00',
+    })
+    // Athens is at UTC+2 on 5 March and at UTC+3 on 1 April.
+    const salesStartAt = new Date('2099-03-05T08:00:00Z')
+    expect(set).toMatchObject({
+      salesStartAt,
+      salesEndAt: new Date('2099-03-31T21:00:00Z'),
+      sales: { state: 'scheduled', startsAt: salesStartAt },
+    })
+    expect(await stored()).toEqual(set)
+
+    const changed = await update(org.owner, org, set, { ...input, salesEndAt: '2026-01-01T00:00' })
+    expect(changed).toMatchObject({ salesStartAt: null, sales: { state: 'ended' } })
+    expect(await stored()).toEqual(changed)
+
+    const cleared = await update(org.owner, org, changed, input)
+    expect(cleared).toMatchObject({ salesEndAt: null, sales: { state: 'on_sale' } })
+    expect(await stored()).toEqual(cleared)
+  })
+
+  it('shows staff when it is on sale, and refuses their change', async () => {
+    const org = await orgWithPublishedEvent()
+    const salesEndAt = new Date('2099-03-01T00:00:00Z')
+    await setSales(org.owner, org.ticketTypeId, { salesEndAt })
+    const staff = await contextOf('staff', org)
+
+    const [seen] = await list(staff, org)
+
+    expect(seen).toMatchObject({ salesEndAt, sales: { state: 'on_sale' } })
+    if (!seen) throw new Error('No Ticket Type')
+    await expect(update(staff, org, seen, { ...vip, name: seen.name })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+    expect((await list(staff, org))[0]).toEqual(seen)
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: refused with %s', async (caller, refusal) => {
@@ -279,7 +343,7 @@ describe('event.updateTicketType', () => {
     const [general] = await list(org.owner, org)
     if (!general) throw new Error('No Ticket Type')
 
-    await update(org.owner, org, general, { ...general, look: vipTicket.look })
+    await update(org.owner, org, general, { ...general, ...alwaysOnSale, look: vipTicket.look })
 
     const page = await call(event.getPublished, { code: org.code }, { context: attendee })
     expect(page.event.ticketTypes.map(({ look }) => look)).toEqual(['gold', 'gold'])
@@ -293,7 +357,11 @@ describe('event.updateTicketType', () => {
     if (!general) throw new Error('No Ticket Type')
     await register(await signedInPerson('Ada'), org.code)
 
-    const updated = await update(org.owner, org, general, { ...general, name: 'Standard' })
+    const updated = await update(org.owner, org, general, {
+      ...general,
+      ...alwaysOnSale,
+      name: 'Standard',
+    })
 
     expect(updated).toMatchObject({ name: 'Standard', registeredCount: 1 })
   })
@@ -308,7 +376,7 @@ describe('event.updateTicketType', () => {
     const [general] = await list(org.owner, org)
     if (!general) throw new Error('No Ticket Type')
 
-    const updated = update(org.owner, org, general, { ...general, capacity })
+    const updated = update(org.owner, org, general, { ...general, ...alwaysOnSale, capacity })
 
     if (refusal) await expect(updated).rejects.toMatchObject({ code: refusal, defined: true })
     else await expect(updated).resolves.toMatchObject({ capacity })

@@ -6,9 +6,14 @@ import type { Payments } from '../payments/payments.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
 import { nextTicketLook } from './ticket-look.ts'
+import { saleState } from './ticket-sales.ts'
 import type { TicketTypeInput } from './ticket-type-input.ts'
 
-export type TicketType = ticketTypes.TicketTypeRow
+function toTicketType(row: ticketTypes.TicketTypeRow, event: { endsAt: Date }, now: Date) {
+  return { ...row, sales: saleState(row, event, now) }
+}
+
+export type TicketType = ReturnType<typeof toTicketType>
 
 /**
  * The Org's Event with `shortCode`'s Ticket Types, first created first, or
@@ -17,7 +22,8 @@ export type TicketType = ticketTypes.TicketTypeRow
 export async function listTicketTypes(db: Db, orgId: string, shortCode: string) {
   const listed = await ticketTypes.listOfEvent(db, orgId, shortCode)
   // Every Event has a Ticket Type, so none means no such Event.
-  return listed.length ? listed : undefined
+  const now = new Date()
+  return listed.length ? listed.map(({ row, event }) => toTicketType(row, event, now)) : undefined
 }
 
 /**
@@ -40,7 +46,8 @@ export async function addTicketType(
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
     const look = input.look ?? nextTicketLook(await ticketTypes.listLooks(tx, event))
-    return ok(await ticketTypes.insert(tx, event, { ...input, look, id: crypto.randomUUID() }))
+    const added = await ticketTypes.insert(tx, event, { ...input, look, id: crypto.randomUUID() })
+    return ok(toTicketType(added, event, now))
   })
 }
 
@@ -83,7 +90,7 @@ export async function updateTicketType(
       return fail('CAPACITY_BELOW_REGISTERED')
     }
     const saved = await ticketTypes.update(tx, event, id, version, input)
-    return saved && ok(saved)
+    return saved && ok(toTicketType(saved, event, now))
   })
 }
 

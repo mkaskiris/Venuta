@@ -69,7 +69,6 @@ import {
   statusTargets,
   ticketAnswers,
   ticketAttendee,
-  ticketTypeInput,
   turnPromoCode,
   undoCheckIn,
   updateEvent,
@@ -94,6 +93,8 @@ import {
   sendOrderEmails,
 } from '#/modules/event/send-after-commit'
 import { promoCodeStarts } from '#/modules/event/shown-promo-code'
+import { salesStart } from '#/modules/event/ticket-sales'
+import { ticketTypeFormInput } from '#/modules/event/ticket-type-input'
 import { withPhotoUrl } from '#/modules/identity/photo-url'
 import { logoUrl } from '#/modules/organization/logo-url'
 import { authed, type ORPCContext, orgScopedWith, pub } from '#/orpc/procedures'
@@ -124,6 +125,8 @@ const registeringErrors = {
     'REGISTRATION_CLOSED',
     'EVENT_CONFLICT',
     'SOLD_OUT',
+    'TICKET_SALES_NOT_STARTED',
+    'TICKET_SALES_ENDED',
     'ALREADY_REGISTERED',
     'TICKET_UNCLAIMED',
     'TERMS_NOT_ACCEPTED',
@@ -744,7 +747,7 @@ export const event = {
   }),
 
   /** Adds a Ticket Type to the Org's Event with short code `code`. */
-  addTicketType: orgScopedWith({ code, ticketType: ticketTypeInput })
+  addTicketType: orgScopedWith({ code, ticketType: ticketTypeFormInput })
     .errors(errorsFor('PAYMENTS_NOT_ENABLED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
@@ -760,7 +763,7 @@ export const event = {
     }),
 
   /** Changes the Ticket Type `ticketTypeId` of the Org's Event with short code `code`. */
-  updateTicketType: orgScopedWith({ code, ticketTypeId, version, ticketType: ticketTypeInput })
+  updateTicketType: orgScopedWith({ code, ticketTypeId, version, ticketType: ticketTypeFormInput })
     .errors(
       errorsFor(
         'PAYMENTS_NOT_ENABLED',
@@ -1248,6 +1251,12 @@ async function answerRegistration(
   if (!result) throw new ORPCError('NOT_FOUND')
   if (!result.ok && result.reason === 'SOLD_OUT') {
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
+  }
+  if (!result.ok && result.reason === 'TICKET_SALES_NOT_STARTED') {
+    throw errors.TICKET_SALES_NOT_STARTED({ message: salesStart(result, result.timeZone) })
+  }
+  if (!result.ok && result.reason === 'TICKET_SALES_ENDED') {
+    throw errors.TICKET_SALES_ENDED({ message: m.registration_sales_ended_for(result) })
   }
   if (!result.ok && result.reason === 'PROMO_CODE_USED_UP') {
     const { code, remaining } = result

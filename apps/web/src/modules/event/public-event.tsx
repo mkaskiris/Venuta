@@ -9,6 +9,7 @@ import { PublicPerformers } from '#/modules/event/public-performers'
 import { Ticket } from '#/modules/event/ticket'
 import { TicketBar } from '#/modules/event/ticket-bar'
 import { type PublishedEventPage, useTicketOrder } from '#/modules/event/ticket-order'
+import { salesStamp, salesText } from '#/modules/event/ticket-sales'
 import { TicketSheet, useTicketSheet } from '#/modules/event/ticket-sheet'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
 import { formatInZone, hasPassed, toWallClock } from '#/modules/event/wall-clock'
@@ -34,7 +35,8 @@ export function PublicEvent(props: PublicEventProps) {
 function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
   const { event, viewer } = page
   const { location } = event
-  const onSale = event.ticketTypes.find((type) => !type.soldOut) ?? event.ticketTypes[0]
+  const onSale =
+    event.ticketTypes.find((type) => type.sales.state === 'on_sale') ?? event.ticketTypes[0]
   const stack = useTicketStack(event.ticketTypes, { first: onSale?.id })
   const order = useTicketOrder(page, stack)
   const sheet = useTicketSheet()
@@ -62,7 +64,7 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
           [
             type.name,
             ticketPriceText(type, event.currency),
-            type.soldOut ? m.registration_sold_out() : null,
+            sellsTickets ? salesText(type.sales, event.timeZone) : null,
           ]
             .filter(Boolean)
             .join(', ')
@@ -75,7 +77,7 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
             startsAt={event.startsAt}
             timeZone={event.timeZone}
             bannerUrl={event.bannerUrl}
-            stamp={type.soldOut ? m.registration_sold_out() : null}
+            stamp={sellsTickets ? salesStamp(type.sales, event.timeZone) : null}
             attendeeName={attendee?.ticketTypeId === type.id ? attendee.name : ''}
             quantity={front ? (quantities[type.id] ?? 0) : 0}
           />

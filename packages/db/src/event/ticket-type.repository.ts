@@ -21,6 +21,8 @@ const ticketTypeFields = {
   capacity: ticketType.capacity,
   registeredCount: ticketType.registeredCount,
   look: ticketType.look,
+  salesStartAt: ticketType.salesStartAt,
+  salesEndAt: ticketType.salesEndAt,
   version: ticketType.version,
 } as const
 
@@ -29,10 +31,14 @@ export type TicketTypeRow = RowOf<typeof ticketTypeFields>
 
 const firstCreatedFirst: SQL[] = [asc(ticketType.createdAt), asc(ticketType.id)]
 
-/** The Org's Event with `shortCode`'s Ticket Types, first created first; none when it has no such Event. */
-export function listOfEvent(db: Db, orgId: string, shortCode: string): Promise<TicketTypeRow[]> {
+/** The Org's Event with `shortCode`'s Ticket Types, first created first, each with when the Event ends; none when it has no such Event. */
+export function listOfEvent(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+): Promise<{ row: TicketTypeRow; event: { endsAt: Date } }[]> {
   return db
-    .select(ticketTypeFields)
+    .select({ row: ticketTypeFields, event: { endsAt: event.endsAt } })
     .from(ticketType)
     .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
     .where(and(eq(ticketType.organizationId, orgId), eq(event.shortCode, shortCode)))
@@ -47,6 +53,8 @@ const publishedFields = {
   capacity: ticketType.capacity,
   registeredCount: ticketType.registeredCount,
   look: ticketType.look,
+  salesStartAt: ticketType.salesStartAt,
+  salesEndAt: ticketType.salesEndAt,
 } as const
 
 /** A Ticket Type as the public Event page lists it. */

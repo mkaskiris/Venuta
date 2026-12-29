@@ -81,7 +81,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const promoCode = event.promoCode && workingCodeOf(event.promoCode)
   const canChoose = !viewer?.paymentPending
   const available = event.ticketTypes.filter(
-    (type) => !type.soldOut && (!viewer?.registered || type.priceCents === 0),
+    (type) => type.sales.state === 'on_sale' && (!viewer?.registered || type.priceCents === 0),
   )
   const defaultQuantity = available.length === 1 && !viewer?.registered ? 1 : 0
   // Refetched limits also apply to a selection made before another Buyer took a place.
@@ -168,9 +168,13 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const refusedChoice =
     repriced.length > 0 ||
     promoCodeRefused ||
-    ['SOLD_OUT', 'EVENT_CONFLICT', 'ALREADY_REGISTERED'].some((code) =>
-      isCode(register.error, code),
-    )
+    [
+      'SOLD_OUT',
+      'TICKET_SALES_NOT_STARTED',
+      'TICKET_SALES_ENDED',
+      'EVENT_CONFLICT',
+      'ALREADY_REGISTERED',
+    ].some((code) => isCode(register.error, code))
   // Signing in can show that they already have a ticket or an unfinished payment.
   const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
   const beyondTickets = continued && count > 0 && !refusedChoice && !learnedHistory

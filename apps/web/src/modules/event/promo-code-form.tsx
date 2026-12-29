@@ -47,8 +47,7 @@ import {
   promoCodeFormInput,
 } from '#/modules/event/promo-code-input'
 import { promoCodeLink } from '#/modules/event/promo-code-link'
-import { timeErrors } from '#/modules/event/time-errors'
-import { dateAndTime, toWallClock } from '#/modules/event/wall-clock'
+import { timeErrors, timesOf, wallClocksOf } from '#/modules/event/time-errors'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -193,8 +192,6 @@ type CoveredTicketType = PromoCode['ticketTypes'][number]
 /** The form for `promoCode`, its times as wall-clock times in `timeZone`. */
 function valuesOf(promoCode: PromoCode, timeZone: string): PromoCodeValues {
   const { code, discount, ticketTypes, maxTickets, startsAt, endsAt } = promoCode
-  const [startDate, startTime] = startsAt ? dateAndTime(toWallClock(startsAt, timeZone)) : ['', '']
-  const [endDate, endTime] = endsAt ? dateAndTime(toWallClock(endsAt, timeZone)) : ['', '']
   return {
     code,
     discountKind: discount?.kind ?? 'none',
@@ -202,10 +199,7 @@ function valuesOf(promoCode: PromoCode, timeZone: string): PromoCodeValues {
     amount: discount?.kind === 'amount' ? amountText(discount.cents) : '',
     ticked: ticketTypes.length ? ticketTypes.map(({ id }) => id) : null,
     maxTickets: maxTickets === null ? '' : String(maxTickets),
-    startDate,
-    startTime,
-    endDate,
-    endTime,
+    ...timesOf(startsAt, endsAt, timeZone),
   }
 }
 
@@ -220,9 +214,6 @@ function discountOf({ discountKind, percentage, amount }: PromoCodeValues) {
       return { kind: discountKind, cents: parseMoney(amount) ?? Number.NaN }
   }
 }
-
-const wallClockOf = (date: string, time: string) =>
-  date.trim() || time.trim() ? `${date}T${time}` : null
 
 /**
  * The server's input for `values`. With all of `ticketTypes` ticked, the code also covers later
@@ -243,8 +234,7 @@ function toInput(
     discount: discountOf(values),
     ticketTypeIds: covered.length === ids.length && !wasLimitedToAll ? null : covered,
     maxTickets: maxTickets.trim() ? Number(maxTickets) : null,
-    startsAt: wallClockOf(values.startDate, values.startTime),
-    endsAt: wallClockOf(values.endDate, values.endTime),
+    ...wallClocksOf(values),
     timeZone,
   } satisfies PromoCodeFormInput
 }

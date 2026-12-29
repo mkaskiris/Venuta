@@ -30,6 +30,11 @@ export const businessErrors = {
   REGISTRATION_CLOSED: { status: 409, message: m.registration_closed_error() },
   DETAILS_CLOSED: { status: 409, message: m.registration_details_closed_error() },
   SOLD_OUT: { status: 409, message: m.registration_sold_out_error() },
+  TICKET_SALES_NOT_STARTED: {
+    status: 409,
+    message: m.registration_sales_not_started_error(),
+  },
+  TICKET_SALES_ENDED: { status: 409, message: m.registration_sales_ended_error() },
   ATTENDEE_REQUIRED: { status: 422, message: m.registration_attendee_required() },
   ATTENDEE_DUPLICATE: { status: 409, message: m.registration_attendee_duplicate() },
   ANSWER_REQUIRED: { status: 422, message: m.registration_answer_required() },

@@ -1328,12 +1328,12 @@ describe('event.register', () => {
       event: {
         currency: 'EUR',
         ticketTypes: [
-          { name: 'General admission', priceCents: 0, soldOut: false },
+          { name: 'General admission', priceCents: 0, sales: { state: 'on_sale' } },
           {
             id: org.paidTicketTypeId,
             name: 'VIP',
             priceCents: 12100,
-            soldOut: false,
+            sales: { state: 'on_sale' },
             maxQuantity: 10,
           },
         ],
@@ -2313,13 +2313,13 @@ describe('event.getPublished for an attendee', () => {
   it('shows a full Event as sold out until a place is freed', async () => {
     const org = await orgWithPublishedEvent({ capacity: 1 })
     const attendee = await signedInPerson('Attendee')
-    expect((await viewOf(signedOut(), org.code)).event.soldOut).toBe(false)
+    expect((await viewOf(signedOut(), org.code)).event.sales.state).toBe('on_sale')
 
     await register(attendee, org.code)
-    expect((await viewOf(signedOut(), org.code)).event.soldOut).toBe(true)
+    expect((await viewOf(signedOut(), org.code)).event.sales.state).toBe('sold_out')
 
     await cancelOwnTicket(attendee, org.code)
-    expect((await viewOf(signedOut(), org.code)).event.soldOut).toBe(false)
+    expect((await viewOf(signedOut(), org.code)).event.sales.state).toBe('on_sale')
   })
 })
 

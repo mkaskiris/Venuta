@@ -18,6 +18,7 @@ import {
   testContext,
 } from '#/testing/auth'
 import {
+  alwaysOnSale,
   buy,
   cancelEvent,
   cancelOwnTicket,
@@ -339,7 +340,7 @@ describe('choosing a paid Ticket Type', () => {
       payments: [{ status: 'cancelled', providerCheckoutId: null }],
       registeredCount: 0,
     })
-    expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+    expect((await viewOf(buyer, org.code)).event.sales.state).toBe('on_sale')
   })
 
   it.each([
@@ -362,7 +363,7 @@ describe('choosing a paid Ticket Type', () => {
       payments: [{ status: 'cancelled', providerCheckoutId: null }],
       registeredCount: 0,
     })
-    expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+    expect((await viewOf(buyer, org.code)).event.sales.state).toBe('on_sale')
   })
 
   it('refuses with ORGANIZER_CANNOT_TAKE_PAYMENTS when Stripe no longer has the Org’s account', async () => {
@@ -1363,7 +1364,7 @@ describe('the Stripe webhook', () => {
       hasTickets: false,
       cancelled: false,
     })
-    expect((await viewOf(buyer, org.code)).event.soldOut).toBe(false)
+    expect((await viewOf(buyer, org.code)).event.sales.state).toBe('on_sale')
     expect(await ticketTypesOf(buyer, org.id)).toMatchObject([
       { registeredCount: 0 },
       { registeredCount: 0 },
@@ -1875,7 +1876,7 @@ describe('an Event with pending payments', () => {
       {
         orgSlug: org.slug,
         code: otherEvent.shortCode,
-        ticketType: { ...vip, capacity: null },
+        ticketType: { ...vip, ...alwaysOnSale, capacity: null },
       },
       { context: org.owner },
     )
