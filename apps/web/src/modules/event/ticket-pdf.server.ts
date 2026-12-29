@@ -5,7 +5,7 @@ import { cityOf } from '#/lib/time-zones'
 import { capitals, drawable, extraBold, medium } from '#/modules/event/inter.server'
 import { ticketCode } from '#/modules/event/ticket-code'
 import { ticketLookColors } from '#/modules/event/ticket-look-colors'
-import { placeOf, rangeOf, ticketDate } from '#/modules/event/when-and-where.server'
+import { placeOf, rangeOf, ticketDay } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
 declare global {
@@ -35,7 +35,9 @@ export async function ticketPdf({
   buyer,
 }: {
   event: Pick<RegisteredEvent, 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'>
-  ticket: Pick<OrderTicket, 'ticketType' | 'look' | 'number' | 'orderNumber'> & { token: string }
+  ticket: Pick<OrderTicket, 'ticketType' | 'look' | 'days' | 'number' | 'orderNumber'> & {
+    token: string
+  }
   total: number
   buyer: string
 }): Promise<EmailAttachment> {
@@ -58,7 +60,7 @@ export async function ticketPdf({
   drawCard(doc, ticket.look)
   drawQrCode(doc, ticket.token)
   drawHeader(doc, capitals(event.org.name), capitals(ticket.ticketType))
-  const { day, start } = ticketDate(event)
+  const { day, start } = ticketDay(ticket.days, event)
   doc.font(extraBold).fontSize(17).text(capitals(day), left, 252, { lineBreak: false })
   drawRight(doc.fontSize(9), capitals(start), 258.5)
   const number = m.ticket_pdf_number({ order, ticket: ticket.number, total })

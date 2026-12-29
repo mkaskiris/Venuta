@@ -35,7 +35,9 @@ export function PersonalTicket({ item }: { item: PersonalEvent }) {
       look={item.look}
       orgName={item.orgName}
       ticketType={item.ticketType}
+      days={item.days}
       startsAt={item.startsAt}
+      endsAt={item.endsAt}
       timeZone={item.timeZone}
       bannerUrl={item.bannerUrl}
       stamp={stampOf(item)}

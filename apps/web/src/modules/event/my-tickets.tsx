@@ -290,7 +290,7 @@ function FrontEvent({
               <PersonalTicket
                 item={
                   isFront && viewed && shown
-                    ? { ...item, look: shown.look, ticketType: shown.ticketType }
+                    ? { ...item, look: shown.look, ticketType: shown.ticketType, days: shown.days }
                     : item
                 }
               />

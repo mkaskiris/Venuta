@@ -879,6 +879,7 @@ describe('event.getPublished', () => {
             priceCents: 0,
             fullPriceCents: 0,
             look: 'aurora',
+            days: null,
             sales: { state: 'on_sale' },
             maxQuantity: 10,
           },

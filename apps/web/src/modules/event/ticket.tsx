@@ -2,6 +2,7 @@ import type { TicketLook } from '@venuta/core/rules'
 import type { ReactNode } from 'react'
 import { barcodeDashes, barcodePath } from '#/modules/event/ticket-barcode'
 import { ticketCode } from '#/modules/event/ticket-code'
+import { ticketDate } from '#/modules/event/ticket-date'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
@@ -48,16 +49,26 @@ function TicketShape({
   )
 }
 
+/** Across the ticket, or less where the two lines wouldn't fit. */
+const dateSizes = {
+  day: 'text-[min(53.24cqw,47cqh)]',
+  days: 'text-[min(33cqw,47cqh)]',
+  months: 'text-[min(23cqw,47cqh)]',
+}
+
 /**
  * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
  * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date. A
- * start that isn't known yet leaves its places marked. It fills its container's width and scales with it.
+ * start that isn't known yet leaves its places marked. The date is its own: that of its `days`, or
+ * of the whole Event. It fills its container's width and scales with it.
  */
 export function Ticket({
   look,
   orgName,
   ticketType,
+  days = null,
   startsAt,
+  endsAt,
   timeKnown = true,
   timeZone,
   bannerUrl = null,
@@ -68,8 +79,10 @@ export function Ticket({
   look: TicketLook
   orgName: string
   ticketType: string
+  days?: number[] | null
   /** Null while an Event's form holds no date. */
   startsAt: Date | null
+  endsAt: Date | null
   /** False while only the date of `startsAt` is known. */
   timeKnown?: boolean
   timeZone: string
@@ -79,9 +92,7 @@ export function Ticket({
   attendeeName?: string
   quantity?: number
 }) {
-  const at = startsAt && new Date(startsAt)
-  const part = (options: Intl.DateTimeFormatOptions) =>
-    at?.toLocaleString(getLocale(), { ...options, timeZone })
+  const date = startsAt && ticketDate(days, { startsAt, endsAt: endsAt ?? startsAt, timeZone })
   return (
     <div data-slot="ticket" data-look={look} className="@container relative">
       <TicketShape className="ticket-face" faded={stamp !== null} stub={<Barcode />}>
@@ -102,16 +113,15 @@ export function Ticket({
           />
         ) : null}
         <p
-          className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto] text-[20cqw]' : 'min-h-0 flex-1 [container-type:size]'}`}
+          className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? `flex-[1_0_auto] ${date?.span === 'months' ? 'text-[12.5cqw]' : 'text-[20cqw]'}` : 'min-h-0 flex-1 [container-type:size]'}`}
         >
-          {/* The large date is 46% of the ticket's width, or less where its two lines wouldn't fit. */}
           <span
-            className={`flex items-center ${bannerUrl ? 'gap-[5cqw]' : 'flex-col text-[min(53.24cqw,47cqh)]'}`}
+            className={`flex items-center ${bannerUrl ? (date?.span === 'months' ? 'gap-[2.5cqw]' : 'gap-[5cqw]') : `flex-col ${dateSizes[date?.span ?? 'day']}`}`}
           >
-            {at ? (
+            {date ? (
               <>
-                <span>{part({ day: 'numeric' })}</span>
-                <span>{part({ month: 'short' })}</span>
+                <span>{date.lines[0]}</span>
+                <span>{date.lines[1]}</span>
               </>
             ) : (
               <span className="opacity-25">?</span>
@@ -120,16 +130,20 @@ export function Ticket({
         </p>
         <p className={`${line} flex flex-wrap border-t pt-[3.6cqw] whitespace-nowrap`}>
           <span className="max-w-full truncate">
-            {attendeeName ||
-              (at
-                ? `${part({ weekday: 'short' })} · ${part({ year: 'numeric' })}`
-                : m.ticket_date_unknown())}
+            {attendeeName || (date ? `${date.weekday} · ${date.year}` : m.ticket_date_unknown())}
           </span>
-          <span>
-            {at && timeKnown
-              ? part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
-              : m.ticket_time_unknown()}
-          </span>
+          {date && !date.fromStart ? null : (
+            <span>
+              {startsAt && timeKnown
+                ? startsAt.toLocaleString(getLocale(), {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZoneName: 'short',
+                    timeZone,
+                  })
+                : m.ticket_time_unknown()}
+            </span>
+          )}
         </p>
       </TicketShape>
       {stamp ? (

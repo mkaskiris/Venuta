@@ -86,8 +86,13 @@ export async function orgWithPublishedEvent(
   }
 }
 
-/** What the Ticket Type form sends for one without a start or an end of sales. */
-export const alwaysOnSale = { salesStartAt: null, salesEndAt: null, timeZone: summit.timeZone }
+/** What the Ticket Type form sends for one for the whole Event without a start or an end of sales. */
+export const alwaysOnSale = {
+  dates: null,
+  salesStartAt: null,
+  salesEndAt: null,
+  timeZone: summit.timeZone,
+}
 
 /** Changes when the Event's Ticket Type `id` is on sale, straight in the database: also after an Order. */
 export function setSales(
@@ -429,4 +434,35 @@ export async function closeDetails(
 export function inThreeDays() {
   const startsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
   return { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) }
+}
+
+/** A Published Event from 20 to 22 May 2099 in UTC, with a free day ticket for `dates`. */
+export async function orgWithDayTicket(dates: string[]) {
+  const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
+  const added = await call(
+    event.addTicketType,
+    {
+      code: org.code,
+      orgSlug: org.slug,
+      ticketType: {
+        ...alwaysOnSale,
+        name: 'Day ticket',
+        priceCents: 0,
+        vatRateBp: 0,
+        capacity: null,
+        dates,
+      },
+    },
+    { context: org.owner },
+  )
+  return { ...org, dayTicket: added }
+}
+
+/** Moves the Event so that it lasts three days and today is Day `day`: 0 is the day before it. */
+export function moveToDay(org: { owner: ORPCContext; id: string }, day: number) {
+  const startsAt = Date.now() - (day - 1) * 86_400_000
+  return moveEvent(org.owner, org.id, {
+    startsAt: new Date(startsAt),
+    endsAt: new Date(startsAt + 2 * 86_400_000 + 3_600_000),
+  })
 }

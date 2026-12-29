@@ -2,7 +2,7 @@ import type { OrderTicket, RegisteredEvent } from '@venuta/core'
 import { Img } from 'react-email'
 import { EmailTable } from '#/lib/email.server'
 import { gradientOf, ticketLookColors } from '#/modules/event/ticket-look-colors'
-import { ticketDate } from '#/modules/event/when-and-where.server'
+import { ticketDay } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
 /** The same in light and dark, so nothing on the ticket but its notches has a class dark recolours. */
@@ -19,7 +19,7 @@ const caption = {
 const maxOnOneLine = 26
 
 /** What an email shows of a ticket. */
-export type ShownTicket = Pick<OrderTicket, 'ticketType' | 'look' | 'own' | 'attendeeName'>
+export type ShownTicket = Pick<OrderTicket, 'ticketType' | 'look' | 'days' | 'own' | 'attendeeName'>
 
 /** The ticket in its Ticket Type's look, with its QR code or, without a `code`, a larger date. */
 export function EmailTicket({
@@ -28,11 +28,12 @@ export function EmailTicket({
   code,
 }: {
   ticket: ShownTicket
-  event: Pick<RegisteredEvent, 'startsAt' | 'timeZone' | 'org'>
+  event: Pick<RegisteredEvent, 'startsAt' | 'endsAt' | 'timeZone' | 'org'>
   code: { src: string; label: string } | undefined
 }) {
   const { org } = event
-  const { day, start } = ticketDate(event)
+  const { day, start, span } = ticketDay(ticket.days, event)
+  const daySize = span === 'months' ? 18 : code ? 26 : span === 'days' ? 34 : 44
   const oneLine = org.name.length + ticket.ticketType.length <= maxOnOneLine
   return (
     <EmailTable
@@ -82,7 +83,7 @@ export function EmailTicket({
             className={code ? undefined : 'date'}
             style={{
               padding: code ? '14px 0 8px 20px' : '4px 0 8px 20px',
-              fontSize: code ? 26 : 44,
+              fontSize: daySize,
               lineHeight: 1,
               fontWeight: 800,
               letterSpacing: '-.02em',

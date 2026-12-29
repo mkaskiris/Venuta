@@ -13,7 +13,14 @@ const productNight: Ticket = {
     location: { kind: 'in_person', venueName: 'Technopolis', address: 'Pireos 100\nAthens' },
     org: { name: 'Northwind Events', supportEmail: 'help@northwind.example' },
   },
-  ticket: { ticketType: 'General', look: 'aurora', number: 4, orderNumber: 1, token: 'token' },
+  ticket: {
+    ticketType: 'General',
+    look: 'aurora',
+    days: null,
+    number: 4,
+    orderNumber: 1,
+    token: 'token',
+  },
   total: 10,
   buyer: 'Eleni Markou',
 }

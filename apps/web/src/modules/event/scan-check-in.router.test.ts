@@ -88,6 +88,7 @@ describe('event.checkInByCode', () => {
       registrationId: seat.id,
       name: 'Ada',
       ticketType: 'General admission',
+      dates: null,
       checkedInAt: expect.any(Date),
       version: seat.version + 1,
       alreadyCheckedIn: false,

@@ -27,6 +27,9 @@ const notch = { y: card.height - 80, radius: 12 }
 /** The most characters of the Org's and the Ticket Type's name that fit on one line together. */
 const maxOnOneLine = 22
 
+/** On its own, and below a banner. */
+const dateSizes = { day: [146, 52], days: [100, 52], months: [70, 36] } as const
+
 /** Draws `picture` as a PNG. */
 export async function drawEventPicture(picture: EventPicture) {
   const { bannerUrl } = picture.ticket
@@ -178,13 +181,13 @@ function Ticket({ ticket, banner }: { ticket: EventPicture['ticket']; banner: st
           justifyContent: 'center',
           fontFamily: 'Anton',
           fontWeight: 400,
-          fontSize: banner ? 52 : 146,
+          fontSize: dateSizes[ticket.span][banner ? 1 : 0],
           lineHeight: 1.06,
           textAlign: 'center',
           whiteSpace: 'pre',
         }}
       >
-        {capitals(ticket.day).replace(' ', banner ? '  ' : '\n')}
+        {ticket.lines.map(capitals).join(banner ? '  ' : '\n')}
       </div>
       <div style={{ ...line, justifyContent: 'center' }}>{capitals(ticket.start)}</div>
       <div

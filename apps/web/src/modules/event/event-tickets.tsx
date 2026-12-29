@@ -11,6 +11,7 @@ import { type AskedQuestion, answerTexts, toAnswers, toDrafts } from '#/modules/
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
+import { dayList } from '#/modules/event/ticket-date'
 import { formatDay } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -61,6 +62,7 @@ export function EventTickets({
       <ol className="grid gap-2 text-sm">
         {tickets.map((ticket, index) => {
           const isEditing = canEdit && ticket.edit !== null && editing === ticket.id
+          const dates = event && dayList(ticket.days, event)
           const text = (
             <>
               <TicketSwatch look={ticket.look} faded={ticket.cancelled} />
@@ -74,6 +76,12 @@ export function EventTickets({
                     </>
                   )}
                   <span>{ticket.ticketType}</span>
+                  {dates ? (
+                    <>
+                      {' · '}
+                      <span>{dates}</span>
+                    </>
+                  ) : null}
                   {!ticket.own && ticket.attendeeName !== null ? (
                     <>
                       {' · '}

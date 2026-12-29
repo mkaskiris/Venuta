@@ -165,6 +165,7 @@ const sampleTicket = {
   orgName: 'Northwind',
   ticketType: 'Standard',
   startsAt: new Date('2027-01-21T07:00:00Z'),
+  endsAt: new Date('2027-01-21T16:00:00Z'),
   timeZone: 'Europe/Amsterdam',
 }
 const longTicket = {
@@ -172,8 +173,15 @@ const longTicket = {
   orgName: 'The Northwind Collective for Product Leaders',
   ticketType: 'Early bird with breakfast and workshops',
   startsAt: new Date('2027-01-20T17:00:00Z'),
+  endsAt: new Date('2027-01-20T21:00:00Z'),
   timeZone: 'Asia/Kolkata',
 }
+const festivalTicket = {
+  ...sampleTicket,
+  startsAt: new Date('2027-01-29T07:00:00Z'),
+  endsAt: new Date('2027-01-31T16:00:00Z'),
+}
+const nextMonth = new Date('2027-02-02T16:00:00Z')
 
 const banner = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#4a1048"/><circle cx="5" cy="4" r="2.5" fill="#ffd23f"/><rect y="9" width="10" height="1" fill="#fff"/></svg>',
@@ -497,7 +505,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Ticket"
-        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. A start that isn't known yet leaves its places marked. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. A start that isn't known yet leaves its places marked. A ticket for several days shows the first and last. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
       >
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
           {ticketLooks.map((look) => (
@@ -516,6 +524,12 @@ export default function DesignSystem() {
         <div className="grid items-start gap-8 sm:grid-cols-[repeat(2,10rem)]">
           <Ticket {...sampleTicket} look="aurora" startsAt={null} />
           <Ticket {...sampleTicket} look="gold" timeKnown={false} />
+        </div>
+        <div className="grid items-start gap-8 sm:grid-cols-[22rem_10rem_8.75rem_7rem]">
+          <Ticket {...festivalTicket} look="frost" />
+          <Ticket {...festivalTicket} look="violet" days={[2]} />
+          <Ticket {...festivalTicket} look="aurora" endsAt={nextMonth} />
+          <Ticket {...festivalTicket} look="gold" endsAt={nextMonth} bannerUrl={banner} />
         </div>
         <div className="flex flex-wrap gap-3">
           {ticketLooks.map((look) => (

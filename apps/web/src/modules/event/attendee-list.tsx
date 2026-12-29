@@ -2,7 +2,12 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link } from '@tanstack/react-router'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
 import type { Attendee } from '@venuta/core'
-import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
+import {
+  type AttendanceFilter,
+  attendanceFilters,
+  lastDayOf,
+  searchLimits,
+} from '@venuta/core/rules'
 import { Check, Pencil, X } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
@@ -253,6 +258,7 @@ export function AttendeeList({
               orgSlug={orgSlug}
               code={shortCode}
               timeZone={timeZone}
+              severalDays={lastDayOf(event) > 1}
               totals={liveCount}
               onSearch={() => searchField.current?.focus()}
             />
