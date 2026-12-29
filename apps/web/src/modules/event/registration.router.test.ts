@@ -575,10 +575,10 @@ describe('editing an unclaimed ticket', () => {
 
       await editAttendee(org.owner, org.code, unnamed, { name: 'Me', email })
 
-      expect((await ticketsOf(org.owner, org.code)).tickets).toMatchObject([
-        { own: true },
-        { own: true },
-      ])
+      // Not through `getTickets`, which would claim it.
+      const [first, second] = await registrationsOf(org.owner, org.id)
+      expect(first?.personId).toBeTruthy()
+      expect(second?.personId).toBe(first?.personId)
     })
   })
 

@@ -306,9 +306,9 @@ function FrontEvent({
                     order: shown.orderNumber ?? 'none',
                     ticket: shown.number ?? 'none',
                     type: shown.ticketType,
-                    holder: holderOf(shown),
+                    holder: holderOf(shown, tickets),
                   })}
-                  holder={holderOf(shown)}
+                  holder={holderOf(shown, tickets)}
                   hint={hint}
                 />
               ) : null

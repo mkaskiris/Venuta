@@ -548,6 +548,7 @@
   "attendees_unassigned": "Unassigned",
   "attendees_buyer": "Bought by {name} ({email})",
   "registration_yours": "Your ticket",
+  "registration_yours_named": "Your ticket · {name}",
   "attendees_attendee": "Attendee",
   "attendees_ticket": "Ticket",
   "attendees_email": "Email",

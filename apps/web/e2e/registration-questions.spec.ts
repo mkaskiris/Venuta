@@ -5,10 +5,12 @@ import {
   addPresetQuestion,
   addQuestion,
   addTicketType,
+  closeDetails,
   connectStripe,
   createEvent,
   createOrg,
   editEvent,
+  inThreeDays,
   newEmail,
   priceTicketTypes,
   publishEvent,
@@ -215,6 +217,54 @@ test('a Buyer of paid unnamed tickets answers before paying and keeps their answ
   await expect(field(page, 'Vegan')).not.toBeChecked()
   await expect(field(page, 'Halal')).toBeChecked()
   await shot('kept-after-changing-types')
+})
+
+test('a Buyer with two tickets of their own who gives one to a guest keeps each ticket’s answers', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    namedTickets: true,
+    ...inThreeDays(),
+  })
+  await addPresetQuestion(owner, org, slug, 'accessibility')
+  await publishEvent(owner, org, slug)
+  await closeDetails(owner, org, slug, 7)
+  const { email } = await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  const needs = field(page, 'Accessibility needs (optional)')
+  const ticket = (name: string) => button(page, new RegExp(`^${name}.*(Ready|to fill in)$`))
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 2)
+  await next(page).click()
+  await needs.fill('Ramp')
+  await button(page, 'Next ticket').click()
+  await field(page, 'Name').fill('Ada Two')
+  await field(page, 'Email').fill(email)
+  await needs.fill('Captions')
+
+  await ticket('Ada King').click()
+  await field(page, 'Email').fill(newEmail())
+  await expect(needs).toHaveValue('')
+  await ticket('Ada Two').click()
+  await expect(needs).toHaveValue('Captions')
+  await shot('keeps-its-own-answer')
+  await field(page, 'Email').fill(newEmail())
+  await expect(needs).toHaveValue('')
+  await shot('nothing-for-a-guest')
+  await field(page, 'Email').fill(email)
+  await expect(needs).toHaveValue('Captions')
+
+  await submit(page).click()
+  await registered(page)
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const rows = panel(page).getByRole('listitem')
+  await expect(rows.filter({ hasText: 'Your ticket' })).toContainText('Captions')
+  await expect(rows.filter({ hasText: 'Ada King' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'Ramp' })).toHaveCount(0)
 })
 
 test('a registered Buyer adds tickets from the first step when nothing is required of them', async ({

@@ -14,7 +14,7 @@ import { chooseTickets, motionOnClick, oneLess, oneMore, panel, quantityOf } fro
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, isOnOneLine, settled } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
 const desktop = { width: 1280, height: 900 }
@@ -289,7 +289,9 @@ test('a registered Person adds a free or paid ticket, and says whether it is for
   request,
 }) => {
   const { slug } = await summit(request)
-  await register(await signInPage(page, 'Ada King'), slug)
+  const person = await signInPage(page, 'Ada King')
+  const { email } = person
+  await register(person, slug)
   const shot = screenshots(page)
   await page.setViewportSize(desktop)
   await gotoHydrated(page, `/events/${slug}`)
@@ -316,6 +318,42 @@ test('a registered Person adds a free or paid ticket, and says whether it is for
   const rows = panel(page).getByRole('listitem')
   await expect(rows).toHaveCount(3)
   await expect(rows.filter({ hasText: 'Your ticket' })).toHaveCount(2)
+  await rows.filter({ hasText: 'Unnamed' }).getByRole('button', { name: /^Edit/ }).click()
+  await panel(page).getByLabel('Name').fill('Ada King')
+  await panel(page).getByLabel('Email').fill(email)
+  await panel(page).getByRole('button', { name: 'Save' }).click()
+  await expect(rows.filter({ hasText: 'Your ticket' })).toHaveCount(3)
+  await shot('named-with-own-email')
+})
+
+test('a first Order begun before another tab’s went through is refused, also once the page knows', async ({
+  page,
+  request,
+}) => {
+  await page.clock.install()
+  const { slug } = await summit(request, { namedTickets: true })
+  const person = await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 1)
+  await button(page, 'Continue · Free').click()
+  await expect(panel(page).getByLabel('Name')).toHaveValue('Ada King')
+  await register(person, slug, [{ name: 'Ada King', email: person.email }])
+
+  await refocus(page, 'event/getPublished')
+  await button(page, 'Register').click()
+  await expect(page.getByRole('alert')).toHaveText(
+    'You already have a ticket or an unfinished payment for this Event.',
+  )
+  await expect(button(page, 'Continue · Free')).toBeEnabled()
+  await shot('refused')
+  // Now they know, so they can still add one, for whoever they name.
+  await button(page, 'Continue · Free').click()
+  await panel(page).getByLabel('Name').fill('Grace Hopper')
+  await panel(page).getByLabel('Email').fill(newEmail())
+  await button(page, 'Get more tickets').click()
+  await expect(quantityOf(page, 'General admission')).toHaveText('0')
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test.describe('on a 390px phone', () => {
