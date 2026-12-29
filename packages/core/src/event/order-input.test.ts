@@ -27,20 +27,12 @@ describe('Attendees on a named Order', () => {
   })
 
   it.each([
-    ['no attendees', undefined, [], 'ATTENDEE_REQUIRED', 2],
-    ['one missing', [bob], [], 'ATTENDEE_REQUIRED', 3],
-    ['one extra', [bob, ada, bob], [], 'ATTENDEE_REQUIRED', 4],
-    [
-      'another Ticket Type with the same email',
-      [bob, { ...ada, email: ' ADA@example.com ' }],
-      [],
-      'ATTENDEE_DUPLICATE',
-      3,
-    ],
-    ['a ticket already held', [bob, ada], [bob.email], 'ATTENDEE_DUPLICATE', 2],
-  ] as const)('points to the ticket with %s', (_, attendees, taken, reason, ticket) => {
+    ['no attendees', undefined, 'ATTENDEE_REQUIRED', 2],
+    ['one missing', [bob], 'ATTENDEE_REQUIRED', 3],
+    ['one extra', [bob, ada, bob], 'ATTENDEE_REQUIRED', 4],
+  ] as const)('points to the ticket with %s', (_, attendees, reason, ticket) => {
     const tickets = orderTickets.parse([first, { ticketTypeId: 'vip', quantity: 2, attendees }])
-    expect(attendeeIssue(tickets, taken)).toEqual({ ok: false, reason, ticket })
+    expect(attendeeIssue(tickets)).toEqual({ ok: false, reason, ticket })
   })
 
   it('trims names and lowercases addresses across Ticket Types', () => {
@@ -52,7 +44,7 @@ describe('Attendees on a named Order', () => {
         attendees: [{ name: ' Bob ', email: 'BOB@example.com ' }],
       },
     ])
-    expect(attendeeIssue(tickets, [])).toBeUndefined()
+    expect(attendeeIssue(tickets)).toBeUndefined()
     expect(tickets[1]?.attendees).toEqual([bob])
   })
 })

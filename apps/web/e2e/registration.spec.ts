@@ -151,7 +151,7 @@ test('a Buyer sees the new quantity limit after another Person takes a place', a
   await shot('three-tickets')
 })
 
-test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as owner', async ({
+test('a Buyer names two of three tickets with their own email and sees the Attendees as owner', async ({
   page,
   request,
 }) => {
@@ -162,7 +162,7 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   const shot = screenshots(page)
   const guest = newEmail()
   await gotoHydrated(page, `/events/${slug}`)
-  await chooseTickets(page, 'General admission', 2)
+  await chooseTickets(page, 'General admission', 3)
   await page.getByRole('button', { name: 'Continue · Free' }).click()
   const first = page.getByRole('group', { name: /Ticket 1/ })
   const second = page.getByRole('group', { name: /Ticket 2/ })
@@ -170,26 +170,21 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await expect(first.getByLabel('Email')).toHaveValue(buyer.email)
   await shot('prefilled')
   await page.getByRole('button', { name: 'Next ticket' }).click()
-  await second.getByLabel('Name').fill('Grace Hopper')
+  await second.getByLabel('Name').fill('Ada King')
   await second.getByLabel('Email').fill(buyer.email)
-  await page.getByRole('button', { name: /^Ada King General/ }).click()
-  await expect(second).toHaveCount(0)
-  const submit = page.getByRole('button', { name: 'Register', exact: true })
-  await submit.click()
-  const refused = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
-  await expect(refused.getByRole('alert')).toContainText('Ticket 2')
-  await expect(page.getByRole('alert')).toHaveCount(1)
-  await expect(second.getByLabel('Email')).toBeFocused()
-  await shot('duplicate')
-  await second.getByLabel('Email').fill(guest)
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  await submit.click()
+  await shot('same-email')
+  await page.getByRole('button', { name: 'Next ticket' }).click()
+  const third = page.getByRole('group', { name: /Ticket 3/ })
+  await third.getByLabel('Name').fill('Grace Hopper')
+  await third.getByLabel('Email').fill(guest)
+  await page.getByRole('button', { name: 'Register', exact: true }).click()
   await expect(panel(page).getByText("You're registered")).toBeVisible()
   await page.getByRole('link', { name: 'View your tickets' }).click()
   const graceTicket = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(graceTicket.getByText('Unclaimed', { exact: true })).toBeVisible()
-  const ownTicket = page.getByRole('listitem').filter({ hasText: 'Your ticket' })
-  await expect(ownTicket.getByText(/^(Claimed|Unclaimed)$/)).toHaveCount(0)
+  const ownTickets = page.getByRole('listitem').filter({ hasText: 'Your ticket' })
+  await expect(ownTickets).toHaveCount(2)
+  await expect(ownTickets.getByText(/^(Claimed|Unclaimed)$/)).toHaveCount(0)
   await shot('named-tickets')
   const email = await emailTo(guest, 'got you a ticket for Tech Summit')
   expect(email.Text).toContain('Ada King')
@@ -200,9 +195,10 @@ test('a Buyer names every ticket, corrects a duplicate and sees the Attendees as
   await expect(row).toContainText(`Bought by Ada King (${buyer.email})`)
   await expect(row.getByText('Unclaimed', { exact: true })).toBeVisible()
   const own = page.getByRole('row', { name: /^Ada King/ })
-  await expect(own).toContainText(buyer.email)
-  await expect(own.getByText('Claimed', { exact: true })).toBeVisible()
-  await expect(own).not.toContainText('Bought by')
+  await expect(own).toHaveCount(2)
+  await expect(own.first()).toContainText(buyer.email)
+  await expect(own.getByText('Claimed', { exact: true })).toHaveCount(2)
+  await expect(own.getByText('Bought by')).toHaveCount(0)
   await row.scrollIntoViewIfNeeded()
   await shot('attendees')
   // Signing up with the named address claims the ticket.
@@ -318,7 +314,7 @@ test('a named Attendee opens their email and claims their ticket by signing in w
   await shot('home')
 })
 
-test('a Person whose ticket arrived after they opened the Event page claims it on their tickets page', async ({
+test('a Person whose ticket arrived after they opened the Event page still buys one and holds both', async ({
   page,
   request,
 }) => {
@@ -334,15 +330,11 @@ test('a Person whose ticket arrived after they opened the Event page claims it o
   await page.getByRole('button', { name: 'Continue · Free' }).click()
   await expect(page.getByRole('group', { name: /Ticket 1/ }).getByLabel('Email')).toHaveValue(email)
   await page.getByRole('button', { name: 'Register', exact: true }).click()
-  const alert = page.getByRole('alert')
-  await expect(alert).toContainText('Open your tickets to claim it.')
-  await alert.scrollIntoViewIfNeeded()
-  await shot('open-tickets-to-claim')
-  await alert.getByRole('link', { name: 'View your tickets' }).click()
-  await expect(page.getByRole('region', { name: 'Tickets' })).toContainText('Your ticket')
-  await shot('claimed-on-tickets-page')
-  await page.getByRole('link', { name: 'View the Event' }).click()
   await expect(panel(page).getByText("You're registered")).toBeVisible()
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const own = page.getByRole('region', { name: 'Tickets' }).getByRole('listitem')
+  await expect(own).toHaveText([/Your ticket/, /Your ticket/])
+  await shot('claimed-on-tickets-page')
 })
 
 test('a Buyer names an unnamed ticket, which emails its Attendee, and reloads after a newer change', async ({
@@ -424,7 +416,7 @@ test('a Buyer is told which ticket names an address that was emailed too often, 
   await submit.click()
   const refused = page.getByRole('listitem').filter({ hasText: 'Grace Hopper' })
   await expect(refused.getByRole('alert')).toHaveText(
-    "Ticket 2's email address was sent too many tickets in the last hour. Try again later.",
+    "Ticket 2's email address is getting too many tickets in one hour. Try again later or use another address.",
   )
   await expect(page.getByRole('alert')).toHaveCount(1)
   await expect(second.getByLabel('Email')).toBeFocused()
@@ -441,7 +433,7 @@ test('a Buyer is told which ticket names an address that was emailed too often, 
   await named.getByLabel('Email').fill(guest)
   await named.getByRole('button', { name: 'Save' }).click()
   await expect(named.getByRole('alert')).toHaveText(
-    "This ticket's email address was sent too many tickets in the last hour. Try again later.",
+    "This ticket's email address is getting too many tickets in one hour. Try again later or use another address.",
   )
   await named.getByRole('alert').scrollIntoViewIfNeeded()
   await shot('edit-refused')

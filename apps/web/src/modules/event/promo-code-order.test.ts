@@ -524,14 +524,13 @@ describe('an Order that a promo code makes free', () => {
     await addPromoCode(org.owner, org, { code: 'GUEST', discount: free })
     const buyer = await buyerOf(org)
     await register(buyer, org.code, org.ticketTypeId)
-    const add = (promoCode?: string) =>
+    const add = (promoCode: string) =>
       call(
         event.register,
-        { code: org.code, tickets: vips(org, 1), additional: true, promoCode },
+        { code: org.code, tickets: vips(org, 1), repeat: true, promoCode },
         { context: buyer },
       )
 
-    await expect(add()).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
     await expect(add('GUEST')).resolves.toEqual({ checkoutUrl: null })
     expect(await registrationsOf(org)).toHaveLength(2)
   })

@@ -918,6 +918,7 @@ describe('event.getPublished', () => {
   const stranger = {
     member: false,
     hasTickets: false,
+    buysAgain: false,
     registered: false,
     paymentPending: false,
     canResumeCheckout: false,
@@ -933,6 +934,7 @@ describe('event.getPublished', () => {
       {
         member: true,
         hasTickets: false,
+        buysAgain: false,
         registered: false,
         paymentPending: false,
         canResumeCheckout: false,
@@ -947,6 +949,7 @@ describe('event.getPublished', () => {
       {
         member: true,
         hasTickets: false,
+        buysAgain: false,
         registered: false,
         paymentPending: false,
         canResumeCheckout: false,

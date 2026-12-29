@@ -284,7 +284,7 @@ test('a sold-out Ticket Type can be looked at but not added, and a sold-out Even
   await shot('all-sold-out-phone')
 })
 
-test('a registered Person can add only free tickets, and the page says why', async ({
+test('a registered Person adds a free or paid ticket, and says whether it is for them', async ({
   page,
   request,
 }) => {
@@ -294,16 +294,28 @@ test('a registered Person can add only free tickets, and the page says why', asy
   await page.setViewportSize(desktop)
   await gotoHydrated(page, `/events/${slug}`)
 
-  await expect(
-    panel(page).getByText('You already have a ticket, so you can only add free ones.'),
-  ).toBeVisible()
-  await expect(oneMore(page, 'Gold')).toHaveCount(0)
   await expect(button(page, 'Choose your tickets')).toBeDisabled()
-  await shot('only-free')
+  await expect(oneMore(page, 'Gold')).toBeEnabled()
+  const forMe = page.getByRole('checkbox', { name: /for me$/ })
+  await expect(forMe).toHaveCount(0)
+  await shot('registered')
   await oneMore(page, 'General admission').click()
+  await expect(forMe).toHaveAccessibleName('This ticket is for me')
+  await oneMore(page, 'General admission').click()
+  await expect(forMe).toHaveAccessibleName('One of these tickets is for me')
+  await expect(forMe).not.toBeChecked()
+  await expect(page.getByText('Your new tickets stay unnamed.')).toBeVisible()
+  await shot('for-me')
+  await forMe.check()
+  await expect(page.getByText('The first is yours. The rest stay unnamed.')).toBeVisible()
   await button(page, 'Get more tickets').click()
   await expect(quantityOf(page, 'General admission')).toHaveText('0')
   await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const rows = panel(page).getByRole('listitem')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Your ticket' })).toHaveCount(2)
 })
 
 test.describe('on a 390px phone', () => {

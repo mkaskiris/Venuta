@@ -58,28 +58,29 @@ import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
 import { vatAmountCents } from './vat.ts'
 
+/** Claims every ticket naming the Person's email. A checked-in one keeps the holder it was admitted as. */
 export async function claimTickets(db: Db, personId: string, verifiedEmail: string) {
   const email = verifiedEmail.toLowerCase()
   const changes: TicketChange[] = []
   for (const key of await registrations.listUnclaimedEvents(db, email)) {
-    const change = await events.withLockedEvent(db, key, async (tx, event) => {
-      const live = await registrations.findClaimState(tx, event, personId, email)
-      if (live.some((ticket) => ticket.personId === personId)) return
-      // A checked-in ticket keeps the holder it was admitted as.
-      const ticket = live.find((ticket) => ticket.personId === null && !ticket.checkedIn)
-      if (!ticket) return
-      const claimed = await registrations.claim(tx, event, ticket.id, personId)
-      if (claimed.status !== 'active') return
-      return {
-        organizationId: event.organizationId,
-        eventId: event.id,
-        id: ticket.id,
-        checkInToken: claimed.checkInToken,
-        email,
-        recipientId: personId,
-      }
+    const claimed = await events.withLockedEvent(db, key, async (tx, event) => {
+      const tickets = await registrations.claim(tx, event, email, personId)
+      return tickets.flatMap(({ id, status, checkInToken }) =>
+        status === 'active'
+          ? [
+              {
+                organizationId: event.organizationId,
+                eventId: event.id,
+                id,
+                checkInToken,
+                email,
+                recipientId: personId,
+              },
+            ]
+          : [],
+      )
     })
-    if (change) changes.push(change)
+    changes.push(...(claimed ?? []))
   }
   return changes
 }
@@ -90,7 +91,12 @@ export async function claimTickets(db: Db, personId: string, verifiedEmail: stri
  */
 type Buyer = { id: string; email: string; needsInvoice: boolean; promoCode: string | null }
 
-type NewOrder = { acceptedTermsUrl: string | null; additional: boolean }
+/**
+ * A `repeat` Order says it is one, so a first Order sent twice is refused rather than sold again.
+ * Unless its tickets are named, `forMe` makes the first one of a repeat Order the Buyer's; a first
+ * Order's always is.
+ */
+type NewOrder = { acceptedTermsUrl: string | null; repeat: boolean; forMe: boolean }
 
 /** A free Order completes at once. A paid Order holds all its places until Checkout finishes. */
 export function registerForEvent(
@@ -124,8 +130,6 @@ export async function startCheckoutAgain(
   if (event && closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
   const held = await checkouts.findHeldOf(db, shortCode, buyer.id)
   if (!held) return undefined
-  if ((await findRegistration(db, shortCode, buyer.id)).registered)
-    return fail('ALREADY_REGISTERED')
   // All before the open Checkout is given up, so the Buyer keeps their places.
   const heldIds = held.tickets.map(({ ticketTypeId }) => ticketTypeId)
   const types = (await listOfPublished(db, shortCode)).filter(({ id }) => heldIds.includes(id))
@@ -145,7 +149,7 @@ export async function startCheckoutAgain(
     payments,
     shortCode,
     held.tickets,
-    { ...buyer, additional: false, acceptedTermsUrl: held.acceptedTermsUrl },
+    { ...buyer, repeat: true, forMe: held.forBuyer, acceptedTermsUrl: held.acceptedTermsUrl },
     baseUrl,
     termsAgreement,
     held,
@@ -184,7 +188,6 @@ type Registered =
       | 'REGISTRATION_CLOSED'
       | 'EVENT_CONFLICT'
       | 'ALREADY_REGISTERED'
-      | 'TICKET_UNCLAIMED'
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
     >
@@ -207,7 +210,7 @@ async function register(
   buyer: Buyer & NewOrder,
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
-  releasing?: { paymentId: string; checkoutId: string | null },
+  releasing?: { orderId: string; paymentId: string; checkoutId: string | null },
 ): Promise<Registered | undefined> {
   const shown = (await findPersonsAsShown(db, [buyer.id])).get(buyer.id)
   if (!shown) throw new Error(`Person ${buyer.id} not found`)
@@ -230,22 +233,19 @@ async function register(
       event,
       tickets.map((ticket) => ticket.ticketTypeId),
       buyer.id,
-      [attendee.email, ...guestEmails],
     )
-    if (existing.some((row) => row.personId === null && row.attendeeEmail === attendee.email))
-      return fail('TICKET_UNCLAIMED')
-    if (named) {
-      const taken = existing.flatMap((row) => (row.attendeeEmail ? [row.attendeeEmail] : []))
-      // The ticket they hold may name an address they had before.
-      if (existing.some((row) => row.personId === buyer.id)) taken.push(attendee.email)
-      const issue = attendeeIssue(tickets, taken)
-      if (issue) return issue
+    // Someone else's unpaid Order for a ticket they claimed isn't theirs to finish.
+    if (existing.some((row) => row.status === 'pending' && row.bought))
+      return fail('ALREADY_REGISTERED')
+    const active = existing.filter((row) => row.status === 'active')
+    if (releasing) {
+      // Its payment can be recorded before this takes the lock.
+      if (active.some((row) => row.orderId === releasing.orderId)) return fail('ALREADY_REGISTERED')
+    } else if (buyer.repeat !== active.length > 0) {
+      return fail(buyer.repeat ? 'EVENT_CONFLICT' : 'ALREADY_REGISTERED')
     }
-    // A second submit of the original Order must not silently buy unnamed tickets.
-    if (buyer.additional) {
-      if (!existing.some((row) => row.personId === buyer.id && row.status === 'active'))
-        return fail('EVENT_CONFLICT')
-    } else if (existing.length) return fail('ALREADY_REGISTERED')
+    const issue = named ? attendeeIssue(tickets) : undefined
+    if (issue) return issue
     if (closedToRegistration(event, now)) return fail('REGISTRATION_CLOSED')
     // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
     const notOnSale = releasing ? undefined : salesIssue(types, event, now)
@@ -275,14 +275,14 @@ async function register(
         ...type,
         registrations: ids.splice(0, quantity).map((id, index) => {
           const details = named ? attendees?.[index] : undefined
-          const first = !buyer.additional && chosen.length === 0 && index === 0
+          const first = chosen.length === 0 && index === 0
           return {
             id,
             answers: given[index] ?? [],
             replaces: registrationIds?.[index],
             attendee: details
               ? { ...details, id: details.email === attendee.email ? buyer.id : null }
-              : first
+              : first && (!buyer.repeat || buyer.forMe)
                 ? attendee
                 : null,
           }
@@ -327,7 +327,6 @@ async function register(
       | { paymentId: string; accountId: string; acceptedTermsUrl: string | null }
       | undefined
     if (items.length) {
-      if (buyer.additional) return fail('EVENT_CONFLICT')
       const paymentAccountId = await connectedPaymentAccountId(tx, event.organizationId)
       // A paid Ticket Type can stay on sale after a disconnect that raced its pricing (VEN-58).
       if (!paymentAccountId) return fail('ORGANIZER_CANNOT_TAKE_PAYMENTS')
@@ -410,7 +409,7 @@ const maxAttendeeEmailChanges = 5
  * Saves the details of the active ticket `registrationId`, from its `version`, until they close:
  * its whole `answers` and, unless left out, its Attendee. `person` is who claimed it, for the
  * answers alone, or its Buyer while it is unclaimed. Naming the Buyer's own email links the ticket
- * to them unless they hold a live ticket for the Event already.
+ * to them.
  * Undefined when the Event has no such ticket of theirs.
  */
 export async function editTicket(
@@ -429,7 +428,6 @@ export async function editTicket(
       | 'DETAILS_CLOSED'
       | 'REGISTRATION_CONFLICT'
       | 'ATTENDEE_EMAIL_LIMIT'
-      | 'ATTENDEE_DUPLICATE'
       | 'GUEST_EMAIL_LIMIT'
     >
   | AnswerEditIssue
@@ -460,19 +458,9 @@ export async function editTicket(
     let personId: string | null = null
     if (emailChanged) {
       if (found.attendeeEmailChanges >= maxAttendeeEmailChanges) return fail('ATTENDEE_EMAIL_LIMIT')
-      const others = await registrations.findLiveOthers(
-        tx,
-        event,
-        found.id,
-        attendee.email,
-        person.id,
-      )
-      if (others.some((other) => other.attendeeEmail === attendee.email))
-        return fail('ATTENDEE_DUPLICATE')
       const guests = attendee.email === ownEmail ? [] : [{ email: attendee.email, emailId }]
       if (await takeGuestEmails(tx, guests)) return fail('GUEST_EMAIL_LIMIT')
-      const holdsOne = others.some((other) => other.personId === person.id)
-      if (attendee.email === ownEmail && !holdsOne) personId = person.id
+      if (attendee.email === ownEmail) personId = person.id
     }
     const saved = await registrations.edit(
       tx,
@@ -875,9 +863,10 @@ export async function findRegistration(db: Db, shortCode: string, personId: stri
   return {
     registered: found?.registered ?? false,
     hasTickets: found?.hasTickets ?? false,
+    buysAgain: found?.buysAgain ?? false,
     paid: found?.paid ?? false,
     paymentPending: found?.paymentPending ?? false,
-    canResumeCheckout: !!found?.canResumeCheckout && !found.registered,
+    canResumeCheckout: found?.canResumeCheckout ?? false,
     cancelled: !!found?.cancelled && !found.registered && !found.paymentPending,
   }
 }
@@ -979,7 +968,7 @@ export async function orderEmailCodes(
     guestEmail,
   )
   const recipient = guestEmail ?? buyer.email.toLowerCase()
-  // A guest address is unique among the Event's live seats. The Buyer can hold many unnamed ones.
+  // A guest's email is about one ticket. The Buyer's can be about many.
   const recipientId = guestEmail === null ? buyer.id : seats[0]?.personId
   if (recipientId) {
     const current = (await findPersonsAsShown(db, [recipientId])).get(recipientId)

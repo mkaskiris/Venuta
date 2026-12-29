@@ -21,10 +21,12 @@ import {
   recordRefund,
   register,
   registerAsSold,
+  setSales,
   signedInPerson,
   signInPage,
   supportEmail,
 } from './arrange'
+import { oneMore } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, layoutShots, settled } from './layout'
@@ -704,6 +706,60 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
   await drag(page, 'left')
   await expect(qrCode(page)).toHaveAccessibleName(/General admission, Your ticket$/)
   expect(await scan(qrCode(page))).not.toBe(hers)
+})
+
+test('a Person adds a ticket from My tickets, and cancelling one of their own leaves the other', async ({
+  page,
+  request,
+}) => {
+  const person = await signInPage(page, 'Ada King')
+  const slug = await publishedEvent(request, { title: 'Tech Summit' })
+  await register(person, slug)
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  const own = page
+    .getByRole('region', { name: 'Tickets' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Your ticket' })
+  await expect(own).toHaveCount(1)
+  const add = page.getByRole('link', { name: 'Add tickets' })
+  await expect(add).toBeVisible()
+  await shot('add-tickets')
+  await add.click()
+  await expect(page).toHaveURL(`/events/${slug}`)
+  await oneMore(page, 'General admission').click()
+  await page.getByRole('checkbox', { name: 'This ticket is for me' }).check()
+  await page.getByRole('button', { name: 'Get more tickets' }).click()
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+
+  await expect(own).toHaveCount(2)
+  const codes = own.getByRole('button', { name: /Show QR/ })
+  await codes.nth(0).click()
+  await settled(page)
+  const first = await scan(qrCode(page))
+  await codes.nth(1).click()
+  await settled(page)
+  const second = await scan(qrCode(page))
+  expect(second).not.toBe(first)
+  await shot('both')
+
+  await own
+    .nth(0)
+    .getByRole('button', { name: /^Cancel/ })
+    .click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(own.nth(0)).toContainText('Ticket cancelled')
+  await expect(own.nth(0).getByRole('button')).toHaveCount(0)
+  await expect(codes).toHaveCount(1)
+  await codes.click()
+  await settled(page)
+  expect(await scan(qrCode(page))).toBe(second)
+  await shot('one-cancelled')
+
+  await setSales(slug, 'General admission', { salesEndAt: new Date('2026-01-01T00:00:00Z') })
+  await reloadHydrated(page)
+  await expect(own).toHaveCount(2)
+  await expect(add).toHaveCount(0)
 })
 
 test('tickets bought later get their QR codes once the payment is confirmed, beside those already there', async ({

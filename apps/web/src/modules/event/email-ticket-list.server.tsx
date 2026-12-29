@@ -10,10 +10,12 @@ import { m } from '#/paraglide/messages'
 export function EmailTicketList({
   tickets,
   emailed,
+  codes,
   attached,
 }: {
   tickets: OrderTicket[]
   emailed: ReadonlySet<string>
+  codes: ReadonlyMap<string, { token: string | null }>
   attached: boolean
 }) {
   const unnamed = new Map<string, { ticket: OrderTicket; count: number }>()
@@ -24,13 +26,19 @@ export function EmailTicketList({
   }
   return (
     <>
-      {tickets.map(({ id, attendeeName, ticketType: type, look }) =>
+      {tickets.map(({ id, attendeeName, ticketType: type, look, own }) =>
         attendeeName === null ? null : (
           <TicketRow
             key={id}
             look={look}
             title={attendeeName}
-            detail={emailed.has(id) ? m.order_email_emailed({ type }) : type}
+            detail={
+              emailed.has(id)
+                ? m.order_email_emailed({ type })
+                : own && codes.get(id)?.token
+                  ? m.order_email_own_code_later({ type })
+                  : type
+            }
           />
         ),
       )}

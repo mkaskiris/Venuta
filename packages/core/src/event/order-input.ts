@@ -37,16 +37,12 @@ export type TicketAttendee = z.infer<typeof ticketAttendee>
 
 export type AttendeeIssue = {
   ok: false
-  reason: 'ATTENDEE_REQUIRED' | 'ATTENDEE_DUPLICATE' | 'GUEST_EMAIL_LIMIT'
+  reason: 'ATTENDEE_REQUIRED' | 'GUEST_EMAIL_LIMIT'
   ticket: number
 }
 
 /** Ticket numbers follow the checkout form across Ticket Types. */
-export function attendeeIssue(
-  tickets: OrderTickets,
-  taken: readonly string[],
-): AttendeeIssue | undefined {
-  const emails = new Set(taken)
+export function attendeeIssue(tickets: OrderTickets): AttendeeIssue | undefined {
   let ticket = 0
   for (const { quantity, attendees = [] } of tickets) {
     if (attendees.length !== quantity)
@@ -55,11 +51,7 @@ export function attendeeIssue(
         reason: 'ATTENDEE_REQUIRED',
         ticket: ticket + Math.min(quantity, attendees.length) + 1,
       }
-    for (const { email } of attendees) {
-      ticket++
-      if (emails.has(email)) return { ok: false, reason: 'ATTENDEE_DUPLICATE', ticket }
-      emails.add(email)
-    }
+    ticket += quantity
   }
   return undefined
 }

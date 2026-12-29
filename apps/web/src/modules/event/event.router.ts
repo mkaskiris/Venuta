@@ -128,7 +128,6 @@ const registeringErrors = {
     'TICKET_SALES_NOT_STARTED',
     'TICKET_SALES_ENDED',
     'ALREADY_REGISTERED',
-    'TICKET_UNCLAIMED',
     'TERMS_NOT_ACCEPTED',
     'ORGANIZER_CANNOT_TAKE_PAYMENTS',
     'ANSWERS_OUTDATED',
@@ -138,7 +137,6 @@ const registeringErrors = {
     'PROMO_CODE_USED_UP',
   ),
   ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
-  ATTENDEE_DUPLICATE: { ...businessErrors.ATTENDEE_DUPLICATE, data: refusedTicket },
   GUEST_EMAIL_LIMIT: { ...businessErrors.GUEST_EMAIL_LIMIT, data: refusedTicket },
   ANSWER_REQUIRED: {
     ...businessErrors.ANSWER_REQUIRED,
@@ -265,6 +263,7 @@ export const event = {
           currency: published.currency,
           questions: published.questions,
           detailsLastDay: published.detailsLastDay,
+          onSale: published.status === 'published' && published.sales.state === 'on_sale',
         },
         /** The Event as `listPersonal` lists it, or null when the Person has no ticket for it. */
         item: item ? withImageUrls(context, item, 'card') : null,
@@ -301,7 +300,8 @@ export const event = {
       z.object({
         code,
         tickets: orderTickets,
-        additional: z.boolean().default(false),
+        repeat: z.boolean().default(false),
+        forMe: z.boolean().default(false),
         acceptedTermsUrl: z.string().nullable().default(null),
         needsInvoice,
         promoCode: pagePromoCode,
@@ -316,7 +316,8 @@ export const event = {
         input.tickets,
         {
           ...context.person,
-          additional: input.additional,
+          repeat: input.repeat,
+          forMe: input.forMe,
           acceptedTermsUrl: input.acceptedTermsUrl,
           needsInvoice: input.needsInvoice,
           promoCode: input.promoCode,
@@ -370,7 +371,6 @@ export const event = {
         'DETAILS_CLOSED',
         'REGISTRATION_CONFLICT',
         'ATTENDEE_EMAIL_LIMIT',
-        'ATTENDEE_DUPLICATE',
         'GUEST_EMAIL_LIMIT',
         'ANSWERS_OUTDATED',
         'ANSWER_REQUIRED',
@@ -1237,7 +1237,6 @@ async function sendCancelledEmail(
 
 const ticketRefusals = {
   ATTENDEE_REQUIRED: m.registration_ticket_required,
-  ATTENDEE_DUPLICATE: m.registration_ticket_duplicate,
   GUEST_EMAIL_LIMIT: m.registration_ticket_guest_email_limit,
 }
 

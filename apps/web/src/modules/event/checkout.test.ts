@@ -161,6 +161,7 @@ describe('choosing a paid Ticket Type', () => {
       member: false,
       hasTickets: false,
       registered: false,
+      buysAgain: false,
       paymentPending: true,
       canResumeCheckout: true,
       cancelled: false,
@@ -319,6 +320,120 @@ describe('choosing a paid Ticket Type', () => {
       register({ ...buyer, payments: org.payments }, org.code, org.ticketTypeId),
     ).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
     expect(org.payments.checkouts).toHaveLength(1)
+  })
+
+  /** Ada, who holds a free ticket, and `buyMore`, which orders `quantity` paid ones as a repeat. */
+  async function holderBuyingMore(input: PublishedEventInput = {}) {
+    const org = await orgWithPaidTicketType(input)
+    const ada = { ...(await signedInPerson('Ada')), payments: org.payments }
+    await register(ada, org.code, org.ticketTypeId)
+    const buyMore = (forMe: boolean, quantity = 1) =>
+      buy(ada, org, {
+        tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity }],
+        repeat: true,
+        forMe,
+      })
+    return { org, ada, buyMore }
+  }
+
+  it('sells more to a holder, who then holds both, with a payment of its own', async () => {
+    const { org, ada, buyMore } = await holderBuyingMore()
+
+    const checkout = await buyMore(true)
+    const mailer = new InMemoryMailer()
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), mailer)
+
+    const { tickets, payments } = await call(event.getTickets, { code: org.code }, { context: ada })
+    expect(tickets).toMatchObject([
+      { own: true, ticketType: 'General admission', orderNumber: 1 },
+      { own: true, ticketType: 'VIP', orderNumber: 2 },
+    ])
+    expect(payments).toMatchObject([{ orderId: checkout.orderId }])
+    expect((await salesOf(org)).orders.map(({ totalCents }) => totalCents).sort()).toEqual([
+      0, 12100,
+    ])
+    expect(sentTo(mailer, await emailOf(ada))).toMatchObject([{ inlineImages: [{}] }])
+  })
+
+  it('confirms a paid repeat Order that has no ticket for its Buyer, with every PDF', async () => {
+    const { org, ada, buyMore } = await holderBuyingMore()
+
+    const { checkoutId } = await buyMore(false, 2)
+    const mailer = new InMemoryMailer()
+    const paid = checkoutCompleted(org.accountId, checkoutId, { invoiceId: 'in_1' })
+    await deliverStripeWebhook(paid, mailer)
+
+    const [confirmation, ...rest] = mailer.sent
+    expect(rest).toEqual([])
+    expect(confirmation?.to).toEqual([{ email: await emailOf(ada) }])
+    expect(
+      confirmation?.attachments?.filter(({ filename }) => filename.endsWith('.pdf')),
+    ).toHaveLength(2)
+    expect(confirmation?.text).toMatch(/registrations\/[^/]+\/invoice/)
+  })
+
+  it('refuses a holder another Order until their unfinished payment is over', async () => {
+    const { org, ada, buyMore } = await holderBuyingMore()
+    const { checkoutId } = await buyMore(true)
+    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    const free = () =>
+      call(event.register, { code: org.code, tickets, repeat: true }, { context: ada })
+
+    await expect(free()).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
+    await expect(buyMore(true)).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
+    expect(org.payments.checkouts).toHaveLength(1)
+    expect((await viewOf(ada, org.code)).viewer).toMatchObject({
+      registered: true,
+      canResumeCheckout: true,
+    })
+
+    await deliverStripeWebhook(checkoutExpired(org.accountId, checkoutId), new InMemoryMailer())
+    await expect(free()).resolves.toEqual({ checkoutUrl: null })
+  })
+
+  it('refuses a first Order from a page opened before a paid one went through, charging nothing', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Buyer')
+    const { checkoutId } = await buy(buyer, org)
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+
+    await expect(buy(buyer, org)).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
+
+    expect(org.payments.checkouts).toHaveLength(1)
+    expect((await salesOf(org)).orders).toHaveLength(1)
+  })
+
+  it.each([
+    true,
+    false,
+  ])('starts a holder’s unpaid repeat Order again for the same people (Buyer attending: %s)', async (forMe) => {
+    const { org, ada, buyMore } = await holderBuyingMore()
+    await buyMore(forMe, 2)
+
+    await call(event.startCheckoutAgain, { code: org.code }, { context: ada })
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }, { status: 'open' }])
+    const pending = (await salesOf(org)).registrations.filter((row) => row.status === 'pending')
+    expect(pending).toHaveLength(2)
+    expect(pending.filter((row) => row.personId)).toHaveLength(forMe ? 1 : 0)
+  })
+
+  it('lets someone buy while the ticket another Buyer named them on is unpaid', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true })
+    const grace = await signedInPerson('Grace')
+    const attendees = [{ name: 'Grace', email: await emailOf(grace) }]
+    await buy(await signedInPerson('Buyer'), org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+    })
+    // Opening the page claims the pending ticket.
+    expect((await viewOf(grace, org.code)).viewer).toMatchObject({
+      paymentPending: true,
+      canResumeCheckout: false,
+      buysAgain: false,
+    })
+
+    await orderNamedTickets({ ...org, owner: grace }, attendees)
+    expect((await viewOf(grace, org.code)).viewer).toMatchObject({ registered: true })
   })
 
   it('cancels the pending rows and frees the place when Stripe refuses the Checkout, failing with a generic error', async () => {
@@ -728,9 +843,10 @@ describe('the payments on My tickets', () => {
   it('are of each paid Order the Person placed, never of the Order that gave them a ticket', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const [buyer, guest] = [await signedInPerson('Buyer'), await signedInPerson('Guest')]
-    const orderFor = async (ticketTypeId: string, email: string) => {
+    const orderFor = async (ticketTypeId: string, email: string, repeat = false) => {
       const attendees = [{ name: 'Guest', email }]
-      const bought = await buy(buyer, org, { tickets: [{ ticketTypeId, quantity: 1, attendees }] })
+      const tickets = [{ ticketTypeId, quantity: 1, attendees }]
+      const bought = await buy(buyer, org, { tickets, repeat })
       await deliverStripeWebhook(checkoutCompleted(org.accountId, bought.checkoutId), org.mailer)
       return bought
     }
@@ -740,11 +856,11 @@ describe('the payments on My tickets', () => {
     await deliverStripeWebhook(refundChanged(org.accountId, refundId), org.mailer, {
       payments: org.payments,
     })
-    const paid = await orderFor(org.paidTicketTypeId, newSignUp('Lin').email)
+    const paid = await orderFor(org.paidTicketTypeId, newSignUp('Lin').email, true)
     const free = { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [newSignUp('Free')] }
     await call(
       event.register,
-      { code: org.code, tickets: [free], acceptedTermsUrl: null, needsInvoice: false },
+      { code: org.code, tickets: [free], repeat: true },
       { context: buyer },
     )
 
@@ -1058,6 +1174,7 @@ describe('the invoice of a paid Registration', () => {
       hasTickets: true,
     })
     const second = await buy(buyer, org, {
+      repeat: true,
       needsInvoice: true,
       tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [newSignUp('Lin')] }],
     })
@@ -1310,28 +1427,6 @@ describe('the Stripe webhook', () => {
     }
   })
 
-  it('activates an unclaimed ticket without sending a Registration email', async () => {
-    const { org, checkout, mailer } = await bought()
-    await org.owner
-      .getDb()
-      .update(schema.registration)
-      .set({ personId: null })
-      .where(eq(schema.registration.orderId, checkout.orderId))
-
-    const result = await deliverStripeWebhook(
-      checkoutCompleted(org.accountId, checkout.checkoutId),
-      mailer,
-    )
-
-    expect(result.status).toBe(200)
-    expect(await salesOf(org)).toMatchObject({
-      orders: [{ status: 'completed' }],
-      registrations: [{ status: 'active', personId: null }],
-      registeredCount: 1,
-    })
-    expect(mailer.sent).toEqual([])
-  })
-
   it('releases every seat across Ticket Types exactly once when a mixed Checkout expires', async () => {
     const org = await orgWithPaidTicketType({ capacity: 2 })
     const buyer = await signedInPerson('Buyer')
@@ -1517,7 +1612,7 @@ describe('starting a paid Checkout again', () => {
     expect(pending.find((row) => row.attendeeName === 'Grace')?.personId).toBeNull()
   })
 
-  it('keeps the original Checkout payable when the Buyer has since claimed a ticket', async () => {
+  it('starts again when the Buyer has since claimed a ticket', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
     const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
@@ -1529,15 +1624,15 @@ describe('starting a paid Checkout again', () => {
     expect((await viewOf(buyer, org.code)).viewer).toMatchObject({
       registered: true,
       paymentPending: true,
-      canResumeCheckout: false,
+      canResumeCheckout: true,
     })
     expect(
       (await call(event.listPersonal, { section: 'upcoming' }, { context: buyer })).items,
     ).toMatchObject([{ status: 'attending' }])
-    await expect(
-      call(event.startCheckoutAgain, { code: org.code }, { context: buyer }),
-    ).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
-    expect(org.payments.checkouts).toMatchObject([{ status: 'open' }])
+
+    await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
+
+    expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }, { status: 'open' }])
   })
 
   it('restarts the whole mixed Order with the same ticket for the Buyer', async () => {
@@ -1640,6 +1735,22 @@ describe('starting a paid Checkout again', () => {
 
     expect(org.payments.checkouts).toHaveLength(1)
     expect(await salesOf(org)).toEqual(before)
+  })
+
+  it('answers ALREADY_REGISTERED when the payment is recorded while starting again', async () => {
+    const { org, checkout, startAgain } = await leftUnpaid()
+    const expire = org.payments.expireCheckout.bind(org.payments)
+    vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...args) => {
+      const answer = await expire(...args)
+      const paid = checkoutCompleted(org.accountId, checkout.checkoutId)
+      await deliverStripeWebhook(paid, new InMemoryMailer())
+      return answer
+    })
+
+    await expect(startAgain()).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
+
+    expect(org.payments.checkouts).toHaveLength(1)
+    expect((await salesOf(org)).orders).toMatchObject([{ status: 'completed' }])
   })
 
   it('expires a Checkout Stripe creates after its Order was started again, so only the new one can be paid', async () => {

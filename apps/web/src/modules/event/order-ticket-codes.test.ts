@@ -184,7 +184,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
       {
         code: org.code,
         tickets: [named ? { ...line, attendees } : line],
-        additional: !named,
+        repeat: !named,
       },
       { context: buyer },
     )
@@ -273,7 +273,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     mailer.clear()
 
-    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+    await call(event.register, { code: org.code, tickets, repeat: true }, { context: buyer })
 
     const [confirmation] = mailer.sent
     expect(confirmation?.subject).toBe("You're going to Tech Summit")
@@ -351,7 +351,7 @@ describe('ticket codes in Order emails', () => {
     expect(await pdfsIn(mailer.sent[0])).toEqual(['Ticket 2 - General admission.pdf'])
     mailer.clear()
 
-    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+    await call(event.register, { code: org.code, tickets, repeat: true }, { context: buyer })
 
     expect(await pdfsIn(mailer.sent[0])).toEqual([
       'Order 2 - Ticket 1 - General admission.pdf',
@@ -372,7 +372,7 @@ describe('ticket codes in Order emails', () => {
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     expect(await numbersOf(buyer, org.code)).toEqual([[null, null]])
 
-    await call(event.register, { code: org.code, tickets, additional: true }, { context: buyer })
+    await call(event.register, { code: org.code, tickets, repeat: true }, { context: buyer })
 
     expect(await numbersOf(buyer, org.code)).toEqual([
       [1, null],

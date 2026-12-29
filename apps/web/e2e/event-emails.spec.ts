@@ -56,7 +56,7 @@ async function northwindEvent(
 }
 
 /** `buyer` orders `quantities` of the Event's Ticket Types, in their order. */
-async function order(buyer: ApiPerson, slug: string, quantities: number[], additional = false) {
+async function order(buyer: ApiPerson, slug: string, quantities: number[], repeat = false) {
   const code = shortCodeOf(slug)
   const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
     'event/getPublished',
@@ -66,7 +66,7 @@ async function order(buyer: ApiPerson, slug: string, quantities: number[], addit
     ticketTypeId: event.ticketTypes[index]?.id,
     quantity,
   }))
-  await buyer.rpc('event/register', { code, tickets, additional })
+  await buyer.rpc('event/register', { code, tickets, repeat })
 }
 
 async function coverLoaded(page: Page) {

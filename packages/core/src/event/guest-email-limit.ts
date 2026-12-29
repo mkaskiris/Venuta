@@ -12,11 +12,14 @@ const identifierOf = (email: string) => `guest-ticket-email:${email}`
 
 const sendOf = ({ email, emailId }: GuestEmail) => ({ identifier: identifierOf(email), emailId })
 
-/** The first of the guests' `emails` that can't be emailed for now. */
+/** The first of the guests' `emails`, one for each ticket, that can't be sent all of its own for now. */
 export async function findGuestAtLimit(db: Pick<Db, 'select'>, emails: string[]) {
   if (!emails.length) return undefined
   const sends = await recentSends(db, emails.map(identifierOf))
-  return emails.find((email) => (sends.get(identifierOf(email)) ?? 0) >= limit.max)
+  return emails.find((email) => {
+    const more = emails.filter((other) => other === email).length
+    return (sends.get(identifierOf(email)) ?? 0) + more > limit.max
+  })
 }
 
 /**

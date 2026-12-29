@@ -171,7 +171,7 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
             onOpen={() => {
               const { chosen } = stack
               const canAdd = chosen && order.quantities[chosen.id] !== undefined
-              if (canAdd && !order.count && !preview && !viewer?.registered) {
+              if (canAdd && !order.count && !preview && !order.repeat) {
                 order.setQuantity(chosen.id, 1)
               }
               sheet.show()

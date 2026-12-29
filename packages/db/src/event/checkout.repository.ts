@@ -24,6 +24,7 @@ export async function findHeldOf(
       orderId: string
       registrationId: string
       acceptedTermsUrl: string | null
+      forBuyer: boolean
       tickets: {
         ticketTypeId: string
         quantity: number
@@ -40,6 +41,7 @@ export async function findHeldOf(
     .select({
       orderId: order.id,
       registrationId: registration.id,
+      own: sql<boolean>`coalesce(${registration.personId} = ${personId}, false)`,
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
       paymentId: payment.id,
@@ -97,7 +99,7 @@ export async function findHeldOf(
     ),
     promoCodeId: held.find((row) => row.ticketTypeId === line.ticketTypeId)?.promoCodeId ?? null,
   }))
-  return { ...first, tickets }
+  return { ...first, forBuyer: held.some((row) => row.own), tickets }
 }
 
 /**

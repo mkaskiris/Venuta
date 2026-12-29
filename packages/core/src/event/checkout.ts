@@ -92,21 +92,16 @@ export async function completeCheckout(db: Db, completed: CheckoutCompleted) {
     const { orderId, buyerId } = recorded
     return { event, buyerId, tickets: await registrations.listOfOrder(tx, event, orderId, buyerId) }
   })
-  if (!done?.tickets.length) return undefined
+  const [first] = done?.tickets ?? []
+  if (!done || !first) return undefined
   const buyer = (await findPersonsAsShown(db, [done.buyerId])).get(done.buyerId)
   if (!buyer) throw new Error(`Person ${done.buyerId} not found`)
   const { tickets } = done
-  const confirmed =
-    tickets.find((ticket) => ticket.own) ??
-    tickets.find(
-      ({ attendeeEmail }) => attendeeEmail && attendeeEmail !== buyer.email.toLowerCase(),
-    )
-  if (!confirmed) return undefined
   const event = toEvent<events.EventRow>(done.event)
   return {
     buyer: { ...buyer, id: done.buyerId },
     tickets,
-    payment: { invoicedRegistrationId: completed.invoiceId ? confirmed.id : null },
+    payment: { invoicedRegistrationId: completed.invoiceId ? first.id : null },
     event: { ...event, org: await orgOfEvent(db, event.organizationId) },
   }
 }
