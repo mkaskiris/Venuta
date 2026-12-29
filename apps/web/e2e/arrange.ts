@@ -606,6 +606,7 @@ export async function editEvent(
     endsAt?: string
     namedTickets?: boolean
     location?: EventLocation
+    timeZone?: string
   },
 ) {
   const { version } = await getEvent(manager, org, slug)

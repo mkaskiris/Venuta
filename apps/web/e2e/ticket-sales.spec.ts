@@ -1,10 +1,13 @@
 import type { Page } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core/rules'
 import {
   addMember,
+  addPromoCode,
   addTicketType,
   arrangePendingCheckout,
   createEvent,
   createOrg,
+  editEvent,
   eventWithFreeTicketTypes,
   publishEvent,
   publishedEvent,
@@ -16,7 +19,7 @@ import { chooseTickets, panel, quantityOf } from './buying'
 import { closePicker } from './event-times'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
 const phone = { width: 390, height: 844 }
@@ -90,6 +93,42 @@ test('an owner sets when a Ticket Type is on sale, changes it and clears it', as
   await expect(early).not.toContainText('Sales ')
   await shot('cleared')
 })
+
+for (const { what, tab, query, field } of [
+  { what: 'a Ticket Type', tab: 'tickets', query: 'ticketTypes', field: 'Name' },
+  { what: 'a promo code', tab: 'promo-codes', query: 'promoCodes', field: 'Number of tickets' },
+]) {
+  test(`${what} open for editing keeps its period when the Event’s time zone changes elsewhere`, async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const owner = await signInPage(page, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, { title: 'Tech Summit', ...in2100 })
+    await setSales(slug, 'General admission', opens)
+    await addPromoCode(owner, org, slug, { code: 'EARLY', startsAt: '2100-03-05T10:00' })
+    const dialog = page.getByRole('dialog')
+    const start = dialog.getByRole('combobox', { name: 'Start time' })
+
+    await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/${tab}`)
+    await page.getByRole('main').getByRole('button', { name: /^Edit/ }).click()
+    await dialog.getByLabel(field).fill('7')
+    await editEvent(owner, org, slug, {
+      title: 'Tech Summit',
+      ...in2100,
+      timeZone: 'Europe/London',
+    })
+    await refocus(page, 'event/get')
+    await expect(start).toHaveValue('10:00')
+    await dialog.getByRole('button', { name: /^Save/ }).click()
+    await expect(dialog).toHaveCount(0)
+
+    const saved = JSON.stringify(
+      await owner.rpc(`event/${query}`, { orgSlug: org.slug, code: shortCodeOf(slug) }),
+    )
+    expect(saved).toContain('2100-03-05T08:00:00.000Z')
+  })
+}
 
 test('staff see when a Ticket Type is on sale but can’t change it', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')

@@ -282,6 +282,8 @@ function PromoCodeForm({
   alert: ReactNode
   onSave: (input: PromoCodeFormInput) => void
 }) {
+  // The one the times were read in. A refetch mustn't change what they mean.
+  const [timeZone] = useState(event.timeZone)
   const { data: listed } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
   const limitedTo = promoCode?.ticketTypes ?? []
   // The code can be read after the list, and name one added since: saving mustn't drop it unseen.
@@ -289,11 +291,10 @@ function PromoCodeForm({
     ...listed,
     ...limitedTo.filter(({ id }) => !listed.some((each) => each.id === id)),
   ]
-  const inputOf = (values: PromoCodeValues) =>
-    toInput(values, ticketTypes, event.timeZone, limitedTo)
+  const inputOf = (values: PromoCodeValues) => toInput(values, ticketTypes, timeZone, limitedTo)
   const isFixed = promoCode?.hasRegistrations ?? false
   const form = useForm({
-    defaultValues: promoCode ? valuesOf(promoCode, event.timeZone) : blankValues,
+    defaultValues: promoCode ? valuesOf(promoCode, timeZone) : blankValues,
     ...checkedBy((values: PromoCodeValues) =>
       checkPromoCode(values, inputOf(values), Boolean(promoCode)),
     ),
@@ -405,8 +406,8 @@ function PromoCodeForm({
         {(range) => {
           const shared = {
             range,
-            today: Temporal.Now.plainDateISO(event.timeZone),
-            hint: m.promo_codes_time_zone({ city: cityOf(event.timeZone) }),
+            today: Temporal.Now.plainDateISO(timeZone),
+            hint: m.promo_codes_time_zone({ city: cityOf(timeZone) }),
           }
           const earliestEnd = range.start || (promoCode ? null : shared.today.toString())
           return (

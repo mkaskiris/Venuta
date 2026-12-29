@@ -345,6 +345,8 @@ function TicketTypeForm({
   error: string | null
   onSave: (input: TicketTypeFormInput) => void
 }) {
+  // The one the times were read in. A refetch mustn't change what they mean.
+  const [timeZone] = useState(event.timeZone)
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
@@ -353,12 +355,12 @@ function TicketTypeForm({
     vatRate: ticketType ? percentageText(ticketType.vatRateBp) : '0',
     capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
     look: ticketType?.look,
-    ...timesOf(ticketType?.salesStartAt ?? null, ticketType?.salesEndAt ?? null, event.timeZone),
+    ...timesOf(ticketType?.salesStartAt ?? null, ticketType?.salesEndAt ?? null, timeZone),
   }
   const form = useForm({
     defaultValues,
-    ...checkedBy((values: TicketTypeValues) => checkTicketType(values, event.timeZone)),
-    onSubmit: ({ value }) => onSave(toInput(value, event.timeZone)),
+    ...checkedBy((values: TicketTypeValues) => checkTicketType(values, timeZone)),
+    onSubmit: ({ value }) => onSave(toInput(value, timeZone)),
   })
 
   return (
@@ -422,8 +424,8 @@ function TicketTypeForm({
         selector={({ values: { startDate, endDate } }) => ({ start: startDate, end: endDate })}
       >
         {(range) => {
-          const city = cityOf(event.timeZone)
-          const shared = { range, today: Temporal.Now.plainDateISO(event.timeZone) }
+          const city = cityOf(timeZone)
+          const shared = { range, today: Temporal.Now.plainDateISO(timeZone) }
           return (
             <>
               <form.Field name="startDate">
@@ -492,7 +494,7 @@ function TicketTypeForm({
                 orgName={org.name}
                 ticketType={name}
                 startsAt={event.startsAt}
-                timeZone={event.timeZone}
+                timeZone={timeZone}
                 bannerUrl={event.bannerUrl}
               />
             </div>
