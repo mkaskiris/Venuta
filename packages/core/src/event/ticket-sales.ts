@@ -15,7 +15,12 @@ export function saleState(
   now: Date,
 ): SaleState {
   if (event.endsAt <= now || (salesEndAt && salesEndAt <= now)) return { state: 'ended' }
-  if (salesStartAt && salesStartAt > now) return { state: 'scheduled', startsAt: salesStartAt }
+  if (salesStartAt && salesStartAt > now) {
+    // An Event moved earlier can end before its sales would start.
+    return salesStartAt < event.endsAt
+      ? { state: 'scheduled', startsAt: salesStartAt }
+      : { state: 'ended' }
+  }
   return { state: 'on_sale' }
 }
 

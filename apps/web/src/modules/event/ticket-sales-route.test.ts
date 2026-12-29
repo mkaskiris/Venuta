@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createTestAuth, testContext } from '#/testing/auth'
-import { orgWithPublishedEvent, setSales } from '#/testing/event'
+import type { ORPCContext } from '#/orpc/procedures'
+import { createTestAuth, signedInPerson, testContext } from '#/testing/auth'
+import {
+  buy,
+  orgWithPaidTicketType,
+  orgWithPublishedEvent,
+  register,
+  setSales,
+} from '#/testing/event'
 import { visit, visitHeaders } from '#/testing/visit'
 
 vi.mock('@tanstack/react-start/server', () => ({ getRequestHeaders: () => visitHeaders.current }))
 // The router imports every route, and the webhook's reads the server's environment, which tests don't set.
 vi.mock('#/env', () => ({ env: {} }))
 
-/** The page as a signed-out visitor gets it, and its text with a | for each tag. */
-async function pageOf(slug: string) {
-  const response = await visit(`/events/${slug}`, testContext(createTestAuth()))
+/** The page as `visitor`, signed out by default, gets it, and its text with a | for each tag. */
+async function pageOf(slug: string, visitor: ORPCContext = testContext(createTestAuth())) {
+  const response = await visit(`/events/${slug}`, visitor)
   const html = (await response.text()).replace(/<script[\s\S]*?<\/script>/g, '')
   return { html, text: html.replace(/<[^>]+>/g, '|') }
 }
@@ -54,5 +61,45 @@ describe('the public page of an Event with one Ticket Type', () => {
     expect(text).toMatch(/Get ticket/)
     expect(html).toContain('One more General admission')
     expect(text).not.toContain('Sales ended')
+  })
+})
+
+describe('the bar for someone who can’t buy more', () => {
+  const in2100 = { startsAt: '2100-05-20T09:00', endsAt: '2100-05-20T17:00' }
+  const periods = [
+    [{ salesStartAt: new Date('2100-03-05T08:00:00Z') }, 'On sale Friday 5 March, 10:00'],
+    [{ salesEndAt: new Date('2026-01-01T00:00:00Z') }, 'Sales ended'],
+  ] as const
+
+  const barOf = async (slug: string, visitor: ORPCContext) => {
+    const { html } = await pageOf(slug, visitor)
+    return html.split('data-slot="ticket-bar"')[1]
+  }
+
+  it.each(periods)('says they are registered and, with sales at %o, "%s"', async (period, says) => {
+    const org = await orgWithPublishedEvent(in2100)
+    const ada = await signedInPerson('Ada')
+    await register(ada, org.code)
+    await setSales(org.owner, org.ticketTypeId, period)
+
+    const bar = await barOf(org.eventSlug, ada)
+
+    expect(bar).toContain('re registered')
+    expect(bar).toContain(says)
+  })
+
+  it.each(
+    periods,
+  )('says their payment is pending and, with sales at %o, "%s"', async (period, says) => {
+    const org = await orgWithPaidTicketType(in2100)
+    const ada = await signedInPerson('Ada')
+    await buy(ada, org)
+    await setSales(org.owner, org.ticketTypeId, period)
+    await setSales(org.owner, org.paidTicketTypeId, period)
+
+    const bar = await barOf(org.eventSlug, ada)
+
+    expect(bar).toContain('Payment in progress')
+    expect(bar).toContain(says)
   })
 })

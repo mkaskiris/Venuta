@@ -32,6 +32,18 @@ describe('saleState', () => {
       now,
       { state: 'ended' },
     ],
+    [
+      'ended when the Event ends as sales start',
+      { salesStartAt: after },
+      after,
+      { state: 'ended' },
+    ],
+    [
+      'ended when the Event ends before the start',
+      { salesStartAt: later },
+      after,
+      { state: 'ended' },
+    ],
   ])('is %s', (_, period, endsAt, expected) => {
     expect(saleState({ ...always, ...period }, { endsAt }, now)).toEqual(expected)
   })

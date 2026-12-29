@@ -29,20 +29,19 @@ export function TicketBar({
   const total = priceLabel(totalCents, event.currency)
   const { sales, timeZone } = event
   const nothingLeft = sales.state === 'sold_out' && !viewer?.hasTickets && !viewer?.paymentPending
+  const noSales = sales.state === 'sold_out' ? null : salesText(sales, timeZone)
 
   function status(front: NonNullable<typeof chosen>): [title: string, detail: ReactNode] {
     if (closed) {
       return [m.registration_closed(), viewer?.registered ? m.registration_registered() : null]
     }
-    if (viewer?.paymentPending) return [m.registration_payment_pending(), null]
+    if (viewer?.paymentPending) return [m.registration_payment_pending(), noSales]
     if (viewer?.registered) {
-      return [m.registration_registered(), chosenByBuyer ? `${chosenTickets} · ${total}` : null]
+      return [m.registration_registered(), chosenByBuyer ? `${chosenTickets} · ${total}` : noSales]
     }
     if (chosenByBuyer) return [chosenTickets, total]
     if (sales.state === 'ended') return [m.registration_sales_ended(), null]
-    if (sales.state === 'scheduled') {
-      return [m.registration_not_on_sale_yet(), salesText(sales, timeZone)]
-    }
+    if (sales.state === 'scheduled') return [m.registration_not_on_sale_yet(), noSales]
     return [
       front.name,
       salesText(front.sales, timeZone) ?? (
