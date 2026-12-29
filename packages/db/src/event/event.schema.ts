@@ -94,15 +94,11 @@ export const ticketType = pgTable(
      * so a write under the Event's lock checks capacity without counting them.
      */
     registeredCount: integer('registered_count').notNull().default(0),
-    /** Whole Event, the days in `ticket_type_day`, or `session_count` Sessions the Buyer picks. */
     admits: text('admits', { enum: ['event', 'days', 'sessions'] })
       .notNull()
       .default('event'),
     sessionCount: integer('session_count'),
-    /**
-     * Which Sessions with places it covers: any, or those in `ticket_type_session`. Stored, or
-     * deleting the last listed Session would make it cover all of them.
-     */
+    /** Stored, or deleting the last listed Session would make it cover all of them. */
     sessionScope: text('session_scope', { enum: ['any', 'listed'] })
       .notNull()
       .default('any'),
@@ -147,7 +143,6 @@ export const ticketType = pgTable(
   ],
 )
 
-/** The agenda days a Ticket Type that admits to `days` is for. */
 export const ticketTypeDay = pgTable(
   'ticket_type_day',
   {
@@ -156,12 +151,11 @@ export const ticketTypeDay = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     eventId: text('event_id').notNull(),
     ticketTypeId: text('ticket_type_id').notNull(),
-    /** Counted like a Session's: 1 is the Event's start date. */
+    /** Counted like a Session's `day`. */
     day: integer('day').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.ticketTypeId, table.day] }),
-    // Named: the default name passes Postgres's 63-character limit.
     foreignKey({
       name: 'ticket_type_day_org_id_event_id_ticket_type_id_fk',
       columns: [table.organizationId, table.eventId, table.ticketTypeId],
@@ -519,10 +513,7 @@ export const agendaSession = pgTable(
     startsAt: time('starts_at').notNull(),
     endsAt: time('ends_at').notNull(),
     room: text('room').notNull().default(''),
-    /**
-     * How many people it takes, each with a row in `session_place`; null when it is open to
-     * every ticket that covers its day.
-     */
+    /** Null when it is open to every ticket that covers its day. */
     places: integer('places'),
     version: integer('version').notNull().default(0),
     ...timestamps,
@@ -543,7 +534,6 @@ export const agendaSession = pgTable(
   ],
 )
 
-/** The Sessions a Ticket Type whose `session_scope` is `listed` covers. */
 export const ticketTypeSession = pgTable(
   'ticket_type_session',
   {
@@ -556,7 +546,6 @@ export const ticketTypeSession = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.ticketTypeId, table.sessionId] }),
-    // Both named: the default names pass Postgres's 63-character limit.
     foreignKey({
       name: 'ticket_type_session_org_id_event_id_ticket_type_id_fk',
       columns: [table.organizationId, table.eventId, table.ticketTypeId],
@@ -571,10 +560,7 @@ export const ticketTypeSession = pgTable(
   ],
 )
 
-/**
- * A Registration's place in a Session, taken only while the Registration is pending or active:
- * count through it, under the Event's lock. A cancelled one keeps its rows.
- */
+/** Taken only while its Registration is pending or active; a cancelled one keeps its rows. */
 export const sessionPlace = pgTable(
   'session_place',
   {
@@ -590,7 +576,6 @@ export const sessionPlace = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.registrationId, table.sessionId] }),
-    // Both named: the default names pass Postgres's 63-character limit.
     foreignKey({
       name: 'session_place_org_id_event_id_registration_id_fk',
       columns: [table.organizationId, table.eventId, table.registrationId],
