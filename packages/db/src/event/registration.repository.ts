@@ -32,6 +32,7 @@ import {
   registrationAnswer,
   ticketType,
 } from './event.schema.ts'
+import { admittedDays } from './ticket-type.repository.ts'
 
 /** Joins a Registration to its Event, within its Org. */
 export const joinItsEvent: SQL | undefined = and(
@@ -124,11 +125,12 @@ const checkInFields = {
   version: registration.version,
   checkedInAt: registration.checkedInAt,
   attendeeName: registration.attendeeName,
+  days: admittedDays,
 } as const
 
 export type CheckInRow = RowOf<typeof checkInFields>
 
-/** The Event's Registration `id`, active or not, with its Check-in time and Attendee's name, or undefined. */
+/** The Event's Registration `id`, active or not, with its Check-in time, Attendee's name and days, or undefined. */
 export async function findCheckIn(
   tx: EventTx,
   of: LockedEvent,
@@ -137,6 +139,7 @@ export async function findCheckIn(
   const [found] = await tx
     .select(checkInFields)
     .from(registration)
+    .innerJoin(ticketType, joinItsTicketType)
     .where(and(underEvent(of, registration), eq(registration.id, id)))
   return found
 }
@@ -329,7 +332,7 @@ const pendingOrderOf = (buyerId: string): SQL | undefined =>
 type RegisterState = {
   /** The Buyer's live tickets: those linked to them, and those they `bought`. */
   existing: { orderId: string; status: RegistrationRow['status']; bought: boolean }[]
-  types: Pick<
+  types: (Pick<
     typeof ticketType.$inferSelect,
     | 'id'
     | 'name'
@@ -340,7 +343,7 @@ type RegisterState = {
     | 'registeredCount'
     | 'salesStartAt'
     | 'salesEndAt'
-  >[]
+  > & { days: number[] | null })[]
 }
 
 export async function findRegisterState(
@@ -375,6 +378,7 @@ export async function findRegisterState(
       registeredCount: ticketType.registeredCount,
       salesStartAt: ticketType.salesStartAt,
       salesEndAt: ticketType.salesEndAt,
+      days: admittedDays,
     })
     .from(ticketType)
     .where(and(underEvent(of, ticketType), inArray(ticketType.id, ticketTypeIds)))
@@ -595,6 +599,7 @@ export async function listOfPerson(
         status: PersonalStatus
         ticketType: string
         look: typeof ticketType.$inferSelect.look
+        days: number[] | null
       }
   >
 > {
@@ -636,6 +641,7 @@ export async function listOfPerson(
       look: sql<
         typeof ticketType.$inferSelect.look
       >`(array_agg(${ticketType.look} order by ${inFront}))[1]`,
+      days: sql<number[] | null>`(jsonb_agg(${admittedDays} order by ${inFront}))->0`,
       status,
       sortValue,
     })
@@ -667,6 +673,7 @@ const ticketFields = {
   id: registration.id,
   ticketType: ticketType.name,
   look: ticketType.look,
+  days: admittedDays,
   priceCents: registration.priceCents,
   claimed: sql<boolean>`${registration.personId} is not null`,
   checkedIn,
@@ -706,6 +713,7 @@ const orderTicketFields = {
   ticketTypeId: ticketType.id,
   ticketType: ticketType.name,
   look: ticketType.look,
+  days: admittedDays,
   ...numberFields,
 } as const
 
@@ -917,6 +925,7 @@ export async function changedTicketForEmail(
   | {
       ticketType: string
       look: typeof ticketType.$inferSelect.look
+      days: number[] | null
       attendeeName: string | null
       event: RowOf<typeof emailedEventFields>
     }
@@ -926,6 +935,7 @@ export async function changedTicketForEmail(
     .select({
       ticketType: ticketType.name,
       look: ticketType.look,
+      days: admittedDays,
       attendeeName: registration.attendeeName,
       event: emailedEventFields,
     })

@@ -7,6 +7,7 @@ const valid = {
   priceCents: 12100,
   vatRateBp: 2100,
   capacity: 50,
+  dates: ['2027-03-12', '2027-03-13'],
   salesStartAt: new Date('2027-02-01T08:00:00Z'),
   salesEndAt: new Date('2027-03-01T08:00:00Z'),
 }
@@ -15,6 +16,7 @@ describe('ticketTypeInput', () => {
   it.each([
     ['a free one at 0% VAT with no limit', { priceCents: 0, vatRateBp: 0, capacity: null }],
     ['a VAT rate of 100%', { vatRateBp: 10_000 }],
+    ['one for the whole Event', { dates: null }],
     ['one always on sale', { salesStartAt: null, salesEndAt: null }],
     ['one with only a start of sales', { salesEndAt: null }],
     ['one with only an end of sales', { salesStartAt: null }],
@@ -24,6 +26,7 @@ describe('ticketTypeInput', () => {
 
   it.each([
     ['a description over 500 characters', { description: 'a'.repeat(501) }, 'description'],
+    ['no days', { dates: [] }, 'dates'],
     ['a blank name', { name: '  ' }, 'name'],
     ['a negative price', { priceCents: -1 }, 'priceCents'],
     ['a fractional price', { priceCents: 12.5 }, 'priceCents'],

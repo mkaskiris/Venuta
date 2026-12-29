@@ -10,6 +10,7 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, type Org, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
+import { sessionDate } from './agenda.ts'
 import {
   type AnswerEditIssue,
   type AnswerIssue,
@@ -54,6 +55,7 @@ import {
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
+import { coversNow } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
 import { vatAmountCents } from './vat.ts'
@@ -390,6 +392,7 @@ export type OrderTicket = {
   ticketTypeId: string
   ticketType: string
   look: TicketLook
+  days: number[] | null
   own: boolean
   attendeeName: string | null
   attendeeEmail: string | null
@@ -577,7 +580,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   if (!person || (!inviting && person.email.toLowerCase() !== change.email)) return
   const seat = await registrations.changedTicketForEmail(db, change)
   if (!seat) return
-  const { ticketType, look, attendeeName } = seat
+  const { ticketType, look, days, attendeeName } = seat
   const event = toEvent(seat.event)
   const now = new Date()
   const inPerson = event.location.kind === 'in_person'
@@ -595,6 +598,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       attendeeName,
       ticketType,
       look,
+      days,
       own: !inviting,
       token: admits ? change.checkInToken : null,
       claimed: !inviting,
@@ -735,9 +739,15 @@ export type CancelledRegistration = {
 /** A seat's Check-in: when it was admitted, its `version`, and whether that was earlier. */
 type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 
+/** `dates` (`YYYY-MM-DD`) are those the ticket is for. */
+type NotForToday = { ok: false; reason: 'TICKET_NOT_FOR_TODAY'; dates: string[] }
+
+const datesOf = (days: number[] | null, event: events.LockedEvent) =>
+  days?.map((day) => sessionDate(event, day)) ?? null
+
 /**
  * Admits `seat` at the locked Event at the server's time, unless the Event or seat refuses it;
- * a seat admitted already answers with that earlier time. Manual and scanned Check-ins both
+ * a seat admitted already answers with that earlier time, on any day. Manual and scanned Check-ins both
  * admit here, under the Event lock, so a seat is marked once. `stale` refuses a seat not
  * admitted yet, when it was selected at an outdated version.
  */
@@ -746,7 +756,7 @@ async function admit<R extends BusinessErrorCode = never>(
   event: events.LockedEvent,
   seat: registrations.CheckInRow,
   stale?: R,
-): Promise<Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R>> {
+): Promise<Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R> | NotForToday> {
   // Read once the lock is held, so a Check-in that waited on another isn't dated before it.
   const now = new Date()
   const inPerson = event.onlineUrl === null
@@ -755,6 +765,10 @@ async function admit<R extends BusinessErrorCode = never>(
   if (seat.checkedInAt)
     return ok({ checkedInAt: seat.checkedInAt, version: seat.version, alreadyCheckedIn: true })
   if (stale) return fail(stale)
+  const dates = datesOf(seat.days, event)
+  if (dates && !coversNow(seat.days, event, now)) {
+    return { ok: false, reason: 'TICKET_NOT_FOR_TODAY', dates }
+  }
   const saved = await registrations.setCheckedIn(tx, event, seat, now)
   return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
 }
@@ -772,6 +786,7 @@ export function checkInAttendee(
   version: number,
 ): Promise<
   | Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'>
+  | NotForToday
   | undefined
 > {
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
@@ -788,7 +803,7 @@ const checkInToken = z.uuid()
  * Checks in the seat whose QR code, as scanned, is `token` at the Org's Event with `shortCode`,
  * as `checkInAttendee` does. The code is resolved under the Event lock, so one replaced by a
  * new holder or a claim no longer admits. Names the seat for the door: its Attendee, or its
- * Buyer while it is unnamed, and its Ticket Type. A code that isn't one of the Event's current
+ * Buyer while it is unnamed, its Ticket Type and its dates. A code that isn't one of the Event's current
  * ones is refused alike, whoever's it is. Undefined when the Org has no such Event. Any Member may.
  */
 export async function checkInByCode(
@@ -801,6 +816,7 @@ export async function checkInByCode(
       CheckIn & ScannedSeat,
       'TICKET_CODE_UNKNOWN' | 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE'
     >
+  | NotForToday
   | undefined
 > {
   const parsed = checkInToken.safeParse(token)
@@ -809,7 +825,7 @@ export async function checkInByCode(
     const seat = await registrations.findCheckInByToken(tx, event, parsed.data)
     if (!seat) return fail('TICKET_CODE_UNKNOWN')
     const checkIn = await admit(tx, event, seat)
-    return checkIn.ok ? ok({ ...checkIn.value, seat }) : checkIn
+    return checkIn.ok ? ok({ ...checkIn.value, seat, dates: datesOf(seat.days, event) }) : checkIn
   })
   if (!admitted?.ok) return admitted
   const { seat, ...checkIn } = admitted.value
@@ -832,6 +848,7 @@ type ScannedSeat = {
   name: string | null
   buyer?: { name: string; email: string }
   ticketType: string
+  dates: string[] | null
 }
 
 /**

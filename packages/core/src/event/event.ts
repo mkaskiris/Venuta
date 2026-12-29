@@ -445,7 +445,7 @@ async function toPublicPage(
   const now = new Date()
   const offered = ticketTypes.map(({ salesStartAt, salesEndAt, ...ticket }) => {
     const limit = quantityLimit(ticket)
-    const sales = ticketSales({ salesStartAt, salesEndAt }, row, limit > 0, now)
+    const sales = ticketSales({ salesStartAt, salesEndAt, days: ticket.days }, row, limit > 0, now)
     return { ticket, limit, sales }
   })
   // The schema's CHECK guarantees a venue or a join link; no venue means online.

@@ -1,7 +1,6 @@
 import { Temporal } from 'temporal-polyfill'
 
-/** When an Event happens, which its Sessions' day numbers count from. */
-type EventDates = { startsAt: Date; endsAt: Date; timeZone: string }
+export type EventDates = { startsAt: Date; endsAt: Date; timeZone: string }
 
 export function dateIn(timeZone: string, epochMilliseconds: number) {
   return Temporal.Instant.fromEpochMilliseconds(epochMilliseconds)
@@ -17,6 +16,11 @@ export function sessionDate({ startsAt, timeZone }: Omit<EventDates, 'endsAt'>, 
   return dateIn(timeZone, startsAt.getTime())
     .add({ days: day - 1 })
     .toString()
+}
+
+/** The number of an Event's day on `date` (`YYYY-MM-DD`): what `sessionDate` turns into that date. */
+export function dayOfDate({ startsAt, timeZone }: Omit<EventDates, 'endsAt'>, date: string) {
+  return dateIn(timeZone, startsAt.getTime()).until(date).days + 1
 }
 
 /** The number of the Event's last day. One that ends at midnight doesn't reach the next day. */

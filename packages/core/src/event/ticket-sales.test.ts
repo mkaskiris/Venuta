@@ -6,8 +6,10 @@ const before = new Date(now.getTime() - 1)
 const after = new Date(now.getTime() + 1)
 const later = new Date(now.getTime() + 2)
 
+const eventUntil = (endsAt: Date) => ({ startsAt: before, endsAt, timeZone: 'UTC' })
+
 describe('saleState', () => {
-  const always = { salesStartAt: null, salesEndAt: null }
+  const always = { salesStartAt: null, salesEndAt: null, days: null }
 
   it.each([
     ['on sale without a start or an end', {}, later, { state: 'on_sale' }],
@@ -45,19 +47,49 @@ describe('saleState', () => {
       { state: 'ended' },
     ],
   ])('is %s', (_, period, endsAt, expected) => {
-    expect(saleState({ ...always, ...period }, { endsAt }, now)).toEqual(expected)
+    expect(saleState({ ...always, ...period }, eventUntil(endsAt), now)).toEqual(expected)
+  })
+})
+
+describe('saleState of a day ticket', () => {
+  // Friday 12 to Sunday 14 March 2027 in Athens, two hours ahead of UTC.
+  const event = {
+    startsAt: new Date('2027-03-12T07:00:00Z'),
+    endsAt: new Date('2027-03-14T16:00:00Z'),
+    timeZone: 'Europe/Athens',
+  }
+  const always = { salesStartAt: null, salesEndAt: null }
+
+  it.each([
+    ['on sale until its day ends at 06:00', [2], '2027-03-14T03:59:59Z', 'on_sale'],
+    ['ended once its day has', [2], '2027-03-14T04:00:00Z', 'ended'],
+    ['on sale until the last of its days ends', [1, 2], '2027-03-14T03:59:59Z', 'on_sale'],
+    ['ended with the Event when that is first', [3], '2027-03-14T16:00:00Z', 'ended'],
+    ['ended when the Event no longer has its days', [4, 5], '2027-03-01T00:00:00Z', 'ended'],
+    ['on sale for a day the Event still has', [3, 4], '2027-03-14T15:00:00Z', 'on_sale'],
+  ])('is %s', (_, days, at, state) => {
+    expect(saleState({ ...always, days }, event, new Date(at))).toEqual({ state })
+  })
+
+  it('is ended when its last day ends before sales start', () => {
+    const salesStartAt = new Date('2027-03-14T08:00:00Z')
+    const now = new Date('2027-03-01T00:00:00Z')
+
+    expect(saleState({ ...always, salesStartAt, days: [1] }, event, now)).toEqual({
+      state: 'ended',
+    })
   })
 })
 
 describe('ticketSales', () => {
-  const always = { salesStartAt: null, salesEndAt: null }
+  const always = { salesStartAt: null, salesEndAt: null, days: null }
 
   it.each([
     ['sold out while on sale', {}, { state: 'sold_out' }],
     ['sold out before the start', { salesStartAt: after }, { state: 'sold_out' }],
     ['ended after the end', { salesEndAt: now }, { state: 'ended' }],
   ])('without places left is %s', (_, period, expected) => {
-    expect(ticketSales({ ...always, ...period }, { endsAt: later }, false, now)).toEqual(expected)
+    expect(ticketSales({ ...always, ...period }, eventUntil(later), false, now)).toEqual(expected)
   })
 })
 
