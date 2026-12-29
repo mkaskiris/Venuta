@@ -1257,6 +1257,38 @@ describe('event.register', () => {
     expect(await registeredCountOf(org.owner, org.id)).toBe(1)
   })
 
+  it('refuses a holder who changed their account email an additional ticket in the new one', async () => {
+    const org = await orgWithPublishedEvent({ namedTickets: true })
+    const me = { name: 'Ada', email: await emailOf(org.owner) }
+    await orderNamedTickets(org, [me])
+    // Their ticket still names the address they had when they bought it.
+    await org.owner
+      .getDb()
+      .update(schema.registration)
+      .set({ attendeeEmail: guestEmail('earlier') })
+      .where(eq(schema.registration.eventId, org.id))
+    const orderAnother = (attendees: { name: string; email: string }[]) =>
+      call(
+        event.register,
+        {
+          code: org.code,
+          additional: true,
+          tickets: [{ ticketTypeId: org.ticketTypeId, quantity: attendees.length, attendees }],
+        },
+        { context: org.owner },
+      )
+    const guest = guestNamed('Grace')
+
+    await expect(orderAnother([guest, me])).rejects.toMatchObject({
+      code: 'ATTENDEE_DUPLICATE',
+      defined: true,
+      data: { ticket: 2 },
+    })
+    expect(await registeredCountOf(org.owner, org.id)).toBe(1)
+    await orderAnother([guest])
+    expect(await registeredCountOf(org.owner, org.id)).toBe(2)
+  })
+
   it('takes the place on the Ticket Type it names, keeping its VAT rate in an Order in the Event’s currency', async () => {
     const org = await orgWithPublishedEvent({ currency: 'GBP' })
     const vip = await addFreeTicketType(org, 10)
