@@ -135,8 +135,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   // The Buyer can have several here. Only the first takes the answers that follow them.
   const ownKey = attended.find(({ own }) => own)?.key
   // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
-  // One made required since still does, until some ticket has its own. One that a ticket still
-  // theirs has stays there.
+  // One made required since still does, until some ticket has its own. One kept on a ticket doesn't.
   const ownOptional = Object.fromEntries(
     event.questions.flatMap(({ id, required }) => {
       const draft = drafts[ownDrafts]?.[id]
@@ -367,9 +366,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       const slots = [
         ...(!own || required ? [key] : []),
         ...(key === ownKey ? [ownDrafts] : []),
-        // An answer there is the one shown, so later ones go there too. Unnamed, only one ticket is
-        // ever theirs, and the shared drafts do.
-        ...(event.namedTickets && ((own && !required) || drafts[apart]?.[id]) ? [apart] : []),
+        // An answer there is the one shown, so later ones go there too.
+        ...((event.namedTickets && own && !required) || drafts[apart]?.[id] ? [apart] : []),
       ]
       setDrafts((all) => ({
         ...all,
