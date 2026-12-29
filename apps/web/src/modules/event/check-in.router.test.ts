@@ -132,7 +132,7 @@ describe('event.checkIn', () => {
     'an unnamed seat': async () => {
       const org = await orgWithPublishedEvent()
       const buyer = await signedInPerson('Buyer')
-      const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+      const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
       await call(event.register, { code: org.code, tickets }, { context: buyer })
       return { org, seat: await seatOf(org.owner, org, null) }
     },

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
-import type {
-  PerformerKind,
-  QuestionInput,
-  QuestionPreset,
-  TicketAnswer,
-  TicketLook,
+import {
+  admittedDates,
+  type PerformerKind,
+  type QuestionInput,
+  type QuestionPreset,
+  type TicketAnswer,
+  type TicketLook,
 } from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
@@ -304,19 +305,35 @@ export async function register(
   promoCode: string | null = null,
 ) {
   const code = shortCodeOf(slug)
-  const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const { event } = await person.rpc<{
+    event: {
+      startsAt: string
+      endsAt: string
+      timeZone: string
+      ticketTypes: (TicketType & { days: number[] | null })[]
+    }
+  }>('event/getPublished', { code })
   const [ticket] = event.ticketTypes
   if (!ticket) throw new Error('No Ticket Type')
+  const times = {
+    startsAt: new Date(event.startsAt),
+    endsAt: new Date(event.endsAt),
+    timeZone: event.timeZone,
+  }
   const line =
     typeof tickets === 'number'
       ? { quantity: tickets }
       : { quantity: tickets.length, attendees: tickets }
   await person.rpc('event/register', {
     code,
-    tickets: [{ ticketTypeId: ticket.id, ...line, answers: Array(line.quantity).fill(answers) }],
+    tickets: [
+      {
+        ticketTypeId: ticket.id,
+        dates: ticket.days && admittedDates(ticket.days, times),
+        ...line,
+        answers: Array(line.quantity).fill(answers),
+      },
+    ],
     repeat,
     promoCode,
   })

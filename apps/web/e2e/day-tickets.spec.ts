@@ -156,6 +156,40 @@ test('an Order is refused when its ticket loses a day while the Buyer signs in',
   await shot('refused')
 })
 
+test('an Order sent again with the names it lacked is refused when its ticket lost a day meanwhile', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
+  await publishEvent(owner, org, slug)
+  await signInPage(page, 'Ada')
+  const shot = screenshots(page)
+  const register = panel(page).getByRole('button', { name: 'Register' })
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(panel(page)).toContainText('Fri 12 Mar and Sat 13 Mar')
+  await editEvent(owner, org, slug, {
+    ...weekend,
+    endsAt: '2100-03-12T17:00',
+    namedTickets: true,
+  })
+  await register.click()
+  await expect(panel(page).getByLabel('Email')).toBeVisible()
+  await register.click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('This Event changed')
+  await expect(panel(page)).toContainText('Fri 12 Mar')
+  await expect(panel(page)).not.toContainText('Sat 13 Mar')
+  await shot('refused')
+
+  // Seen now, the remaining day can be bought.
+  await register.or(panel(page).getByRole('button', { name: 'Continue · Free' })).click()
+  await register.click()
+  await expect(panel(page)).toContainText("You're registered")
+})
+
 test('the days aren’t asked at an Event of one day', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })

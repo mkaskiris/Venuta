@@ -204,7 +204,8 @@ type RepeatInput = { repeat?: boolean; forMe?: boolean }
 
 /**
  * Registers the context's Person for the Event with short code `code`, on
- * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions.
+ * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions. `dates` are those
+ * they saw it admit on.
  */
 export async function register(
   context: ORPCContext,
@@ -215,7 +216,8 @@ export async function register(
     needsInvoice = false,
     promoCode,
     answers = [],
-  }: BuyingInput & { answers?: TicketAnswer[] } = {},
+    dates = null,
+  }: BuyingInput & { answers?: TicketAnswer[]; dates?: string[] | null } = {},
 ) {
   return call(
     event.register,
@@ -224,6 +226,7 @@ export async function register(
       tickets: [
         {
           ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
+          dates,
           quantity: 1,
           answers: [answers],
         },
@@ -259,7 +262,7 @@ export function orderNamedTickets(
     event.register,
     {
       code: org.code,
-      tickets: [{ ticketTypeId, quantity: attendees.length, attendees }],
+      tickets: [{ ticketTypeId, dates: null, quantity: attendees.length, attendees }],
     },
     { context: org.owner },
   )
@@ -280,7 +283,10 @@ export async function orderForOthers(org: PublishedOrg) {
   ]
   await call(
     event.register,
-    { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }] },
+    {
+      code: org.code,
+      tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }],
+    },
     { context: buyer },
   )
   const services = createTestAuth()
@@ -388,7 +394,7 @@ export async function buy(
   buyer: ORPCContext,
   org: { code: string; paidTicketTypeId: string; payments: InMemoryPayments },
   {
-    tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }],
+    tickets = [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 }],
     ...buying
   }: BuyingInput & RepeatInput & { tickets?: OrderTickets } = {},
 ) {

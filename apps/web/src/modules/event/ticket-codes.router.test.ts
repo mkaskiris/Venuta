@@ -70,7 +70,7 @@ describe('event.ticketCodes', () => {
   it("gives the Buyer a distinct code for each of a group's unnamed seats", async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 3 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
 
     const codes = await codesOf(buyer, org.code)

@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { OrderTickets } from '@venuta/core'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -40,7 +41,7 @@ async function daysOf(context: ORPCContext, org: Org) {
 async function held(dates: string[]) {
   const org = await orgWithDayTicket(dates)
   const ada = await signedInPerson('Ada')
-  await register(ada, org.code, org.dayTicket.id)
+  await register(ada, org.code, org.dayTicket.id, { dates })
   return { org, ada, seat: await seatOf(org) }
 }
 
@@ -156,9 +157,10 @@ describe('a day ticket’s sales', () => {
     const org = await orgWithDayTicket([first, third])
     await moveToDay(org, 3)
 
-    await expect(
-      register(await signedInPerson('Ada'), org.code, org.dayTicket.id),
-    ).resolves.toBeDefined()
+    const dates = [-2, 0].map((inDays) =>
+      new Date(Date.now() + inDays * 86_400_000).toISOString().slice(0, 10),
+    )
+    await expect(order(org, dates)).resolves.toBeDefined()
   })
 
   const order = async (org: Org, dates: string[] | null) =>
@@ -200,6 +202,16 @@ describe('a day ticket’s sales', () => {
     await expect(order(org, [second])).resolves.toBeDefined()
   })
 
+  it('refuse an Order that doesn’t say which dates its Buyer saw', async () => {
+    const org = await orgWithDayTicket([first])
+    const tickets = [{ ticketTypeId: org.dayTicket.id, quantity: 1 }] as unknown as OrderTickets
+
+    await expect(
+      call(event.register, { code: org.code, tickets }, { context: org.owner }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(seatOf(org)).rejects.toThrow('No seat')
+  })
+
   it('refuse starting an unpaid Checkout again after its last day', async () => {
     const org = await orgWithPaidTicketType({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
@@ -210,7 +222,9 @@ describe('a day ticket’s sales', () => {
     )
     if (!paid) throw new Error('No paid Ticket Type')
     await save(org.owner, { ...org, dayTicket: paid }, [first])
-    await buy(buyer, org)
+    await buy(buyer, org, {
+      tickets: [{ ticketTypeId: paid.id, dates: [first], quantity: 1 }],
+    })
     await moveToDay(org, 3)
 
     await expect(

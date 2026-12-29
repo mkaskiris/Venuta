@@ -198,6 +198,18 @@ type Registered =
   | SalesIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
 
+type NewTicket = OrderTickets[number] & { registrationIds?: never }
+
+/**
+ * A held Order's tickets of one Ticket Type. `registrationIds` are those it replaces, in the order
+ * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day.
+ */
+type HeldTicket = Omit<OrderTickets[number], 'dates'> & {
+  dates?: never
+  registrationIds: string[]
+  promoCodeId: string | null
+}
+
 /**
  * `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. Its
  * tickets keep their answers, unchecked: the Buyer can't answer a question added since here.
@@ -206,8 +218,7 @@ async function register(
   db: Db,
   payments: Payments,
   shortCode: string,
-  /** `registrationIds` are the held tickets it replaces, in the order of `attendees`. */
-  tickets: (OrderTickets[number] & { registrationIds?: string[]; promoCodeId?: string | null })[],
+  tickets: (NewTicket | HeldTicket)[],
   buyer: Buyer & NewOrder,
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,

@@ -37,12 +37,14 @@ async function buyerOf(org: PaidOrg, name = 'Buyer') {
 /** One ticket of each of the Event's two Ticket Types, or as many paid ones as `paid`. */
 function mixed(org: PaidOrg, paid = 1) {
   return [
-    { ticketTypeId: org.ticketTypeId, quantity: 1 },
-    { ticketTypeId: org.paidTicketTypeId, quantity: paid },
+    { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 },
+    { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: paid },
   ]
 }
 
-const vips = (org: PaidOrg, quantity: number) => [{ ticketTypeId: org.paidTicketTypeId, quantity }]
+const vips = (org: PaidOrg, quantity: number) => [
+  { ticketTypeId: org.paidTicketTypeId, dates: null, quantity },
+]
 
 function registrationsOf(org: PaidOrg) {
   return org.owner
@@ -139,7 +141,7 @@ describe('an Order with a promo code', () => {
       ticketTypeIds: [org.paidTicketTypeId],
       maxTickets: 1,
     })
-    const tickets = [...vips(org, 1), { ticketTypeId: other.id, quantity: 2 }]
+    const tickets = [...vips(org, 1), { ticketTypeId: other.id, dates: null, quantity: 2 }]
 
     const checkout = await buy(await buyerOf(org), org, { tickets, promoCode: 'SPEAKER' })
 

@@ -56,7 +56,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const [checkedTerms, setCheckedTerms] = useState(false)
   // What the Buyer saw each Ticket Type cost when they sent the Order.
   const [sentPrices, setSentPrices] = useState<Record<string, number>>({})
-  // The dates each Ticket Type was for when the Buyer chose it, which signing in can refetch.
+  // What each Ticket Type was for when the Buyer left the ticket step. A refetch can change it.
   const [chosenDates, setChosenDates] = useState<Record<string, string[] | null>>({})
   const termsBox = useRef<HTMLInputElement>(null)
   const { data: buyer } = useQuery({
@@ -252,6 +252,22 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       termsBox.current?.focus()
       return
     }
+    const order = lines.flatMap(({ type: { id }, quantity }) => {
+      const dates = datesShown[id]
+      if (dates === undefined) return []
+      const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
+      return {
+        ticketTypeId: id,
+        dates,
+        quantity,
+        attendees: event.namedTickets
+          ? ofType.flatMap(({ attendee }) => attendee ?? [])
+          : undefined,
+        answers: ofType.map((ticket) => toAnswers(ticket.questions, ticket.drafts)),
+      }
+    })
+    // A refetch can bring in a Ticket Type the Buyer never chose, so they choose again.
+    if (order.length < lines.length) return setContinued(null)
     startAgain.reset()
     // Sending clears a refusal, which may be all that keeps the Buyer at this step.
     setContinued(step === 'details' ? 'signedIn' : null)
@@ -259,18 +275,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     register.mutate(
       {
         code: event.shortCode,
-        tickets: lines.map(({ type: { id }, quantity }) => {
-          const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
-          return {
-            ticketTypeId: id,
-            dates: datesShown[id],
-            quantity,
-            attendees: event.namedTickets
-              ? ofType.flatMap(({ attendee }) => attendee ?? [])
-              : undefined,
-            answers: ofType.map((ticket) => toAnswers(ticket.questions, ticket.drafts)),
-          }
-        }),
+        tickets: order,
         repeat,
         forMe,
         acceptedTermsUrl: termsUrl,
@@ -331,11 +336,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     /** Goes to the next step, or from the last one registers or opens Checkout. */
     next() {
       if (pending || !count) return
+      setChosenDates(datesShown)
       if (isLast) return send()
       clearProblems()
       // Signing in can change the default quantity, so it becomes a choice.
       setSelected(quantities)
-      setChosenDates(datesShown)
       setAsFirst(!!viewer && !repeat)
       setContinued(viewer ? 'signedIn' : 'signedOut')
       if (attendees.openTicket) stack.choose(attendees.openTicket.ticketTypeId)
