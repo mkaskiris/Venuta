@@ -1,39 +1,9 @@
-import type { Page } from '@playwright/test'
-import QRCode from 'qrcode'
 import { ticketsAtDoor } from './arrange'
 import { expect, test } from './fixtures'
-import { gotoHydrated } from './session'
+import { openScanner, showCode } from './scan'
 import { screenshots } from './shots'
 
 test.use({ viewport: { width: 390, height: 844 } })
-
-async function openScanner(page: Page, url: string) {
-  await gotoHydrated(page, url)
-  await page.getByRole('button', { name: 'Scan tickets' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
-  return dialog
-}
-
-async function showCode(page: Page, text: string) {
-  // A real QR image stays in view across many frames, with no native detector.
-  await page.addInitScript(
-    (src) => {
-      Reflect.deleteProperty(window, 'BarcodeDetector')
-      navigator.mediaDevices.getUserMedia = async () => {
-        const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = 400
-        const image = new Image()
-        image.src = src
-        await image.decode()
-        const stream = canvas.captureStream(15)
-        canvas.getContext('2d')?.drawImage(image, 0, 0)
-        return stream
-      }
-    },
-    await QRCode.toDataURL(text, { width: 400 }),
-  )
-}
 
 test('staff scan an unassigned ticket, undo, rescan and see the first time on a deliberate repeat', async ({
   page,
