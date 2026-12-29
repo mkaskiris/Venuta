@@ -251,10 +251,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     register.mutate(
       {
         code: event.shortCode,
-        tickets: lines.map(({ type: { id }, quantity }) => {
+        tickets: lines.map(({ type: { id, days }, quantity }) => {
           const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
           return {
             ticketTypeId: id,
+            days,
             quantity,
             attendees: event.namedTickets
               ? ofType.flatMap(({ attendee }) => attendee ?? [])

@@ -4,6 +4,7 @@ import {
   addTicketType,
   createEvent,
   createOrg,
+  editEvent,
   moveToDay,
   publishEvent,
   publishedEvent,
@@ -82,6 +83,32 @@ test('an owner sells a ticket for some of the days, and can only add days once i
   await expect(row).toContainText('Sat 13 Mar and Sun 14 Mar')
 })
 
+test('a shortened Event marks the days it lost, and its tickets show those left', async ({
+  page,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
+  await publishEvent(owner, org, slug)
+  await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-12T17:00' })
+  const shot = screenshots(page)
+  const dialog = page.getByRole('dialog')
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
+  await page.getByRole('main').getByRole('button', { name: 'Edit' }).click()
+  await expect(dialog.getByRole('checkbox', { name: 'Fri 12 Mar', exact: true })).toBeChecked()
+  await expect(
+    dialog.getByRole('checkbox', { name: 'Sat 13 Mar (no longer in the Event)' }),
+  ).toBeChecked()
+  await shot('lost-day')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(page.locator('main [data-slot=ticket]').first()).toContainText('12Mar')
+  await expect(panel(page)).toContainText('Fri 12 Mar')
+  await expect(panel(page)).not.toContainText('Sat 13 Mar')
+  await shot('days-left')
+})
+
 test('the days aren’t asked at an Event of one day', async ({ page }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
@@ -142,6 +169,9 @@ test('a person buys a Saturday ticket and sees its date in My tickets', async ({
   await gotoHydrated(page, '/my-tickets')
   await expect(ticket('Saturday')).toContainText('13Mar')
   await expect(ticket('Saturday')).toContainText('Sat · 2100')
+  await expect(
+    page.getByRole('radio', { name: 'Product Weekend, Sat 13 Mar', exact: true }),
+  ).toBeVisible()
   await shot('my-tickets')
   await page.setViewportSize(phone)
   await fitsViewport(page)

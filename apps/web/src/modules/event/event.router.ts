@@ -262,6 +262,7 @@ export const event = {
         event: {
           slug: published.slug,
           startsAt: published.startsAt,
+          endsAt: published.endsAt,
           timeZone: published.timeZone,
           currency: published.currency,
           questions: published.questions,

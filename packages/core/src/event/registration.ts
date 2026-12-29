@@ -10,7 +10,6 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, type Org, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
-import { sessionDate } from './agenda.ts'
 import {
   type AnswerEditIssue,
   type AnswerIssue,
@@ -55,7 +54,7 @@ import {
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
-import { coversNow } from './ticket-days.ts'
+import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
 import { vatAmountCents } from './vat.ts'
@@ -252,6 +251,11 @@ async function register(
     // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
     const notOnSale = releasing ? undefined : salesIssue(types, event, now)
     if (notOnSale) return notOnSale
+    const changed = tickets.some(({ ticketTypeId, days: seen }) => {
+      const type = types.find(({ id }) => id === ticketTypeId)
+      return seen !== undefined && type && !keepsAdmission(seen, type.days)
+    })
+    if (changed) return fail('EVENT_CONFLICT')
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
     // Ascending, which is how an Order's tickets are listed and numbered.
     const ids = Array.from({ length: total }, () => crypto.randomUUID()).sort()
@@ -743,7 +747,7 @@ type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 type NotForToday = { ok: false; reason: 'TICKET_NOT_FOR_TODAY'; dates: string[] }
 
 const datesOf = (days: number[] | null, event: events.LockedEvent) =>
-  days?.map((day) => sessionDate(event, day)) ?? null
+  days && admittedDates(days, event)
 
 /**
  * Admits `seat` at the locked Event at the server's time, unless the Event or seat refuses it;

@@ -1,4 +1,4 @@
-import { sessionDate, ticketDates } from '@venuta/core/rules'
+import { admittedDates, sessionDate, ticketDates } from '@venuta/core/rules'
 import { formatDay } from '#/modules/event/wall-clock'
 import { getLocale } from '#/paraglide/runtime'
 
@@ -31,6 +31,6 @@ export function dateList(dates: string[]) {
   return new Intl.ListFormat(getLocale()).format(dates.map((date) => formatDay(date, 'short')))
 }
 
-export function dayList(days: number[] | null, event: Omit<EventDates, 'endsAt'>) {
-  return days && dateList(days.map((day) => sessionDate(event, day)))
+export function dayList(days: number[] | null, event: EventDates) {
+  return days && dateList(admittedDates(days, event))
 }

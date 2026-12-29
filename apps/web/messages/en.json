@@ -684,6 +684,7 @@
   "ticket_types_field_admits": "What it admits to",
   "ticket_types_admits_event": "The whole Event",
   "ticket_types_admits_days": "Some days",
+  "ticket_types_day_removed": "{date} (no longer in the Event)",
   "ticket_types_days_missing": "Pick at least one day",
   "ticket_types_admits_fixed_hint": "This ticket type has registrations, so it stays for the whole Event.",
   "ticket_types_days_fixed_hint": "This ticket type has registrations, so you can add days but not take them away.",

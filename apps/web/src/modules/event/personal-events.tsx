@@ -3,6 +3,7 @@ import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
 import { Ticket } from './ticket'
+import { dayList } from './ticket-date'
 import { formatInZone, hasPassed } from './wall-clock'
 
 type Items = PersonalEvent[]
@@ -27,6 +28,12 @@ function stampOf({ status }: PersonalEvent) {
   if (status === 'pending') return m.my_tickets_unpaid()
   return status === 'cancelled' || status === 'ticket_cancelled' ? m.my_tickets_cancelled() : null
 }
+
+/** When the ticket is for, in words: its days, or the start of the whole Event. */
+export const ticketWhen = (item: PersonalEvent) =>
+  dayList(item.days, item) ?? formatInZone(item.startsAt, item.timeZone)
+
+export const ticketLabel = (item: PersonalEvent) => `${item.title}, ${ticketWhen(item)}`
 
 /** The Event's ticket to show in front, stamped when it can't be used. */
 export function PersonalTicket({ item }: { item: PersonalEvent }) {

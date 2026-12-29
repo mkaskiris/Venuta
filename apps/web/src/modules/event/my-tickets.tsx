@@ -21,10 +21,12 @@ import {
   type PersonalEvent,
   PersonalEvents,
   PersonalTicket,
+  ticketLabel,
+  ticketWhen,
 } from '#/modules/event/personal-events'
 import { TicketBack, TicketSwatch } from '#/modules/event/ticket'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
-import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
+import { countdown, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 /** A signed-out visitor never gets here. */
@@ -273,6 +275,12 @@ function FrontEvent({
   }
   const turn = shown && (() => show(shown, !turned))
 
+  /** The front Event's item with the ticket that was turned to. */
+  const inView = (item: PersonalEvent) =>
+    item.shortCode === code && viewed && shown
+      ? { ...item, look: shown.look, ticketType: shown.ticketType, days: shown.days }
+      : item
+
   const place = shown ? withCode.indexOf(shown) : 0
   const hint =
     withCode.length > 1
@@ -285,16 +293,8 @@ function FrontEvent({
           <TicketStack
             stack={stack}
             label={m.my_tickets_title()}
-            nameOf={(item) => `${item.title}, ${formatInZone(item.startsAt, item.timeZone)}`}
-            face={(item, isFront) => (
-              <PersonalTicket
-                item={
-                  isFront && viewed && shown
-                    ? { ...item, look: shown.look, ticketType: shown.ticketType, days: shown.days }
-                    : item
-                }
-              />
-            )}
+            nameOf={(item) => ticketLabel(inView(item))}
+            face={(item) => <PersonalTicket item={inView(item)} />}
             back={
               token ? (
                 <TicketBack
@@ -409,9 +409,7 @@ function FrontEvent({
                     <TicketSwatch look={item.look} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold">{item.title}</span>{' '}
-                      <span className="block text-muted-foreground">
-                        {formatInZone(item.startsAt, item.timeZone)}
-                      </span>
+                      <span className="block text-muted-foreground">{ticketWhen(item)}</span>
                     </span>{' '}
                     <span className="shrink-0 text-muted-foreground">
                       {item.status === 'pending'

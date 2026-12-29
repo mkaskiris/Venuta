@@ -6,7 +6,7 @@ import type { Payments } from '../payments/payments.ts'
 import { dayOfDate, type EventDates } from './agenda.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
-import { daysOfEvent } from './ticket-days.ts'
+import { daysOfEvent, keepsAdmission } from './ticket-days.ts'
 import { nextTicketLook } from './ticket-look.ts'
 import { saleState } from './ticket-sales.ts'
 import type { TicketTypeInput } from './ticket-type-input.ts'
@@ -125,12 +125,6 @@ function daysOn(event: EventDates, dates: string[] | null) {
 function admissible(days: number[] | null, event: EventDates, stored: number[] | null = null) {
   const allowed = new Set([...daysOfEvent(event), ...(stored ?? [])])
   return !days || days.every((day) => allowed.has(day))
-}
-
-/** Whether everyone who holds a ticket for `before` is still admitted to the same with `after`. */
-function keepsAdmission(before: number[] | null, after: number[] | null) {
-  if (!before || !after) return before === after
-  return before.every((day) => after.includes(day))
 }
 
 type HasPromoCodes = { ok: false; reason: 'TICKET_TYPE_HAS_PROMO_CODES'; codes: string[] }

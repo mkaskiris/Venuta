@@ -358,13 +358,9 @@ function TicketTypeForm({
   const [opened] = useState(event)
   const { timeZone } = opened
   const heldDates = ticketType?.days?.map((day) => sessionDate(opened, day)) ?? null
-  // An Event that has been shortened can leave some of its dates outside it.
-  const dates = [
-    ...new Set([
-      ...daysOfEvent(opened).map((day) => sessionDate(opened, day)),
-      ...(heldDates ?? []),
-    ]),
-  ].sort()
+  const eventDates = daysOfEvent(opened).map((day) => sessionDate(opened, day))
+  // Shortening the Event can leave some outside it.
+  const pastDates = heldDates?.filter((date) => !eventDates.includes(date)) ?? []
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
@@ -439,12 +435,13 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
-      {dates.length > 1 ? (
+      {eventDates.length > 1 || pastDates.length ? (
         <form.Field name="dates">
           {(field) => (
             <AdmitsField
               {...fieldProps(field)}
-              dates={dates}
+              dates={eventDates}
+              pastDates={pastDates}
               admitted={field.state.value}
               fixed={ticketType?.hasRegistrations ? { dates: heldDates } : null}
               onChange={field.handleChange}
@@ -556,6 +553,7 @@ function AdmitsField({
   name,
   error,
   dates,
+  pastDates,
   admitted,
   fixed,
   onChange,
@@ -563,6 +561,8 @@ function AdmitsField({
   name: string
   error: string | null
   dates: string[]
+  /** Those it is for that the Event no longer has. */
+  pastDates: string[]
   admitted: string[] | null
   fixed: { dates: string[] | null } | null
   onChange: (admitted: string[] | null) => void
@@ -592,7 +592,7 @@ function AdmitsField({
       {choice('days', m.ticket_types_admits_days())}
       {admitted ? (
         <div className="flex max-h-48 flex-wrap gap-x-5 overflow-y-auto pl-7">
-          {dates.map((date) => (
+          {[...dates, ...pastDates].map((date) => (
             <label key={date} className="flex min-h-9 items-center gap-2.5 text-sm">
               <input
                 type="checkbox"
@@ -607,7 +607,9 @@ function AdmitsField({
                   )
                 }
               />
-              {formatDay(date, 'short')}
+              {pastDates.includes(date)
+                ? m.ticket_types_day_removed({ date: formatDay(date, 'short') })
+                : formatDay(date, 'short')}
             </label>
           ))}
         </div>

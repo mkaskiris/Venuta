@@ -9,10 +9,15 @@ import { Headline } from '#/components/ui/headline'
 import { personalEventsQuery } from '#/modules/event/event.queries'
 import { EventTickets, type TicketsPage } from '#/modules/event/event-tickets'
 import { MyTicketDetails } from '#/modules/event/my-ticket-details'
-import { type PersonalEvent, PersonalEvents, PersonalTicket } from '#/modules/event/personal-events'
+import {
+  type PersonalEvent,
+  PersonalEvents,
+  PersonalTicket,
+  ticketLabel,
+  ticketWhen,
+} from '#/modules/event/personal-events'
 import { StampedBack } from '#/modules/event/ticket'
 import { TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
-import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -56,7 +61,7 @@ export function PastTickets({
                   <span className="text-sm">
                     <span className="block font-semibold">{item.title}</span>{' '}
                     <span className="block text-muted-foreground">{item.ticketType}</span>{' '}
-                    <span className="sr-only">{formatInZone(item.startsAt, item.timeZone)}</span>
+                    <span className="sr-only">{ticketWhen(item)}</span>
                   </span>
                 </Link>
               </li>
@@ -126,7 +131,7 @@ function PastTicket({
             <TicketStack
               stack={stack}
               label={m.my_tickets_title()}
-              nameOf={({ title }) => `${title}, ${formatInZone(item.startsAt, item.timeZone)}`}
+              nameOf={ticketLabel}
               face={(ticket) => <PersonalTicket item={ticket} />}
               back={
                 turn ? (

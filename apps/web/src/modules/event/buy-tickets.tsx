@@ -401,7 +401,7 @@ function TicketTypeList({
 /** A Ticket Type in the list, its look beside its name. Pressing it anywhere brings its ticket to the front. */
 function TicketTypeRow({
   ticketType,
-  event: { currency, startsAt, timeZone },
+  event: { currency, startsAt, endsAt, timeZone },
   group,
   chosen,
   inOrder,
@@ -417,7 +417,7 @@ function TicketTypeRow({
   children: ReactNode
 }) {
   const { name, description, look, sales, days } = ticketType
-  const dates = dayList(days, { startsAt, timeZone })
+  const dates = dayList(days, { startsAt, endsAt, timeZone })
   const notOnSale = salesText(sales, timeZone)
   return (
     <li

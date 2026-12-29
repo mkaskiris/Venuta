@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coversNow, daysOfEvent, ticketDates } from './ticket-days.ts'
+import { admittedDates, coversNow, daysOfEvent, ticketDates } from './ticket-days.ts'
 
 const inAthens = (startsAt: string, endsAt: string) => ({
   startsAt: new Date(startsAt),
@@ -50,6 +50,16 @@ describe('coversNow', () => {
 
 it('offers the days from the date an Event starts to the date it ends', () => {
   expect(daysOfEvent(craftDays)).toEqual([1, 2, 3])
+})
+
+it.each([
+  ['drops the days a shortened Event lost', [2, 3], ['2027-03-13']],
+  ['keeps them all when it lost every one', [3, 4], ['2027-03-14', '2027-03-15']],
+])('admittedDates %s', (_, days, dates) => {
+  const shortened = { ...craftDays, endsAt: new Date('2027-03-13T16:00:00Z') }
+
+  expect(admittedDates(days, shortened)).toEqual(dates)
+  expect(ticketDates(days, shortened)).toEqual({ first: dates[0], last: dates.at(-1) })
 })
 
 describe('ticketDates', () => {

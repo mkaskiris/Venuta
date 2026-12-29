@@ -161,6 +161,25 @@ describe('a day ticket’s sales', () => {
     ).resolves.toBeDefined()
   })
 
+  it('refuse an Order whose days changed since the Buyer saw them, reserving nothing', async () => {
+    const org = await orgWithDayTicket([first])
+    const ada = await signedInPerson('Ada')
+    const buyDays = (days: number[] | null) =>
+      call(
+        event.register,
+        { code: org.code, tickets: [{ ticketTypeId: org.dayTicket.id, days, quantity: 1 }] },
+        { context: ada },
+      )
+    const moved = await save(org.owner, org, [second])
+
+    await expect(buyDays([1])).rejects.toMatchObject({ code: 'EVENT_CONFLICT', defined: true })
+    await expect(buyDays(null)).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    await expect(seatOf(org)).rejects.toThrow('No seat')
+
+    await save(org.owner, org, [second, third], moved)
+    await expect(buyDays([2])).resolves.toBeDefined()
+  })
+
   it('refuse starting an unpaid Checkout again after its last day', async () => {
     const org = await orgWithPaidTicketType({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
