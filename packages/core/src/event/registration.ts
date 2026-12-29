@@ -227,6 +227,8 @@ async function register(
       return fail('TICKET_UNCLAIMED')
     if (named) {
       const taken = existing.flatMap((row) => (row.attendeeEmail ? [row.attendeeEmail] : []))
+      // The ticket they hold may name an address they had before.
+      if (existing.some((row) => row.personId === buyer.id)) taken.push(attendee.email)
       const issue = attendeeIssue(tickets, taken)
       if (issue) return issue
     }
