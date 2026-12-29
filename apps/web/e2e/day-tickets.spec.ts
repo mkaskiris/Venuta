@@ -1,11 +1,14 @@
 import type { Page } from '@playwright/test'
 import {
   addMember,
+  addPresetQuestion,
   addTicketType,
   createEvent,
   createOrg,
   editEvent,
   moveToDay,
+  password,
+  personWithPassword,
   publishEvent,
   publishedEvent,
   register,
@@ -17,7 +20,7 @@ import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { openScanner, showCode } from './scan'
-import { gotoHydrated } from './session'
+import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 const phone = { width: 390, height: 844 }
@@ -39,7 +42,7 @@ test('an owner sells a ticket for some of the days, and can only add days once i
   const slug = await createEvent(owner, org, weekend)
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
-  const admits = dialog.getByRole('group', { name: 'Admits to' })
+  const admits = dialog.getByRole('group', { name: 'What it admits to' })
   const day = (name: string) => admits.getByRole('checkbox', { name })
   const save = dialog.getByRole('button', { name: 'Save ticket type' })
   const row = page.getByRole('listitem').filter({ hasText: 'General admission' })
@@ -83,30 +86,74 @@ test('an owner sells a ticket for some of the days, and can only add days once i
   await expect(row).toContainText('Sat 13 Mar and Sun 14 Mar')
 })
 
-test('a shortened Event marks the days it lost, and its tickets show those left', async ({
+test('at an Event shortened to one day, a ticket shows that day, and one left without any can be given it', async ({
   page,
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
+  await addTicketType(owner, org, slug, { name: 'Saturday', ...free, dates: [saturday] })
   await publishEvent(owner, org, slug)
   await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-12T17:00' })
   const shot = screenshots(page)
   const dialog = page.getByRole('dialog')
+  const admits = dialog.getByRole('group', { name: 'What it admits to' })
+  const row = (name: string) => page.getByRole('listitem').filter({ hasText: name })
+  const save = dialog.getByRole('button', { name: 'Save ticket type' })
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
-  await page.getByRole('main').getByRole('button', { name: 'Edit' }).click()
-  await expect(dialog.getByRole('checkbox', { name: 'Fri 12 Mar', exact: true })).toBeChecked()
+  await expect(row('General admission')).toContainText('Fri 12 Mar')
+  await expect(row('General admission')).not.toContainText('Sat 13 Mar')
+  await expect(row('Saturday')).toContainText('Sales ended')
+  await shot('shortened')
+  await row('General admission').getByRole('button', { name: 'Edit' }).click()
+  await expect(dialog.getByLabel('Name')).toBeVisible()
+  await expect(admits).toHaveCount(0)
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+
+  await row('Saturday').getByRole('button', { name: 'Edit' }).click()
+  await expect(admits.getByRole('radio')).toHaveCount(0)
   await expect(
-    dialog.getByRole('checkbox', { name: 'Sat 13 Mar (no longer in the Event)' }),
-  ).toBeChecked()
-  await shot('lost-day')
+    admits.getByRole('checkbox', { name: 'Sat 13 Mar (no longer in the Event)' }),
+  ).toBeDisabled()
+  await admits.getByRole('checkbox', { name: 'Fri 12 Mar', exact: true }).check()
+  await shot('day-left')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row('Saturday')).toContainText('Fri 12 Mar')
+  await expect(row('Saturday')).toContainText('On sale')
+})
+
+test('an Order is refused when its ticket loses a day while the Buyer signs in', async ({
+  page,
+  request,
+}) => {
+  const ada = await personWithPassword(request, 'Ada')
+  await setOwnClientIp(page)
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
+  await addPresetQuestion(owner, org, slug, 'company')
+  await publishEvent(owner, org, slug)
+  const shot = screenshots(page)
 
   await gotoHydrated(page, `/events/${slug}`)
-  await expect(page.locator('main [data-slot=ticket]').first()).toContainText('12Mar')
+  await panel(page)
+    .getByRole('button', { name: /Continue|Register/ })
+    .click()
+  await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-12T17:00' })
+  await panel(page).getByRole('button', { name: 'Sign in' }).click()
+  await panel(page).getByLabel('Email').fill(ada.email)
+  await panel(page).getByLabel('Password').fill(password)
+  await panel(page).getByRole('button', { name: 'Sign in' }).click()
+  await panel(page).getByLabel('Company').fill('Northwind')
+  await panel(page).getByRole('button', { name: 'Register' }).click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('This Event changed')
   await expect(panel(page)).toContainText('Fri 12 Mar')
   await expect(panel(page)).not.toContainText('Sat 13 Mar')
-  await shot('days-left')
+  await shot('refused')
 })
 
 test('the days aren’t asked at an Event of one day', async ({ page }) => {
@@ -118,7 +165,7 @@ test('the days aren’t asked at an Event of one day', async ({ page }) => {
   await page.getByRole('button', { name: 'Add ticket type' }).click()
 
   await expect(page.getByRole('dialog').getByLabel('Name')).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Admits to' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'What it admits to' })).toHaveCount(0)
 })
 
 test('staff see which days a ticket is for but can’t change them', async ({ page, request }) => {

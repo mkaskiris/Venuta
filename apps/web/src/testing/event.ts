@@ -103,13 +103,24 @@ export function setSales(
   return context.getDb().update(schema.ticketType).set(period).where(eq(schema.ticketType.id, id))
 }
 
-export function addFreeTicketType(org: PublishedOrg, capacity: number | null = null) {
+export function addFreeTicketType(
+  org: PublishedOrg,
+  capacity: number | null = null,
+  change: { name?: string; dates?: string[] } = {},
+) {
   return call(
     event.addTicketType,
     {
       code: org.code,
       orgSlug: org.slug,
-      ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 2000, capacity, ...alwaysOnSale },
+      ticketType: {
+        name: 'VIP',
+        priceCents: 0,
+        vatRateBp: 2000,
+        capacity,
+        ...alwaysOnSale,
+        ...change,
+      },
     },
     { context: org.owner },
   )
@@ -439,23 +450,7 @@ export function inThreeDays() {
 /** A Published Event from 20 to 22 May 2099 in UTC, with a free day ticket for `dates`. */
 export async function orgWithDayTicket(dates: string[]) {
   const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
-  const added = await call(
-    event.addTicketType,
-    {
-      code: org.code,
-      orgSlug: org.slug,
-      ticketType: {
-        ...alwaysOnSale,
-        name: 'Day ticket',
-        priceCents: 0,
-        vatRateBp: 0,
-        capacity: null,
-        dates,
-      },
-    },
-    { context: org.owner },
-  )
-  return { ...org, dayTicket: added }
+  return { ...org, dayTicket: await addFreeTicketType(org, null, { name: 'Day ticket', dates }) }
 }
 
 /** Moves the Event so that it lasts three days and today is Day `day`: 0 is the day before it. */

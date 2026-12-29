@@ -161,23 +161,43 @@ describe('a day ticket’s sales', () => {
     ).resolves.toBeDefined()
   })
 
-  it('refuse an Order whose days changed since the Buyer saw them, reserving nothing', async () => {
-    const org = await orgWithDayTicket([first])
-    const ada = await signedInPerson('Ada')
-    const buyDays = (days: number[] | null) =>
-      call(
-        event.register,
-        { code: org.code, tickets: [{ ticketTypeId: org.dayTicket.id, days, quantity: 1 }] },
-        { context: ada },
-      )
-    const moved = await save(org.owner, org, [second])
+  const order = async (org: Org, dates: string[] | null) =>
+    call(
+      event.register,
+      { code: org.code, tickets: [{ ticketTypeId: org.dayTicket.id, dates, quantity: 1 }] },
+      { context: await signedInPerson('Ada') },
+    )
 
-    await expect(buyDays([1])).rejects.toMatchObject({ code: 'EVENT_CONFLICT', defined: true })
-    await expect(buyDays(null)).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+  const lost: Record<string, (org: Org) => Promise<unknown>> = {
+    'the Ticket Type was changed to other days': (org) => save(org.owner, org, [third]),
+    'the Event was shortened': (org) =>
+      moveEvent(org.owner, org.id, {
+        startsAt: new Date('2099-05-20T09:00Z'),
+        endsAt: new Date('2099-05-21T17:00Z'),
+      }),
+    'the Event was moved': (org) =>
+      moveEvent(org.owner, org.id, {
+        startsAt: new Date('2099-06-20T09:00Z'),
+        endsAt: new Date('2099-06-22T17:00Z'),
+      }),
+  }
+
+  it.each(Object.keys(lost))('refuse an Order once %s, reserving nothing', async (what) => {
+    const org = await orgWithDayTicket([second, third])
+    await lost[what]?.(org)
+
+    await expect(order(org, [second, third])).rejects.toMatchObject({
+      code: 'EVENT_CONFLICT',
+      defined: true,
+    })
     await expect(seatOf(org)).rejects.toThrow('No seat')
+  })
 
-    await save(org.owner, org, [second, third], moved)
-    await expect(buyDays([2])).resolves.toBeDefined()
+  it('refuse an Order for the whole Event once it is for some days, but not one that gained a day', async () => {
+    const org = await orgWithDayTicket([second, third])
+
+    await expect(order(org, null)).rejects.toMatchObject({ code: 'EVENT_CONFLICT' })
+    await expect(order(org, [second])).resolves.toBeDefined()
   })
 
   it('refuse starting an unpaid Checkout again after its last day', async () => {
@@ -189,17 +209,7 @@ describe('a day ticket’s sales', () => {
       { context: org.owner },
     )
     if (!paid) throw new Error('No paid Ticket Type')
-    await call(
-      event.updateTicketType,
-      {
-        orgSlug: org.slug,
-        code: org.code,
-        ticketTypeId: paid.id,
-        version: paid.version,
-        ticketType: { ...paid, ...alwaysOnSale, dates: [first] },
-      },
-      { context: org.owner },
-    )
+    await save(org.owner, { ...org, dayTicket: paid }, [first])
     await buy(buyer, org)
     await moveToDay(org, 3)
 

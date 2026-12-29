@@ -18,6 +18,9 @@ const caption = {
 /** The most characters of the Org's and the Ticket Type's name that fit on one line together. */
 const maxOnOneLine = 26
 
+/** Without a QR code, and below one. */
+const daySizes = { day: [44, 26], days: [34, 26], months: [18, 18] } as const
+
 /** What an email shows of a ticket. */
 export type ShownTicket = Pick<OrderTicket, 'ticketType' | 'look' | 'days' | 'own' | 'attendeeName'>
 
@@ -33,7 +36,6 @@ export function EmailTicket({
 }) {
   const { org } = event
   const { day, start, span } = ticketDay(ticket.days, event)
-  const daySize = span === 'months' ? 18 : code ? 26 : span === 'days' ? 34 : 44
   const oneLine = org.name.length + ticket.ticketType.length <= maxOnOneLine
   return (
     <EmailTable
@@ -83,7 +85,7 @@ export function EmailTicket({
             className={code ? undefined : 'date'}
             style={{
               padding: code ? '14px 0 8px 20px' : '4px 0 8px 20px',
-              fontSize: daySize,
+              fontSize: daySizes[span][code ? 1 : 0],
               lineHeight: 1,
               fontWeight: 800,
               letterSpacing: '-.02em',

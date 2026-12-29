@@ -251,9 +251,9 @@ async function register(
     // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
     const notOnSale = releasing ? undefined : salesIssue(types, event, now)
     if (notOnSale) return notOnSale
-    const changed = tickets.some(({ ticketTypeId, days: seen }) => {
+    const changed = tickets.some(({ ticketTypeId, dates: seen }) => {
       const type = types.find(({ id }) => id === ticketTypeId)
-      return seen !== undefined && type && !keepsAdmission(seen, type.days)
+      return seen !== undefined && type && !keepsAdmission(seen, datesOf(type.days, event))
     })
     if (changed) return fail('EVENT_CONFLICT')
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)

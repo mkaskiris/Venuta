@@ -49,11 +49,11 @@ function TicketShape({
   )
 }
 
-/** Across the ticket, or less where the two lines wouldn't fit. */
+/** On its own, less than its share of the width where the two lines wouldn't fit; and on one line below a banner. */
 const dateSizes = {
-  day: 'text-[min(53.24cqw,47cqh)]',
-  days: 'text-[min(33cqw,47cqh)]',
-  months: 'text-[min(23cqw,47cqh)]',
+  day: { alone: 'text-[min(53.24cqw,47cqh)]', banner: 'gap-[5cqw] text-[20cqw]' },
+  days: { alone: 'text-[min(33cqw,47cqh)]', banner: 'gap-[5cqw] text-[20cqw]' },
+  months: { alone: 'text-[min(23cqw,47cqh)]', banner: 'gap-[2.5cqw] text-[12.5cqw]' },
 }
 
 /**
@@ -93,6 +93,7 @@ export function Ticket({
   quantity?: number
 }) {
   const date = startsAt && ticketDate(days, { startsAt, endsAt: endsAt ?? startsAt, timeZone })
+  const dateSize = dateSizes[date?.span ?? 'day']
   return (
     <div data-slot="ticket" data-look={look} className="@container relative">
       <TicketShape className="ticket-face" faded={stamp !== null} stub={<Barcode />}>
@@ -113,10 +114,10 @@ export function Ticket({
           />
         ) : null}
         <p
-          className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? `flex-[1_0_auto] ${date?.span === 'months' ? 'text-[12.5cqw]' : 'text-[20cqw]'}` : 'min-h-0 flex-1 [container-type:size]'}`}
+          className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto]' : 'min-h-0 flex-1 [container-type:size]'}`}
         >
           <span
-            className={`flex items-center ${bannerUrl ? (date?.span === 'months' ? 'gap-[2.5cqw]' : 'gap-[5cqw]') : `flex-col ${dateSizes[date?.span ?? 'day']}`}`}
+            className={`flex items-center ${bannerUrl ? dateSize.banner : `flex-col ${dateSize.alone}`}`}
           >
             {date ? (
               <>

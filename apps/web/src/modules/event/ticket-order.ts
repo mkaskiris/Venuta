@@ -1,6 +1,6 @@
 import { isDefinedError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { TicketAttendee } from '@venuta/core/rules'
+import { admittedDates, type TicketAttendee } from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
@@ -56,6 +56,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const [checkedTerms, setCheckedTerms] = useState(false)
   // What the Buyer saw each Ticket Type cost when they sent the Order.
   const [sentPrices, setSentPrices] = useState<Record<string, number>>({})
+  // The dates each Ticket Type was for when the Buyer chose it, which signing in can refetch.
+  const [chosenDates, setChosenDates] = useState<Record<string, string[] | null>>({})
   const termsBox = useRef<HTMLInputElement>(null)
   const { data: buyer } = useQuery({
     ...orpc.me.queryOptions(),
@@ -200,6 +202,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         : viewer
           ? 'details'
           : 'signIn'
+  const datesShown =
+    step === 'tickets'
+      ? Object.fromEntries(
+          lines.map(({ type: { id, days } }) => [id, days && admittedDates(days, event)]),
+        )
+      : chosenDates
   const isLast =
     step === 'details' || (step === 'tickets' && !!viewer && !toFill.length && !signIn.signingUp)
 
@@ -251,11 +259,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     register.mutate(
       {
         code: event.shortCode,
-        tickets: lines.map(({ type: { id, days }, quantity }) => {
+        tickets: lines.map(({ type: { id }, quantity }) => {
           const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
           return {
             ticketTypeId: id,
-            days,
+            dates: datesShown[id],
             quantity,
             attendees: event.namedTickets
               ? ofType.flatMap(({ attendee }) => attendee ?? [])
@@ -327,6 +335,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       clearProblems()
       // Signing in can change the default quantity, so it becomes a choice.
       setSelected(quantities)
+      setChosenDates(datesShown)
       setAsFirst(!!viewer && !repeat)
       setContinued(viewer ? 'signedIn' : 'signedOut')
       if (attendees.openTicket) stack.choose(attendees.openTicket.ticketTypeId)

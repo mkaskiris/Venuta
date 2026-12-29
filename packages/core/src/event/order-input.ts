@@ -17,8 +17,8 @@ export const orderTickets = z
         /** Each ticket's answers, in the order of `attendees`; a ticket left out has none. */
         answers: z.array(ticketAnswers).optional(),
         ticketTypeId: z.string(),
-        /** What the Buyer saw it admit to, so that a change to its days refuses the Order. */
-        days: z.array(z.int()).nullable().optional(),
+        /** The dates the Buyer saw it admit on, null for the whole Event. The Order is refused if it lost one. */
+        dates: z.array(z.iso.date()).nullable().optional(),
         quantity: z.int().positive().max(maxTicketsPerOrder),
       })
       .refine(({ answers = [], quantity }) => answers.length <= quantity),

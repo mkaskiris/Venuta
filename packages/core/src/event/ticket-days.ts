@@ -39,8 +39,10 @@ export function coversNow(
 }
 
 /** Those of `days` the Event still has: shortening it can leave some out. */
-const daysLeft = (days: number[], event: EventDates) =>
-  days.filter((day) => day <= lastDayOf(event))
+function daysLeft(days: number[], event: EventDates) {
+  const last = lastDayOf(event)
+  return days.filter((day) => day <= last)
+}
 
 /** When the last of `days` ends, or the Event if sooner. Undefined when the Event has none of them left. */
 export function lastAdmission(days: number[] | null, event: EventDates): Date | undefined {
@@ -68,8 +70,8 @@ export function ticketDates(days: number[] | null, event: EventDates) {
   return { first, last: last < first ? first : last }
 }
 
-/** Whether everyone promised `before` is still admitted to it with `after`. */
-export function keepsAdmission(before: number[] | null, after: number[] | null) {
+/** Whether everyone promised `before`, days or dates, is still admitted to it with `after`. */
+export function keepsAdmission<T extends number | string>(before: T[] | null, after: T[] | null) {
   if (!before || !after) return before === after
   return before.every((day) => after.includes(day))
 }

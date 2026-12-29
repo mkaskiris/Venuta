@@ -455,34 +455,29 @@ function onEventInAppDb<T>(slug: string, write: (db: AppDb, eventId: string) => 
  * no procedure accepts an end that has passed.
  */
 export function endEvent(slug: string, day = '2025-05-20') {
-  return moveEvent(slug, day, new Date(`${day}T14:00:00Z`))
+  return moveEvent(slug, {
+    startsAt: new Date(`${day}T06:00:00Z`),
+    endsAt: new Date(`${day}T14:00:00Z`),
+  })
 }
 
 /** Starts the Event at URL segment `slug`, which `createEvent` ends in 2099, without ending it. */
 export function startEvent(slug: string) {
-  return moveEvent(slug, '2025-05-20')
+  return moveEvent(slug, { startsAt: new Date('2025-05-20T06:00:00Z') })
 }
 
 /** Moves the Event at URL segment `slug` so that it lasts three days and today is Day `day`: 0 is the day before it. */
-export async function moveToDay(slug: string, day: number) {
+export function moveToDay(slug: string, day: number) {
   const startsAt = Date.now() - (day - 1) * 86_400_000
-  await onEventInAppDb(slug, (db, eventId) =>
-    db
-      .update(schema.event)
-      .set({
-        startsAt: new Date(startsAt),
-        endsAt: new Date(startsAt + 2 * 86_400_000 + 3_600_000),
-      })
-      .where(eq(schema.event.id, eventId)),
-  )
+  return moveEvent(slug, {
+    startsAt: new Date(startsAt),
+    endsAt: new Date(startsAt + 2 * 86_400_000 + 3_600_000),
+  })
 }
 
-async function moveEvent(slug: string, day: string, endsAt?: Date) {
+async function moveEvent(slug: string, times: { startsAt: Date; endsAt?: Date }) {
   await onEventInAppDb(slug, (db, eventId) =>
-    db
-      .update(schema.event)
-      .set({ startsAt: new Date(`${day}T06:00:00Z`), endsAt })
-      .where(eq(schema.event.id, eventId)),
+    db.update(schema.event).set(times).where(eq(schema.event.id, eventId)),
   )
 }
 

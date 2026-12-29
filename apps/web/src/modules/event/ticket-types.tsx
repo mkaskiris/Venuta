@@ -361,6 +361,7 @@ function TicketTypeForm({
   const eventDates = daysOfEvent(opened).map((day) => sessionDate(opened, day))
   // Shortening the Event can leave some outside it.
   const pastDates = heldDates?.filter((date) => !eventDates.includes(date)) ?? []
+  const stranded = !!heldDates && pastDates.length === heldDates.length
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
@@ -435,7 +436,7 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
-      {eventDates.length > 1 || pastDates.length ? (
+      {eventDates.length > 1 || stranded ? (
         <form.Field name="dates">
           {(field) => (
             <AdmitsField
@@ -568,6 +569,8 @@ function AdmitsField({
   onChange: (admitted: string[] | null) => void
 }) {
   const id = useId()
+  // Shortened to one day, the Event leaves only that day to add.
+  const oneDay = dates.length === 1
   const choice = (kind: 'event' | 'days', label: string) => (
     <label className="flex min-h-9 items-center gap-2.5 text-sm">
       <input
@@ -583,13 +586,19 @@ function AdmitsField({
   return (
     <fieldset
       className="min-w-0"
-      aria-describedby={[fixed && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')}
+      aria-describedby={
+        [fixed && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+      }
     >
       <legend className="text-sm leading-tight font-semibold">
         {m.ticket_types_field_admits()}
       </legend>
-      {choice('event', m.ticket_types_admits_event())}
-      {choice('days', m.ticket_types_admits_days())}
+      {oneDay ? null : (
+        <>
+          {choice('event', m.ticket_types_admits_event())}
+          {choice('days', m.ticket_types_admits_days())}
+        </>
+      )}
       {admitted ? (
         <div className="flex max-h-48 flex-wrap gap-x-5 overflow-y-auto pl-7">
           {[...dates, ...pastDates].map((date) => (
@@ -597,7 +606,7 @@ function AdmitsField({
               <input
                 type="checkbox"
                 checked={admitted.includes(date)}
-                disabled={fixed?.dates?.includes(date)}
+                disabled={fixed?.dates?.includes(date) || (oneDay && pastDates.includes(date))}
                 aria-invalid={error ? true : undefined}
                 onChange={({ target }) =>
                   onChange(
