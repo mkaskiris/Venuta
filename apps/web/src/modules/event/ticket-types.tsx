@@ -8,15 +8,15 @@ import {
   parsePercentage,
   percentageText,
   type TicketLook,
-  type TicketTypeInput,
   ticketLooks,
-  ticketTypeInput,
   ticketTypeLimits,
 } from '@venuta/core/rules'
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
+import { DateTimeField } from '#/components/date-time-field'
 import { ReloadAlert } from '#/components/reload-alert'
 import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -40,13 +40,18 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
-import { textFieldProps } from '#/lib/form-field'
-import { blankOr, checkedBy, fieldErrors } from '#/lib/form-issues'
+import { StatusText } from '#/components/ui/status-text'
+import { pickerProps, textFieldProps } from '#/lib/form-field'
+import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { cityOf } from '#/lib/time-zones'
 import { useKeptRow } from '#/lib/use-kept-row'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
+import { type TicketTypeFormInput, ticketTypeFormInput } from '#/modules/event/ticket-type-input'
+import { type Times, timeErrors, timesOf, wallClocksOf } from '#/modules/event/time-errors'
+import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -94,13 +99,17 @@ export function TicketTypes({
             <CardRow className="flex-wrap">
               <SmallTicket look={ticketType.look} />
               <div className="min-w-0 flex-1 text-sm wrap-anywhere">
-                <p className="font-semibold">{ticketType.name}</p>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <p className="font-semibold">{ticketType.name}</p>
+                  <StatusText variant={salesStatus(ticketType, event)} />
+                </div>
                 <p className="text-muted-foreground">
                   {priceLabel(ticketType.priceCents, event.currency)}
                   {ticketType.priceCents > 0
                     ? ` · ${m.ticket_types_vat({ rate: percentageText(ticketType.vatRateBp) })}`
                     : null}
                 </p>
+                <SalesPeriod ticketType={ticketType} timeZone={event.timeZone} />
               </div>
               <div className="order-last w-full space-y-1.5 text-sm sm:order-none sm:w-52">
                 <p className="tabular-nums">
@@ -133,6 +142,33 @@ export function TicketTypes({
         ))}
       </CardRows>
     </Card>
+  )
+}
+
+/** Nothing is on sale while the Event is a Draft, nor once it is Cancelled. */
+function salesStatus({ sales }: TicketType, { status }: Event) {
+  if (sales.state === 'ended' || status === 'cancelled') return 'sales_ended'
+  return sales.state === 'scheduled' || status === 'draft' ? 'not_on_sale_yet' : 'on_sale'
+}
+
+function SalesPeriod({
+  ticketType: { salesStartAt, salesEndAt },
+  timeZone,
+}: {
+  ticketType: TicketType
+  timeZone: string
+}) {
+  const start = salesStartAt && formatInZone(salesStartAt, timeZone)
+  const end = salesEndAt && formatInZone(salesEndAt, timeZone)
+  if (!start && !end) return null
+  return (
+    <p className="text-muted-foreground">
+      {start && end
+        ? m.ticket_types_sales_from_until({ start, end })
+        : start
+          ? m.ticket_types_sales_from({ start })
+          : end && m.ticket_types_sales_until({ end })}
+    </p>
   )
 }
 
@@ -229,7 +265,7 @@ function TicketTypeDialog({
   )
 }
 
-type TicketTypeValues = {
+type TicketTypeValues = Times & {
   name: string
   ticketDescription: string
   price: string
@@ -239,10 +275,11 @@ type TicketTypeValues = {
   look: TicketLook | undefined
 }
 
-type FieldName = Exclude<keyof TicketTypeValues, 'look'>
+type FieldName = Exclude<keyof TicketTypeValues, 'look' | keyof Times>
 
 /** The form's strings as the server's input; a field that doesn't parse becomes NaN, which the schema refuses. */
-function toInput(values: TicketTypeValues) {
+function toInput(values: TicketTypeValues, timeZone: string) {
+  const { startsAt, endsAt } = wallClocksOf(values)
   return {
     name: values.name,
     description: values.ticketDescription,
@@ -250,7 +287,10 @@ function toInput(values: TicketTypeValues) {
     vatRateBp: parsePercentage(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
     look: values.look,
-  } satisfies TicketTypeInput
+    salesStartAt: startsAt,
+    salesEndAt: endsAt,
+    timeZone,
+  } satisfies TicketTypeFormInput
 }
 
 /** The field that shows an issue at each path of the server's input. */
@@ -268,6 +308,16 @@ const invalidMessage: Record<FieldName, (text: string) => string> = {
   price: blankOr(m.ticket_types_price_missing, m.ticket_types_price_invalid),
   vatRate: blankOr(m.ticket_types_vat_rate_missing, m.ticket_types_vat_rate_invalid),
   capacity: m.events_capacity_invalid,
+}
+
+/** Checks the form as the server will, so each field shows its own error before a round trip. */
+function checkTicketType(values: TicketTypeValues, timeZone: string) {
+  const { error } = ticketTypeFormInput.safeParse(toInput(values, timeZone))
+  if (!error) return undefined
+  const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
+  // timeErrors says what is wrong with the times, even while another field is invalid.
+  const times = timeErrors(values, timeZone, { optional: true, mayHaveEnded: true })
+  return { fields: { ...fields, ...times } }
 }
 
 const lookNames: Record<TicketLook, () => string> = {
@@ -293,8 +343,10 @@ function TicketTypeForm({
   ticketType: TicketType | undefined
   pending: boolean
   error: string | null
-  onSave: (input: TicketTypeInput) => void
+  onSave: (input: TicketTypeFormInput) => void
 }) {
+  // The one the times were read in. A refetch mustn't change what they mean.
+  const [timeZone] = useState(event.timeZone)
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
@@ -303,13 +355,12 @@ function TicketTypeForm({
     vatRate: ticketType ? percentageText(ticketType.vatRateBp) : '0',
     capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
     look: ticketType?.look,
+    ...timesOf(ticketType?.salesStartAt ?? null, ticketType?.salesEndAt ?? null, timeZone),
   }
   const form = useForm({
     defaultValues,
-    ...checkedBy((values: TicketTypeValues) =>
-      fieldErrors(ticketTypeInput.safeParse(toInput(values)), fieldAtPath, invalidMessage, values),
-    ),
-    onSubmit: ({ value }) => onSave(toInput(value)),
+    ...checkedBy((values: TicketTypeValues) => checkTicketType(values, timeZone)),
+    onSubmit: ({ value }) => onSave(toInput(value, timeZone)),
   })
 
   return (
@@ -369,6 +420,51 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
+      <form.Subscribe
+        selector={({ values: { startDate, endDate } }) => ({ start: startDate, end: endDate })}
+      >
+        {(range) => {
+          const city = cityOf(timeZone)
+          const shared = { range, today: Temporal.Now.plainDateISO(timeZone) }
+          return (
+            <>
+              <form.Field name="startDate">
+                {(date) => (
+                  <form.Field name="startTime">
+                    {(time) => (
+                      <DateTimeField
+                        {...shared}
+                        label={m.ticket_types_field_sales_start()}
+                        timeLabel={m.events_field_start_time()}
+                        hint={m.ticket_types_field_sales_start_hint({ city })}
+                        date={pickerProps(date)}
+                        time={pickerProps(time)}
+                      />
+                    )}
+                  </form.Field>
+                )}
+              </form.Field>
+              <form.Field name="endDate">
+                {(date) => (
+                  <form.Field name="endTime">
+                    {(time) => (
+                      <DateTimeField
+                        {...shared}
+                        label={m.ticket_types_field_sales_end()}
+                        timeLabel={m.events_field_end_time()}
+                        hint={m.ticket_types_field_sales_end_hint({ city })}
+                        date={pickerProps(date)}
+                        time={pickerProps(time)}
+                        {...(range.start ? { min: range.start } : {})}
+                      />
+                    )}
+                  </form.Field>
+                )}
+              </form.Field>
+            </>
+          )
+        }}
+      </form.Subscribe>
       <div className="flex items-start gap-4">
         <form.Field name="look">
           {(field) => (
@@ -398,7 +494,7 @@ function TicketTypeForm({
                 orgName={org.name}
                 ticketType={name}
                 startsAt={event.startsAt}
-                timeZone={event.timeZone}
+                timeZone={timeZone}
                 bannerUrl={event.bannerUrl}
               />
             </div>

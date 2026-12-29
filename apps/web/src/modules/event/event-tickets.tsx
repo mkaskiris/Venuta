@@ -63,7 +63,7 @@ export function EventTickets({
           const isEditing = canEdit && ticket.edit !== null && editing === ticket.id
           const text = (
             <>
-              <TicketSwatch look={ticket.look} soldOut={ticket.cancelled} />
+              <TicketSwatch look={ticket.look} faded={ticket.cancelled} />
               <span className="min-w-0 flex-1 wrap-anywhere">
                 <span className="block text-[15px] font-semibold">{holderOf(ticket)}</span>{' '}
                 <span className="block text-muted-foreground">

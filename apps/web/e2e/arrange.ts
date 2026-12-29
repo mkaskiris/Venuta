@@ -211,6 +211,7 @@ export async function createEvent(
         vatRateBp: 0,
         capacity,
         look,
+        ...alwaysOnSale,
       },
     })
   }
@@ -496,6 +497,20 @@ export async function priceTicketTypes(slug: string, priceCents: number, name?: 
   )
 }
 
+/** Changes when the Ticket Type `name` of the Event at URL segment `slug` is on sale, straight in the app's database. */
+export async function setSales(
+  slug: string,
+  name: string,
+  period: { salesStartAt?: Date; salesEndAt?: Date },
+) {
+  await onEventInAppDb(slug, (db, eventId) =>
+    db
+      .update(schema.ticketType)
+      .set(period)
+      .where(and(eq(schema.ticketType.eventId, eventId), eq(schema.ticketType.name, name))),
+  )
+}
+
 /**
  * Marks the live ticket naming `attendeeEmail` checked in, straight in the app's database:
  * no procedure checks a ticket in yet.
@@ -591,6 +606,7 @@ export async function editEvent(
     endsAt?: string
     namedTickets?: boolean
     location?: EventLocation
+    timeZone?: string
   },
 ) {
   const { version } = await getEvent(manager, org, slug)
@@ -768,6 +784,13 @@ export async function recordRefund(buyer: ApiPerson, slug: string, amountCents: 
   })
 }
 
+/** What the Ticket Type form sends for one without a start or an end of sales. */
+export const alwaysOnSale = {
+  salesStartAt: null,
+  salesEndAt: null,
+  timeZone: defaultEvent.timeZone,
+}
+
 /** `manager` adds a Ticket Type, without a limit unless told otherwise, to the Org's Draft Event at URL segment `slug`. */
 export async function addTicketType(
   manager: ApiPerson,
@@ -783,7 +806,7 @@ export async function addTicketType(
   await manager.rpc('event/addTicketType', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
-    ticketType: { capacity: null, ...ticketType },
+    ticketType: { ...alwaysOnSale, capacity: null, ...ticketType },
   })
 }
 

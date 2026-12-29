@@ -283,13 +283,13 @@ export function SmallTicket({ look }: { look: TicketLook }) {
 }
 
 /** A Ticket Type's look as a small ticket without text, beside its name. */
-export function TicketSwatch({ look, soldOut = false }: { look: TicketLook; soldOut?: boolean }) {
+export function TicketSwatch({ look, faded = false }: { look: TicketLook; faded?: boolean }) {
   return (
     <span
       aria-hidden="true"
       data-slot="ticket-swatch"
       data-look={look}
-      data-faded={soldOut || undefined}
+      data-faded={faded || undefined}
       className={`${fadedFace} h-8.5 w-6.5 shrink-0 rounded-[5px] [background:var(--look)]`}
     />
   )

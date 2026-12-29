@@ -34,7 +34,14 @@ export type EventValues = Pick<
 /** What an owner or admin sets on a Ticket Type, as stored. */
 export type TicketTypeValues = Pick<
   typeof ticketType.$inferInsert,
-  'name' | 'description' | 'priceCents' | 'vatRateBp' | 'capacity' | 'look'
+  | 'name'
+  | 'description'
+  | 'priceCents'
+  | 'vatRateBp'
+  | 'capacity'
+  | 'look'
+  | 'salesStartAt'
+  | 'salesEndAt'
 >
 
 /** The row a selection of columns and SQL expressions reads as. */
@@ -47,10 +54,6 @@ export type RowOf<TFields extends Record<string, Column | SQL>> = {
 }
 
 const eventColumn = (column: Column): SQL => qualified(event, column)
-
-/** Whether a Ticket Type has a place left: no limit, or fewer Registrations than capacity. */
-const hasRoom: SQL = sql`(${ticketType.capacity} is null
-  or ${ticketType.registeredCount} < ${ticketType.capacity})`
 
 /** The Event's Ticket Types, as a subquery's FROM and WHERE. */
 const itsTicketTypes: SQL = sql`${ticketType} where ${ticketType.eventId} = ${eventColumn(event.id)}
@@ -157,7 +160,6 @@ const publishedFields = {
   namedTickets: event.namedTickets,
   detailsCloseDaysBefore: event.detailsCloseDaysBefore,
   organizationId: event.organizationId,
-  soldOut: sql<boolean>`not exists (select 1 from ${itsTicketTypes} and ${hasRoom})`,
 } as const
 
 /** An Event as its public page shows it, with the id of the Org that runs it. */

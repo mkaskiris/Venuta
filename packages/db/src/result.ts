@@ -23,6 +23,10 @@ export type BusinessErrorCode =
   | 'DETAILS_CLOSED'
   /** The Ticket Type has fewer places than requested. */
   | 'SOLD_OUT'
+  /** The start of sales of a Ticket Type in the Order is still ahead. */
+  | 'TICKET_SALES_NOT_STARTED'
+  /** Sales of a Ticket Type in the Order have ended. */
+  | 'TICKET_SALES_ENDED'
   /** The Person's Registration for the Event is already active. */
   | 'ALREADY_REGISTERED'
   | 'TICKET_UNCLAIMED'

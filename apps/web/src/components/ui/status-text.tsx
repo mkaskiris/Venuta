@@ -14,6 +14,9 @@ const statuses = {
   used_up: { label: m.promo_codes_state_used_up, icon: null, color: "text-muted-foreground" },
   ended: { label: m.promo_codes_state_ended, icon: null, color: "text-muted-foreground" },
   off: { label: m.promo_codes_state_off, icon: null, color: "text-muted-foreground" },
+  on_sale: { label: m.ticket_types_on_sale, icon: null, color: "text-success" },
+  not_on_sale_yet: { label: m.registration_not_on_sale_yet, icon: Clock, color: "text-warning" },
+  sales_ended: { label: m.registration_sales_ended, icon: null, color: "text-muted-foreground" },
   published: { label: m.events_status_published, icon: null, color: "text-success" },
 }
 

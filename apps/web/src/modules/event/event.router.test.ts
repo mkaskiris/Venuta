@@ -19,6 +19,7 @@ import {
   testContext,
 } from '#/testing/auth'
 import {
+  alwaysOnSale,
   buy,
   cancelEvent,
   cancelOwnTicket,
@@ -635,7 +636,7 @@ describe('event.upcomingOfOrgs', () => {
         code: org.code,
         ticketTypeId: free.id,
         version: free.version,
-        ticketType: { ...free, capacity: 90 },
+        ticketType: { ...free, ...alwaysOnSale, capacity: 90 },
       },
       { context: org.owner },
     )
@@ -666,7 +667,13 @@ describe('event.changeStatus', () => {
         {
           orgSlug: org.slug,
           code: org.code,
-          ticketType: { name: 'VIP', priceCents: 5000, vatRateBp: 2100, capacity: null },
+          ticketType: {
+            name: 'VIP',
+            priceCents: 5000,
+            vatRateBp: 2100,
+            capacity: null,
+            ...alwaysOnSale,
+          },
         },
         { context: org.owner },
       )
@@ -856,7 +863,7 @@ describe('event.getPublished', () => {
         slug: created.slug,
         org: { name: 'Acme', slug, termsUrl: null, logoUrl: null },
         status: 'published',
-        soldOut: false,
+        sales: { state: 'on_sale' },
         namedTickets: false,
         currency: 'EUR',
         performers: [],
@@ -872,7 +879,7 @@ describe('event.getPublished', () => {
             priceCents: 0,
             fullPriceCents: 0,
             look: 'aurora',
-            soldOut: false,
+            sales: { state: 'on_sale' },
             maxQuantity: 10,
           },
         ],

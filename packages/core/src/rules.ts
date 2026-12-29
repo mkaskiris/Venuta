@@ -69,6 +69,7 @@ export {
 export { type SessionInput, sessionInput, sessionLimits } from './event/session-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
 export { nextTicketLook, type TicketLook, ticketLooks } from './event/ticket-look.ts'
+export type { TicketSales } from './event/ticket-sales.ts'
 export {
   newEventTicketType,
   type TicketTypeInput,

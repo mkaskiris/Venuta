@@ -7,6 +7,7 @@ import type { ORPCContext } from '#/orpc/procedures'
 import { emailOf, onOwnConnection, sentTo, signedInPerson } from '#/testing/auth'
 import {
   addPromoCode,
+  alwaysOnSale,
   buy,
   cancelEvent,
   cancelOwnTicket,
@@ -122,7 +123,13 @@ describe('an Order with a promo code', () => {
       {
         orgSlug: org.slug,
         code: org.code,
-        ticketType: { name: 'Dinner', priceCents: 5000, vatRateBp: 0, capacity: null },
+        ticketType: {
+          name: 'Dinner',
+          priceCents: 5000,
+          vatRateBp: 0,
+          capacity: null,
+          ...alwaysOnSale,
+        },
       },
       { context: org.owner },
     )

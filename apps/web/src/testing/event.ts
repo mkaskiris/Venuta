@@ -70,7 +70,7 @@ export async function orgWithPublishedEvent(
         code: created.shortCode,
         ticketTypeId: ticket.id,
         version: ticket.version,
-        ticketType: { ...ticket, capacity },
+        ticketType: { ...ticket, ...alwaysOnSale, capacity },
       },
       { context: org.owner },
     )
@@ -86,13 +86,25 @@ export async function orgWithPublishedEvent(
   }
 }
 
+/** What the Ticket Type form sends for one without a start or an end of sales. */
+export const alwaysOnSale = { salesStartAt: null, salesEndAt: null, timeZone: summit.timeZone }
+
+/** Changes when the Event's Ticket Type `id` is on sale, straight in the database: also after an Order. */
+export function setSales(
+  context: ORPCContext,
+  id: string,
+  period: { salesStartAt?: Date | null; salesEndAt?: Date | null },
+) {
+  return context.getDb().update(schema.ticketType).set(period).where(eq(schema.ticketType.id, id))
+}
+
 export function addFreeTicketType(org: PublishedOrg, capacity: number | null = null) {
   return call(
     event.addTicketType,
     {
       code: org.code,
       orgSlug: org.slug,
-      ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 2000, capacity },
+      ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 2000, capacity, ...alwaysOnSale },
     },
     { context: org.owner },
   )
@@ -344,7 +356,7 @@ export async function orgWithPaidTicketType({
   const accountId = await connectStripe(org)
   const paid = await call(
     event.addTicketType,
-    { orgSlug: org.slug, code: org.code, ticketType: { ...vip, capacity } },
+    { orgSlug: org.slug, code: org.code, ticketType: { ...vip, ...alwaysOnSale, capacity } },
     { context: org.owner },
   )
   return { ...org, accountId, paidTicketTypeId: paid.id }
