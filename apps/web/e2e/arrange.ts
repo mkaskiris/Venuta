@@ -297,7 +297,7 @@ export async function register(
   slug: string,
   tickets: number | NonNullable<OrderTickets[number]['attendees']> = 1,
   answers: TicketAnswer[] = [],
-  additional = false,
+  repeat = false,
   promoCode: string | null = null,
 ) {
   const code = shortCodeOf(slug)
@@ -314,7 +314,7 @@ export async function register(
   await person.rpc('event/register', {
     code,
     tickets: [{ ticketTypeId: ticket.id, ...line, answers: Array(line.quantity).fill(answers) }],
-    additional,
+    repeat,
     promoCode,
   })
 }
@@ -683,7 +683,7 @@ export async function buyUnconfirmed(
   guest: { name: string; email: string },
   priceCents: number,
 ) {
-  await register(buyer, slug, [guest])
+  await register(buyer, slug, [guest], [], true)
   const orderId = await inAppDb(async (db) => {
     const [bought] = await db
       .select({ orderId: schema.registration.orderId })

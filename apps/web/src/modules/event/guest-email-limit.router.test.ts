@@ -136,6 +136,22 @@ describe('the limit on guest ticket emails to one address', () => {
     expect(buyer.mailer.sent).toEqual([])
   })
 
+  it('counts each ticket of one Order, so a sixth for the same guest is refused', async () => {
+    const org = await namedEvent()
+    const buyer = await newBuyer()
+    const guest = newGuest()
+    const me = { name: 'Ada', email: await emailOf(buyer) }
+
+    await expect(order(buyer, org, [me, ...Array(6).fill(guest)])).rejects.toMatchObject(
+      refusedFor(2),
+    )
+    expect(await ticketsAt(org)).toEqual([])
+    // The Buyer's own tickets have no limit: their codes come in one confirmation.
+    await order(buyer, org, [...Array(5).fill(me), ...Array(5).fill(guest)])
+    expect(sentTo(buyer.mailer, guest.email)).toHaveLength(5)
+    expect(sentTo(buyer.mailer, me.email)).toHaveLength(1)
+  })
+
   it('counts naming a ticket, and refuses it at the limit, leaving the ticket as it was', async () => {
     const guest = newGuest()
     await orderAndCancel(await newBuyer(), await namedEvent(), guest, 4)

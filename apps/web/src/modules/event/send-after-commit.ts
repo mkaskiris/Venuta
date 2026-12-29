@@ -143,7 +143,7 @@ export async function claimWaitingTickets(
 ) {
   if (!person.emailVerified) return
   const changes = await claimTickets(context.db, person.id, person.email)
-  for (const change of changes) await sendChangedTicket(context, change)
+  await Promise.all(changes.map((change) => sendChangedTicket(context, change)))
 }
 
 export async function sendChangedTicket(context: Delivery, change: TicketChange) {

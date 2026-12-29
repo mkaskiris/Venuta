@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
 import { type EventTx, isPublic, type LockedEvent, underEvent } from './event.repository.ts'
 import { event, order, payment, registration, ticketType } from './event.schema.ts'
+import { claimedBy } from './registration.repository.ts'
 
 function quantities(
   rows: { ticketTypeId: string }[],
@@ -24,6 +25,7 @@ export async function findHeldOf(
       orderId: string
       registrationId: string
       acceptedTermsUrl: string | null
+      forBuyer: boolean
       tickets: {
         ticketTypeId: string
         quantity: number
@@ -40,6 +42,7 @@ export async function findHeldOf(
     .select({
       orderId: order.id,
       registrationId: registration.id,
+      own: claimedBy(personId),
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
       paymentId: payment.id,
@@ -97,7 +100,7 @@ export async function findHeldOf(
     ),
     promoCodeId: held.find((row) => row.ticketTypeId === line.ticketTypeId)?.promoCodeId ?? null,
   }))
-  return { ...first, tickets }
+  return { ...first, forBuyer: held.some((row) => row.own), tickets }
 }
 
 /**

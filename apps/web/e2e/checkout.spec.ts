@@ -20,8 +20,10 @@ import {
 } from './arrange'
 import { chooseTickets, oneMore, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
+import { settled } from './layout'
 import { codeFor, emailTo } from './mailpit'
 import { choose } from './menu'
+import { scan } from './scan'
 import {
   gotoHydrated,
   holdRequest,
@@ -83,7 +85,7 @@ async function fillTestCard(page: Page) {
 async function payAndExpectRegistered(
   page: Page,
   request: APIRequestContext,
-  { slug, accountId }: { slug: string; accountId: string },
+  { slug, accountId, tickets = 1 }: { slug: string; accountId: string; tickets?: number },
 ) {
   const checkoutUrl = page.url()
   const pay = cardForm(page).getByTestId('payment-form-submit-button')
@@ -96,7 +98,7 @@ async function payAndExpectRegistered(
   const paymentId = await deliverCheckoutCompleted(request, checkoutUrl, accountId)
   await expect(
     page.getByRole('region', { name: 'Tickets' }).getByText('Your ticket', { exact: true }),
-  ).toBeVisible()
+  ).toHaveCount(tickets)
   return paymentId
 }
 
@@ -291,22 +293,47 @@ test('a Person who opened a promo code’s link pays the discounted price on Str
   await shot('stripe-checkout')
 })
 
-test('a Person with a free Registration sees no refund policy, though the Event also sells paid tickets', async ({
+test('a Person buys a paid ticket, then a second one, and sees both in My tickets', async ({
   page,
   request,
 }) => {
   const accountId = testStripeAccount()
   test.skip(!accountId, 'Needs STRIPE_SECRET_KEY and STRIPE_TEST_CONNECTED_ACCOUNT')
-  const { slug } = await paidEvent(request, accountId ?? '', { termsUrl: terms })
+  const { slug } = await paidEvent(request, accountId ?? '')
   await signInPage(page, 'Ada Attendee')
   const shot = screenshots(page)
+  const { buy, refundPolicy } = ticketSection(page)
+  const own = panel(page).getByRole('listitem').filter({ hasText: 'Your ticket' })
 
   await gotoHydrated(page, `/events/${slug}`)
-  await chooseTickets(page, 'General admission', 1)
-  await page.getByRole('button', { name: 'Register' }).click()
+  await chooseVip(page)
+  await buy.click()
+  await checkoutLoaded(page)
+  await fillTestCard(page)
+  await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '' })
+  await shot('add-tickets')
+
+  await page.getByRole('link', { name: 'Add tickets' }).click()
+  await expect(page).toHaveURL(`/events/${slug}`)
   await expect(panel(page).getByText("You're registered")).toBeVisible()
-  await expect(ticketSection(page).refundPolicy).toHaveCount(0)
-  await shot('free-registered')
+  await oneMore(page, 'VIP').click()
+  await page.getByRole('checkbox', { name: 'This ticket is for me' }).check()
+  await expect(refundPolicy).toBeVisible()
+  await buy.scrollIntoViewIfNeeded()
+  await shot('second-ticket')
+  await buy.click()
+  await checkoutLoaded(page)
+  await fillTestCard(page)
+  await payAndExpectRegistered(page, request, { slug, accountId: accountId ?? '', tickets: 2 })
+  const codes = own.getByRole('button', { name: /Show QR/ })
+  await expect(codes).toHaveCount(2)
+  await codes.nth(0).click()
+  await settled(page)
+  const first = await scan(qrCode(page))
+  await codes.nth(1).click()
+  await settled(page)
+  expect(await scan(qrCode(page))).not.toBe(first)
+  await shot('both-tickets')
 })
 
 test('a Person who left Checkout starts again, can no longer pay the old Checkout and is registered by the new one', async ({

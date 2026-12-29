@@ -132,6 +132,23 @@ describe('a Checkout opened while its tickets were on sale', () => {
   })
 })
 
+describe('My tickets', () => {
+  it.each([
+    ['on sale', {}, true],
+    ['not on sale yet', notStarted, false],
+    ['no longer on sale', ended, false],
+  ])('says whether more can be bought when its Ticket Type is %s', async (_, period, onSale) => {
+    const org = await orgWithPublishedEvent()
+    const ada = await signedInPerson('Ada')
+    await register(ada, org.code)
+    await setSales(org.owner, org.ticketTypeId, { salesStartAt: null, ...period })
+
+    const page = await call(event.getTickets, { code: org.code }, { context: ada })
+
+    expect(page.event).toMatchObject({ onSale })
+  })
+})
+
 describe('the public Event', () => {
   const view = async (code: string) =>
     (await call(event.getPublished, { code }, { context: await signedInPerson('Ada') })).event

@@ -64,7 +64,7 @@ export function BuyTickets({
   const notOnSale = salesText(event.sales, event.timeZone)
   const total = priceLabel(order.totalCents, event.currency)
   const sellsPaid = event.ticketTypes.some(({ priceCents }) => priceCents > 0)
-  const showsRefundPolicy = viewer?.registered ? viewer.paid : sellsPaid
+  const showsRefundPolicy = sellsPaid || !!viewer?.paid
 
   useEffect(() => {
     if (focusedScreen.current === screen) return
@@ -88,7 +88,7 @@ export function BuyTickets({
     if (!count) return m.registration_choose()
     if (!isLast) return m.registration_continue({ total })
     if (order.paid) return m.registration_buy({ total })
-    return viewer?.registered ? m.registration_more() : m.registration_register()
+    return order.repeat ? m.registration_more() : m.registration_register()
   }
 
   return (
@@ -180,9 +180,10 @@ export function BuyTickets({
           {asksPromoCode ? <PromoCodeBox change={promoCode} pending={pending} /> : null}
           {order.canChoose && (order.available.length || notOnSale) ? (
             <>
-              <BuyingOptions order={order} event={event} registered={!!viewer?.registered} />
+              {step === 'tickets' ? <ForMeOption order={order} pending={pending} /> : null}
+              <BuyingOptions order={order} event={event} />
               <div className="grid gap-3 px-6 py-4 max-lg:sticky max-lg:bottom-0 max-lg:z-1 max-lg:border-t max-lg:bg-popover max-lg:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-                <OrderError order={order} slug={event.slug} />
+                <OrderError order={order} />
                 <Button size="lg" type="submit" disabled={preview || !count} pending={pending}>
                   {mainLabel()}
                 </Button>
@@ -190,7 +191,7 @@ export function BuyTickets({
             </>
           ) : (
             <div className="px-6 py-4 empty:hidden">
-              <OrderError order={order} slug={event.slug} />
+              <OrderError order={order} />
             </div>
           )}
         </form>
@@ -208,19 +209,16 @@ export function BuyTickets({
   )
 }
 
-/** Where the viewer stands before choosing: their tickets, an unpaid Checkout, and what they can add. */
+/** Where the viewer stands before choosing: their tickets and an unpaid Checkout. */
 function Standing({
   page: { event, viewer },
-  order: { available, payAgain, pending, needsInvoice, setNeedsInvoice },
+  order: { payAgain, pending, needsInvoice, setNeedsInvoice },
 }: {
   page: PublishedEventPage
   order: TicketOrder
 }) {
   if (!viewer || !hasHistory(viewer)) return null
   const { registered, paymentPending, canResumeCheckout, cancelled, hasTickets } = viewer
-  const canOnlyAddFree = event.ticketTypes.some(
-    (type) => type.sales.state === 'on_sale' && type.priceCents > 0,
-  )
   return (
     <div className="space-y-3 px-6 pb-4 text-sm">
       {hasTickets ? <TicketsLink slug={event.slug} registered={registered} /> : null}
@@ -250,16 +248,6 @@ function Standing({
           status={<StatusText variant="cancelled" />}
         />
       ) : null}
-      {registered && !paymentPending && canOnlyAddFree ? (
-        <p className="text-muted-foreground">{m.registration_free_only_hint()}</p>
-      ) : null}
-      {registered &&
-      !paymentPending &&
-      !canOnlyAddFree &&
-      available.length &&
-      !event.namedTickets ? (
-        <p className="text-muted-foreground">{m.registration_additional_hint()}</p>
-      ) : null}
     </div>
   )
 }
@@ -281,20 +269,31 @@ export function TicketsLink({ slug, registered }: { slug: string; registered: bo
 
 /** What the last step asks before paying, and whom each ticket goes to. */
 function BuyingOptions({
-  order: { isLast, count, paid, terms, needsInvoice, setNeedsInvoice, asksDetails, asksRestLater },
+  order: {
+    isLast,
+    count,
+    paid,
+    terms,
+    needsInvoice,
+    setNeedsInvoice,
+    asksDetails,
+    asksRestLater,
+    repeat,
+    forMe,
+  },
   event: { namedTickets, detailsLastDay, detailsClosed },
-  registered,
 }: {
   order: TicketOrder
   event: PublishedEventPage['event']
-  registered: boolean
 }) {
   if (!isLast) return null
   const hint = namedTickets
     ? m.registration_named_hint()
-    : count > 1 && !registered
-      ? m.registration_unnamed_hint()
-      : null
+    : repeat && !forMe
+      ? m.registration_all_unnamed_hint()
+      : count > 1
+        ? m.registration_unnamed_hint()
+        : null
   const day = detailsLastDay && formatDay(detailsLastDay, 'long')
   const later = detailsClosed
     ? m.registration_details_final()
@@ -317,13 +316,37 @@ function BuyingOptions({
   )
 }
 
-function OrderError({ order: { error, unclaimed }, slug }: { order: TicketOrder; slug: string }) {
+function ForMeOption({
+  order: { forMe, setForMe, count },
+  pending,
+}: {
+  order: TicketOrder
+  pending: boolean
+}) {
+  if (forMe === null) return null
+  return (
+    <div className="px-6 pt-4">
+      <Label>
+        <input
+          type="checkbox"
+          checked={forMe}
+          aria-disabled={pending || undefined}
+          onChange={(change) => {
+            if (!pending) setForMe(change.target.checked)
+          }}
+        />
+        {m.registration_for_me({ count })}
+      </Label>
+    </div>
+  )
+}
+
+function OrderError({ order: { error } }: { order: TicketOrder }) {
   if (!error) return null
   return (
     <Alert variant="destructive">
       <AlertDescription>
         <span className="wrap-anywhere">{error}</span>
-        {unclaimed ? <TicketsLink slug={slug} registered={false} /> : null}
       </AlertDescription>
     </Alert>
   )

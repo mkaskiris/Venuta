@@ -29,9 +29,7 @@ export type BusinessErrorCode =
   | 'TICKET_SALES_ENDED'
   /** The Person's Registration for the Event is already active. */
   | 'ALREADY_REGISTERED'
-  | 'TICKET_UNCLAIMED'
   | 'ATTENDEE_REQUIRED'
-  | 'ATTENDEE_DUPLICATE'
   /** A ticket lacks an answer to a required question. */
   | 'ANSWER_REQUIRED'
   /** An answer doesn't fit any question the Event asks now, so the form it came from is outdated. */

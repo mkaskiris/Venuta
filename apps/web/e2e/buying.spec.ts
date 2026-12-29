@@ -14,7 +14,7 @@ import { chooseTickets, motionOnClick, oneLess, oneMore, panel, quantityOf } fro
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, isOnOneLine, settled } from './layout'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 
 const desktop = { width: 1280, height: 900 }
@@ -284,23 +284,73 @@ test('a sold-out Ticket Type can be looked at but not added, and a sold-out Even
   await shot('all-sold-out-phone')
 })
 
-test('a registered Person can add only free tickets, and the page says why', async ({
+test('a registered Person adds a free or paid ticket, and says whether it is for them', async ({
   page,
   request,
 }) => {
   const { slug } = await summit(request)
-  await register(await signInPage(page, 'Ada King'), slug)
+  const person = await signInPage(page, 'Ada King')
+  const { email } = person
+  await register(person, slug)
   const shot = screenshots(page)
   await page.setViewportSize(desktop)
   await gotoHydrated(page, `/events/${slug}`)
 
-  await expect(
-    panel(page).getByText('You already have a ticket, so you can only add free ones.'),
-  ).toBeVisible()
-  await expect(oneMore(page, 'Gold')).toHaveCount(0)
   await expect(button(page, 'Choose your tickets')).toBeDisabled()
-  await shot('only-free')
+  await expect(oneMore(page, 'Gold')).toBeEnabled()
+  const forMe = page.getByRole('checkbox', { name: /for me$/ })
+  await expect(forMe).toHaveCount(0)
+  await shot('registered')
   await oneMore(page, 'General admission').click()
+  await expect(forMe).toHaveAccessibleName('This ticket is for me')
+  await oneMore(page, 'General admission').click()
+  await expect(forMe).toHaveAccessibleName('One of these tickets is for me')
+  await expect(forMe).not.toBeChecked()
+  await expect(page.getByText('Your new tickets stay unnamed.')).toBeVisible()
+  await shot('for-me')
+  await forMe.check()
+  await expect(page.getByText('The first is yours. The rest stay unnamed.')).toBeVisible()
+  await button(page, 'Get more tickets').click()
+  await expect(quantityOf(page, 'General admission')).toHaveText('0')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const rows = panel(page).getByRole('listitem')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Your ticket' })).toHaveCount(2)
+  await rows.filter({ hasText: 'Unnamed' }).getByRole('button', { name: /^Edit/ }).click()
+  await panel(page).getByLabel('Name').fill('Ada King')
+  await panel(page).getByLabel('Email').fill(email)
+  await panel(page).getByRole('button', { name: 'Save' }).click()
+  await expect(rows.filter({ hasText: 'Your ticket' })).toHaveCount(3)
+  await shot('named-with-own-email')
+})
+
+test('a first Order begun before another tab’s went through is refused, also once the page knows', async ({
+  page,
+  request,
+}) => {
+  await page.clock.install()
+  const { slug } = await summit(request, { namedTickets: true })
+  const person = await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 1)
+  await button(page, 'Continue · Free').click()
+  await expect(panel(page).getByLabel('Name')).toHaveValue('Ada King')
+  await register(person, slug, [{ name: 'Ada King', email: person.email }])
+
+  await refocus(page, 'event/getPublished')
+  await button(page, 'Register').click()
+  await expect(page.getByRole('alert')).toHaveText(
+    'You already have a ticket or an unfinished payment for this Event.',
+  )
+  await expect(button(page, 'Continue · Free')).toBeEnabled()
+  await shot('refused')
+  // Now they know, so they can still add one, for whoever they name.
+  await button(page, 'Continue · Free').click()
+  await panel(page).getByLabel('Name').fill('Grace Hopper')
+  await panel(page).getByLabel('Email').fill(newEmail())
   await button(page, 'Get more tickets').click()
   await expect(quantityOf(page, 'General admission')).toHaveText('0')
   await expect(page.getByRole('alert')).toHaveCount(0)

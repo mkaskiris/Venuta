@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { shortCodeOf } from '@venuta/core/rules'
 import {
   type ApiPerson,
+  addPresetQuestion,
   arrangePendingCheckout,
   buyUnconfirmed,
   cancelEvent,
@@ -21,10 +22,12 @@ import {
   recordRefund,
   register,
   registerAsSold,
+  setSales,
   signedInPerson,
   signInPage,
   supportEmail,
 } from './arrange'
+import { oneMore } from './buying'
 import { expect, test } from './fixtures'
 import { boxOf } from './image-picker'
 import { fitsViewport, layoutShots, settled } from './layout'
@@ -704,6 +707,105 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
   await drag(page, 'left')
   await expect(qrCode(page)).toHaveAccessibleName(/General admission, Your ticket$/)
   expect(await scan(qrCode(page))).not.toBe(hers)
+})
+
+test('a Person adds a ticket from My tickets, and cancelling one of their own leaves the other', async ({
+  page,
+  request,
+}) => {
+  const person = await signInPage(page, 'Ada King')
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, { title: 'Tech Summit' })
+  const { id: questionId } = await addPresetQuestion(owner, org, slug, 'job_title')
+  await publishEvent(owner, org, slug)
+  await register(person, slug, 1, [{ questionId, text: 'Engineer' }])
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  const own = page
+    .getByRole('region', { name: 'Tickets' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Your ticket' })
+  await expect(own).toHaveCount(1)
+  await own.getByRole('button', { name: /^Edit/ }).click()
+  await expect(own.getByLabel('Job title')).toHaveValue('Engineer')
+  await own.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await checkIn(person.email)
+  const add = page.getByRole('link', { name: 'Add tickets' })
+  await expect(add).toBeVisible()
+  await shot('add-tickets')
+  await add.click()
+  await expect(page).toHaveURL(`/events/${slug}`)
+  await oneMore(page, 'General admission').click()
+  await page.getByRole('checkbox', { name: 'This ticket is for me' }).check()
+  await page.getByRole('button', { name: 'Continue · Free' }).click()
+  await page.getByLabel('Job title', { exact: true }).fill('Speaker')
+  await page.getByRole('button', { name: 'Get more tickets' }).click()
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+
+  await expect(own).toHaveCount(2)
+  await expect(own.nth(0)).toContainText('Checked in')
+  await expect(own.nth(1)).not.toContainText('Checked in')
+  await own.nth(1).getByRole('button', { name: /^Edit/ }).click()
+  await expect(own.nth(1).getByLabel('Job title')).toHaveValue('Speaker')
+  await shot('answers')
+  await own.nth(1).getByRole('button', { name: 'Cancel', exact: true }).click()
+  const codes = own.getByRole('button', { name: /Show QR/ })
+  await codes.nth(0).click()
+  await settled(page)
+  const first = await scan(qrCode(page))
+  await codes.nth(1).click()
+  await settled(page)
+  expect(await scan(qrCode(page))).not.toBe(first)
+  await shot('both')
+
+  await own
+    .nth(1)
+    .getByRole('button', { name: /^Cancel this/ })
+    .click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(own.nth(1)).toContainText('Ticket cancelled')
+  await expect(own.nth(1).getByRole('button')).toHaveCount(0)
+  await expect(codes).toHaveCount(1)
+  await codes.click()
+  await settled(page)
+  expect(await scan(qrCode(page))).toBe(first)
+  await shot('one-cancelled')
+
+  await setSales(slug, 'General admission', { salesEndAt: new Date('2026-01-01T00:00:00Z') })
+  await reloadHydrated(page)
+  await expect(own).toHaveCount(2)
+  await expect(add).toHaveCount(0)
+})
+
+test('a guest named on two tickets as two people tells them apart, and cancels one by name', async ({
+  page,
+  request,
+}) => {
+  const buyer = await signedInPerson(request, 'Buyer')
+  const slug = await publishedEvent(request, { title: 'Tech Summit', namedTickets: true })
+  const { email } = await signInPage(page, 'Lin Chen')
+  await register(buyer, slug, [
+    { name: 'Lin Chen', email },
+    { name: 'Grace Hopper', email },
+  ])
+  const shot = screenshots(page)
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  const rows = page.getByRole('region', { name: 'Tickets' }).getByRole('listitem')
+  const grace = rows.filter({ hasText: 'Your ticket · Grace Hopper' })
+  await expect(rows.filter({ hasText: 'Your ticket · Lin Chen' })).toHaveCount(1)
+  await grace.getByRole('button', { name: /Show QR/ }).click()
+  await expect(qrCode(page)).toHaveAccessibleName(/Your ticket · Grace Hopper$/)
+  await settled(page)
+  await shot('two-names')
+  await grace.getByRole('button', { name: /^Cancel this/ }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Your ticket · Grace Hopper')
+  await settled(page)
+  await shot('cancel-by-name')
+  await dialog.getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(grace).toContainText('Ticket cancelled')
+  await expect(rows.filter({ hasText: 'Lin Chen' })).not.toContainText('Ticket cancelled')
 })
 
 test('tickets bought later get their QR codes once the payment is confirmed, beside those already there', async ({

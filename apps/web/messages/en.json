@@ -364,8 +364,17 @@
   "registration_details_final": "Details are already closed for this Event, so what you fill in here can't be changed afterwards.",
   "registration_details_closed_error": "Details are closed for this Event, so this ticket can't be changed any more.",
   "registration_unnamed_hint": "The first is yours. The rest stay unnamed.",
-  "registration_additional_hint": "You already have a ticket. All additional tickets will be unnamed.",
-  "registration_free_only_hint": "You already have a ticket, so you can only add free ones.",
+  "registration_all_unnamed_hint": "Your new tickets stay unnamed.",
+  "registration_for_me": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "This ticket is for me",
+        "countPlural=other": "One of these tickets is for me"
+      }
+    }
+  ],
   "registration_more": "Get more tickets",
   "registration_ticket_codes_hint": "Staff can also find a ticket by name.",
   "registration_ticket_code_label": [
@@ -420,22 +429,19 @@
   "registration_sales_ended_for": "Sales of {ticketType} have ended.",
   "registration_sales_ended_error": "Sales of this ticket have ended.",
   "registration_attendee_required": "Enter a name and email for every ticket.",
-  "registration_attendee_duplicate": "Each attendee needs a different email.",
   "registration_ticket_required": "Ticket {ticket} needs a name and email.",
-  "registration_ticket_duplicate": "Ticket {ticket} uses an email already on another ticket for this Event.",
   "registration_answer_required": "Answer every required question for every ticket.",
   "registration_ticket_answer_required": "Ticket {ticket} needs an answer to: {question}",
   "registration_answer_kept": "You can change your answer to “{question}”, but not clear it.",
   "registration_answers_outdated": "The organizer changed the questions. Check your answers, then try again.",
-  "registration_already": "You're already registered for this Event.",
-  "registration_unclaimed": "You have an unclaimed ticket for this Event. Open your tickets to claim it.",
+  "registration_already": "You already have a ticket or an unfinished payment for this Event.",
   "registration_ticket_checked_in_error": "This ticket has been checked in, so it can't be changed or cancelled.",
   "registration_ticket_checked_in": "Checked in, so it can't be changed or cancelled",
   "registration_ticket_not_editable": "This ticket can't be changed any more. It was claimed or cancelled, or its payment isn't complete.",
   "registration_conflict": "This ticket changed since you opened it. Reload to see the latest version.",
   "registration_attendee_email_limit": "This ticket's email can't be changed again. You can still change the name.",
-  "registration_guest_email_limit": "This ticket's email address was sent too many tickets in the last hour. Try again later.",
-  "registration_ticket_guest_email_limit": "Ticket {ticket}'s email address was sent too many tickets in the last hour. Try again later.",
+  "registration_guest_email_limit": "This ticket's email address is getting too many tickets in one hour. Try again later or use another address.",
+  "registration_ticket_guest_email_limit": "Ticket {ticket}'s email address is getting too many tickets in one hour. Try again later or use another address.",
   "registration_ticket_edit": "Edit",
   "registration_ticket_edit_label": "Edit the details of this {type} ticket",
   "registration_ticket_can_add": "You can still add: {questions}",
@@ -514,6 +520,7 @@
   "my_tickets_questions": "Questions?",
   "my_tickets_directions": "Directions",
   "my_tickets_add_to_calendar": "Add to calendar",
+  "my_tickets_add_tickets": "Add tickets",
   "my_tickets_loading": "Loading your tickets…",
   "registration_email_view": "View the Event",
   "registration_not_active_error": "This ticket was already cancelled, or its payment hasn't gone through yet.",
@@ -541,6 +548,7 @@
   "attendees_unassigned": "Unassigned",
   "attendees_buyer": "Bought by {name} ({email})",
   "registration_yours": "Your ticket",
+  "registration_yours_named": "Your ticket · {name}",
   "attendees_attendee": "Attendee",
   "attendees_ticket": "Ticket",
   "attendees_email": "Email",
@@ -1075,6 +1083,7 @@
     }
   ],
   "order_email_emailed": "{type} · We're emailing them their ticket",
+  "order_email_own_code_later": "{type} · Its QR code is in My tickets",
   "order_email_unnamed": [
     {
       "declarations": ["input count", "input type", "local countPlural = count: plural"],

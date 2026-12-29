@@ -215,59 +215,40 @@ export async function findById(
 
 const live: SQL = inArray(registration.status, ['pending', 'active'])
 
+const claimableBy = (verifiedEmail: string): SQL | undefined =>
+  and(
+    eq(registration.attendeeEmail, verifiedEmail),
+    isNull(registration.personId),
+    isNull(registration.checkedInAt),
+    live,
+  )
+
 export function listUnclaimedEvents(
   db: Db,
   verifiedEmail: string,
 ): Promise<{ orgId: string; shortCode: string }[]> {
   return db
-    .select({ orgId: registration.organizationId, shortCode: event.shortCode })
+    .selectDistinct({ orgId: registration.organizationId, shortCode: event.shortCode })
     .from(registration)
     .innerJoin(event, joinItsEvent)
-    .where(and(eq(registration.attendeeEmail, verifiedEmail), isNull(registration.personId), live))
+    .where(claimableBy(verifiedEmail))
 }
 
-export function findClaimState(
+export function claim(
   tx: EventTx,
   of: LockedEvent,
+  verifiedEmail: string,
   personId: string,
-  email: string,
-): Promise<(Pick<RegistrationRow, 'id' | 'personId'> & { checkedIn: boolean })[]> {
+): Promise<Pick<typeof registration.$inferSelect, 'id' | 'status' | 'checkInToken'>[]> {
   return tx
-    .select({ id: registration.id, personId: registration.personId, checkedIn })
-    .from(registration)
-    .where(
-      and(
-        underEvent(of, registration),
-        live,
-        or(eq(registration.personId, personId), eq(registration.attendeeEmail, email)),
-      ),
-    )
-}
-
-/** Links the unclaimed ticket `id` to `personId`, with a new code; throws when it was checked in. */
-export async function claim(
-  tx: EventTx,
-  of: LockedEvent,
-  id: string,
-  personId: string,
-): Promise<Pick<typeof registration.$inferSelect, 'status' | 'checkInToken'>> {
-  const [claimed] = await tx
     .update(registration)
     .set({ personId, checkInToken: newCheckInToken })
-    .where(
-      and(
-        underEvent(of, registration),
-        eq(registration.id, id),
-        isNull(registration.personId),
-        isNull(registration.checkedInAt),
-      ),
-    )
+    .where(and(underEvent(of, registration), claimableBy(verifiedEmail)))
     .returning({
-      checkInToken: registration.checkInToken,
+      id: registration.id,
       status: registration.status,
+      checkInToken: registration.checkInToken,
     })
-  if (!claimed) throw new Error(`Registration ${id} changed under the Event lock`)
-  return claimed
 }
 
 const editFields = {
@@ -299,27 +280,6 @@ export async function findOfPerson(
       ),
     )
   return found
-}
-
-/** The Event's other live tickets that name `email` or are claimed by `personId`. */
-export function findLiveOthers(
-  tx: EventTx,
-  of: LockedEvent,
-  id: string,
-  email: string,
-  personId: string,
-): Promise<{ personId: string | null; attendeeEmail: string | null }[]> {
-  return tx
-    .select({ personId: registration.personId, attendeeEmail: registration.attendeeEmail })
-    .from(registration)
-    .where(
-      and(
-        underEvent(of, registration),
-        ne(registration.id, id),
-        live,
-        or(eq(registration.attendeeEmail, email), eq(registration.personId, personId)),
-      ),
-    )
 }
 
 /**
@@ -367,7 +327,8 @@ const pendingOrderOf = (buyerId: string): SQL | undefined =>
   and(eq(order.personId, buyerId), eq(order.status, 'pending'), eq(registration.status, 'pending'))
 
 type RegisterState = {
-  existing: Pick<typeof registration.$inferSelect, 'personId' | 'status' | 'attendeeEmail'>[]
+  /** The Buyer's live tickets: those linked to them, and those they `bought`. */
+  existing: { orderId: string; status: RegistrationRow['status']; bought: boolean }[]
   types: Pick<
     typeof ticketType.$inferSelect,
     | 'id'
@@ -387,25 +348,19 @@ export async function findRegisterState(
   of: LockedEvent,
   ticketTypeIds: string[],
   buyerId: string,
-  emails: string[],
 ): Promise<RegisterState> {
-  // No index refuses a second ticket, so this finds each live one of theirs or naming one of `emails`.
   const existing = await tx
     .select({
-      personId: registration.personId,
+      orderId: registration.orderId,
       status: registration.status,
-      attendeeEmail: registration.attendeeEmail,
+      bought: sql<boolean>`${order.personId} = ${buyerId}`,
     })
     .from(registration)
     .innerJoin(order, joinItsOrder)
     .where(
       and(
         underEvent(of, registration),
-        or(
-          eq(registration.personId, buyerId),
-          pendingOrderOf(buyerId),
-          inArray(registration.attendeeEmail, emails),
-        ),
+        or(eq(registration.personId, buyerId), eq(order.personId, buyerId)),
         live,
       ),
     )
@@ -561,6 +516,7 @@ export async function findCurrentRegistration(
       registered: boolean
       paid: boolean
       hasTickets: boolean
+      buysAgain: boolean
       paymentPending: boolean
       canResumeCheckout: boolean
       cancelled: boolean
@@ -574,6 +530,7 @@ export async function findCurrentRegistration(
       registered: sql<boolean>`bool_or(coalesce(${held}, false) and ${active})`,
       paid: sql<boolean>`bool_or(coalesce(${held}, false) and ${active} and ${registration.priceCents} > 0)`,
       hasTickets: sql<boolean>`bool_or(${order.status} = 'completed')`,
+      buysAgain: sql<boolean>`bool_or(${active})`,
       paymentPending: sql<boolean>`bool_or(${registration.status} = 'pending')`,
       canResumeCheckout: sql<boolean>`bool_or(${pendingOrderOf(personId)})`,
       cancelled: sql<boolean>`bool_or(coalesce(${held}, false) and ${registration.status} = 'cancelled' and ${order.status} = 'completed')`,
@@ -715,7 +672,7 @@ const ticketFields = {
   checkedIn,
 } as const
 
-const claimedBy = (personId: string): SQL<boolean> =>
+export const claimedBy = (personId: string): SQL<boolean> =>
   sql<boolean>`coalesce(${registration.personId} = ${personId}, false)`
 
 /**

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TicketAttendee } from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
-import { type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
+import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
@@ -30,6 +30,9 @@ export function hasHistory({ registered, paymentPending, cancelled, hasTickets }
 /** Where the Buyer's own answers are drafted, besides under their ticket's key. */
 const ownDrafts = 'own'
 
+/** Where the Buyer's optional answers for ticket `key` of a named Order are drafted. */
+const ownDraftsOf = (key: string) => `own:${key}`
+
 export type TicketOrder = ReturnType<typeof useTicketOrder>
 
 /**
@@ -45,6 +48,9 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   // The URL itself, so terms that change while the page is open aren't accepted unseen.
   const [acceptedTermsUrl, setAcceptedTermsUrl] = useState<string | null>(null)
   const [needsInvoice, setNeedsInvoice] = useState(false)
+  const [forMe, setForMe] = useState(false)
+  // Buying in another tab must not turn a first Order begun here into a repeat one.
+  const [asFirst, setAsFirst] = useState(false)
   const [continued, setContinued] = useState<'signedIn' | 'signedOut' | null>(null)
   const signIn = useBuyerSignIn()
   const [checkedTerms, setCheckedTerms] = useState(false)
@@ -68,6 +74,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         setSelected({})
         setDetails({})
         setDrafts({})
+        setForMe(false)
+        setAsFirst(false)
         setContinued(null)
         toCheckout(result)
       },
@@ -79,11 +87,10 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const pending = register.isPending || startAgain.isPending
 
   const promoCode = event.promoCode && workingCodeOf(event.promoCode)
-  const canChoose = !viewer?.paymentPending
-  const available = event.ticketTypes.filter(
-    (type) => type.sales.state === 'on_sale' && (!viewer?.registered || type.priceCents === 0),
-  )
-  const defaultQuantity = available.length === 1 && !viewer?.registered ? 1 : 0
+  const canChoose = !viewer?.canResumeCheckout
+  const repeat = !!viewer?.buysAgain && !asFirst
+  const available = event.ticketTypes.filter((type) => type.sales.state === 'on_sale')
+  const defaultQuantity = available.length === 1 && !repeat ? 1 : 0
   // Refetched limits also apply to a selection made before another Buyer took a place.
   const quantities = Object.fromEntries(
     (canChoose ? available : []).map((type) => [
@@ -109,40 +116,47 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         })),
       )
     : []
-  const untouched = !viewer?.registered && seats.every(({ key }) => !details[key])
-  // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
-  // One made required since still does, until some ticket has its own.
-  const ownOptional = Object.fromEntries(
-    event.questions.flatMap(({ id, required }) => {
-      const draft = drafts[ownDrafts]?.[id]
-      const follows = !required || seats.every(({ key }) => !drafts[key]?.[id])
-      return draft && follows ? [[id, draft]] : []
-    }),
-  )
+  const untouched = (!viewer?.registered || asFirst) && seats.every(({ key }) => !details[key])
   // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
   const company = companyOf(event.questions)
   const ownCompany =
-    company && buyer?.company && !drafts[ownDrafts]?.[company.id]
-      ? { [company.id]: { text: buyer.company, choiceIds: [] } }
-      : null
-  const tickets = seats.map((seat, index) => {
+    company && buyer?.company ? { [company.id]: { text: buyer.company, choiceIds: [] } } : null
+  const hasOwnCompany = !!company && !!drafts[ownDrafts]?.[company.id]
+  const attended = seats.map((seat, index) => {
     const prefill = untouched && index === 0 ? buyer : null
     const attendee = event.namedTickets
       ? (details[seat.key] ?? { name: prefill?.name ?? '', email: prefill?.email ?? '' })
       : null
     const own = attendee
       ? attendee.email.trim().toLowerCase() === buyer?.email.toLowerCase()
-      : !viewer?.registered && index === 0
+      : index === 0 && (!repeat || forMe)
+    return { ...seat, own, attendee }
+  })
+  // The Buyer can have several here. Only the first takes the answers that follow them.
+  const ownKey = attended.find(({ own }) => own)?.key
+  // Optional answers follow the Buyer: another Ticket Type can make a different ticket their own.
+  // One made required since still does, until some ticket has its own. One kept on a ticket doesn't.
+  const ownOptional = Object.fromEntries(
+    event.questions.flatMap(({ id, required }) => {
+      const draft = drafts[ownDrafts]?.[id]
+      const follows = !required || seats.every(({ key }) => !drafts[key]?.[id])
+      const kept = attended.some(({ key, own }) => own && drafts[ownDraftsOf(key)]?.[id])
+      return draft && follows && !kept ? [[id, draft]] : []
+    }),
+  )
+  const tickets = attended.map((seat) => {
+    const { own } = seat
+    const followed = seat.key === ownKey
     return {
       ...seat,
-      own,
-      attendee,
       // Once details are closed, an optional answer can't be added later.
       questions: event.questions.filter(({ required }) => own || required || event.detailsClosed),
       drafts: {
-        ...(own ? ownCompany : null),
+        ...(own && !(followed && hasOwnCompany) ? ownCompany : null),
+        ...(followed && seat.attendee ? ownOptional : null),
         ...drafts[seat.key],
-        ...(own ? ownOptional : null),
+        ...(followed && !seat.attendee ? ownOptional : null),
+        ...(own ? drafts[ownDraftsOf(seat.key)] : null),
       },
     }
   })
@@ -216,7 +230,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     setDetails({ ...details, ...shown, ...change })
   }
 
-  /** Changing any ticket can settle it: a duplicate email is on two of them. */
+  /** Changing any ticket can settle it: an email that got too many can be on several of them. */
   function settleRefusal() {
     if (!attendees.refusedTicket) return
     register.reset()
@@ -248,7 +262,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
             answers: ofType.map((ticket) => toAnswers(ticket.questions, ticket.drafts)),
           }
         }),
-        additional: viewer.registered,
+        repeat,
+        forMe,
         acceptedTermsUrl: termsUrl,
         needsInvoice: paid && needsInvoice,
         promoCode,
@@ -256,8 +271,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       {
         onError: (refused) => {
           if (!isDefinedError(refused)) return
+          if (refused.code === 'ALREADY_REGISTERED') setAsFirst(false)
           if (
-            refused.code !== 'ATTENDEE_DUPLICATE' &&
             refused.code !== 'ATTENDEE_REQUIRED' &&
             refused.code !== 'GUEST_EMAIL_LIMIT' &&
             refused.code !== 'ANSWER_REQUIRED'
@@ -293,6 +308,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     registering: register.isPending,
     setQuantity(id: string, quantity: number) {
       setSelected({ ...quantities, [id]: quantity })
+      setAsFirst(!!viewer && !viewer.buysAgain)
       setContinued(null)
       clearProblems()
       if (quantity > (quantities[id] ?? 0)) stack.add(id)
@@ -310,6 +326,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       clearProblems()
       // Signing in can change the default quantity, so it becomes a choice.
       setSelected(quantities)
+      setAsFirst(!!viewer && !repeat)
       setContinued(viewer ? 'signedIn' : 'signedOut')
       if (attendees.openTicket) stack.choose(attendees.openTicket.ticketTypeId)
     },
@@ -341,18 +358,20 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       keepAttendees({ [key]: attendee })
       settleRefusal()
     },
-    answer(key: string, answered: AnswerDrafts) {
+    answer(key: string, id: string, draft: AnswerDraft) {
       const own = tickets.some((ticket) => ticket.key === key && ticket.own)
-      const isRequired = (id: string) =>
-        event.questions.some((question) => question.id === id && question.required)
+      const required = event.questions.some((question) => question.id === id && question.required)
+      const apart = ownDraftsOf(key)
       // The Buyer's own optional answers leave with them, so they are never sent for someone else.
-      const ofTicket = own
-        ? Object.fromEntries(Object.entries(answered).filter(([id]) => isRequired(id)))
-        : answered
+      const slots = [
+        ...(!own || required ? [key] : []),
+        ...(key === ownKey ? [ownDrafts] : []),
+        // An answer there is the one shown, so later ones go there too.
+        ...((event.namedTickets && own && !required) || drafts[apart]?.[id] ? [apart] : []),
+      ]
       setDrafts((all) => ({
         ...all,
-        [key]: { ...all[key], ...ofTicket },
-        ...(own ? { [ownDrafts]: { ...all[ownDrafts], ...answered } } : null),
+        ...Object.fromEntries(slots.map((slot) => [slot, { ...all[slot], [id]: draft }])),
       }))
       settleRefusal()
     },
@@ -369,6 +388,10 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           },
     needsInvoice,
     setNeedsInvoice,
+    repeat,
+    /** Null where the Order doesn't ask. */
+    forMe: repeat && !event.namedTickets && count > 0 ? forMe : null,
+    setForMe,
     payAgain: {
       isPending: startAgain.isPending,
       start() {
@@ -378,6 +401,5 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     },
     error,
     promoCodeRefused,
-    unclaimed: isCode(register.error, 'TICKET_UNCLAIMED'),
   }
 }

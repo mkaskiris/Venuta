@@ -184,6 +184,8 @@ export function updatePromoCode(
  */
 type BuyingInput = { acceptedTermsUrl?: string | null; needsInvoice?: boolean; promoCode?: string }
 
+type RepeatInput = { repeat?: boolean; forMe?: boolean }
+
 /**
  * Registers the context's Person for the Event with short code `code`, on
  * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions.
@@ -372,7 +374,7 @@ export async function buy(
   {
     tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }],
     ...buying
-  }: BuyingInput & { tickets?: OrderTickets } = {},
+  }: BuyingInput & RepeatInput & { tickets?: OrderTickets } = {},
 ) {
   const { checkoutUrl } = await call(
     event.register,

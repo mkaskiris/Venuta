@@ -237,7 +237,7 @@ for (const { choice, namedTickets } of [
   })
 }
 
-test('a Person who turns out to be registered sees it, and keeps the free ticket they chose', async ({
+test('a Person who turns out to be registered sees it, and keeps the tickets they chose', async ({
   page,
   request,
 }) => {
@@ -254,8 +254,9 @@ test('a Person who turns out to be registered sees it, and keeps the free ticket
   await expect(heading(page, 'Tickets')).toBeFocused()
   await expect(panel(page).getByText("You're registered")).toBeVisible()
   await expect(quantityOf(panel(page), 'General admission')).toHaveText('1')
-  await expect(quantityOf(panel(page), 'Gold')).toHaveCount(0)
-  await expect(button(page, 'Get more tickets')).toBeEnabled()
+  await expect(quantityOf(panel(page), 'Gold')).toHaveText('1')
+  await expect(page.getByRole('checkbox', { name: 'One of these tickets is for me' })).toBeVisible()
+  await expect(button(page, 'Pay €95.00')).toBeEnabled()
   await panel(page).scrollIntoViewIfNeeded()
   await shot('already-registered')
 })

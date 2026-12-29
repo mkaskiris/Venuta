@@ -11,6 +11,7 @@ import { TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
+  type AnswerDraft,
   type AnswerDrafts,
   AnswerField,
   type AskedQuestion,
@@ -142,7 +143,7 @@ export function TicketFields({
   pending: boolean
   fieldId: (field: string) => string
   onChange: (attendee: TicketAttendee) => void
-  onAnswer: (answered: AnswerDrafts) => void
+  onAnswer: (questionId: string, draft: AnswerDraft) => void
 }) {
   return (
     <>
@@ -182,7 +183,7 @@ export function TicketFields({
             required={mustAnswer.includes(question)}
             missing={problems.includes(question.id)}
             pending={pending}
-            onChange={(draft) => onAnswer({ [question.id]: draft })}
+            onChange={(draft) => onAnswer(question.id, draft)}
           />
         )
         if (question.id !== below?.questionId) return field
@@ -212,7 +213,7 @@ export function TicketAttendees({
   refusal: string | null
   pending: boolean
   onChange: (key: string, attendee: TicketAttendee) => void
-  onAnswer: (key: string, answered: AnswerDrafts) => void
+  onAnswer: (key: string, questionId: string, draft: AnswerDraft) => void
 }) {
   const single = tickets.length === 1
   const [first, ...others] = tickets
@@ -232,8 +233,7 @@ export function TicketAttendees({
           pending={pending}
           onClick={() => {
             for (const { key, questions } of tickets) {
-              if (companyOf(questions))
-                onAnswer(key, { [asked.id]: { text: company, choiceIds: [] } })
+              if (companyOf(questions)) onAnswer(key, asked.id, { text: company, choiceIds: [] })
             }
           }}
         >
@@ -259,7 +259,7 @@ export function TicketAttendees({
           pending={pending}
           fieldId={(field) => fieldId(key, field)}
           onChange={(attendee) => onChange(key, attendee)}
-          onAnswer={(answered) => onAnswer(key, answered)}
+          onAnswer={(questionId, draft) => onAnswer(key, questionId, draft)}
         />
       </fieldset>
     )

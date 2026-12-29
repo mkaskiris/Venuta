@@ -142,7 +142,12 @@ export async function registrationEmail({
               </EmailText>
             </>
           ) : null}
-          <EmailTicketList tickets={others} emailed={emailed} attached={pdfs.length > 0} />
+          <EmailTicketList
+            tickets={others}
+            emailed={emailed}
+            codes={codes}
+            attached={pdfs.length > 0}
+          />
           {canName ? (
             <EmailText margin="18px 0 0">
               {pdfs.length

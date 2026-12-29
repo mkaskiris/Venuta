@@ -72,6 +72,13 @@ export function MyTicketDetails({
         ) : null}
         <div className="flex flex-wrap gap-2 empty:hidden">
           {turnButton}
+          {details?.event.onSale && !unpaid ? (
+            <Button asChild variant="outline" size="lg">
+              <Link to="/events/$slug" params={{ slug: front.slug }}>
+                {m.my_tickets_add_tickets()}
+              </Link>
+            </Button>
+          ) : null}
           {usable && front.venueName !== null ? (
             <Button asChild variant="outline" size="lg">
               <a

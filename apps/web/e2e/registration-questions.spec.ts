@@ -5,10 +5,12 @@ import {
   addPresetQuestion,
   addQuestion,
   addTicketType,
+  closeDetails,
   connectStripe,
   createEvent,
   createOrg,
   editEvent,
+  inThreeDays,
   newEmail,
   priceTicketTypes,
   publishEvent,
@@ -19,7 +21,7 @@ import { chooseTickets, panel } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { codeFor } from './mailpit'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { gotoHydrated, refocus, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 
 /** A Published Tech Summit that asks the ready-made questions `presets`. */
@@ -215,6 +217,78 @@ test('a Buyer of paid unnamed tickets answers before paying and keeps their answ
   await expect(field(page, 'Vegan')).not.toBeChecked()
   await expect(field(page, 'Halal')).toBeChecked()
   await shot('kept-after-changing-types')
+})
+
+test('a Buyer with two tickets of their own who gives one to a guest keeps each ticket’s answers', async ({
+  page,
+  request,
+}) => {
+  await page.clock.install()
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    namedTickets: true,
+    ...inThreeDays(),
+  })
+  const asked = await addPresetQuestion(owner, org, slug, 'accessibility')
+  await publishEvent(owner, org, slug)
+  await closeDetails(owner, org, slug, 7)
+  const { email } = await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+  const needs = field(page, 'Accessibility needs (optional)')
+  const ticket = (name: string) => button(page, new RegExp(`^${name}.*(Ready|to fill in)$`))
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(page, 'General admission', 2)
+  await next(page).click()
+  await needs.fill('Ramp')
+  await button(page, 'Next ticket').click()
+  await field(page, 'Name').fill('Ada Two')
+  await field(page, 'Email').fill(email)
+  await needs.fill('Captions')
+
+  await ticket('Ada King').click()
+  await field(page, 'Email').fill(newEmail())
+  await expect(needs).toHaveValue('')
+  await ticket('Ada Two').click()
+  await expect(needs).toHaveValue('Captions')
+  await shot('keeps-its-own-answer')
+  await field(page, 'Email').fill(newEmail())
+  await expect(needs).toHaveValue('')
+  await shot('nothing-for-a-guest')
+  await field(page, 'Email').fill(email)
+  await expect(needs).toHaveValue('Captions')
+
+  // Only the second is theirs now, and stays as it is when the first is again too.
+  await needs.fill('Subtitles')
+  await ticket('Ada King').click()
+  await needs.fill('Seat by the door')
+  await field(page, 'Email').fill(email)
+  await expect(needs).toHaveValue('Seat by the door')
+  await ticket('Ada Two').click()
+  await expect(needs).toHaveValue('Subtitles')
+  await shot('both-keep-their-own')
+
+  // Made required meanwhile, an answer typed before can still be changed.
+  await owner.rpc('event/updateQuestion', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    questionId: asked.id,
+    version: asked.version,
+    question: { label: 'Accessibility needs', type: 'short_text', required: true },
+  })
+  await refocus(page, 'event/getPublished')
+  const needed = field(page, 'Accessibility needs')
+  await expect(needed).toHaveValue('Subtitles')
+  await needed.fill('Captions')
+  await expect(needed).toHaveValue('Captions')
+  await submit(page).click()
+  await registered(page)
+  await page.getByRole('link', { name: 'View your tickets' }).click()
+  const rows = panel(page).getByRole('listitem')
+  await expect(rows.filter({ hasText: 'Your ticket · Ada King' })).toContainText('Seat by the door')
+  await expect(rows.filter({ hasText: 'Your ticket · Ada Two' })).toContainText('Captions')
+  await shot('saved')
 })
 
 test('a registered Buyer adds tickets from the first step when nothing is required of them', async ({

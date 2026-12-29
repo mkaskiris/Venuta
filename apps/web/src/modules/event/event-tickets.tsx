@@ -65,7 +65,7 @@ export function EventTickets({
             <>
               <TicketSwatch look={ticket.look} faded={ticket.cancelled} />
               <span className="min-w-0 flex-1 wrap-anywhere">
-                <span className="block text-[15px] font-semibold">{holderOf(ticket)}</span>{' '}
+                <span className="block text-[15px] font-semibold">{holderOf(ticket, tickets)}</span>{' '}
                 <span className="block text-muted-foreground">
                   {ticket.number === null ? null : (
                     <>
@@ -92,7 +92,7 @@ export function EventTickets({
                 ) : null}{' '}
                 {atDoor && !ticket.cancelled && !ticket.own && ticket.claimed ? (
                   <span className="block text-muted-foreground">
-                    {m.my_tickets_holder_has_code({ name: holderOf(ticket) })}
+                    {m.my_tickets_holder_has_code({ name: holderOf(ticket, tickets) })}
                   </span>
                 ) : null}{' '}
                 {canEdit && ticket.edit ? (
@@ -141,7 +141,11 @@ export function EventTickets({
                         </Button>
                       ) : null}
                       {!ticket.cancelled && ticket.priceCents === 0 && !ticket.checkedIn ? (
-                        <CancelTicket code={code} ticket={ticket} />
+                        <CancelTicket
+                          code={code}
+                          ticket={ticket}
+                          holder={holderOf(ticket, tickets)}
+                        />
                       ) : null}
                     </div>
                   )}
@@ -214,14 +218,26 @@ function ClosedDetails({
   )
 }
 
-export function holderOf(ticket: YourTicket) {
-  return ticket.own ? m.registration_yours() : (ticket.attendeeName ?? m.attendees_unnamed())
+/** Whose the ticket is, one of `tickets`. The viewer's own say their names when those differ. */
+export function holderOf(ticket: YourTicket, tickets: YourTicket[]) {
+  const name = ticket.attendeeName
+  if (!ticket.own) return name ?? m.attendees_unnamed()
+  return name !== null && tickets.some((other) => other.own && other.attendeeName !== name)
+    ? m.registration_yours_named({ name })
+    : m.registration_yours()
 }
 
 /** Cancels one free ticket once the viewer confirms, saying who will be emailed. */
-function CancelTicket({ code, ticket }: { code: string; ticket: YourTicket }) {
+function CancelTicket({
+  code,
+  ticket,
+  holder,
+}: {
+  code: string
+  ticket: YourTicket
+  holder: string
+}) {
   const queryClient = useQueryClient()
-  const holder = holderOf(ticket)
   const cancel = useMutation(
     orpc.event.cancelRegistration.mutationOptions({
       // On failure too: the page may be out of date, e.g. an organizer already cancelled it.
@@ -241,6 +257,7 @@ function CancelTicket({ code, ticket }: { code: string; ticket: YourTicket }) {
       }
       title={m.registration_ticket_cancel_title({ type: ticket.ticketType })}
       description={[
+        ...(ticket.own ? [holder] : []),
         ...(!ticket.own && ticket.attendeeName
           ? [m.registration_ticket_cancel_email({ name: ticket.attendeeName })]
           : []),
@@ -376,7 +393,7 @@ function DetailsForm({
           pending={save.isPending}
           fieldId={fieldId}
           onChange={setAttendee}
-          onAnswer={(answered) => setDrafts({ ...drafts, ...answered })}
+          onAnswer={(questionId, draft) => setDrafts({ ...drafts, [questionId]: draft })}
         />
         {attendee ? (
           <p className="text-muted-foreground sm:col-span-2">{m.registration_ticket_edit_hint()}</p>
