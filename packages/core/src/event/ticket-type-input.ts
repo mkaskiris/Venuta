@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { instant, text } from './event-input.ts'
+import { sessionLimits } from './session-input.ts'
 import { ticketLooks } from './ticket-look.ts'
 
 /** Limits shared by the schema and the Ticket Type form. */
@@ -26,6 +27,8 @@ export const ticketTypeInput = z
     /** Null to sell from when the Event is Published, and until it ends. */
     salesStartAt: instant.nullable(),
     salesEndAt: instant.nullable(),
+    /** Not day numbers, so an Event moved since the form opened can't turn a Saturday ticket into a Friday one. */
+    dates: z.array(z.iso.date()).min(1).max(sessionLimits.day).nullable(),
   })
   .refine(
     ({ salesStartAt, salesEndAt }) => !salesStartAt || !salesEndAt || salesEndAt > salesStartAt,

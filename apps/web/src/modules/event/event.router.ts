@@ -93,6 +93,7 @@ import {
   sendOrderEmails,
 } from '#/modules/event/send-after-commit'
 import { promoCodeStarts } from '#/modules/event/shown-promo-code'
+import { dateList } from '#/modules/event/ticket-date'
 import { salesNotStartedText } from '#/modules/event/ticket-sales'
 import { ticketTypeFormInput } from '#/modules/event/ticket-type-input'
 import { withPhotoUrl } from '#/modules/identity/photo-url'
@@ -260,6 +261,9 @@ export const event = {
       return {
         event: {
           slug: published.slug,
+          startsAt: published.startsAt,
+          endsAt: published.endsAt,
+          timeZone: published.timeZone,
           currency: published.currency,
           questions: published.questions,
           detailsLastDay: published.detailsLastDay,
@@ -542,7 +546,14 @@ export const event = {
    * with its earlier time.
    */
   checkIn: orgScopedWith({ code, registrationId: z.string(), version })
-    .errors(errorsFor('CHECK_IN_CLOSED', 'REGISTRATION_NOT_ACTIVE', 'REGISTRATION_CONFLICT'))
+    .errors(
+      errorsFor(
+        'CHECK_IN_CLOSED',
+        'REGISTRATION_NOT_ACTIVE',
+        'REGISTRATION_CONFLICT',
+        'TICKET_NOT_FOR_TODAY',
+      ),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await checkInAttendee(
         context.getDb(),
@@ -552,6 +563,9 @@ export const event = {
         input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'TICKET_NOT_FOR_TODAY') {
+        throw errors.TICKET_NOT_FOR_TODAY({ message: notForTodayText(result) })
+      }
       return orThrow(result, errors)
     }),
 
@@ -561,10 +575,20 @@ export const event = {
    * earlier time, and any code that isn't one of the Event's current ones is refused alike.
    */
   checkInByCode: orgScopedWith({ code, token: z.string() })
-    .errors(errorsFor('TICKET_CODE_UNKNOWN', 'CHECK_IN_CLOSED', 'REGISTRATION_NOT_ACTIVE'))
+    .errors(
+      errorsFor(
+        'TICKET_CODE_UNKNOWN',
+        'CHECK_IN_CLOSED',
+        'REGISTRATION_NOT_ACTIVE',
+        'TICKET_NOT_FOR_TODAY',
+      ),
+    )
     .handler(async ({ context, input, errors }) => {
       const result = await checkInByCode(context.getDb(), context.org.id, input.code, input.token)
       if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'TICKET_NOT_FOR_TODAY') {
+        throw errors.TICKET_NOT_FOR_TODAY({ message: notForTodayText(result) })
+      }
       return orThrow(result, errors)
     }),
 
@@ -748,7 +772,7 @@ export const event = {
 
   /** Adds a Ticket Type to the Org's Event with short code `code`. */
   addTicketType: orgScopedWith({ code, ticketType: ticketTypeFormInput })
-    .errors(errorsFor('PAYMENTS_NOT_ENABLED', 'EVENT_CANCELLED', 'EVENT_ENDED'))
+    .errors(errorsFor('PAYMENTS_NOT_ENABLED', 'EVENT_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
       const result = await addTicketType(
@@ -768,6 +792,8 @@ export const event = {
       errorsFor(
         'PAYMENTS_NOT_ENABLED',
         'TICKET_TYPE_CONFLICT',
+        'EVENT_CONFLICT',
+        'TICKET_TYPE_ADMISSION_FIXED',
         'CAPACITY_BELOW_REGISTERED',
         'EVENT_CANCELLED',
         'EVENT_ENDED',
@@ -1233,6 +1259,10 @@ async function sendCancelledEmail(
       )
     },
   )
+}
+
+function notForTodayText({ dates }: { dates: string[] }) {
+  return m.attendees_not_for_today({ dates: dateList(dates) })
 }
 
 const ticketRefusals = {

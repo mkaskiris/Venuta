@@ -3,22 +3,25 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import type { TicketType } from '@venuta/core'
 import {
   amountText,
+  dayOfDate,
+  daysOfEvent,
   nextTicketLook,
   parseMoney,
   parsePercentage,
   percentageText,
+  sessionDate,
   type TicketLook,
   ticketLooks,
   ticketTypeLimits,
 } from '@venuta/core/rules'
 import { Plus, Trash2 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { Temporal } from 'temporal-polyfill'
 import { CheckedForm } from '#/components/checked-form'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
 import { DateTimeField } from '#/components/date-time-field'
 import { ReloadAlert } from '#/components/reload-alert'
-import { TextField } from '#/components/text-field'
+import { FieldError, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { CapacityBar } from '#/components/ui/capacity-bar'
@@ -41,7 +44,7 @@ import {
 } from '#/components/ui/dialog'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { StatusText } from '#/components/ui/status-text'
-import { pickerProps, textFieldProps } from '#/lib/form-field'
+import { fieldProps, pickerProps, textFieldProps } from '#/lib/form-field'
 import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cityOf } from '#/lib/time-zones'
@@ -49,9 +52,10 @@ import { useKeptRow } from '#/lib/use-kept-row'
 import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
+import { dayList } from '#/modules/event/ticket-date'
 import { type TicketTypeFormInput, ticketTypeFormInput } from '#/modules/event/ticket-type-input'
 import { type Times, timeErrors, timesOf, wallClocksOf } from '#/modules/event/time-errors'
-import { formatInZone } from '#/modules/event/wall-clock'
+import { formatDay, formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -109,6 +113,7 @@ export function TicketTypes({
                     ? ` · ${m.ticket_types_vat({ rate: percentageText(ticketType.vatRateBp) })}`
                     : null}
                 </p>
+                {ticketType.days ? <p>{dayList(ticketType.days, event)}</p> : null}
                 <SalesPeriod ticketType={ticketType} timeZone={event.timeZone} />
               </div>
               <div className="order-last w-full space-y-1.5 text-sm sm:order-none sm:w-52">
@@ -273,6 +278,7 @@ type TicketTypeValues = Times & {
   capacity: string
   /** Undefined while Venuta picks it. */
   look: TicketLook | undefined
+  dates: string[] | null
 }
 
 type FieldName = Exclude<keyof TicketTypeValues, 'look' | keyof Times>
@@ -287,6 +293,7 @@ function toInput(values: TicketTypeValues, timeZone: string) {
     vatRateBp: parsePercentage(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
     look: values.look,
+    dates: values.dates,
     salesStartAt: startsAt,
     salesEndAt: endsAt,
     timeZone,
@@ -300,15 +307,17 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   priceCents: 'price',
   vatRateBp: 'vatRate',
   capacity: 'capacity',
+  dates: 'dates',
 }
 
-const invalidMessage: Record<FieldName, (text: string) => string> = {
+const invalidMessage = {
   name: m.ticket_types_name_invalid,
   ticketDescription: m.ticket_types_description_invalid,
   price: blankOr(m.ticket_types_price_missing, m.ticket_types_price_invalid),
   vatRate: blankOr(m.ticket_types_vat_rate_missing, m.ticket_types_vat_rate_invalid),
   capacity: m.events_capacity_invalid,
-}
+  dates: () => m.ticket_types_days_missing(),
+} satisfies { [Field in FieldName]: (value: TicketTypeValues[Field]) => string }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
 function checkTicketType(values: TicketTypeValues, timeZone: string) {
@@ -345,8 +354,14 @@ function TicketTypeForm({
   error: string | null
   onSave: (input: TicketTypeFormInput) => void
 }) {
-  // The one the times were read in. A refetch mustn't change what they mean.
-  const [timeZone] = useState(event.timeZone)
+  // The Event the times and dates were read in. A refetch mustn't change what they mean.
+  const [opened] = useState(event)
+  const { timeZone } = opened
+  const heldDates = ticketType?.days?.map((day) => sessionDate(opened, day)) ?? null
+  const eventDates = daysOfEvent(opened).map((day) => sessionDate(opened, day))
+  // Shortening the Event can leave some outside it.
+  const pastDates = heldDates?.filter((date) => !eventDates.includes(date)) ?? []
+  const stranded = !!heldDates && pastDates.length === heldDates.length
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
@@ -355,6 +370,7 @@ function TicketTypeForm({
     vatRate: ticketType ? percentageText(ticketType.vatRateBp) : '0',
     capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
     look: ticketType?.look,
+    dates: heldDates,
     ...timesOf(ticketType?.salesStartAt ?? null, ticketType?.salesEndAt ?? null, timeZone),
   }
   const form = useForm({
@@ -420,6 +436,20 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
+      {eventDates.length > 1 || stranded ? (
+        <form.Field name="dates">
+          {(field) => (
+            <AdmitsField
+              {...fieldProps(field)}
+              dates={eventDates}
+              pastDates={pastDates}
+              admitted={field.state.value}
+              fixed={ticketType?.hasRegistrations ? { dates: heldDates } : null}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+      ) : null}
       <form.Subscribe
         selector={({ values: { startDate, endDate } }) => ({ start: startDate, end: endDate })}
       >
@@ -486,14 +516,16 @@ function TicketTypeForm({
             </fieldset>
           )}
         </form.Field>
-        <form.Subscribe selector={({ values: { name, look } }) => ({ name, look })}>
-          {({ name, look }) => (
+        <form.Subscribe selector={({ values: { name, look, dates } }) => ({ name, look, dates })}>
+          {({ name, look, dates }) => (
             <div aria-hidden="true" className="w-42 shrink-0 sm:w-46">
               <Ticket
                 look={look ?? nextLook}
                 orgName={org.name}
                 ticketType={name}
-                startsAt={event.startsAt}
+                days={dates?.length ? dates.map((date) => dayOfDate(opened, date)) : null}
+                startsAt={opened.startsAt}
+                endsAt={opened.endsAt}
                 timeZone={timeZone}
                 bannerUrl={event.bannerUrl}
               />
@@ -514,6 +546,90 @@ function TicketTypeForm({
         </Button>
       </div>
     </CheckedForm>
+  )
+}
+
+/** Picks the whole Event, `admitted` null, or some `dates`. With `fixed` ones, dates can only be added. */
+function AdmitsField({
+  name,
+  error,
+  dates,
+  pastDates,
+  admitted,
+  fixed,
+  onChange,
+}: {
+  name: string
+  error: string | null
+  dates: string[]
+  /** Those it is for that the Event no longer has. */
+  pastDates: string[]
+  admitted: string[] | null
+  fixed: { dates: string[] | null } | null
+  onChange: (admitted: string[] | null) => void
+}) {
+  const id = useId()
+  // Shortened to one day, the Event leaves only that day to add.
+  const oneDay = dates.length === 1
+  const choice = (kind: 'event' | 'days', label: string) => (
+    <label className="flex min-h-9 items-center gap-2.5 text-sm">
+      <input
+        type="radio"
+        name={name}
+        checked={(admitted === null) === (kind === 'event')}
+        disabled={fixed !== null}
+        onChange={() => onChange(kind === 'event' ? null : [])}
+      />
+      {label}
+    </label>
+  )
+  return (
+    <fieldset
+      className="min-w-0"
+      aria-describedby={
+        [fixed && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+      }
+    >
+      <legend className="text-sm leading-tight font-semibold">
+        {m.ticket_types_field_admits()}
+      </legend>
+      {oneDay ? null : (
+        <>
+          {choice('event', m.ticket_types_admits_event())}
+          {choice('days', m.ticket_types_admits_days())}
+        </>
+      )}
+      {admitted ? (
+        <div className="flex max-h-48 flex-wrap gap-x-5 overflow-y-auto pl-7">
+          {[...dates, ...pastDates].map((date) => (
+            <label key={date} className="flex min-h-9 items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={admitted.includes(date)}
+                disabled={fixed?.dates?.includes(date) || (oneDay && pastDates.includes(date))}
+                aria-invalid={error ? true : undefined}
+                onChange={({ target }) =>
+                  onChange(
+                    target.checked
+                      ? [...admitted, date].sort()
+                      : admitted.filter((each) => each !== date),
+                  )
+                }
+              />
+              {pastDates.includes(date)
+                ? m.ticket_types_day_removed({ date: formatDay(date, 'short') })
+                : formatDay(date, 'short')}
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {fixed ? (
+        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+          {fixed.dates ? m.ticket_types_days_fixed_hint() : m.ticket_types_admits_fixed_hint()}
+        </p>
+      ) : null}
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </fieldset>
   )
 }
 

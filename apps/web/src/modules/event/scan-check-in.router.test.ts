@@ -88,6 +88,7 @@ describe('event.checkInByCode', () => {
       registrationId: seat.id,
       name: 'Ada',
       ticketType: 'General admission',
+      dates: null,
       checkedInAt: expect.any(Date),
       version: seat.version + 1,
       alreadyCheckedIn: false,
@@ -102,7 +103,7 @@ describe('event.checkInByCode', () => {
   it('names the Buyer of an unnamed seat', async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Bea')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     const seat = await seatOf(org.owner, org.id, null)
 

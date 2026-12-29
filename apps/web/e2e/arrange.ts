@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
-import type {
-  PerformerKind,
-  QuestionInput,
-  QuestionPreset,
-  TicketAnswer,
-  TicketLook,
+import {
+  admittedDates,
+  type PerformerKind,
+  type QuestionInput,
+  type QuestionPreset,
+  type TicketAnswer,
+  type TicketLook,
 } from '@venuta/core/rules'
 import { openRequestDb, schema } from '@venuta/db'
 import { and, eq, inArray } from 'drizzle-orm'
@@ -164,7 +165,7 @@ type EventLocation =
 /**
  * `manager` (an owner or admin) creates a Draft Event in the Org, its free
  * Ticket Type holding `capacity`, no limit by default, and described as
- * `ticketDescription` in its `look`; returns its URL segment.
+ * `ticketDescription` in its `look`, for the whole Event or some `dates`; returns its URL segment.
  */
 export async function createEvent(
   manager: ApiPerson,
@@ -173,6 +174,7 @@ export async function createEvent(
     capacity = null,
     ticketDescription = '',
     look,
+    dates = null,
     ...event
   }: {
     title: string
@@ -181,6 +183,7 @@ export async function createEvent(
     capacity?: number | null
     ticketDescription?: string
     look?: TicketLook
+    dates?: string[] | null
     namedTickets?: boolean
     startsAt?: string
     endsAt?: string
@@ -192,7 +195,7 @@ export async function createEvent(
     orgSlug: org.slug,
     event: { ...defaultEvent, ...event },
   })
-  if (capacity !== null || ticketDescription || look) {
+  if (capacity !== null || ticketDescription || look || dates) {
     const code = created.shortCode
     const [ticket] = await manager.rpc<TicketType[]>('event/ticketTypes', {
       orgSlug: org.slug,
@@ -212,6 +215,7 @@ export async function createEvent(
         capacity,
         look,
         ...alwaysOnSale,
+        dates,
       },
     })
   }
@@ -301,19 +305,35 @@ export async function register(
   promoCode: string | null = null,
 ) {
   const code = shortCodeOf(slug)
-  const { event } = await person.rpc<{ event: { ticketTypes: TicketType[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const { event } = await person.rpc<{
+    event: {
+      startsAt: string
+      endsAt: string
+      timeZone: string
+      ticketTypes: (TicketType & { days: number[] | null })[]
+    }
+  }>('event/getPublished', { code })
   const [ticket] = event.ticketTypes
   if (!ticket) throw new Error('No Ticket Type')
+  const times = {
+    startsAt: new Date(event.startsAt),
+    endsAt: new Date(event.endsAt),
+    timeZone: event.timeZone,
+  }
   const line =
     typeof tickets === 'number'
       ? { quantity: tickets }
       : { quantity: tickets.length, attendees: tickets }
   await person.rpc('event/register', {
     code,
-    tickets: [{ ticketTypeId: ticket.id, ...line, answers: Array(line.quantity).fill(answers) }],
+    tickets: [
+      {
+        ticketTypeId: ticket.id,
+        dates: ticket.days && admittedDates(ticket.days, times),
+        ...line,
+        answers: Array(line.quantity).fill(answers),
+      },
+    ],
     repeat,
     promoCode,
   })
@@ -452,20 +472,29 @@ function onEventInAppDb<T>(slug: string, write: (db: AppDb, eventId: string) => 
  * no procedure accepts an end that has passed.
  */
 export function endEvent(slug: string, day = '2025-05-20') {
-  return moveEvent(slug, day, new Date(`${day}T14:00:00Z`))
+  return moveEvent(slug, {
+    startsAt: new Date(`${day}T06:00:00Z`),
+    endsAt: new Date(`${day}T14:00:00Z`),
+  })
 }
 
 /** Starts the Event at URL segment `slug`, which `createEvent` ends in 2099, without ending it. */
 export function startEvent(slug: string) {
-  return moveEvent(slug, '2025-05-20')
+  return moveEvent(slug, { startsAt: new Date('2025-05-20T06:00:00Z') })
 }
 
-async function moveEvent(slug: string, day: string, endsAt?: Date) {
+/** Moves the Event at URL segment `slug` so that it lasts three days and today is Day `day`: 0 is the day before it. */
+export function moveToDay(slug: string, day: number) {
+  const startsAt = Date.now() - (day - 1) * 86_400_000
+  return moveEvent(slug, {
+    startsAt: new Date(startsAt),
+    endsAt: new Date(startsAt + 2 * 86_400_000 + 3_600_000),
+  })
+}
+
+async function moveEvent(slug: string, times: { startsAt: Date; endsAt?: Date }) {
   await onEventInAppDb(slug, (db, eventId) =>
-    db
-      .update(schema.event)
-      .set({ startsAt: new Date(`${day}T06:00:00Z`), endsAt })
-      .where(eq(schema.event.id, eventId)),
+    db.update(schema.event).set(times).where(eq(schema.event.id, eventId)),
   )
 }
 
@@ -786,6 +815,7 @@ export async function recordRefund(buyer: ApiPerson, slug: string, amountCents: 
 
 /** What the Ticket Type form sends for one without a start or an end of sales. */
 export const alwaysOnSale = {
+  dates: null,
   salesStartAt: null,
   salesEndAt: null,
   timeZone: defaultEvent.timeZone,
@@ -801,6 +831,7 @@ export async function addTicketType(
     priceCents: number
     vatRateBp: number
     capacity?: number
+    dates?: string[]
   },
 ) {
   await manager.rpc('event/addTicketType', {
@@ -888,11 +919,19 @@ export function addQuestion(
 }
 
 /** An in-person Event and the two codes its Buyer can show at the door. */
-export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
+export async function ticketsAtDoor(
+  page: Page,
+  request: APIRequestContext,
+  event: { endsAt?: string; dates?: string[] } = {},
+) {
   const staff = await signInPage(page, 'Sam Staff')
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { title: 'Tech Summit', timeZone: 'Asia/Tokyo' })
+  const slug = await createEvent(owner, org, {
+    title: 'Tech Summit',
+    timeZone: 'Asia/Tokyo',
+    ...event,
+  })
   await publishEvent(owner, org, slug)
   await addMember(owner, org, staff, 'staff')
   const buyer = await signedInPerson(request, 'Ada Buyer')
@@ -911,6 +950,7 @@ export async function ticketsAtDoor(page: Page, request: APIRequestContext) {
     return found.checkInToken
   }
   return {
+    slug,
     url: `/orgs/${org.slug}/events/${slug}/attendees`,
     buyer,
     named: token(true),

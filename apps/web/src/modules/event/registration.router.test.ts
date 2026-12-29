@@ -110,7 +110,12 @@ describe('Name every ticket', () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const buyer = await signedInPerson('Buyer')
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 2, attendees: attendees && [...attendees] },
+      {
+        ticketTypeId: org.ticketTypeId,
+        dates: null,
+        quantity: 2,
+        attendees: attendees && [...attendees],
+      },
     ]
     await expect(
       call(event.register, { code: org.code, tickets }, { context: buyer }),
@@ -129,7 +134,9 @@ describe('Name every ticket', () => {
     { name: guest.name, email: '' },
   ])('rejects an incomplete Attendee %j', async (attendee) => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [attendee] }]
+    const tickets = [
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees: [attendee] },
+    ]
     await expect(
       call(event.register, { code: org.code, tickets }, { context: org.owner }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
@@ -138,7 +145,9 @@ describe('Name every ticket', () => {
 
   it('refuses a stale checkout instead of discarding names when the switch turns off', async () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [guest] }]
+    const tickets = [
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees: [guest] },
+    ]
     await call(
       event.update,
       {
@@ -158,7 +167,7 @@ describe('Name every ticket', () => {
   it('preserves unnamed tickets and requires names on a repeat Order once enabled', async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
-    const line = { ticketTypeId: org.ticketTypeId, quantity: 2 }
+    const line = { ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }
     await call(event.register, { code: org.code, tickets: [line] }, { context: buyer })
     await call(
       event.update,
@@ -202,7 +211,10 @@ describe('Name every ticket', () => {
     const mailer = new InMemoryMailer()
     await call(
       event.register,
-      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }] },
+      {
+        code: org.code,
+        tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }],
+      },
       { context: { ...buyer, mailer } },
     )
     expect(mailer.sent).toHaveLength(3)
@@ -234,7 +246,10 @@ describe('Name every ticket', () => {
     const attendees = [grace, { name: 'Buyer on badge', email: email.toUpperCase() }]
     await call(
       event.register,
-      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 2, attendees }] },
+      {
+        code: org.code,
+        tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, attendees }],
+      },
       { context: buyer },
     )
     expect(await registrationsOf(buyer, org.id)).toEqual(
@@ -278,7 +293,9 @@ describe('Name every ticket', () => {
         {
           code: org.code,
           repeat,
-          tickets: [{ ticketTypeId: org.ticketTypeId, quantity: attendees.length, attendees }],
+          tickets: [
+            { ticketTypeId: org.ticketTypeId, dates: null, quantity: attendees.length, attendees },
+          ],
         },
         { context: buyer },
       )
@@ -350,7 +367,7 @@ describe('editing an unclaimed ticket', () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
     await call(profile.update, { name: 'Ada King' }, { context: buyer })
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     const listed = (await ticketsOf(buyer, org.code)).tickets
     expect(listed).toMatchObject([
@@ -567,7 +584,7 @@ describe('editing an unclaimed ticket', () => {
 
     it('links it also when the Buyer holds another ticket with that email', async () => {
       const org = await orgWithPublishedEvent()
-      const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+      const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
       await call(event.register, { code: org.code, tickets }, { context: org.owner })
       const unnamed = (await registrationsOf(org.owner, org.id)).find((row) => !row.personId)
       if (!unnamed) throw new Error('No unnamed ticket')
@@ -593,7 +610,12 @@ describe('editing an unclaimed ticket', () => {
     const attendee = await signedInPerson('Attendee')
     const email = await emailOf(attendee)
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [{ name: 'Attendee', email }] },
+      {
+        ticketTypeId: org.ticketTypeId,
+        dates: null,
+        quantity: 1,
+        attendees: [{ name: 'Attendee', email }],
+      },
     ]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     const [ticket] = await registrationsOf(buyer, org.id)
@@ -712,6 +734,7 @@ describe('claiming tickets at sign-in', () => {
       tickets: [
         {
           ticketTypeId: org.paidTicketTypeId,
+          dates: null,
           quantity: 1,
           attendees: [{ name: 'Guest', email: guestEmail('guest') }],
         },
@@ -1200,7 +1223,7 @@ describe('event.register', () => {
         {
           code: org.code,
           repeat,
-          tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }],
+          tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees }],
         },
         { context: buyer },
       )
@@ -1333,8 +1356,8 @@ describe('event.register', () => {
       const vip = await addFreeTicketType(org)
       const buyer = { ...(await signedInPerson('Ada')), mailer: new InMemoryMailer() }
       const tickets = [
-        { ticketTypeId: org.ticketTypeId, quantity: 3 },
-        { ticketTypeId: vip.id, quantity: 2 },
+        { ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 },
+        { ticketTypeId: vip.id, dates: null, quantity: 2 },
       ]
       await call(event.register, { code: org.code, tickets }, { context: buyer })
       expect(buyer.mailer.sent).toHaveLength(1)
@@ -1347,7 +1370,7 @@ describe('event.register', () => {
         {
           code: org.code,
           repeat: true,
-          tickets: [{ ticketTypeId: vip.id, quantity: 1 }],
+          tickets: [{ ticketTypeId: vip.id, dates: null, quantity: 1 }],
         },
         { context: buyer },
       )
@@ -1574,7 +1597,7 @@ describe('cancelling one ticket of an Order', () => {
             { name: guest.name, email: guest.email },
           ]
     const ticketTypeId = paid ? org.paidTicketTypeId : org.ticketTypeId
-    const tickets = [{ ticketTypeId, quantity: 2, attendees }]
+    const tickets = [{ ticketTypeId, dates: null, quantity: 2, attendees }]
     if (paid) {
       const { checkoutId } = await buy(bea, org, { tickets })
       await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
@@ -1725,8 +1748,8 @@ describe('cancelling one ticket of an Order', () => {
     const org = await orgWithPaidTicketType()
     const bea = await signedInPerson('Bea')
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 1 },
-      { ticketTypeId: org.paidTicketTypeId, quantity: 1 },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 },
+      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 },
     ]
     const { checkoutId } = await buy(bea, org, { tickets })
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
@@ -1746,8 +1769,8 @@ describe('cancelling one ticket of an Order', () => {
     const org = await orgWithPaidTicketType()
     const bea = await signedInPerson('Bea')
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 1 },
-      { ticketTypeId: org.paidTicketTypeId, quantity: 1 },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 },
+      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 },
     ]
     await buy(bea, org, { tickets })
     const free = (await registrationsOf(org.owner, org.id)).find((row) => row.priceCents === 0)
@@ -1904,7 +1927,7 @@ describe('event.listRegistrations', () => {
     const buyer = await signedInPerson('Ada')
     await call(
       event.register,
-      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3 }] },
+      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }] },
       { context: buyer },
     )
     const { items } = await listRegistrations(await signedInMember(org.orgId, 'staff'), org)
@@ -2191,7 +2214,7 @@ describe('event.getPublished for an attendee', () => {
   it('shows all Order tickets only to their Buyer, even after cancelling their own ticket', async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     const own = { ticketType: 'General admission', own: true }
     const unnamed = { ticketType: 'General admission', own: false }
@@ -2210,7 +2233,7 @@ describe('event.getPublished for an attendee', () => {
   it('cancels one of a Person’s own tickets and leaves the others', async () => {
     const org = await orgWithPublishedEvent()
     const ada = await signedInPerson('Ada')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
     await register(ada, org.code)
     await call(
       event.register,
@@ -2249,6 +2272,7 @@ describe('event.getPublished for an attendee', () => {
         attendeeName: 'Grace',
         ticketType: 'General admission',
         look: 'aurora',
+        days: null,
         priceCents: 0,
         orderId: null,
         number: null,
@@ -2335,10 +2359,16 @@ describe('event.listPersonal', () => {
         tickets: [
           {
             ticketTypeId: org.ticketTypeId,
+            dates: null,
             quantity: 1,
             attendees: [{ name: 'Bo', email: guestEmail('bo') }],
           },
-          { ticketTypeId: vip.id, quantity: 1, attendees: [await attendee('Lin', guest)] },
+          {
+            ticketTypeId: vip.id,
+            dates: null,
+            quantity: 1,
+            attendees: [await attendee('Lin', guest)],
+          },
         ],
       },
       { context: buyer },
@@ -2406,13 +2436,19 @@ describe('event.listPersonal', () => {
     await order(buyer, [
       {
         ticketTypeId: org.ticketTypeId,
+        dates: null,
         quantity: 1,
         attendees: [{ name: 'Kim', email: guestEmail('kim') }],
       },
-      { ticketTypeId: vip.id, quantity: 1, attendees: [await named('Ada', buyer)] },
+      { ticketTypeId: vip.id, dates: null, quantity: 1, attendees: [await named('Ada', buyer)] },
     ])
     await order(onlyBought, [
-      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [await named('Lin', guest)] },
+      {
+        ticketTypeId: org.ticketTypeId,
+        dates: null,
+        quantity: 1,
+        attendees: [await named('Lin', guest)],
+      },
     ])
     const sections = async (context: ORPCContext) => {
       const read = async (section: 'upcoming' | 'collection' | 'otherPast') =>
@@ -2507,6 +2543,7 @@ describe('event.listPersonal upcoming', () => {
       orgName: expect.any(String),
       ticketType: 'General admission',
       look: 'aurora',
+      days: null,
       coverUrl: null,
       bannerUrl: null,
       startsAt: new Date('2099-05-20T06:00:00Z'),
@@ -2824,13 +2861,13 @@ describe('event.update with Registrations', () => {
     const guest = { name: 'Grace', email: guestEmail('grace') }
     await call(
       event.register,
-      { code, tickets: [{ ticketTypeId, quantity: 1, attendees: [guest] }] },
+      { code, tickets: [{ ticketTypeId, dates: null, quantity: 1, attendees: [guest] }] },
       { context: await signedInPerson('Grace’s Buyer') },
     )
     const current = await update(org.owner, org, { namedTickets: false })
     const claimed = await signedInPerson('Ada')
     const buyer = await signedInPerson('Buyer')
-    const tickets = [{ ticketTypeId, quantity: 3 }]
+    const tickets = [{ ticketTypeId, dates: null, quantity: 3 }]
     await call(event.register, { code, tickets }, { context: claimed })
     await call(event.register, { code, tickets }, { context: buyer })
     await cancelOwnTicket(buyer, code)
@@ -3152,8 +3189,8 @@ describe('the Order a Registration is made through', () => {
       {
         code: org.code,
         tickets: [
-          { ticketTypeId: vip.id, quantity: 3 },
-          { ticketTypeId: org.ticketTypeId, quantity: 2 },
+          { ticketTypeId: vip.id, dates: null, quantity: 3 },
+          { ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 },
         ],
       },
       { context: buyer },
@@ -3200,6 +3237,7 @@ describe('the Order a Registration is made through', () => {
     const vip = await addFreeTicketType(org)
     const tickets = quantities.map((quantity, index) => ({
       ticketTypeId: duplicate || index === 0 ? org.ticketTypeId : vip.id,
+      dates: null,
       quantity,
     }))
     await expect(
@@ -3212,8 +3250,8 @@ describe('the Order a Registration is made through', () => {
     const org = await orgWithPublishedEvent()
     const vip = await addFreeTicketType(org, 3)
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 6 },
-      { ticketTypeId: vip.id, quantity: 4 },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 6 },
+      { ticketTypeId: vip.id, dates: null, quantity: 4 },
     ]
     await expect(
       call(event.register, { code: org.code, tickets }, { context: org.owner }),
@@ -3238,7 +3276,7 @@ describe('the Order a Registration is made through', () => {
   ])('sells ten more on a repeat Order, the first for the Buyer only when they say so (%s)', async (forMe, own) => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 10 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 10 }]
     const again = () =>
       call(
         event.register,

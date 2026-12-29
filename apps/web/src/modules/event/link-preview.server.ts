@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { findPublishedEvent, ImageUrl } from '@venuta/core'
 import { withImageUrls } from '#/modules/event/event-image-url'
-import { rangeInZone, ticketDate } from '#/modules/event/when-and-where.server'
+import { rangeInZone, ticketDay } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
 type PublishedEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
@@ -20,7 +20,7 @@ export type SharedEvent = Pick<
   | 'bannerKey'
 > & {
   org: Pick<PublishedEvent['org'], 'name'>
-  ticketTypes: Pick<PublishedEvent['ticketTypes'][number], 'name' | 'look'>[]
+  ticketTypes: Pick<PublishedEvent['ticketTypes'][number], 'name' | 'look' | 'days'>[]
 }
 
 /** Everything the Event's picture shows. Its version is a hash of this, so whatever is drawn must come from here. */
@@ -35,7 +35,7 @@ export function eventPicture(context: { imageUrl: ImageUrl }, event: SharedEvent
     when: rangeInZone(event),
     place: location.kind === 'online' ? m.events_location_online() : location.venueName,
     ticket: {
-      ...ticketDate(event),
+      ...ticketDay(ticketType?.days ?? null, event),
       orgName: org.name,
       ticketType: ticketType?.name ?? '',
       look: ticketType?.look ?? 'aurora',

@@ -2,9 +2,9 @@ import type { Event } from '@venuta/core'
 import { EmailLink, EmailRow, EmailRowDetail } from '#/lib/email.server'
 import { cityOf, offsetAt } from '#/lib/time-zones'
 import { addressLine, directionsUrl } from '#/modules/event/directions'
+import { ticketDate } from '#/modules/event/ticket-date'
 import { clockOf, formatFullDay, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
-import { getLocale } from '#/paraglide/runtime'
 
 type Times = Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
 
@@ -20,13 +20,15 @@ export function startOf({ startsAt, timeZone }: Times) {
   return dayAndTime(startsAt, timeZone)
 }
 
-/** The large "7 May" and small "Fri · 19:00" on a ticket. */
-export function ticketDate({ startsAt, timeZone }: Pick<Times, 'startsAt' | 'timeZone'>) {
-  const part = (options: Intl.DateTimeFormatOptions) =>
-    startsAt.toLocaleString(getLocale(), { ...options, timeZone })
+/** The large "7 May" or "7–9 May" on a ticket for `days`, and the small "Fri · 19:00" or, for several days, "19:00". */
+export function ticketDay(days: number[] | null, event: Times) {
+  const { span, lines, weekday, fromStart } = ticketDate(days, event)
+  const time = fromStart ? clockOf(event.startsAt, event.timeZone) : null
   return {
-    day: `${part({ day: 'numeric' })} ${part({ month: 'short' })}`,
-    start: `${part({ weekday: 'short' })} · ${clockOf(startsAt, timeZone)}`,
+    span,
+    lines,
+    day: lines.join(' '),
+    start: time === null ? weekday : span === 'day' ? `${weekday} · ${time}` : time,
   }
 }
 

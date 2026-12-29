@@ -17,6 +17,7 @@ import { errorMessage } from '#/lib/orpc-errors'
 import { attendeeName } from '#/modules/event/attendee-status'
 import { invalidateEventSeats } from '#/modules/event/event.queries'
 import { useQrCamera } from '#/modules/event/qr-camera'
+import { dateList } from '#/modules/event/ticket-date'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -25,6 +26,7 @@ type ScannerProps = {
   orgSlug: string
   code: string
   timeZone: string
+  severalDays: boolean
 }
 
 export function TicketScanner({
@@ -74,7 +76,7 @@ export function TicketScanner({
   )
 }
 
-function Camera({ orgSlug, code, timeZone }: ScannerProps) {
+function Camera({ orgSlug, code, timeZone, severalDays }: ScannerProps) {
   const queryClient = useQueryClient()
   // Never queue an admission or Undo for when the phone reconnects.
   const immediate = {
@@ -144,6 +146,11 @@ function Camera({ orgSlug, code, timeZone }: ScannerProps) {
             <p className="font-medium">{name}</p>
             {admitted.buyer ? <p>{m.attendees_buyer(admitted.buyer)}</p> : null}
             <p>{admitted.ticketType}</p>
+            {admitted.dates || severalDays ? (
+              <p className="font-medium">
+                {admitted.dates ? dateList(admitted.dates) : m.ticket_types_admits_event()}
+              </p>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : null}

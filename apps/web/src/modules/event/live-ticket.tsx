@@ -6,13 +6,18 @@ import { Ticket } from '#/modules/event/ticket'
 import { instantOf } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
-/** The start as far as it is entered: without a date it is null, and without a time it says so. */
-function enteredStart({ startDate, startTime, timeZone }: EventFormValues) {
-  const time = readTime(startTime)
+function enteredTimes({ startDate, startTime, endDate, endTime, timeZone }: EventFormValues) {
+  return {
+    startsAt: enteredAt(startDate, startTime, timeZone),
+    endsAt: enteredAt(endDate, endTime, timeZone),
+    timeKnown: readTime(startTime) !== null,
+  }
+}
+
+function enteredAt(date: string, time: string, timeZone: string) {
   // Noon stands in for the time, so that the date can show.
-  const instant = heldDate(startDate) && instantOf(`${startDate}T${time ?? '12:00'}`, timeZone)
-  const valid = eventInput.shape.startsAt.safeParse(instant).success
-  return { startsAt: valid ? instant : null, timeKnown: time !== null }
+  const instant = heldDate(date) && instantOf(`${date}T${readTime(time) ?? '12:00'}`, timeZone)
+  return eventInput.shape.startsAt.safeParse(instant).success ? instant : null
 }
 
 /** An EventForm beside the ticket its `draft` makes, which follows what is typed. */
@@ -26,7 +31,7 @@ export function BesideLiveTicket({
   draft: ReturnType<typeof useEventForm>
   orgName: string
   /** Undefined while it isn't loaded, which leaves the ticket out. */
-  ticketType: { name: string; look: TicketLook } | undefined
+  ticketType: { name: string; look: TicketLook; days?: number[] | null } | undefined
   bannerUrl?: string | null
   children: ReactNode
 }) {
@@ -46,7 +51,8 @@ export function BesideLiveTicket({
             {(values) => (
               <>
                 <Ticket
-                  {...enteredStart(values)}
+                  {...enteredTimes(values)}
+                  days={ticketType.days ?? null}
                   look={ticketType.look}
                   orgName={orgName}
                   ticketType={ticketType.name}

@@ -58,7 +58,7 @@ async function doorList() {
   const kostas = await signedInPerson('ΚΩΣΤΑΣ')
   await call(
     event.register,
-    { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3 }] },
+    { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }] },
     { context: kostas },
   )
 
@@ -80,7 +80,10 @@ async function doorList() {
   const attendees = [{ name: 'ΚΩΣΤΑΣ', email: await emailOf(kostas) }, grace]
   await call(
     event.register,
-    { code: other.code, tickets: [{ ticketTypeId: other.ticketTypeId, quantity: 2, attendees }] },
+    {
+      code: other.code,
+      tickets: [{ ticketTypeId: other.ticketTypeId, dates: null, quantity: 2, attendees }],
+    },
     { context: kostas },
   )
 

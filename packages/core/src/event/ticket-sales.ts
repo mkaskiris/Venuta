@@ -1,4 +1,8 @@
-type SalePeriod = { salesStartAt: Date | null; salesEndAt: Date | null }
+import type { EventDates } from './agenda.ts'
+import { lastAdmission } from './ticket-days.ts'
+
+/** `days` are those a ticket of it admits to, null for the whole Event. */
+type SalePeriod = { salesStartAt: Date | null; salesEndAt: Date | null; days: number[] | null }
 
 type SaleState = { state: 'on_sale' | 'ended' } | { state: 'scheduled'; startsAt: Date }
 
@@ -6,18 +10,19 @@ type SaleState = { state: 'on_sale' | 'ended' } | { state: 'scheduled'; startsAt
 export type TicketSales = SaleState | { state: 'sold_out' }
 
 /**
- * Whether a Ticket Type is on sale at `now`: from its start of sales until, not including, its end
- * or its Event's, whichever is first. Says nothing about places left or the Event's status.
+ * Whether a Ticket Type is on sale at `now`: from its start of sales until, not including, its end,
+ * its last day's or its Event's, whichever is first. Says nothing about places left or the Event's status.
  */
 export function saleState(
-  { salesStartAt, salesEndAt }: SalePeriod,
-  event: { endsAt: Date },
+  { salesStartAt, salesEndAt, days }: SalePeriod,
+  event: EventDates,
   now: Date,
 ): SaleState {
-  if (event.endsAt <= now || (salesEndAt && salesEndAt <= now)) return { state: 'ended' }
+  const lastEntry = lastAdmission(days, event)
+  if (!lastEntry || lastEntry <= now || (salesEndAt && salesEndAt <= now)) return { state: 'ended' }
   if (salesStartAt && salesStartAt > now) {
     // An Event moved earlier can end before its sales would start.
-    return salesStartAt < event.endsAt
+    return salesStartAt < lastEntry
       ? { state: 'scheduled', startsAt: salesStartAt }
       : { state: 'ended' }
   }
@@ -27,7 +32,7 @@ export function saleState(
 /** `saleState`, or sold out when it can't be bought now or later because no places are left. */
 export function ticketSales(
   period: SalePeriod,
-  event: { endsAt: Date },
+  event: EventDates,
   hasRoom: boolean,
   now: Date,
 ): TicketSales {
@@ -58,7 +63,7 @@ export type SalesIssue =
 /** Why an Order of `types` is refused at `now`, for the first that isn't on sale. */
 export function salesIssue(
   types: (SalePeriod & { name: string })[],
-  event: { endsAt: Date; timeZone: string },
+  event: EventDates,
   now: Date,
 ): SalesIssue | undefined {
   for (const { name: ticketType, ...period } of types) {

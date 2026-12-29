@@ -64,7 +64,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       }
     }
     // The banner stays square and uncut, and leaves room for the date and the bottom line above the stub.
-    const framed = tickets.filter({ has: page.locator('img') })
+    const framed = tickets.filter({ has: page.locator('img'), hasText: '10:30 PM' })
     await expect(framed).toHaveCount(3)
     for (const ticket of await framed.all()) {
       const edge = await boxOf(ticket)
@@ -77,6 +77,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(date.y).toBeGreaterThanOrEqual(banner.y + banner.height - 1)
       expect(time.y).toBeGreaterThan(date.y + date.height)
       expect(time.y + time.height).toBeLessThan(edge.y + edge.height - edge.width * 0.25)
+    }
+    // The dates of several days stay inside the ticket.
+    const dates = tickets.getByText(/^(29–31|29 Jan –|2 Feb)$/)
+    await expect(dates).toHaveCount(5)
+    for (const date of await dates.all()) {
+      const edge = await boxOf(date.locator('xpath=ancestor::*[@data-slot="ticket"]'))
+      const text = await boxOf(date)
+      expect(text.x).toBeGreaterThan(edge.x + edge.width * 0.05)
+      expect(text.x + text.width).toBeLessThan(edge.x + edge.width * 0.95)
     }
     await page
       .getByRole('heading', { name: 'Ticket', exact: true })

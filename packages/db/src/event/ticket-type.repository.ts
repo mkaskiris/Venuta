@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import {
+  type EventRow,
   type EventTx,
   isPublic,
   type LockedEvent,
@@ -10,7 +11,29 @@ import {
   type TicketTypeValues,
   underEvent,
 } from './event.repository.ts'
-import { event, registration, ticketType } from './event.schema.ts'
+import { event, registration, ticketType, ticketTypeDay } from './event.schema.ts'
+
+const own: Record<'orgId' | 'eventId' | 'id', SQL> = {
+  orgId: qualified(ticketType, ticketType.organizationId),
+  eventId: qualified(ticketType, ticketType.eventId),
+  id: qualified(ticketType, ticketType.id),
+}
+
+/** Whether the Ticket Type ever had a Registration, cancelled ones too: they stay in the attendee list. */
+const hasRegistrations: SQL<boolean> = sql<boolean>`exists (select 1 from ${registration}
+  where ${registration.organizationId} = ${own.orgId}
+    and ${registration.eventId} = ${own.eventId}
+    and ${registration.ticketTypeId} = ${own.id})`
+
+/** The Event's days the Ticket Type admits to, in order; null for the whole Event. */
+export const admittedDays: SQL<number[] | null> = sql<
+  number[] | null
+>`case when ${qualified(ticketType, ticketType.admits)} = 'days' then array(
+  select ${ticketTypeDay.day} from ${ticketTypeDay}
+  where ${ticketTypeDay.organizationId} = ${own.orgId}
+    and ${ticketTypeDay.eventId} = ${own.eventId}
+    and ${ticketTypeDay.ticketTypeId} = ${own.id}
+  order by ${ticketTypeDay.day}) end`
 
 const ticketTypeFields = {
   id: ticketType.id,
@@ -23,6 +46,8 @@ const ticketTypeFields = {
   look: ticketType.look,
   salesStartAt: ticketType.salesStartAt,
   salesEndAt: ticketType.salesEndAt,
+  days: admittedDays,
+  hasRegistrations,
   version: ticketType.version,
 } as const
 
@@ -31,14 +56,17 @@ export type TicketTypeRow = RowOf<typeof ticketTypeFields>
 
 const firstCreatedFirst: SQL[] = [asc(ticketType.createdAt), asc(ticketType.id)]
 
-/** The Org's Event with `shortCode`'s Ticket Types, first created first, each with when the Event ends; none when it has no such Event. */
+/** The Org's Event with `shortCode`'s Ticket Types, first created first, each with when the Event is; none when it has no such Event. */
 export function listOfEvent(
   db: Db,
   orgId: string,
   shortCode: string,
-): Promise<{ row: TicketTypeRow; event: { endsAt: Date } }[]> {
+): Promise<{ row: TicketTypeRow; event: Pick<EventRow, 'startsAt' | 'endsAt' | 'timeZone'> }[]> {
   return db
-    .select({ row: ticketTypeFields, event: { endsAt: event.endsAt } })
+    .select({
+      row: ticketTypeFields,
+      event: { startsAt: event.startsAt, endsAt: event.endsAt, timeZone: event.timeZone },
+    })
     .from(ticketType)
     .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
     .where(and(eq(ticketType.organizationId, orgId), eq(event.shortCode, shortCode)))
@@ -55,6 +83,7 @@ const publishedFields = {
   look: ticketType.look,
   salesStartAt: ticketType.salesStartAt,
   salesEndAt: ticketType.salesEndAt,
+  days: admittedDays,
 } as const
 
 /** A Ticket Type as the public Event page lists it. */
@@ -105,15 +134,23 @@ export async function listLooks(
   return rows.map(({ look }) => look)
 }
 
+type TicketTypeWrite = TicketTypeValues & { days: number[] | null }
+
+const admitsOf = (days: number[] | null): 'days' | 'event' => (days ? 'days' : 'event')
+
 export async function insert(
   tx: EventTx,
   of: LockedEvent,
-  values: TicketTypeValues & { id: string },
+  { days, ...values }: TicketTypeWrite & { id: string },
 ): Promise<TicketTypeRow> {
-  const [inserted] = await tx
-    .insert(ticketType)
-    .values({ ...values, organizationId: of.organizationId, eventId: of.id })
-    .returning(ticketTypeFields)
+  await tx.insert(ticketType).values({
+    ...values,
+    admits: admitsOf(days),
+    organizationId: of.organizationId,
+    eventId: of.id,
+  })
+  await insertDays(tx, of, values.id, days)
+  const inserted = await findState(tx, of, values.id)
   if (!inserted) throw new Error(`Ticket Type ${values.id} was not inserted`)
   return inserted
 }
@@ -126,31 +163,36 @@ export async function update(
   of: LockedEvent,
   id: string,
   version: number,
-  values: TicketTypeValues,
+  { days, ...values }: TicketTypeWrite,
 ): Promise<TicketTypeRow | undefined> {
-  const [updated] = await tx
+  const updated = await tx
     .update(ticketType)
-    .set({ ...values, version: sql`${ticketType.version} + 1` })
+    .set({ ...values, admits: admitsOf(days), version: sql`${ticketType.version} + 1` })
     .where(and(theTicketType(of, id), eq(ticketType.version, version)))
-    .returning(ticketTypeFields)
-  return updated
+    .returning({ id: ticketType.id })
+  if (!updated.length) return undefined
+  await tx
+    .delete(ticketTypeDay)
+    .where(and(underEvent(of, ticketTypeDay), eq(ticketTypeDay.ticketTypeId, id)))
+  await insertDays(tx, of, id, days)
+  return findState(tx, of, id)
+}
+
+async function insertDays(
+  tx: EventTx,
+  { organizationId, id: eventId }: LockedEvent,
+  ticketTypeId: string,
+  days: number[] | null,
+): Promise<void> {
+  if (!days) return
+  await tx
+    .insert(ticketTypeDay)
+    .values(days.map((day) => ({ organizationId, eventId, ticketTypeId, day })))
 }
 
 export async function remove(tx: EventTx, of: LockedEvent, id: string): Promise<void> {
   await tx.delete(ticketType).where(theTicketType(of, id))
 }
-
-const own: Record<'orgId' | 'eventId' | 'id', SQL> = {
-  orgId: qualified(ticketType, ticketType.organizationId),
-  eventId: qualified(ticketType, ticketType.eventId),
-  id: qualified(ticketType, ticketType.id),
-}
-
-/** Whether the Ticket Type ever had a Registration, cancelled ones too: they stay in the attendee list. */
-const hasRegistrations: SQL<boolean> = sql<boolean>`exists (select 1 from ${registration}
-  where ${registration.organizationId} = ${own.orgId}
-    and ${registration.eventId} = ${own.eventId}
-    and ${registration.ticketTypeId} = ${own.id})`
 
 /** Whether the Ticket Type's Event has another one. */
 const hasSibling: SQL<boolean> = (() => {

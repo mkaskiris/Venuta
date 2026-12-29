@@ -80,7 +80,7 @@ async function guestAtLimit() {
 async function unnamedTicket() {
   const org = await orgWithPublishedEvent()
   const buyer = await newBuyer()
-  const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+  const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
   await call(event.register, { code: org.code, tickets }, { context: buyer })
   buyer.mailer.clear()
   const ticket = (await ticketsAt(org)).find(({ attendeeEmail }) => !attendeeEmail)
@@ -210,7 +210,9 @@ describe('the limit on guest ticket emails to one address', () => {
     await orderAndCancel(flooder, flood, guest, 4)
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = { ...(await newBuyer()), payments: org.payments }
-    const tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [guest] }]
+    const tickets = [
+      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees: [guest] },
+    ]
     const started = await buy(buyer, org, { tickets })
     await orderAndCancel(flooder, flood, guest, 1)
 
@@ -221,7 +223,14 @@ describe('the limit on guest ticket emails to one address', () => {
         event.register,
         {
           code: elsewhere.code,
-          tickets: [{ ticketTypeId: elsewhere.paidTicketTypeId, quantity: 1, attendees: [guest] }],
+          tickets: [
+            {
+              ticketTypeId: elsewhere.paidTicketTypeId,
+              dates: null,
+              quantity: 1,
+              attendees: [guest],
+            },
+          ],
         },
         { context: { ...other, payments: elsewhere.payments } },
       ),
@@ -243,7 +252,9 @@ describe('the limit on guest ticket emails to one address', () => {
     await orderAndCancel(await newBuyer(), await namedEvent(), guest, 4)
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = await newBuyer()
-    const tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [guest] }]
+    const tickets = [
+      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees: [guest] },
+    ]
     const { checkoutId } = await buy(buyer, org, { tickets })
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), buyer.mailer)
 

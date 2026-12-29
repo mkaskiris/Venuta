@@ -4,8 +4,9 @@ import { Card, CardAction, CardHeader, CardRow, CardRows } from '#/components/ui
 import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
-import { badge, type PersonalEvent, PersonalTicket } from './personal-events'
+import { badge, type PersonalEvent, PersonalTicket, ticketLabel } from './personal-events'
 import { TicketSwatch } from './ticket'
+import { dayList } from './ticket-date'
 import { type Stack, StackDots, TicketStack } from './ticket-stack'
 import { countdown, formatInZone, formatLongDate } from './wall-clock'
 
@@ -25,7 +26,7 @@ export function FrontTicket({ stack }: { stack: HomeStack }) {
         <TicketStack
           stack={stack}
           label={m.my_tickets_title()}
-          nameOf={(item) => `${item.title}, ${formatInZone(item.startsAt, item.timeZone)}`}
+          nameOf={ticketLabel}
           face={(item) => <PersonalTicket item={item} />}
         />
         <StackDots stack={stack} />
@@ -103,7 +104,7 @@ export function MoreTickets({
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{item.title}</p>
                     <p className="text-sm text-muted-foreground">
-                      {formatLongDate(item.startsAt, item.timeZone)}
+                      {dayList(item.days, item) ?? formatLongDate(item.startsAt, item.timeZone)}
                     </p>
                   </div>
                   {item.status === 'pending' ? <StatusText variant="paymentPending" /> : null}

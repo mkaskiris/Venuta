@@ -38,6 +38,7 @@ export type BusinessErrorCode =
   | 'TICKET_CHECKED_IN'
   /** The Event isn't Published, in person and still running, so it admits nobody. */
   | 'CHECK_IN_CLOSED'
+  | 'TICKET_NOT_FOR_TODAY'
   /** No ticket of the Event has the scanned code now: not a code, another Event's, or replaced. */
   | 'TICKET_CODE_UNKNOWN'
   /** Only an active ticket nobody has claimed can have its Attendee changed. */
@@ -74,6 +75,8 @@ export type BusinessErrorCode =
   | 'TICKET_TYPE_HAS_REGISTRATIONS'
   /** Promo codes are limited to the Ticket Type, so it can't be deleted. */
   | 'TICKET_TYPE_HAS_PROMO_CODES'
+  /** The Ticket Type has Registrations, so it keeps what it admits to, except for days added. */
+  | 'TICKET_TYPE_ADMISSION_FIXED'
   /** The Ticket Type's capacity can't drop below its active Registrations. */
   | 'CAPACITY_BELOW_REGISTERED'
   /** An Event keeps at least one Ticket Type. */

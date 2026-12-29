@@ -129,7 +129,7 @@ export async function buyAndPay(
   quantity = 1,
 ) {
   const { checkoutId, orderId } = await buy(buyer, org, {
-    tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity }],
+    tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity }],
   })
   await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
   const paymentId = `pi_${checkoutId}`

@@ -3,13 +3,15 @@ import * as events from '@venuta/db/event/event.repository'
 import * as promoCodes from '@venuta/db/event/promo-code.repository'
 import * as ticketTypes from '@venuta/db/event/ticket-type.repository'
 import type { Payments } from '../payments/payments.ts'
+import { dayOfDate, type EventDates } from './agenda.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
+import { daysOfEvent, keepsAdmission } from './ticket-days.ts'
 import { nextTicketLook } from './ticket-look.ts'
 import { saleState } from './ticket-sales.ts'
 import type { TicketTypeInput } from './ticket-type-input.ts'
 
-function toTicketType(row: ticketTypes.TicketTypeRow, event: { endsAt: Date }, now: Date) {
+function toTicketType(row: ticketTypes.TicketTypeRow, event: EventDates, now: Date) {
   return { ...row, sales: saleState(row, event, now) }
 }
 
@@ -35,8 +37,10 @@ export async function addTicketType(
   payments: Payments,
   orgId: string,
   shortCode: string,
-  input: TicketTypeInput,
-): Promise<Result<TicketType, 'PAYMENTS_NOT_ENABLED' | EventClosed> | undefined> {
+  { dates, ...input }: TicketTypeInput,
+): Promise<
+  Result<TicketType, 'PAYMENTS_NOT_ENABLED' | 'EVENT_CONFLICT' | EventClosed> | undefined
+> {
   const now = new Date()
   // A price above 0 needs the Org's Stripe account to take payments, read live.
   if (input.priceCents > 0 && !(await canTakePayments(db, payments, orgId))) {
@@ -45,8 +49,15 @@ export async function addTicketType(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
+    const days = daysOn(event, dates)
+    if (!admissible(days, event)) return fail('EVENT_CONFLICT')
     const look = input.look ?? nextTicketLook(await ticketTypes.listLooks(tx, event))
-    const added = await ticketTypes.insert(tx, event, { ...input, look, id: crypto.randomUUID() })
+    const added = await ticketTypes.insert(tx, event, {
+      ...input,
+      days,
+      look,
+      id: crypto.randomUUID(),
+    })
     return ok(toTicketType(added, event, now))
   })
 }
@@ -54,7 +65,8 @@ export async function addTicketType(
 /**
  * Changes the Org's Ticket Type `id` at its Event with `shortCode`, if it is
  * still at `version`, or returns undefined when the Org has no such Ticket
- * Type. A new price applies to later sales only. Callers check the Member may.
+ * Type. A new price applies to later sales only. Once it has Registrations, what it admits to
+ * is fixed, except that days can be added. Callers check the Member may.
  */
 export async function updateTicketType(
   db: Db,
@@ -63,11 +75,16 @@ export async function updateTicketType(
   shortCode: string,
   id: string,
   version: number,
-  input: TicketTypeInput,
+  { dates, ...input }: TicketTypeInput,
 ): Promise<
   | Result<
       TicketType,
-      'PAYMENTS_NOT_ENABLED' | 'TICKET_TYPE_CONFLICT' | 'CAPACITY_BELOW_REGISTERED' | EventClosed
+      | 'PAYMENTS_NOT_ENABLED'
+      | 'TICKET_TYPE_CONFLICT'
+      | 'EVENT_CONFLICT'
+      | 'TICKET_TYPE_ADMISSION_FIXED'
+      | 'CAPACITY_BELOW_REGISTERED'
+      | EventClosed
     >
   | undefined
 > {
@@ -89,9 +106,25 @@ export async function updateTicketType(
     if (input.capacity !== null && stored.registeredCount > input.capacity) {
       return fail('CAPACITY_BELOW_REGISTERED')
     }
-    const saved = await ticketTypes.update(tx, event, id, version, input)
+    const days = daysOn(event, dates)
+    if (!admissible(days, event, stored.days)) return fail('EVENT_CONFLICT')
+    if (stored.hasRegistrations && !keepsAdmission(stored.days, days)) {
+      return fail('TICKET_TYPE_ADMISSION_FIXED')
+    }
+    const saved = await ticketTypes.update(tx, event, id, version, { ...input, days })
     return saved && ok(toTicketType(saved, event, now))
   })
+}
+
+function daysOn(event: EventDates, dates: string[] | null) {
+  if (!dates) return null
+  return [...new Set(dates)].sort().map((date) => dayOfDate(event, date))
+}
+
+/** Whether each of `days` is one of the Event's, or was `stored` before the Event was shortened. */
+function admissible(days: number[] | null, event: EventDates, stored: number[] | null = null) {
+  const allowed = new Set([...daysOfEvent(event), ...(stored ?? [])])
+  return !days || days.every((day) => allowed.has(day))
 }
 
 type HasPromoCodes = { ok: false; reason: 'TICKET_TYPE_HAS_PROMO_CODES'; codes: string[] }

@@ -86,8 +86,13 @@ export async function orgWithPublishedEvent(
   }
 }
 
-/** What the Ticket Type form sends for one without a start or an end of sales. */
-export const alwaysOnSale = { salesStartAt: null, salesEndAt: null, timeZone: summit.timeZone }
+/** What the Ticket Type form sends for one for the whole Event without a start or an end of sales. */
+export const alwaysOnSale = {
+  dates: null,
+  salesStartAt: null,
+  salesEndAt: null,
+  timeZone: summit.timeZone,
+}
 
 /** Changes when the Event's Ticket Type `id` is on sale, straight in the database: also after an Order. */
 export function setSales(
@@ -98,13 +103,24 @@ export function setSales(
   return context.getDb().update(schema.ticketType).set(period).where(eq(schema.ticketType.id, id))
 }
 
-export function addFreeTicketType(org: PublishedOrg, capacity: number | null = null) {
+export function addFreeTicketType(
+  org: PublishedOrg,
+  capacity: number | null = null,
+  change: { name?: string; dates?: string[] } = {},
+) {
   return call(
     event.addTicketType,
     {
       code: org.code,
       orgSlug: org.slug,
-      ticketType: { name: 'VIP', priceCents: 0, vatRateBp: 2000, capacity, ...alwaysOnSale },
+      ticketType: {
+        name: 'VIP',
+        priceCents: 0,
+        vatRateBp: 2000,
+        capacity,
+        ...alwaysOnSale,
+        ...change,
+      },
     },
     { context: org.owner },
   )
@@ -188,7 +204,8 @@ type RepeatInput = { repeat?: boolean; forMe?: boolean }
 
 /**
  * Registers the context's Person for the Event with short code `code`, on
- * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions.
+ * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions. `dates` are those
+ * they saw it admit on.
  */
 export async function register(
   context: ORPCContext,
@@ -199,7 +216,8 @@ export async function register(
     needsInvoice = false,
     promoCode,
     answers = [],
-  }: BuyingInput & { answers?: TicketAnswer[] } = {},
+    dates = null,
+  }: BuyingInput & { answers?: TicketAnswer[]; dates?: string[] | null } = {},
 ) {
   return call(
     event.register,
@@ -208,6 +226,7 @@ export async function register(
       tickets: [
         {
           ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
+          dates,
           quantity: 1,
           answers: [answers],
         },
@@ -243,7 +262,7 @@ export function orderNamedTickets(
     event.register,
     {
       code: org.code,
-      tickets: [{ ticketTypeId, quantity: attendees.length, attendees }],
+      tickets: [{ ticketTypeId, dates: null, quantity: attendees.length, attendees }],
     },
     { context: org.owner },
   )
@@ -264,7 +283,10 @@ export async function orderForOthers(org: PublishedOrg) {
   ]
   await call(
     event.register,
-    { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }] },
+    {
+      code: org.code,
+      tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }],
+    },
     { context: buyer },
   )
   const services = createTestAuth()
@@ -372,7 +394,7 @@ export async function buy(
   buyer: ORPCContext,
   org: { code: string; paidTicketTypeId: string; payments: InMemoryPayments },
   {
-    tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }],
+    tickets = [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 }],
     ...buying
   }: BuyingInput & RepeatInput & { tickets?: OrderTickets } = {},
 ) {
@@ -429,4 +451,19 @@ export async function closeDetails(
 export function inThreeDays() {
   const startsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
   return { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) }
+}
+
+/** A Published Event from 20 to 22 May 2099 in UTC, with a free day ticket for `dates`. */
+export async function orgWithDayTicket(dates: string[]) {
+  const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
+  return { ...org, dayTicket: await addFreeTicketType(org, null, { name: 'Day ticket', dates }) }
+}
+
+/** Moves the Event so that it lasts three days and today is Day `day`: 0 is the day before it. */
+export function moveToDay(org: { owner: ORPCContext; id: string }, day: number) {
+  const startsAt = Date.now() - (day - 1) * 86_400_000
+  return moveEvent(org.owner, org.id, {
+    startsAt: new Date(startsAt),
+    endsAt: new Date(startsAt + 2 * 86_400_000 + 3_600_000),
+  })
 }

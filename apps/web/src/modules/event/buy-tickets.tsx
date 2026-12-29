@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { type Currency, maxTicketsPerOrder } from '@venuta/core/rules'
+import { maxTicketsPerOrder } from '@venuta/core/rules'
 import { ArrowLeft, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -17,6 +17,7 @@ import {
 } from '#/modules/event/promo-code-box'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketAttendees } from '#/modules/event/ticket-attendees'
+import { dayList } from '#/modules/event/ticket-date'
 import {
   type EventStack,
   hasHistory,
@@ -373,8 +374,7 @@ function TicketTypeList({
             <TicketTypeRow
               key={ticketType.id}
               ticketType={ticketType}
-              currency={event.currency}
-              timeZone={event.timeZone}
+              event={event}
               group={group}
               chosen={ticketType === stack.chosen}
               inOrder={!!quantity}
@@ -401,8 +401,7 @@ function TicketTypeList({
 /** A Ticket Type in the list, its look beside its name. Pressing it anywhere brings its ticket to the front. */
 function TicketTypeRow({
   ticketType,
-  currency,
-  timeZone,
+  event: { currency, startsAt, endsAt, timeZone },
   group,
   chosen,
   inOrder,
@@ -410,15 +409,15 @@ function TicketTypeRow({
   children,
 }: {
   ticketType: PublishedEventPage['event']['ticketTypes'][number]
-  currency: Currency
-  timeZone: string
+  event: PublishedEventPage['event']
   group: string
   chosen: boolean
   inOrder: boolean
   onChoose: () => void
   children: ReactNode
 }) {
-  const { name, description, look, sales } = ticketType
+  const { name, description, look, sales, days } = ticketType
+  const dates = dayList(days, { startsAt, endsAt, timeZone })
   const notOnSale = salesText(sales, timeZone)
   return (
     <li
@@ -440,6 +439,7 @@ function TicketTypeRow({
           />
           {name}
         </label>
+        {dates ? <p>{dates}</p> : null}
         {description ? (
           <p className="whitespace-pre-line text-muted-foreground">{description}</p>
         ) : null}

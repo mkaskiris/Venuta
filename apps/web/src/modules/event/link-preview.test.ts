@@ -14,8 +14,8 @@ const productNight: SharedEvent = {
   bannerKey: null,
   org: { name: 'Northwind Events' },
   ticketTypes: [
-    { name: 'General', look: 'aurora' },
-    { name: 'VIP', look: 'gold' },
+    { name: 'General', look: 'aurora', days: null },
+    { name: 'VIP', look: 'gold', days: null },
   ],
 }
 
@@ -33,10 +33,23 @@ describe("the address of an Event's picture", () => {
     ['banner', { bannerKey: 'org/banner/1' }],
     ['status', { status: 'cancelled' }],
     ['Org’s name', { org: { name: 'Southwind Events' } }],
-    ['first Ticket Type’s look', { ticketTypes: [{ name: 'General', look: 'gold' }] }],
-    ['first Ticket Type’s name', { ticketTypes: [{ name: 'Standard', look: 'aurora' }] }],
+    ['first Ticket Type’s look', { ticketTypes: [{ name: 'General', look: 'gold', days: null }] }],
+    [
+      'first Ticket Type’s name',
+      { ticketTypes: [{ name: 'Standard', look: 'aurora', days: null }] },
+    ],
   ])('changes with the %s', (_, change) => {
     expect(pictureUrlOf({ ...productNight, ...change })).not.toBe(pictureUrlOf(productNight))
+  })
+
+  it('changes with the first Ticket Type’s days', () => {
+    const forDay = (day: number): SharedEvent => ({
+      ...productNight,
+      endsAt: new Date('2027-05-08T20:00Z'),
+      ticketTypes: [{ name: 'General', look: 'aurora', days: [day] }],
+    })
+
+    expect(pictureUrlOf(forDay(2))).not.toBe(pictureUrlOf(forDay(1)))
   })
 
   it('stays the same when only something the picture leaves out changes', () => {

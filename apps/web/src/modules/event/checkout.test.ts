@@ -77,8 +77,8 @@ async function disconnectStripe(org: PaidOrg) {
 
 function mixedTickets(org: PaidOrg) {
   return [
-    { ticketTypeId: org.ticketTypeId, quantity: 1 },
-    { ticketTypeId: org.paidTicketTypeId, quantity: 2 },
+    { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 },
+    { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 2 },
   ]
 }
 
@@ -329,7 +329,7 @@ describe('choosing a paid Ticket Type', () => {
     await register(ada, org.code, org.ticketTypeId)
     const buyMore = (forMe: boolean, quantity = 1) =>
       buy(ada, org, {
-        tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity }],
+        tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity }],
         repeat: true,
         forMe,
       })
@@ -375,7 +375,7 @@ describe('choosing a paid Ticket Type', () => {
   it('refuses a holder another Order until their unfinished payment is over', async () => {
     const { org, ada, buyMore } = await holderBuyingMore()
     const { checkoutId } = await buyMore(true)
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
     const free = () =>
       call(event.register, { code: org.code, tickets, repeat: true }, { context: ada })
 
@@ -423,7 +423,7 @@ describe('choosing a paid Ticket Type', () => {
     const grace = await signedInPerson('Grace')
     const attendees = [{ name: 'Grace', email: await emailOf(grace) }]
     await buy(await signedInPerson('Buyer'), org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees }],
     })
     // Opening the page claims the pending ticket.
     expect((await viewOf(grace, org.code)).viewer).toMatchObject({
@@ -845,7 +845,7 @@ describe('the payments on My tickets', () => {
     const [buyer, guest] = [await signedInPerson('Buyer'), await signedInPerson('Guest')]
     const orderFor = async (ticketTypeId: string, email: string, repeat = false) => {
       const attendees = [{ name: 'Guest', email }]
-      const tickets = [{ ticketTypeId, quantity: 1, attendees }]
+      const tickets = [{ ticketTypeId, dates: null, quantity: 1, attendees }]
       const bought = await buy(buyer, org, { tickets, repeat })
       await deliverStripeWebhook(checkoutCompleted(org.accountId, bought.checkoutId), org.mailer)
       return bought
@@ -857,7 +857,12 @@ describe('the payments on My tickets', () => {
       payments: org.payments,
     })
     const paid = await orderFor(org.paidTicketTypeId, newSignUp('Lin').email, true)
-    const free = { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [newSignUp('Free')] }
+    const free = {
+      ticketTypeId: org.ticketTypeId,
+      dates: null,
+      quantity: 1,
+      attendees: [newSignUp('Free')],
+    }
     await call(
       event.register,
       { code: org.code, tickets: [free], repeat: true },
@@ -1129,7 +1134,7 @@ describe('the invoice of a paid Registration', () => {
     const attendees = [{ name: 'Grace', email: input.email }]
     const checkout = await buy(buyer, org, {
       needsInvoice: true,
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees }],
     })
     const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, input)
     const guest = testContext(services, headers)
@@ -1176,7 +1181,14 @@ describe('the invoice of a paid Registration', () => {
     const second = await buy(buyer, org, {
       repeat: true,
       needsInvoice: true,
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [newSignUp('Lin')] }],
+      tickets: [
+        {
+          ticketTypeId: org.paidTicketTypeId,
+          dates: null,
+          quantity: 1,
+          attendees: [newSignUp('Lin')],
+        },
+      ],
     })
     const returning = () =>
       call(event.getTickets, { code: org.code, orderId: second.orderId }, { context: buyer })
@@ -1408,7 +1420,9 @@ describe('the Stripe webhook', () => {
     const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
     if (attending) attendees.push({ name: 'Ada', email })
     const checkout = await buy(buyer, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }],
+      tickets: [
+        { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: attendees.length, attendees },
+      ],
     })
     expect(mailer.sent).toEqual([])
     const delivery = checkoutCompleted(org.accountId, checkout.checkoutId)
@@ -1591,7 +1605,9 @@ describe('starting a paid Checkout again', () => {
     const email = await emailOf(buyer)
     const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
     if (attending) attendees.push({ name: 'Ada', email })
-    const tickets = [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }]
+    const tickets = [
+      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: attendees.length, attendees },
+    ]
     await buy(buyer, org, { tickets })
     expect((await viewOf(buyer, org.code)).viewer?.paymentPending).toBe(true)
     await call(
@@ -1617,7 +1633,7 @@ describe('starting a paid Checkout again', () => {
     const buyer = { ...(await signedInPerson('Ada')), payments: org.payments }
     const attendees = [{ name: 'Grace', email: guestEmail('grace') }]
     await buy(buyer, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees }],
     })
     await orderNamedTickets(org, [{ name: 'Ada', email: await emailOf(buyer) }])
     await call(event.getTickets, { code: org.code }, { context: buyer })
@@ -1764,7 +1780,10 @@ describe('starting a paid Checkout again', () => {
     await expect(
       call(
         event.register,
-        { code: org.code, tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1 }] },
+        {
+          code: org.code,
+          tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 }],
+        },
         { context: buyer },
       ),
     ).rejects.toThrow()

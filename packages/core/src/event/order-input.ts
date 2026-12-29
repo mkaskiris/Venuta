@@ -17,6 +17,8 @@ export const orderTickets = z
         /** Each ticket's answers, in the order of `attendees`; a ticket left out has none. */
         answers: z.array(ticketAnswers).optional(),
         ticketTypeId: z.string(),
+        /** The dates the Buyer saw it admit on, null for the whole Event. The Order is refused if it lost one. */
+        dates: z.array(z.iso.date()).nullable(),
         quantity: z.int().positive().max(maxTicketsPerOrder),
       })
       .refine(({ answers = [], quantity }) => answers.length <= quantity),
@@ -42,7 +44,9 @@ export type AttendeeIssue = {
 }
 
 /** Ticket numbers follow the checkout form across Ticket Types. */
-export function attendeeIssue(tickets: OrderTickets): AttendeeIssue | undefined {
+export function attendeeIssue(
+  tickets: Pick<OrderTickets[number], 'quantity' | 'attendees'>[],
+): AttendeeIssue | undefined {
   let ticket = 0
   for (const { quantity, attendees = [] } of tickets) {
     if (attendees.length !== quantity)

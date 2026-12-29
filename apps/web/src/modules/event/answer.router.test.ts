@@ -127,12 +127,14 @@ describe.each([
       order(buyer, org.code, [
         {
           ticketTypeId: org.ticketTypeId,
+          dates: null,
           quantity: 1,
           answers: [first],
           ...(namedTickets ? { attendees: [own] } : {}),
         },
         {
           ticketTypeId: vip.id,
+          dates: null,
           quantity: 1,
           answers: [second],
           ...(namedTickets ? { attendees: [guest] } : {}),
@@ -218,7 +220,9 @@ describe('an answer that is refused', () => {
     const buyer = await signedInPerson('Ada')
 
     await expect(
-      order(buyer, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 1, answers: [answers] }]),
+      order(buyer, org.code, [
+        { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, answers: [answers] },
+      ]),
     ).rejects.toMatchObject({ code, defined: code !== 'BAD_REQUEST' })
     expect(await answersOf(org)).toEqual([])
   })
@@ -238,7 +242,9 @@ describe('an answer that is refused', () => {
     const answers = [[{ questionId: id, text: 'Step-free' }]]
 
     await expect(
-      order(org.owner, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 1, answers }]),
+      order(org.owner, org.code, [
+        { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, answers },
+      ]),
     ).rejects.toMatchObject({ code: 'ANSWERS_OUTDATED' })
   })
 
@@ -248,7 +254,9 @@ describe('an answer that is refused', () => {
     const answers = [required('Acme'), required('Globex')]
 
     await expect(
-      order(org.owner, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 1, answers }]),
+      order(org.owner, org.code, [
+        { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, answers },
+      ]),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
 })
@@ -324,7 +332,12 @@ describe('an Order from an outdated form', () => {
 
     await expect(
       order(org.owner, org.code, [
-        { ticketTypeId: org.ticketTypeId, quantity: 1, answers: [questions.required('Acme')] },
+        {
+          ticketTypeId: org.ticketTypeId,
+          dates: null,
+          quantity: 1,
+          answers: [questions.required('Acme')],
+        },
       ]),
     ).rejects.toMatchObject({ code, defined: true })
     expect(await answersOf(org)).toEqual([])
@@ -341,12 +354,14 @@ describe('a paid Order', () => {
     const tickets = [
       {
         ticketTypeId: org.ticketTypeId,
+        dates: null,
         quantity: 1,
         attendees: [lin],
         answers: [required('Initech')],
       },
       {
         ticketTypeId: org.paidTicketTypeId,
+        dates: null,
         quantity: 2,
         attendees: [guest, own],
         answers: [required('Globex'), all('Acme')],
@@ -405,7 +420,7 @@ it("leaves the Buyer's Profile as it was when they answer another company", asyn
   const saved = await call(profile.update, { company: 'Acme' }, { context: ada })
 
   await order(ada, org.code, [
-    { ticketTypeId: org.ticketTypeId, quantity: 1, answers: [required('Globex')] },
+    { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, answers: [required('Globex')] },
   ])
 
   expect(await answersOf(org)).toEqual([['Design', 'Globex']])
@@ -419,7 +434,7 @@ describe('what the public page shows of the questions', () => {
     const ada = await signedInPerson('Ada')
     const mailer = new InMemoryMailer()
     await order({ ...ada, mailer }, org.code, [
-      { ticketTypeId: org.ticketTypeId, quantity: 1, answers: [all('Umbrella')] },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, answers: [all('Umbrella')] },
     ])
 
     const page = await call(event.getPublished, { code: org.code }, { context: ada })
@@ -523,7 +538,9 @@ describe("a ticket's details, for the organizers", () => {
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
     const answers = [questions.all('Umbrella'), questions.required('Globex')]
-    await order(buyer, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 2, answers }])
+    await order(buyer, org.code, [
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, answers },
+    ])
     mailer.clear()
     const tickets = await ticketsOf(org)
     const own = tickets.find(({ name }) => name === 'Ada')
@@ -730,7 +747,9 @@ it('stores neither the ticket nor its answers when storing them fails, and logs 
   const answers = [[{ questionId: id, text: 'Wheelchair\u0000' }]]
 
   await expect(
-    order(org.owner, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 1, answers }]),
+    order(org.owner, org.code, [
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, answers },
+    ]),
   ).rejects.toThrow()
 
   expect(await answersOf(org)).toEqual([])
@@ -754,6 +773,7 @@ describe('answering after registering', () => {
     await order(buyer, org.code, [
       {
         ticketTypeId: org.ticketTypeId,
+        dates: null,
         quantity: 3,
         attendees: [
           { name: 'Ada', email: await emailOf(buyer) },
@@ -839,7 +859,9 @@ describe('answering after registering', () => {
     const questions = await ask(org)
     const buyer = await signedInPerson('Ada')
     const answers = [questions.required('Acme'), questions.required('Globex')]
-    await order(buyer, org.code, [{ ticketTypeId: org.ticketTypeId, quantity: 2, answers }])
+    await order(buyer, org.code, [
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, answers },
+    ])
     const unnamed = await ticketNamed(buyer, org, null)
 
     await save(buyer, org, unnamed, questions.all('Umbrella'))
@@ -990,7 +1012,7 @@ describe('answering after registering', () => {
     const zoe = { name: 'Zoe', email: guestEmail('zoe') }
     const answers = [questions.required('Hooli')]
     await order(late, org.code, [
-      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [zoe], answers },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees: [zoe], answers },
     ])
 
     await save(buyer, org, lin, questions.all('Umbrella'), {
@@ -1080,6 +1102,7 @@ describe("the questions in a guest's ticket email", () => {
     await order(buyer, org.code, [
       {
         ticketTypeId: org.ticketTypeId,
+        dates: null,
         quantity: 2,
         attendees: [own, grace],
         answers: [questions.required('Initech'), answers(questions)],
@@ -1171,7 +1194,7 @@ describe("the questions in a guest's ticket email", () => {
     const buyer = { ...(await signedInPerson('Ada')), mailer }
 
     await order(buyer, org.code, [
-      { ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [grace] },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees: [grace] },
     ])
 
     expect(bodiesTo(mailer, grace.email).text).not.toContain(line)
@@ -1205,7 +1228,9 @@ describe("the questions in a guest's ticket email", () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = await signedInPerson('Ada')
     const { checkoutId } = await buy(buyer, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees: [grace] }],
+      tickets: [
+        { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees: [grace] },
+      ],
     })
     await addPresetQuestion(org.owner, org, 'dietary')
     const mailer = new InMemoryMailer()

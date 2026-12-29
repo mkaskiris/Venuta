@@ -54,6 +54,7 @@ import {
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
 import { eventSlug } from './short-code.ts'
+import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
 import { vatAmountCents } from './vat.ts'
@@ -197,6 +198,18 @@ type Registered =
   | SalesIssue
   | { ok: false; reason: 'SOLD_OUT'; ticketType: string; remaining: number }
 
+type NewTicket = OrderTickets[number] & { registrationIds?: never }
+
+/**
+ * A held Order's tickets of one Ticket Type. `registrationIds` are those it replaces, in the order
+ * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day.
+ */
+type HeldTicket = Omit<OrderTickets[number], 'dates'> & {
+  dates?: never
+  registrationIds: string[]
+  promoCodeId: string | null
+}
+
 /**
  * `registerForEvent`, first releasing the Person's held Order `releasing` under the same lock. Its
  * tickets keep their answers, unchecked: the Buyer can't answer a question added since here.
@@ -205,8 +218,7 @@ async function register(
   db: Db,
   payments: Payments,
   shortCode: string,
-  /** `registrationIds` are the held tickets it replaces, in the order of `attendees`. */
-  tickets: (OrderTickets[number] & { registrationIds?: string[]; promoCodeId?: string | null })[],
+  tickets: (NewTicket | HeldTicket)[],
   buyer: Buyer & NewOrder,
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
@@ -250,6 +262,11 @@ async function register(
     // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
     const notOnSale = releasing ? undefined : salesIssue(types, event, now)
     if (notOnSale) return notOnSale
+    const changed = tickets.some(({ ticketTypeId, dates: seen }) => {
+      const type = types.find(({ id }) => id === ticketTypeId)
+      return seen !== undefined && type && !keepsAdmission(seen, datesOf(type.days, event))
+    })
+    if (changed) return fail('EVENT_CONFLICT')
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
     // Ascending, which is how an Order's tickets are listed and numbered.
     const ids = Array.from({ length: total }, () => crypto.randomUUID()).sort()
@@ -390,6 +407,7 @@ export type OrderTicket = {
   ticketTypeId: string
   ticketType: string
   look: TicketLook
+  days: number[] | null
   own: boolean
   attendeeName: string | null
   attendeeEmail: string | null
@@ -577,7 +595,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   if (!person || (!inviting && person.email.toLowerCase() !== change.email)) return
   const seat = await registrations.changedTicketForEmail(db, change)
   if (!seat) return
-  const { ticketType, look, attendeeName } = seat
+  const { ticketType, look, days, attendeeName } = seat
   const event = toEvent(seat.event)
   const now = new Date()
   const inPerson = event.location.kind === 'in_person'
@@ -595,6 +613,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       attendeeName,
       ticketType,
       look,
+      days,
       own: !inviting,
       token: admits ? change.checkInToken : null,
       claimed: !inviting,
@@ -735,9 +754,15 @@ export type CancelledRegistration = {
 /** A seat's Check-in: when it was admitted, its `version`, and whether that was earlier. */
 type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 
+/** `dates` (`YYYY-MM-DD`) are those the ticket is for. */
+type NotForToday = { ok: false; reason: 'TICKET_NOT_FOR_TODAY'; dates: string[] }
+
+const datesOf = (days: number[] | null, event: events.LockedEvent) =>
+  days && admittedDates(days, event)
+
 /**
  * Admits `seat` at the locked Event at the server's time, unless the Event or seat refuses it;
- * a seat admitted already answers with that earlier time. Manual and scanned Check-ins both
+ * a seat admitted already answers with that earlier time, on any day. Manual and scanned Check-ins both
  * admit here, under the Event lock, so a seat is marked once. `stale` refuses a seat not
  * admitted yet, when it was selected at an outdated version.
  */
@@ -746,7 +771,7 @@ async function admit<R extends BusinessErrorCode = never>(
   event: events.LockedEvent,
   seat: registrations.CheckInRow,
   stale?: R,
-): Promise<Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R>> {
+): Promise<Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R> | NotForToday> {
   // Read once the lock is held, so a Check-in that waited on another isn't dated before it.
   const now = new Date()
   const inPerson = event.onlineUrl === null
@@ -755,6 +780,10 @@ async function admit<R extends BusinessErrorCode = never>(
   if (seat.checkedInAt)
     return ok({ checkedInAt: seat.checkedInAt, version: seat.version, alreadyCheckedIn: true })
   if (stale) return fail(stale)
+  const dates = datesOf(seat.days, event)
+  if (dates && !coversNow(seat.days, event, now)) {
+    return { ok: false, reason: 'TICKET_NOT_FOR_TODAY', dates }
+  }
   const saved = await registrations.setCheckedIn(tx, event, seat, now)
   return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
 }
@@ -772,6 +801,7 @@ export function checkInAttendee(
   version: number,
 ): Promise<
   | Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'>
+  | NotForToday
   | undefined
 > {
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
@@ -788,7 +818,7 @@ const checkInToken = z.uuid()
  * Checks in the seat whose QR code, as scanned, is `token` at the Org's Event with `shortCode`,
  * as `checkInAttendee` does. The code is resolved under the Event lock, so one replaced by a
  * new holder or a claim no longer admits. Names the seat for the door: its Attendee, or its
- * Buyer while it is unnamed, and its Ticket Type. A code that isn't one of the Event's current
+ * Buyer while it is unnamed, its Ticket Type and its dates. A code that isn't one of the Event's current
  * ones is refused alike, whoever's it is. Undefined when the Org has no such Event. Any Member may.
  */
 export async function checkInByCode(
@@ -801,6 +831,7 @@ export async function checkInByCode(
       CheckIn & ScannedSeat,
       'TICKET_CODE_UNKNOWN' | 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE'
     >
+  | NotForToday
   | undefined
 > {
   const parsed = checkInToken.safeParse(token)
@@ -809,7 +840,7 @@ export async function checkInByCode(
     const seat = await registrations.findCheckInByToken(tx, event, parsed.data)
     if (!seat) return fail('TICKET_CODE_UNKNOWN')
     const checkIn = await admit(tx, event, seat)
-    return checkIn.ok ? ok({ ...checkIn.value, seat }) : checkIn
+    return checkIn.ok ? ok({ ...checkIn.value, seat, dates: datesOf(seat.days, event) }) : checkIn
   })
   if (!admitted?.ok) return admitted
   const { seat, ...checkIn } = admitted.value
@@ -832,6 +863,7 @@ type ScannedSeat = {
   name: string | null
   buyer?: { name: string; email: string }
   ticketType: string
+  dates: string[] | null
 }
 
 /**

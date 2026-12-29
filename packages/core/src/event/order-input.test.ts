@@ -15,7 +15,7 @@ describe('the quantity picker for a Ticket Type', () => {
 describe('Attendees on a named Order', () => {
   const ada = { name: 'Ada', email: 'ada@example.com' }
   const bob = { name: 'Bob', email: 'bob@example.com' }
-  const first = { ticketTypeId: 'general', quantity: 1, attendees: [ada] }
+  const first = { ticketTypeId: 'general', dates: null, quantity: 1, attendees: [ada] }
 
   it.each([
     ['a missing name', { email: ada.email }],
@@ -31,7 +31,10 @@ describe('Attendees on a named Order', () => {
     ['one missing', [bob], 'ATTENDEE_REQUIRED', 3],
     ['one extra', [bob, ada, bob], 'ATTENDEE_REQUIRED', 4],
   ] as const)('points to the ticket with %s', (_, attendees, reason, ticket) => {
-    const tickets = orderTickets.parse([first, { ticketTypeId: 'vip', quantity: 2, attendees }])
+    const tickets = orderTickets.parse([
+      first,
+      { ticketTypeId: 'vip', dates: null, quantity: 2, attendees },
+    ])
     expect(attendeeIssue(tickets)).toEqual({ ok: false, reason, ticket })
   })
 
@@ -40,6 +43,7 @@ describe('Attendees on a named Order', () => {
       first,
       {
         ticketTypeId: 'vip',
+        dates: null,
         quantity: 1,
         attendees: [{ name: ' Bob ', email: 'BOB@example.com ' }],
       },

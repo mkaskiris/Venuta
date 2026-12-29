@@ -80,7 +80,14 @@ async function askedEvent() {
   await registered('Linus')
   await cancelOwnTicket(await registered('Alan', { answers: [picked('Halal')] }), org.code)
   await buy(await signedInPerson('Kay'), org, {
-    tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, answers: [[picked('Halal')]] }],
+    tickets: [
+      {
+        ticketTypeId: org.paidTicketTypeId,
+        dates: null,
+        quantity: 1,
+        answers: [[picked('Halal')]],
+      },
+    ],
   })
   return { org, diet, access, track }
 }

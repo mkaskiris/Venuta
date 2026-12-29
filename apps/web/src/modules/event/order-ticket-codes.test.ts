@@ -87,8 +87,8 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const buyer = await signedInPerson('Ada')
     const { checkoutId } = await buy(buyer, org, {
       tickets: [
-        { ticketTypeId: org.ticketTypeId, quantity: 6 },
-        { ticketTypeId: org.paidTicketTypeId, quantity: 4 },
+        { ticketTypeId: org.ticketTypeId, dates: null, quantity: 6 },
+        { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 4 },
       ],
     })
     // No procedure makes an Order with both named and unnamed tickets.
@@ -175,7 +175,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     }
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const line = { ticketTypeId: org.ticketTypeId, quantity: 2 }
+    const line = { ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }
     if (!named) await register(buyer, org.code)
     mailer.clear()
 
@@ -199,9 +199,9 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, quantity: 1 },
-      { ticketTypeId: (await addFreeTicketType(org)).id, quantity: 1 },
-      { ticketTypeId: (await addFreeTicketType(org)).id, quantity: 2 },
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 },
+      { ticketTypeId: (await addFreeTicketType(org)).id, dates: null, quantity: 1 },
+      { ticketTypeId: (await addFreeTicketType(org)).id, dates: null, quantity: 2 },
     ]
 
     await call(event.register, { code: org.code, tickets }, { context: buyer })
@@ -226,6 +226,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
       tickets: [
         {
           ticketTypeId: org.paidTicketTypeId,
+          dates: null,
           quantity: 2,
           attendees: [{ name: 'Ada', email }, ...attendees.slice(0, 1)],
         },
@@ -250,7 +251,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const org = await orgWithPublishedEvent(online)
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
 
     await call(event.register, { code: org.code, tickets }, { context: buyer })
 
@@ -269,7 +270,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const org = await orgWithPublishedEvent()
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     mailer.clear()
 
@@ -297,7 +298,7 @@ describe('ticket codes in Order emails', () => {
       { name: 'Grace', email: guestEmail('grace') },
       { name: 'Lin', email: guestEmail('lin') },
     ]
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 3, attendees }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }]
 
     await call(event.register, { code: org.code, tickets }, { context: buyer })
 
@@ -318,7 +319,11 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPublishedEvent()
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const line = (ticketTypeId: string, quantity: number) => ({ ticketTypeId, quantity })
+    const line = (ticketTypeId: string, quantity: number) => ({
+      ticketTypeId,
+      dates: null,
+      quantity,
+    })
     const vip = await addFreeTicketType(org)
 
     await call(
@@ -342,7 +347,7 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPublishedEvent()
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
     // Neither another Buyer's Order nor one for another Event counts.
     await register(await signedInPerson('Lin'), org.code)
     await register(buyer, (await orgWithPublishedEvent()).code)
@@ -368,7 +373,7 @@ describe('ticket codes in Order emails', () => {
   it('numbers no ticket of an Order of one, only the Order when there are several', async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     expect(await numbersOf(buyer, org.code)).toEqual([[null, null]])
 
@@ -384,7 +389,7 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPublishedEvent()
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 4 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 4 }]
     await call(event.register, { code: org.code, tickets }, { context: buyer })
     const before = (await call(event.getTickets, { code: org.code }, { context: buyer })).tickets
     const [, second, third] = before
@@ -421,8 +426,8 @@ describe('ticket codes in Order emails', () => {
     const buyer = await signedInPerson('Ada')
     const { checkoutId } = await buy(buyer, org, {
       tickets: [
-        { ticketTypeId: org.paidTicketTypeId, quantity: 4 },
-        { ticketTypeId: org.ticketTypeId, quantity: 4 },
+        { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 4 },
+        { ticketTypeId: org.ticketTypeId, dates: null, quantity: 4 },
       ],
     })
     const mailer = new InMemoryMailer()
@@ -477,7 +482,9 @@ describe('ticket codes in Order emails', () => {
     ]
     if (attending) attendees.push({ name: 'Ada', email: await emailOf(buyer) })
     const checkout = await buy({ ...buyer, mailer }, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: attendees.length, attendees }],
+      tickets: [
+        { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: attendees.length, attendees },
+      ],
     })
     expect(mailer.sent).toHaveLength(0)
     // Grace claims her ticket while it is still pending, which gives it a new code.
@@ -508,7 +515,7 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPaidTicketType()
     const buyer = await signedInPerson('Ada')
     const { checkoutId } = await buy(buyer, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 2 }],
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 2 }],
     })
     const db = buyer.getDb()
     const registered = await completeCheckout(db, {
@@ -535,7 +542,7 @@ describe('ticket codes in Order emails', () => {
     const grace = newSignUp('Grace')
     const attendees = [{ name: grace.name, email: grace.email }]
     const checkout = await buy(buyer, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 1, attendees }],
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees }],
     })
     const services = createTestAuth()
     await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
@@ -561,7 +568,9 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPublishedEvent({ namedTickets: true })
     const buyer = await signedInPerson('Ada')
     const buyerEmail = await emailOf(buyer)
-    const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees: [original] }]
+    const tickets = [
+      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees: [original] },
+    ]
     const mailer = new (class extends InMemoryMailer {
       override async send(message: EmailMessage) {
         await super.send(message)
@@ -631,7 +640,10 @@ describe('ticket codes in Order emails', () => {
       ]
       await call(
         event.register,
-        { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 2, attendees }] },
+        {
+          code: org.code,
+          tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, attendees }],
+        },
         { context: buyer },
       )
       return 2
@@ -641,7 +653,7 @@ describe('ticket codes in Order emails', () => {
         location: { kind: 'online', url: 'https://meet.example.com/summit' },
       })
       const buyer = { ...(await signedInPerson('Ada')), mailer }
-      const tickets = [{ ticketTypeId: org.ticketTypeId, quantity: 2 }]
+      const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
       await call(event.register, { code: org.code, tickets }, { context: buyer })
       return 1
     },
@@ -673,7 +685,7 @@ describe('ticket codes in Order emails', () => {
       { name: 'Grace', email: guestEmail('grace') },
     ]
     const checkout = await buy(buyer, org, {
-      tickets: [{ ticketTypeId: org.paidTicketTypeId, quantity: 2, attendees }],
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 2, attendees }],
     })
     const mailer = new (class extends InMemoryMailer {
       override async send(message: EmailMessage) {
@@ -708,7 +720,10 @@ describe('ticket codes in Order emails', () => {
 
     await call(
       event.register,
-      { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, quantity: 1, attendees }] },
+      {
+        code: org.code,
+        tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees }],
+      },
       { context: buyer },
     )
 
