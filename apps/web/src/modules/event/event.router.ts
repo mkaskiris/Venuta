@@ -93,7 +93,7 @@ import {
   sendOrderEmails,
 } from '#/modules/event/send-after-commit'
 import { promoCodeStarts } from '#/modules/event/shown-promo-code'
-import { salesStart } from '#/modules/event/ticket-sales'
+import { salesNotStartedText } from '#/modules/event/ticket-sales'
 import { ticketTypeFormInput } from '#/modules/event/ticket-type-input'
 import { withPhotoUrl } from '#/modules/identity/photo-url'
 import { logoUrl } from '#/modules/organization/logo-url'
@@ -1253,7 +1253,7 @@ async function answerRegistration(
     throw errors.SOLD_OUT({ message: m.registration_places_left(result) })
   }
   if (!result.ok && result.reason === 'TICKET_SALES_NOT_STARTED') {
-    throw errors.TICKET_SALES_NOT_STARTED({ message: salesStart(result, result.timeZone) })
+    throw errors.TICKET_SALES_NOT_STARTED({ message: salesNotStartedText(result) })
   }
   if (!result.ok && result.reason === 'TICKET_SALES_ENDED') {
     throw errors.TICKET_SALES_ENDED({ message: m.registration_sales_ended_for(result) })

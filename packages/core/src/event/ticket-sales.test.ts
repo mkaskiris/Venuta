@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventSales, saleState, type TicketSales } from './ticket-sales.ts'
+import { eventSales, saleState, type TicketSales, ticketSales } from './ticket-sales.ts'
 
 const now = new Date('2027-03-05T08:00:00Z')
 const before = new Date(now.getTime() - 1)
@@ -49,32 +49,29 @@ describe('saleState', () => {
   })
 })
 
-describe('eventSales', () => {
-  const offer = (sales: TicketSales, hasRoom = true) => ({ sales, hasRoom })
-  const onSale = offer({ state: 'on_sale' })
-  const soldOut = offer({ state: 'sold_out' }, false)
-  const ended = offer({ state: 'ended' })
-  const opens = (startsAt: Date, hasRoom = true) => offer({ state: 'scheduled', startsAt }, hasRoom)
+describe('ticketSales', () => {
+  const always = { salesStartAt: null, salesEndAt: null }
 
   it.each([
-    ['on sale while any is', [ended, opens(before), soldOut, onSale], { state: 'on_sale' }],
-    [
-      'opening with the first to open',
-      [soldOut, opens(later), opens(after)],
-      { state: 'scheduled', startsAt: after },
-    ],
-    [
-      'opening with the first that has places',
-      [opens(after, false), opens(later)],
-      { state: 'scheduled', startsAt: later },
-    ],
-    ['sold out when only an ended one is left beside it', [ended, soldOut], { state: 'sold_out' }],
-    [
-      'sold out when none left to open has places',
-      [ended, opens(after, false)],
-      { state: 'sold_out' },
-    ],
-    ['ended when all are', [ended, ended], { state: 'ended' }],
+    ['sold out while on sale', {}, { state: 'sold_out' }],
+    ['sold out before the start', { salesStartAt: after }, { state: 'sold_out' }],
+    ['ended after the end', { salesEndAt: now }, { state: 'ended' }],
+  ])('without places left is %s', (_, period, expected) => {
+    expect(ticketSales({ ...always, ...period }, { endsAt: later }, false, now)).toEqual(expected)
+  })
+})
+
+describe('eventSales', () => {
+  const onSale: TicketSales = { state: 'on_sale' }
+  const soldOut: TicketSales = { state: 'sold_out' }
+  const ended: TicketSales = { state: 'ended' }
+  const opens = (startsAt: Date): TicketSales => ({ state: 'scheduled', startsAt })
+
+  it.each([
+    ['on sale while any is', [ended, opens(before), soldOut, onSale], onSale],
+    ['opening with the first to open', [soldOut, opens(later), opens(after)], opens(after)],
+    ['sold out when only an ended one is left beside it', [ended, soldOut], soldOut],
+    ['ended when all are', [ended, ended], ended],
   ])('is %s', (_, types, expected) => {
     expect(eventSales(types)).toEqual(expected)
   })

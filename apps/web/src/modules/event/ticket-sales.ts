@@ -29,9 +29,14 @@ export function salesStamp(sales: TicketSales, timeZone: string) {
     : salesText(sales, timeZone)
 }
 
-export function salesStart(
-  { ticketType, startsAt }: { ticketType: string; startsAt: Date },
-  timeZone: string,
-) {
+export function salesNotStartedText({
+  ticketType,
+  startsAt,
+  timeZone,
+}: {
+  ticketType: string
+  startsAt: Date
+  timeZone: string
+}) {
   return m.registration_sales_not_started({ ticketType, ...startOf(startsAt, timeZone) })
 }

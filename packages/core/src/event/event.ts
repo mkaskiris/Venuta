@@ -30,7 +30,7 @@ import { canTakePayments } from './payment-account.ts'
 import { discountedPrice } from './promo-code-rules.ts'
 import { findShownPromoCode, offersPromoCode } from './promo-code-sale.ts'
 import { eventSlug, newShortCode } from './short-code.ts'
-import { eventSales, saleState, type TicketSales } from './ticket-sales.ts'
+import { eventSales, ticketSales } from './ticket-sales.ts'
 import { newEventTicketType } from './ticket-type-input.ts'
 
 /** Tries before giving up on a free short code; a collision is already rare. */
@@ -445,11 +445,8 @@ async function toPublicPage(
   const now = new Date()
   const offered = ticketTypes.map(({ salesStartAt, salesEndAt, ...ticket }) => {
     const limit = quantityLimit(ticket)
-    const hasRoom = limit > 0
-    const period = saleState({ salesStartAt, salesEndAt }, row, now)
-    const sales: TicketSales =
-      period.state === 'on_sale' && !hasRoom ? { state: 'sold_out' } : period
-    return { ticket, limit, hasRoom, sales }
+    const sales = ticketSales({ salesStartAt, salesEndAt }, row, limit > 0, now)
+    return { ticket, limit, sales }
   })
   // The schema's CHECK guarantees a venue or a join link; no venue means online.
   const location =
@@ -470,7 +467,7 @@ async function toPublicPage(
     /** Null when the page has none. */
     promoCode: promo?.shown ?? null,
     offersPromoCode: promo?.offersPromoCode ?? false,
-    sales: eventSales(offered),
+    sales: eventSales(offered.map(({ sales }) => sales)),
     ticketTypes: offered.map(
       ({ ticket: { capacity, registeredCount, ...ticket }, limit, sales }) => {
         const discount = promo?.sale?.covers(ticket.id) ? promo.sale.discount : null
