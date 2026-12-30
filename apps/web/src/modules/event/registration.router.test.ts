@@ -2274,6 +2274,7 @@ describe('event.getPublished for an attendee', () => {
         look: 'aurora',
         days: null,
         sessions: [],
+        changesSessions: false,
         priceCents: 0,
         orderId: null,
         number: null,
