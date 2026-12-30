@@ -7,6 +7,8 @@ import {
   type PerformerKind,
   type QuestionInput,
   type QuestionPreset,
+  type SeenSession,
+  type SessionInput,
   type TicketAnswer,
   type TicketLook,
 } from '@venuta/core/rules'
@@ -311,7 +313,7 @@ export async function register(
       startsAt: string
       endsAt: string
       timeZone: string
-      ticketTypes: (TicketType & { admits: Admission })[]
+      ticketTypes: (TicketType & { admits: Admission; sessions: SeenSession[] })[]
     }
   }>('event/getPublished', { code })
   const [ticket] = event.ticketTypes
@@ -325,14 +327,17 @@ export async function register(
     typeof tickets === 'number'
       ? { quantity: tickets }
       : { quantity: tickets.length, attendees: tickets }
+  const { admits } = ticket
+  const picked = admits.kind === 'sessions' ? ticket.sessions.slice(0, admits.count) : undefined
   await person.rpc('event/register', {
     code,
     times: { startsAt: event.startsAt, endsAt: event.endsAt },
     tickets: [
       {
         ticketTypeId: ticket.id,
-        admits: datedAdmission(ticket.admits, times),
+        admits: datedAdmission(admits, times),
         ...line,
+        sessions: picked && Array(line.quantity).fill(picked),
         answers: Array(line.quantity).fill(answers),
       },
     ],
@@ -879,10 +884,28 @@ export function addSession(
     performerIds?: string[]
   },
 ) {
-  return manager.rpc<{ id: string; version: number }>('event/addSession', {
+  return manager.rpc<SessionInput & { id: string; version: number }>('event/addSession', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     session,
+  })
+}
+
+/** `manager` changes the Session as `addSession` returned it. */
+export async function editSession(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  session: Awaited<ReturnType<typeof addSession>>,
+  change: Partial<SessionInput>,
+) {
+  const { id: sessionId, version, ...before } = session
+  await manager.rpc('event/updateSession', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    sessionId,
+    version,
+    session: { ...before, ...change },
   })
 }
 
@@ -946,6 +969,8 @@ export async function ticketsAtDoor(
   })
   await publishEvent(owner, org, slug)
   for (const session of sessions) await addSession(owner, org, slug, session)
+  // Only then can its Buyer pick Sessions.
+  if (event.admits?.kind === 'sessions') await showAgenda(owner, org, slug)
   await addMember(owner, org, staff, 'staff')
   const buyer = await signedInPerson(request, 'Ada Buyer')
   await register(buyer, slug, 2)

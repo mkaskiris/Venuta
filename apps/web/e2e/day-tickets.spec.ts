@@ -115,12 +115,12 @@ test('at an Event shortened to one day, a ticket shows that day, and one left wi
   await shot('shortened')
   await row('General admission').getByRole('button', { name: 'Edit' }).click()
   await expect(dialog.getByLabel('Name')).toBeVisible()
-  await expect(admits).toHaveCount(0)
+  await expect(admits.getByRole('radio', { name: 'Some days' })).toBeChecked()
   await save.click()
   await expect(dialog).toHaveCount(0)
 
   await row('Saturday').getByRole('button', { name: 'Edit' }).click()
-  await expect(admits.getByRole('radio')).toHaveCount(0)
+  await expect(admits.getByRole('radio', { name: 'Some days' })).toBeChecked()
   await expect(
     admits.getByRole('checkbox', { name: 'Sat 13 Mar (no longer in the Event)' }),
   ).toBeDisabled()
@@ -218,7 +218,9 @@ test('the days aren’t asked at an Event of one day', async ({ page }) => {
   await page.getByRole('button', { name: 'Add ticket type' }).click()
 
   await expect(page.getByRole('dialog').getByLabel('Name')).toBeVisible()
-  await expect(page.getByRole('group', { name: 'What it admits to' })).toHaveCount(0)
+  const admits = page.getByRole('group', { name: 'What it admits to' })
+  await expect(admits.getByRole('radio')).toHaveCount(2)
+  await expect(admits).not.toContainText('Some days')
 })
 
 test('staff see which days a ticket is for but can’t change them', async ({ page, request }) => {
