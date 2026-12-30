@@ -47,7 +47,7 @@ import {
   versionOf,
 } from '#/testing/event'
 import { guestEmail, guestNamed } from '#/testing/guests'
-import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
+import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
 const joinLink = 'https://meet.example.com/summit'
@@ -2856,6 +2856,56 @@ describe('event.update with Registrations', () => {
   const newLink = { kind: 'online', url: 'https://meet.example.com/moved' } as const
   const romantso = { kind: 'in_person', venueName: 'Romantso', address: 'Anaxagora 3' } as const
 
+  it('emails only the unpaid Buyer, without either join link or a calendar file', async () => {
+    const org = await orgWithPaidTicketType({ namedTickets: true, location: online })
+    const buyer = await signedInPerson('Buyer')
+    const attendees = [guestNamed('Ada'), guestNamed('Bea')]
+    const checkout = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 2, attendees }],
+    })
+
+    await update(org.owner, org, {
+      namedTickets: true,
+      location: newLink,
+      endsAt: '2099-05-20T18:00',
+    })
+
+    expect(org.mailer.sent).toHaveLength(1)
+    const [sent] = sentTo(org.mailer, await emailOf(buyer))
+    expect(sent?.subject).toBe('New time and join link for Tech Summit')
+    expect(spaced(sent?.text)).toContain("Your order hasn't been paid yet")
+    expect(spaced(sent?.text)).toContain('09:00 – 18:00')
+    expect(spaced(sent?.text)).toContain('09:00 – 17:00')
+    expect(sent?.attachments).toBeUndefined()
+    expect(sent?.html).not.toContain('link is inside')
+    for (const link of [joinLink, newLink.url]) {
+      expect(sent?.text).not.toContain(link)
+      expect(sent?.html).not.toContain(link)
+    }
+    expect(checkout.status).toBe('open')
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkout.checkoutId), org.mailer)
+    expect(await registrationsOf(org.owner, org.id)).toMatchObject([
+      { status: 'active' },
+      { status: 'active' },
+    ])
+  })
+
+  it('sends only the holder email to a paid ticket holder still paying for another Order', async () => {
+    const org = await orgWithPaidTicketType()
+    const buyer = await signedInPerson('Buyer')
+    const paid = await buy(buyer, org)
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, paid.checkoutId), org.mailer)
+    await buy(buyer, org, { repeat: true })
+    org.mailer.clear()
+
+    await update(org.owner, org, { location: online })
+
+    expect(org.mailer.sent).toHaveLength(1)
+    const [sent] = sentTo(org.mailer, await emailOf(buyer))
+    expect(sent?.text).toContain(joinLink)
+    expect(sent?.attachments?.[0]?.contentType).toBe('text/calendar')
+  })
+
   it('emails each live ticket holder once when the Event moves and again when it is cancelled', async () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const { code, ticketTypeId } = org
@@ -2872,9 +2922,11 @@ describe('event.update with Registrations', () => {
     await call(event.register, { code, tickets }, { context: claimed })
     await call(event.register, { code, tickets }, { context: buyer })
     await cancelOwnTicket(buyer, code)
-    await buy(await signedInPerson('Pending'), org)
-    const other = await orgWithPublishedEvent()
-    await register(await signedInPerson('Elsewhere'), other.code)
+    await buy(claimed, org, { repeat: true })
+    const other = await orgWithPaidTicketType()
+    await buy(await signedInPerson('Elsewhere'), other)
+    const expired = await buy(await signedInPerson('Expired'), org)
+    await deliverStripeWebhook(checkoutExpired(org.accountId, expired.checkoutId), org.mailer)
 
     const expected = [await emailOf(claimed), guest.email, await emailOf(buyer)].sort()
     const recipients = () => org.mailer.sent.flatMap((sent) => sent.to.map((to) => to.email)).sort()
@@ -2899,7 +2951,7 @@ describe('event.update with Registrations', () => {
     await cancelEvent(org.owner, org, changed.version)
     expect(recipients()).toEqual(expected)
     expect(await registrationsOf(org.owner, org.id)).toMatchObject(
-      Array(8).fill({ status: 'cancelled' }),
+      Array(9).fill({ status: 'cancelled' }),
     )
   })
 

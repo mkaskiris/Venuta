@@ -4,7 +4,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { contextOf, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
+import { contextOf, emailOf, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
 import {
   alwaysOnSale,
   buy,
@@ -15,6 +15,7 @@ import {
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   register,
+  summit,
 } from '#/testing/event'
 import { event } from './event.router'
 import { formatDay } from './wall-clock'
@@ -210,6 +211,36 @@ describe('a day ticket’s sales', () => {
       call(event.register, { code: org.code, tickets }, { context: org.owner }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     await expect(seatOf(org)).rejects.toThrow('No seat')
+  })
+
+  it('tell the Buyer when a held day is dropped and keep Checkout open', async () => {
+    const org = await orgWithPaidTicketType({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
+    const buyer = await signedInPerson('Buyer')
+    const [, paid] = await call(
+      event.ticketTypes,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    if (!paid) throw new Error('No paid Ticket Type')
+    await save(org.owner, { ...org, dayTicket: paid }, [third])
+    const checkout = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: paid.id, dates: [third], quantity: 1 }],
+    })
+
+    await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, timeZone: 'UTC' },
+      },
+      { context: org.owner },
+    )
+
+    expect(org.mailer.sent.map(({ to }) => to)).toEqual([[{ email: await emailOf(buyer) }]])
+    expect(org.mailer.sent[0]?.text).toContain('22 May 2099')
+    expect(checkout.status).toBe('open')
   })
 
   it('refuse starting an unpaid Checkout again after its last day', async () => {

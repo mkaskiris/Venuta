@@ -1220,6 +1220,7 @@
     }
   ],
   "event_changed_email_intro": "Your ticket is still valid. Here is what changed.",
+  "event_changed_email_unpaid": "Your order hasn't been paid yet. Check what changed before you pay.",
   "event_changed_email_view": "View your ticket",
   "event_changed_email_calendar": "Open the attached calendar file to update your calendar.",
   "event_cancelled_email_title": "{title} is cancelled",

@@ -109,7 +109,12 @@ export function WhereRow({
         </>
       )}
       {before ? (
-        <EmailRowDetail was>{m.event_email_was({ before: placeOf(before) })}</EmailRowDetail>
+        <EmailRowDetail was>
+          {m.event_email_was({
+            before:
+              hideJoinLink && before.kind === 'online' ? m.event_email_online() : placeOf(before),
+          })}
+        </EmailRowDetail>
       ) : null}
     </EmailRow>
   )
