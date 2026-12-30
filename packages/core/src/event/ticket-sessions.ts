@@ -3,7 +3,13 @@ import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
 import { closedToEdits, type EventClosed } from './event.ts'
-import { canChange, choicesFor, type SessionChoice } from './session-choice.ts'
+import {
+  canChange,
+  changesTo,
+  choicesFor,
+  type RefusedSessions,
+  type SessionChoice,
+} from './session-choice.ts'
 
 type Choosing = NonNullable<Awaited<ReturnType<typeof sessionPlaces.findChoosingOfOrg>>>
 
@@ -78,22 +84,13 @@ export async function findAttendeeSessions(
   return (await readChoices(db, [ticket])).get(registrationId)
 }
 
-type Refused = {
-  ok: false
-  reason: 'SESSION_FULL' | 'SESSION_STARTED' | 'SESSION_CHECKED_IN'
-  session: string
-}
-
 type Changed =
   | Result<
       { version: number },
-      | EventClosed
-      | 'AGENDA_HIDDEN'
-      | 'REGISTRATION_NOT_ACTIVE'
-      | 'REGISTRATION_CONFLICT'
-      | 'SESSION_NOT_OFFERED'
+      EventClosed | 'AGENDA_HIDDEN' | 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'
     >
-  | Refused
+  | RefusedSessions
+  | { ok: false; reason: 'SESSION_CHECKED_IN'; session: string }
 
 /**
  * Gives the ticket `registrationId` for the Event with `shortCode` places in exactly `sessionIds`,
@@ -151,17 +148,11 @@ async function change(
   const sessions = await sessionPlaces.listSessions(tx, event)
   const places = await sessionPlaces.listOf(tx, event, [ticket.id])
   const choices = choicesFor({ days: ticket.days, places }, sessions, event, now)
-  // Also one that is gone, or that isn't this Event's.
-  if (sessionIds.some((id) => !choices.some((choice) => choice.id === id)))
-    return fail('SESSION_NOT_OFFERED')
-  const changed = choices.filter(({ id, held }) => sessionIds.includes(id) !== held)
-  for (const { title: session, held, checkedIn, started, refusal } of changed) {
-    if (checkedIn) return { ok: false, reason: 'SESSION_CHECKED_IN', session }
-    if (started) return { ok: false, reason: 'SESSION_STARTED', session }
-    if (held || refusal === null) continue
-    if (refusal === 'full') return { ok: false, reason: 'SESSION_FULL', session }
-    return fail('SESSION_NOT_OFFERED')
-  }
+  const checkedInAt = choices.find(({ id, checkedIn }) => checkedIn && !sessionIds.includes(id))
+  if (checkedInAt) return { ok: false, reason: 'SESSION_CHECKED_IN', session: checkedInAt.title }
+  const changes = changesTo(choices, sessionIds)
+  if (!changes.ok) return changes
+  const changed = changes.value
   if (!changed.length) return ok({ version })
   await sessionPlaces.remove(
     tx,

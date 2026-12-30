@@ -40,6 +40,9 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
     event.ticketTypes.find((type) => type.sales.state === 'on_sale') ?? event.ticketTypes[0]
   const stack = useTicketStack(event.ticketTypes, { first: onSale?.id })
   const order = useTicketOrder(page, stack)
+  // While Sessions are chosen, the ticket in front is the one they are for.
+  const shownStack =
+    order.step === 'sessions' ? { ...stack, choose: order.sessions.openType } : stack
   const sheet = useTicketSheet()
   const cancelled = event.status === 'cancelled'
   const ended = !cancelled && hasPassed(event.endsAt)
@@ -59,7 +62,7 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
         />
       ) : null}
       <TicketStack
-        stack={stack}
+        stack={shownStack}
         label={m.ticket_types_title()}
         nameOf={(type) =>
           [
@@ -99,7 +102,7 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
           <div className="mx-auto mb-7 w-62.5 lg:w-full">
             {tickets}
             <div className="mt-5 lg:hidden">
-              <StackDots stack={stack} />
+              <StackDots stack={shownStack} />
             </div>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-9 lg:row-span-2">

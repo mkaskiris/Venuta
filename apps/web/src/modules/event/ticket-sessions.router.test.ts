@@ -8,6 +8,7 @@ import {
   buy,
   cancelEvent,
   cancelOwnTicket,
+  chosenCounts,
   closeDetails,
   markCheckedIn,
   moveEvent,
@@ -82,12 +83,6 @@ function changeAsMember(
     { orgSlug: org.slug, code: org.code, registrationId, version, sessionIds },
     { context },
   )
-}
-
-async function countsOf(org: PublishedOrg) {
-  const input = { orgSlug: org.slug, code: org.code }
-  const sessions = await call(event.sessions, input, { context: org.owner })
-  return Object.fromEntries(sessions.map(({ title, chosenCount }) => [title, chosenCount]))
 }
 
 /** Opens the Session to everyone. */
@@ -189,14 +184,14 @@ describe('event.changeSessions', () => {
     const before = await codes()
 
     expect(await change(ada, org, id, [pricing])).toEqual({ version: 1 })
-    expect(await countsOf(org)).toEqual({ Pricing: 1, Interviews: 0 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 1, Interviews: 0 })
 
     expect(await change(ada, org, id, [interviews])).toEqual({ version: 2 })
-    expect(await countsOf(org)).toEqual({ Pricing: 0, Interviews: 1 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 0, Interviews: 1 })
     expect(titlesOf(await ownTicket(ada, org))).toEqual(['Interviews'])
 
     await change(ada, org, id, [])
-    expect(await countsOf(org)).toEqual({ Pricing: 0, Interviews: 0 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 0, Interviews: 0 })
     expect(await codes()).toEqual(before)
   })
 
@@ -208,7 +203,7 @@ describe('event.changeSessions', () => {
     await change(ada, org, id, [pricing, interviews])
     await change(bob, org, (await ownTicket(bob, org)).id, [pricing])
 
-    expect(await countsOf(org)).toEqual({ Pricing: 2, Interviews: 1 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 2, Interviews: 1 })
   })
 
   it('refuses one that filled up by name and changes nothing', async () => {
@@ -225,7 +220,7 @@ describe('event.changeSessions', () => {
     })
 
     expect(titlesOf(await ownTicket(ada, org))).toEqual(['Interviews'])
-    expect(await countsOf(org)).toEqual({ Pricing: 1, Interviews: 1 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 1, Interviews: 1 })
     // Its own place in a full Session isn't one it takes.
     await expect(change(ada, org, id, [interviews])).resolves.toEqual({ version: 1 })
   })
@@ -242,7 +237,7 @@ describe('event.changeSessions', () => {
     ])
 
     expect(saves.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
-    expect(await countsOf(org)).toMatchObject({ Pricing: 1 })
+    expect(await chosenCounts(org)).toMatchObject({ Pricing: 1 })
   })
 
   it('neither takes nor gives up one that has started', async () => {
@@ -265,7 +260,7 @@ describe('event.changeSessions', () => {
         message: `${title} has started, so it can't be changed any more.`,
       })
     }
-    expect(await countsOf(org)).toEqual({ Held: 1, Missed: 0, Later: 0 })
+    expect(await chosenCounts(org)).toEqual({ Held: 1, Missed: 0, Later: 0 })
     await change(ada, org, id, [held, later])
     expect(titlesOf(await ownTicket(ada, org))).toEqual(['Held', 'Later'])
   })
@@ -301,8 +296,8 @@ describe('event.changeSessions', () => {
         code: 'SESSION_NOT_OFFERED',
       })
     }
-    expect(await countsOf(org)).toEqual({ Saturday: 0 })
-    expect(await countsOf(other)).toEqual({ Theirs: 0 })
+    expect(await chosenCounts(org)).toEqual({ Saturday: 0 })
+    expect(await chosenCounts(other)).toEqual({ Theirs: 0 })
   })
 
   it('refuses a ticket that changed since it was opened', async () => {
@@ -403,17 +398,17 @@ describe('who changes a ticket’s Sessions', () => {
       defined: true,
     })
     await expect(choicesOf(buyer, org, graces.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await countsOf(org)).toEqual({ Workshop: 2 })
+    expect(await chosenCounts(org)).toEqual({ Workshop: 2 })
 
     await change(attendee, org, graces.id, [])
-    expect(await countsOf(org)).toEqual({ Workshop: 1 })
+    expect(await chosenCounts(org)).toEqual({ Workshop: 1 })
 
     for (const outsider of [attendee, stranger, org.owner]) {
       const refused = { code: 'NOT_FOUND' }
       await expect(change(outsider, org, lins.id, [workshop])).rejects.toMatchObject(refused)
       await expect(choicesOf(outsider, org, lins.id)).rejects.toMatchObject(refused)
     }
-    expect(await countsOf(org)).toEqual({ Workshop: 1 })
+    expect(await chosenCounts(org)).toEqual({ Workshop: 1 })
   })
 
   it.each(refusals('FORBIDDEN'))('for any ticket, as %s: %s', async (caller, refusal) => {
@@ -424,10 +419,10 @@ describe('who changes a ticket’s Sessions', () => {
       await expect(changeAsMember(context, org, id, [pricing])).rejects.toMatchObject({
         code: refusal,
       })
-      expect(await countsOf(org)).toMatchObject({ Pricing: 0 })
+      expect(await chosenCounts(org)).toMatchObject({ Pricing: 0 })
     } else {
       expect(await changeAsMember(context, org, id, [pricing])).toEqual({ version: 1 })
-      expect(await countsOf(org)).toMatchObject({ Pricing: 1 })
+      expect(await chosenCounts(org)).toMatchObject({ Pricing: 1 })
     }
     const read = readAsMember(context, org, id)
     if (refusal && refusal !== 'FORBIDDEN')
@@ -444,6 +439,6 @@ describe('who changes a ticket’s Sessions', () => {
       await expect(readAsMember(other.owner, as, id)).rejects.toMatchObject(refused)
       await expect(changeAsMember(other.owner, as, id, [pricing])).rejects.toMatchObject(refused)
     }
-    expect(await countsOf(org)).toEqual({ Pricing: 0, Interviews: 0 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 0, Interviews: 0 })
   })
 })

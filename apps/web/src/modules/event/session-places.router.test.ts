@@ -2,7 +2,6 @@ import { call } from '@orpc/server'
 import type { Session } from '@venuta/core'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { describe, expect, it, vi } from 'vitest'
-import type { ORPCContext } from '#/orpc/procedures'
 import { contextOf, onOwnConnection, signedInPerson } from '#/testing/auth'
 import {
   addSession,
@@ -18,6 +17,7 @@ import {
   placeOrder,
   publish,
   register,
+  sessionsOnTickets,
   showAgenda,
   summit,
 } from '#/testing/event'
@@ -31,12 +31,6 @@ function sessionsOf(org: PublishedOrg, context = org.owner) {
 /** How many chose each of the Event's Sessions, in agenda order. */
 async function countsOf(org: PublishedOrg) {
   return (await sessionsOf(org)).map(({ title, chosenCount }) => [title, chosenCount])
-}
-
-/** The titles of the Sessions on each of the Person's tickets, as My tickets lists them. */
-async function ticketsOf(context: ORPCContext, org: PublishedOrg) {
-  const { tickets } = await call(event.getTickets, { code: org.code }, { context })
-  return tickets.map(({ sessions }) => sessions.map(({ title }) => title))
 }
 
 /** Saves the Session `id` with `change`, from its current version. */
@@ -114,18 +108,18 @@ describe('whether people choose a Session, and its limit', () => {
     const ada = await registerNew(org)
 
     await save(org, talk, { places: null })
-    expect(await ticketsOf(ada, org)).toEqual([['Talk']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Talk']])
 
     // The limit of an open Session is dropped, not refused.
     const opened = await save(org, talk, { entry: 'open', places: 1 })
     expect(opened).toMatchObject({ entry: 'open', places: null })
-    expect(await ticketsOf(ada, org)).toEqual([['Talk']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Talk']])
 
     await expect(save(org, talk, { entry: 'chosen', places: 1 })).resolves.toMatchObject({
       places: 1,
       chosenCount: 1,
     })
-    expect(await ticketsOf(ada, org)).toEqual([['Talk']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Talk']])
   })
 
   it('give a Session added, or switched to chosen, after tickets were sold to nobody', async () => {
@@ -158,8 +152,8 @@ describe('the places a new ticket gets', () => {
     const whole = await registerNew(org)
     const day = await registerNew(org, org.dayTicket.id, dates)
 
-    expect(await ticketsOf(whole, org)).toEqual([['Friday', 'Workshop', 'Closing']])
-    expect(await ticketsOf(day, org)).toEqual([['Workshop', 'Closing']])
+    expect(await sessionsOnTickets(whole, org)).toEqual([['Friday', 'Workshop', 'Closing']])
+    expect(await sessionsOnTickets(day, org)).toEqual([['Workshop', 'Closing']])
     const { tickets } = await call(event.getTickets, { code: org.code }, { context: day })
     expect(tickets[0]?.sessions[0]).toEqual({
       id: workshop.id,
@@ -179,7 +173,7 @@ describe('the places a new ticket gets', () => {
     await registerNew(org)
     await moveToDay(org, 2)
 
-    expect(await ticketsOf(await registerNew(org), org)).toEqual([[]])
+    expect(await sessionsOnTickets(await registerNew(org), org)).toEqual([[]])
     expect(await countsOf(org)).toEqual([
       ['Yesterday', 1],
       ['Full', 1],
@@ -199,7 +193,7 @@ describe('the places a new ticket gets', () => {
 
     const ada = await registerNew(org, org.dayTicket.id, ['2099-05-21'])
 
-    expect(await ticketsOf(ada, org)).toEqual([['Workshop']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Workshop']])
   })
 
   it('never put two tickets of one Order in the last place', async () => {
@@ -211,7 +205,7 @@ describe('the places a new ticket gets', () => {
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
     await placeOrder(ada, { code: org.code, tickets })
 
-    expect(await ticketsOf(ada, org)).toEqual([['Workshop'], []])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Workshop'], []])
   })
 
   it('go to one of two Orders that want the last one at once', async () => {
@@ -222,7 +216,7 @@ describe('the places a new ticket gets', () => {
 
     await Promise.all([register(ada, org.code), register(onOwnConnection(bob), org.code)])
 
-    const both = [await ticketsOf(ada, org), await ticketsOf(bob, org)]
+    const both = [await sessionsOnTickets(ada, org), await sessionsOnTickets(bob, org)]
     expect(both.flat().sort()).toEqual([[], ['Workshop']])
     expect(await countsOf(org)).toEqual([['Workshop', 1]])
   })
@@ -236,8 +230,8 @@ describe('the places a new ticket gets', () => {
     await cancelOwnTicket(ada, org.code)
 
     expect(await countsOf(org)).toEqual([['Workshop', 0]])
-    expect(await ticketsOf(ada, org)).toEqual([[]])
-    expect(await ticketsOf(await registerNew(org), org)).toEqual([['Workshop']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([[]])
+    expect(await sessionsOnTickets(await registerNew(org), org)).toEqual([['Workshop']])
   })
 })
 
@@ -258,12 +252,12 @@ describe('the places of an unpaid Order', () => {
   it('are held while it is pending, and free once its Checkout expires', async () => {
     const { org, expire } = await holdingLastPlace()
     expect(await countsOf(org)).toEqual([['Workshop', 1]])
-    expect(await ticketsOf(await registerNew(org), org)).toEqual([[]])
+    expect(await sessionsOnTickets(await registerNew(org), org)).toEqual([[]])
 
     await expire()
 
     expect(await countsOf(org)).toEqual([['Workshop', 0]])
-    expect(await ticketsOf(await registerNew(org), org)).toEqual([['Workshop']])
+    expect(await sessionsOnTickets(await registerNew(org), org)).toEqual([['Workshop']])
   })
 
   it('are the same after paying again, also the last one, one now open and none added since', async () => {
@@ -289,7 +283,7 @@ describe('the places of an unpaid Order', () => {
     vi.spyOn(org.payments, 'expireCheckout').mockImplementationOnce(async (...checkout) => {
       const expired = await expireCheckout(...checkout)
       await expire()
-      taken = await ticketsOf(await registerNew(org), org)
+      taken = await sessionsOnTickets(await registerNew(org), org)
       return expired
     })
 
@@ -305,13 +299,13 @@ describe('who reads the Sessions on a ticket', () => {
     const org = await orgWithPublishedEvent()
     await addSession(org, 'Workshop')
     const ada = await registerNew(org)
-    expect(await ticketsOf(ada, org)).toEqual([[]])
+    expect(await sessionsOnTickets(ada, org)).toEqual([[]])
 
     await showAgenda(org)
-    expect(await ticketsOf(ada, org)).toEqual([['Workshop']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Workshop']])
 
     await showAgenda(org, false)
-    expect(await ticketsOf(ada, org)).toEqual([[]])
+    expect(await sessionsOnTickets(ada, org)).toEqual([[]])
   })
 
   it('is its Buyer and whoever claimed it, each for the tickets they see', async () => {
@@ -321,9 +315,9 @@ describe('who reads the Sessions on a ticket', () => {
 
     const { buyer, attendee } = await orderForOthers(org)
 
-    expect(await ticketsOf(buyer, org)).toEqual([['Workshop'], ['Workshop'], []])
-    expect(await ticketsOf(attendee, org)).toEqual([['Workshop']])
-    expect(await ticketsOf(await signedInPerson('Stranger'), org)).toEqual([])
+    expect(await sessionsOnTickets(buyer, org)).toEqual([['Workshop'], ['Workshop'], []])
+    expect(await sessionsOnTickets(attendee, org)).toEqual([['Workshop']])
+    expect(await sessionsOnTickets(await signedInPerson('Stranger'), org)).toEqual([])
   })
 
   /** Another Published Event of the same Org. */
@@ -350,7 +344,7 @@ describe('who reads the Sessions on a ticket', () => {
 
     const ada = await registerNew(org)
 
-    expect(await ticketsOf(ada, org)).toEqual([['Mine']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Mine']])
     expect(await sessionsOf(other)).toEqual([theirs])
     const change = { ...mine, performerIds: [], places: 5 }
     await expect(

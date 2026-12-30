@@ -6,6 +6,7 @@ import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
 import { useBuyerSignIn } from '#/modules/event/buyer-sign-in'
 import { invalidateRegistration } from '#/modules/event/event.queries'
+import { useOrderSessions } from '#/modules/event/order-sessions'
 import { priceLabel } from '#/modules/event/price'
 import { workingCodeOf } from '#/modules/event/shown-promo-code'
 import { companyOf, useTicketAttendees } from '#/modules/event/ticket-attendees'
@@ -82,6 +83,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         setForMe(false)
         setAsFirst(false)
         setContinued(null)
+        sessions.clear()
         toCheckout(result)
       },
     }),
@@ -111,16 +113,19 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const totalCents = lines.reduce((sum, { type, quantity }) => sum + type.priceCents * quantity, 0)
   const paid = totalCents > 0
 
-  const seats = viewer
-    ? lines.flatMap(({ type: { id, name, look }, quantity }) =>
-        Array.from({ length: quantity }, (_, index) => ({
-          key: `${id}-${index}`,
-          ticketTypeId: id,
-          type: name,
-          look,
-        })),
-      )
-    : []
+  const ordered = lines
+    .flatMap(({ type: { id, name, look, sessions }, quantity }) =>
+      Array.from({ length: quantity }, (_, index) => ({
+        key: `${id}-${index}`,
+        ticketTypeId: id,
+        type: name,
+        look,
+        sessions,
+      })),
+    )
+    .map((seat, index) => ({ ...seat, number: index + 1 }))
+  const sessions = useOrderSessions(ordered, ({ ticketTypeId }) => stack.choose(ticketTypeId))
+  const seats = viewer ? ordered : []
   const untouched = (!viewer?.registered || asFirst) && seats.every(({ key }) => !details[key])
   // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
   const company = companyOf(event.questions)
@@ -193,6 +198,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       'TICKET_SALES_ENDED',
       'EVENT_CONFLICT',
       'ALREADY_REGISTERED',
+      'AGENDA_HIDDEN',
     ].some((code) => isCode(register.error, code))
   // Signing in can show that they already have a ticket or an unfinished payment.
   const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
@@ -202,9 +208,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       ? 'signIn'
       : !beyondTickets
         ? 'tickets'
-        : viewer
-          ? 'details'
-          : 'signIn'
+        : sessions.choosing
+          ? 'sessions'
+          : viewer
+            ? 'details'
+            : 'signIn'
   const shown =
     step === 'tickets' || !chosen
       ? {
@@ -214,8 +222,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           ),
         }
       : chosen
+  const sessionsLeft =
+    step === 'tickets' ? sessions.asks : step === 'sessions' && sessions.following !== undefined
   const isLast =
-    step === 'details' || (step === 'tickets' && !!viewer && !toFill.length && !signIn.signingUp)
+    step === 'details' ||
+    (step !== 'signIn' && !sessionsLeft && !!viewer && !toFill.length && !signIn.signingUp)
 
   const registerError =
     isCode(register.error, 'EVENT_CONFLICT') &&
@@ -275,13 +286,14 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           ? ofType.flatMap(({ attendee }) => attendee ?? [])
           : undefined,
         answers: ofType.map((ticket) => toAnswers(ticket.questions, ticket.drafts)),
+        sessionIds: step === 'tickets' ? undefined : sessions.sent(ofType.map(({ key }) => key)),
       }
     })
     // A refetch can bring in a Ticket Type the Buyer never chose, so they choose again.
     if (order.length < lines.length) return setContinued(null)
     startAgain.reset()
     // Sending clears a refusal, which may be all that keeps the Buyer at this step.
-    setContinued(step === 'details' ? 'signedIn' : null)
+    setContinued(step === 'tickets' ? null : 'signedIn')
     setSentPrices(Object.fromEntries(lines.map(({ type }) => [type.id, type.priceCents])))
     register.mutate(
       {
@@ -299,6 +311,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           if (!isDefinedError(refused)) return
           if (refused.code === 'ALREADY_REGISTERED') setAsFirst(false)
           if (
+            refused.code === 'SESSION_FULL' ||
+            refused.code === 'SESSION_STARTED' ||
+            refused.code === 'SESSION_NOT_OFFERED'
+          )
+            return sessions.reopen(ordered[refused.data.ticket - 1])
+          if (
             refused.code !== 'ATTENDEE_REQUIRED' &&
             refused.code !== 'GUEST_EMAIL_LIMIT' &&
             refused.code !== 'ANSWER_REQUIRED'
@@ -308,6 +326,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           if (!ticket) return
           // What a ticket needs can change while the Buyer is still choosing tickets.
           setContinued('signedIn')
+          if (step === 'sessions') sessions.finish()
           attendees.refuse(
             ticket,
             refused.code === 'ANSWER_REQUIRED' ? refused.data.questionId : 'email',
@@ -320,6 +339,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   return {
     step,
     signIn,
+    sessions,
     isLast,
     canChoose,
     available,
@@ -349,12 +369,19 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     next() {
       if (pending || !count) return
       setChosen(shown)
+      if (step === 'tickets' && !sessions.asks) sessions.skip()
       if (isLast) return send()
       clearProblems()
-      // Signing in can change the default quantity, so it becomes a choice.
-      setSelected(quantities)
-      setAsFirst(!!viewer && !repeat)
-      setContinued(viewer ? 'signedIn' : 'signedOut')
+      if (step === 'sessions') {
+        if (sessions.following) return sessions.open(sessions.following)
+        sessions.finish()
+      } else {
+        // Signing in can change the default quantity, so it becomes a choice.
+        setSelected(quantities)
+        setAsFirst(!!viewer && !repeat)
+        setContinued(viewer ? 'signedIn' : 'signedOut')
+        if (sessions.asks) return sessions.start()
+      }
       if (attendees.openTicket) stack.choose(attendees.openTicket.ticketTypeId)
     },
     back() {
@@ -362,6 +389,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       // Names the Buyer hasn't seen can still change, as when they sign up.
       if (step === 'details') keepAttendees()
       clearProblems()
+      if (step === 'sessions' && sessions.previous) return sessions.open(sessions.previous)
+      if (step !== 'sessions' && sessions.chosen) return sessions.reopen()
       setContinued(null)
     },
     attendees,
@@ -427,6 +456,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       },
     },
     error,
+    clearProblems,
     promoCodeRefused,
   }
 }

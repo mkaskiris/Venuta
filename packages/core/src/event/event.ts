@@ -10,6 +10,7 @@ import {
   type TicketHolder,
 } from '@venuta/db/event/registration.repository'
 import * as sessions from '@venuta/db/event/session.repository'
+import { listSessions } from '@venuta/db/event/session-place.repository'
 import {
   hasPaid,
   listOfDraft,
@@ -27,6 +28,7 @@ import { changeOf, type EventChange } from './event-change.ts'
 import type { EventLocation, ValidEventInput } from './event-input.ts'
 import { type StatusTarget, statusBefore } from './event-status.ts'
 import { quantityLimit } from './order-input.ts'
+import { offeredSessions } from './order-sessions.ts'
 import { canTakePayments } from './payment-account.ts'
 import { discountedPrice } from './promo-code-rules.ts'
 import { findShownPromoCode, offersPromoCode } from './promo-code-sale.ts'
@@ -460,8 +462,12 @@ async function toPublicPage(
   questions: answers.AskedQuestionRow[],
   promo?: Partial<Awaited<ReturnType<typeof findShownPromoCode>>> & { offersPromoCode: boolean },
 ) {
-  const { venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
-  const org = await orgOfEvent(db, organizationId)
+  const { id, venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
+  const [org, toChoose] = await Promise.all([
+    orgOfEvent(db, organizationId),
+    // A hidden agenda lists none, and offers none.
+    agenda.length ? listSessions(db, { organizationId, id }) : [],
+  ])
   const now = new Date()
   const offered = ticketTypes.map(({ salesStartAt, salesEndAt, ...ticket }) => {
     const limit = quantityLimit(ticket)
@@ -497,6 +503,7 @@ async function toPublicPage(
           fullPriceCents: ticket.priceCents,
           sales,
           maxQuantity: limit,
+          sessions: offeredSessions(ticket.days, toChoose, row, now),
         }
       },
     ),

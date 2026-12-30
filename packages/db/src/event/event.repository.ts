@@ -145,6 +145,7 @@ export const isPublic: SQL = ne(event.status, 'draft')
 
 // No online_url: the public page never reads the join link.
 const publishedFields = {
+  id: event.id,
   title: event.title,
   coverKey: event.coverKey,
   bannerKey: event.bannerKey,
