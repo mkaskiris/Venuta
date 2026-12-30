@@ -45,7 +45,7 @@ import {
   type AttendeeIssue,
   attendeeIssue,
   type OrderTickets,
-  type orderTimes,
+  type OrderTimes,
   type TicketAttendee,
 } from './order-input.ts'
 import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
@@ -94,8 +94,6 @@ export async function claimTickets(db: Db, personId: string, verifiedEmail: stri
  * Who registers; `needsInvoice` makes a paid Ticket Type's Checkout issue one. `promoCode` is the
  * one on their page: a new Order is sold with it, and leaving Checkout returns to it.
  */
-type OrderTimes = z.infer<typeof orderTimes>
-
 type Buyer = { id: string; email: string; needsInvoice: boolean; promoCode: string | null }
 
 /**
