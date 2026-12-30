@@ -186,13 +186,22 @@ export function cacheSessions(
  * The Registrations for the Org's Event with short code `code`, newest first, those whose
  * Attendee or Buyer matches `search` when it isn't blank, and with `attendance` only the
  * active seats checked in or not. `unanswered` is the question they left without an answer.
+ * With `sessionId`, those with a place in that Session, and `attendance` is about them there.
  */
 export function eventRegistrationsQuery(
   orgSlug: string,
   code: string,
-  search = '',
-  attendance?: AttendanceFilter,
-  unanswered?: string,
+  {
+    search = '',
+    attendance,
+    unanswered,
+    sessionId,
+  }: {
+    search?: string
+    attendance?: AttendanceFilter | undefined
+    unanswered?: string | undefined
+    sessionId?: string | undefined
+  } = {},
 ) {
   return orpc.event.listRegistrations.infiniteOptions({
     input: (cursor: string | undefined) => ({
@@ -201,6 +210,7 @@ export function eventRegistrationsQuery(
       search: search.trim(),
       ...(attendance ? { attendance } : {}),
       ...(unanswered ? { unanswered } : {}),
+      ...(sessionId ? { sessionId } : {}),
       cursor,
     }),
     ...paging,
@@ -237,7 +247,7 @@ export function attendeeSessionsQuery(orgSlug: string, code: string, registratio
 /** How often a page showing seats rechecks those another Member changed; TanStack Query skips hidden tabs. */
 export const livePolling = { refetchInterval: 5_000 }
 
-/** How many of the Org's Event's active seats are checked in, out of all of them. */
+/** How many of the Org's Event's active seats are checked in at the entrance, out of all of them. */
 export function eventAttendanceQuery(orgSlug: string, code: string) {
   return orpc.event.attendance.queryOptions({ input: { orgSlug, code } })
 }

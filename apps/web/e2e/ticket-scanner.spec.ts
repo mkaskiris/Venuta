@@ -24,6 +24,8 @@ test('staff scan an unassigned ticket, undo, rescan and see the first time on a 
   await expect(dialog).toContainText(`Bought by Ada Buyer (${buyer.email})`)
   await expect(dialog).toContainText('General admission')
   await expect(dialog).toContainText('1 of 2 checked in')
+  // Without a Session people choose there is only the entrance.
+  await expect(dialog.getByLabel('Check in at')).toHaveCount(0)
   const track = await dialog.locator('video').evaluateHandle((video) => {
     if (!(video instanceof HTMLVideoElement && video.srcObject instanceof MediaStream))
       throw new Error('Missing camera stream')

@@ -21,7 +21,7 @@ import {
   refreshSeats,
   sessionChoicesQuery,
 } from '#/modules/event/event.queries'
-import { isIncluded, SessionPicker } from '#/modules/event/session-picker'
+import { isFixed, isIncluded, SessionPicker } from '#/modules/event/session-picker'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
@@ -282,12 +282,9 @@ function SessionsForm({
   const [picked, setPicked] = useState(() => choices.flatMap(({ id, held }) => (held ? [id] : [])))
   const conflict = isCode(error, 'REGISTRATION_CONFLICT')
   const message = conflict ? null : errorMessage(error)
-  // One deleted or opened to everyone since it was picked can't be sent, nor one given up that started.
+  // One deleted or opened to everyone since it was picked can't be sent, nor one given up that is fixed.
   const sessionIds = choices
-    .filter(
-      (choice) =>
-        (choice.held && choice.started) || (picked.includes(choice.id) && !isIncluded(choice)),
-    )
+    .filter((choice) => isFixed(choice) || (picked.includes(choice.id) && !isIncluded(choice)))
     .map(({ id }) => id)
   if (!choices.length)
     return <p className="px-6 pb-6 text-sm text-muted-foreground">{m.sessions_nothing()}</p>

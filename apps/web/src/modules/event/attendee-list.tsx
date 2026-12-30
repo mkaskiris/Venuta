@@ -1,13 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
-import type { Attendee } from '@venuta/core'
-import {
-  type AttendanceFilter,
-  attendanceFilters,
-  lastDayOf,
-  searchLimits,
-} from '@venuta/core/rules'
+import type { Attendee, Session } from '@venuta/core'
+import { type AttendanceFilter, attendanceFilters, searchLimits } from '@venuta/core/rules'
 import { Check, Pencil, X } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { ConfirmCancelDialog } from '#/components/confirm-cancel'
@@ -43,6 +38,12 @@ import {
   paymentLabel,
 } from '#/modules/event/attendee-status'
 import { AttendeeTicket } from '#/modules/event/attendee-ticket'
+import {
+  listedSessions,
+  sessionAttendance,
+  sessionOption,
+  sessionWhen,
+} from '#/modules/event/door-sessions'
 import {
   type Event,
   eventAttendanceQuery,
@@ -103,6 +104,7 @@ type OpenedTicket = {
  * questions, and checks seats in or undoes their Check-in;
  * owners and admins (`canManage`) correct a seat's details and cancel one until the Event ends, and
  * get the Stripe link of each one needing a refund, and of each invoice whose refund should have a credit note.
+ * With `session` it lists who has a place in that Session, and checks them in there instead.
  * Until a new search or filter answers, the last results stay on screen but can't be used.
  */
 export function AttendeeList({
@@ -110,23 +112,32 @@ export function AttendeeList({
   event,
   canManage,
   unanswered,
+  session,
 }: {
   orgSlug: string
   event: Event
   canManage: boolean
   unanswered: string | undefined
+  session: Session | undefined
 }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const searchField = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [attendance, setAttendance] = useState<AttendanceFilter>()
   const searchBox = useSearchBox((text) => show({ search: text, attendance }))
   const registrations = useInfiniteQuery({
-    ...eventRegistrationsQuery(orgSlug, event.shortCode, search, attendance, unanswered),
+    ...eventRegistrationsQuery(orgSlug, event.shortCode, {
+      search,
+      attendance,
+      unanswered,
+      sessionId: session?.id,
+    }),
     ...livePolling,
   })
   const totals = useQuery({ ...eventAttendanceQuery(orgSlug, event.shortCode), ...livePolling })
-  const liveCount = totals.data ? m.attendees_attendance(totals.data) : null
+  const entranceCount = totals.data ? m.attendees_attendance(totals.data) : null
+  const liveCount = session ? sessionAttendance(session) : entranceCount
   // Not `placeholderData`: a failed search drops it, and each refresh after that brings it back.
   const [shown, setShown] = useState<{
     results: NonNullable<typeof registrations.data>
@@ -149,8 +160,15 @@ export function AttendeeList({
   const canChange = canManage && !closedNotice(event)
   const { data: questions } = useQuery(questionsQuery(orgSlug, shortCode))
   const asks = Boolean(questions?.length)
-  const { data: sessions } = useQuery(sessionsQuery(orgSlug, shortCode))
+  const { data: sessions } = useQuery({
+    ...sessionsQuery(orgSlug, shortCode),
+    ...(session ? livePolling : {}),
+  })
+  const listed = listedSessions(event, sessions, session)
   const chooses = Boolean(sessions?.some((each) => each.entry === 'chosen' || each.chosenCount))
+  // Not `session` itself: each poll brings a new copy of it.
+  const sessionId = session?.id
+  const takesCheckIns = session?.entry !== 'open'
   // Outside the table: a refresh can drop the row while its dialog holds what was typed.
   const [ticket, setTicket] = useState<OpenedTicket>()
   const columns = useMemo(() => {
@@ -220,7 +238,8 @@ export function AttendeeList({
             code={shortCode}
             timeZone={timeZone}
             attendee={row.original}
-            checkInOpen={canCheckIn}
+            sessionId={sessionId}
+            checkInOpen={canCheckIn && takesCheckIns}
             canChange={canChange}
             onEdit={
               asks || row.original.name !== null ? () => openTicket(row.original, 'edit') : null
@@ -229,13 +248,37 @@ export function AttendeeList({
         ),
       }),
     ])
-  }, [orgSlug, shortCode, timeZone, currency, canChange, canCheckIn, asks, chooses])
+  }, [
+    orgSlug,
+    shortCode,
+    timeZone,
+    currency,
+    canChange,
+    canCheckIn,
+    sessionId,
+    takesCheckIns,
+    asks,
+    chooses,
+  ])
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
   /** A revisited list would otherwise restore every page previously loaded. */
-  function startAfresh(...filters: [string, AttendanceFilter | undefined, string | undefined]) {
-    const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, ...filters)
+  function startAfresh(filters: Parameters<typeof eventRegistrationsQuery>[2]) {
+    const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, filters)
     void queryClient.resetQueries({ queryKey, exact: true })
+  }
+
+  /** Lists who chose the Session with id `next`, or everyone. */
+  function list(next: string | undefined) {
+    if (next === sessionId) return
+    startAfresh({ search, attendance, sessionId: next })
+    void navigate({
+      to: sections.attendees.to,
+      params: { orgSlug, slug: event.slug },
+      search: next ? { session: next } : {},
+      replace: true,
+      resetScroll: false,
+    })
   }
 
   function returnFocus(close: globalThis.Event) {
@@ -247,7 +290,7 @@ export function AttendeeList({
 
   function show(next: { search: string; attendance: AttendanceFilter | undefined }) {
     if (next.search.trim() !== search.trim() || next.attendance !== attendance) {
-      startAfresh(next.search, next.attendance, unanswered)
+      startAfresh({ ...next, unanswered, sessionId })
     }
     setSearch(next.search)
     setAttendance(next.attendance)
@@ -256,16 +299,20 @@ export function AttendeeList({
   return (
     <Card size="compact">
       <CardHeader>
-        <CardTitle as="h2">{m.attendees_title()}</CardTitle>
+        <CardTitle as="h2">
+          <span className="wrap-anywhere">{session ? session.title : m.attendees_title()}</span>
+        </CardTitle>
         <CardDescription>
           <div className="flex flex-wrap gap-x-4">
             <p>
-              {event.capacity === null
-                ? m.attendees_count({ registered: event.registeredCount })
-                : m.attendees_count_of({
-                    registered: event.registeredCount,
-                    capacity: event.capacity,
-                  })}
+              {session
+                ? sessionWhen(event, session)
+                : event.capacity === null
+                  ? m.attendees_count({ registered: event.registeredCount })
+                  : m.attendees_count_of({
+                      registered: event.registeredCount,
+                      capacity: event.capacity,
+                    })}
             </p>
             <output>{liveCount}</output>
           </div>
@@ -275,17 +322,19 @@ export function AttendeeList({
             <TicketScanner
               key={event.id}
               orgSlug={orgSlug}
-              code={shortCode}
-              timeZone={timeZone}
-              severalDays={lastDayOf(event) > 1}
-              totals={liveCount}
-              onSearch={() => searchField.current?.focus()}
+              event={event}
+              entranceCount={entranceCount}
+              startAt={takesCheckIns ? session : undefined}
+              onSearch={(at) => {
+                list(at)
+                searchField.current?.focus()
+              }}
             />
           </CardAction>
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3">
-        {needsRefundCount > 0 ? (
+        {needsRefundCount > 0 && !session ? (
           <p className="text-sm font-medium">
             {m.attendees_needs_refund_count({ count: needsRefundCount })}
           </p>
@@ -304,7 +353,7 @@ export function AttendeeList({
               to={sections.attendees.to}
               params={{ orgSlug, slug: event.slug }}
               className="shrink-0 underline"
-              onClick={() => startAfresh(search, attendance, undefined)}
+              onClick={() => startAfresh({ search, attendance })}
             >
               {m.attendees_show_everyone()}
             </Link>
@@ -321,6 +370,23 @@ export function AttendeeList({
               onChange={(change) => searchBox.type(change.target.value)}
             />
           </div>
+          {listed.length ? (
+            <div className="min-w-0 sm:max-w-72">
+              <NativeSelect
+                fullWidth
+                aria-label={m.attendees_session_filter()}
+                value={sessionId ?? ''}
+                onChange={(change) => list(change.target.value || undefined)}
+              >
+                <NativeSelectOption value="">{m.attendees_session_everyone()}</NativeSelectOption>
+                {listed.map((each) => (
+                  <NativeSelectOption key={each.id} value={each.id}>
+                    {sessionOption(event, each)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          ) : null}
           <div className="shrink-0">
             <NativeSelect
               aria-label={m.attendees_attendance_filter()}
@@ -360,9 +426,11 @@ export function AttendeeList({
               ? m.attendees_search_empty({ search: shown.search })
               : shown.attendance
                 ? m.attendees_attendance_empty()
-                : question
-                  ? m.attendees_unanswered_empty()
-                  : m.attendees_empty()}
+                : session
+                  ? m.attendees_session_empty()
+                  : question
+                    ? m.attendees_unanswered_empty()
+                    : m.attendees_empty()}
           </p>
         ) : null}
         {data.length ? (
@@ -520,16 +588,17 @@ function Standing({ attendee, currency }: { attendee: Attendee; currency: Event[
 }
 
 /**
- * A seat's Check-in time in the Event's time zone with Undo while the seat is active, or Check
+ * A seat's Check-in time, at the Session `sessionId` or else the entrance, in the Event's time zone with Undo while the seat is active, or Check
  * in while the Event admits Check-ins, with the refusal of the last attempt. Every Member checks
- * seats in; `canChange` adds a menu to an active seat not checked in, with Cancel and, given
- * `onEdit`, Edit details.
+ * seats in; `canChange` adds a menu to an active seat not checked in anywhere, with Cancel and,
+ * given `onEdit`, Edit details.
  */
 function SeatActions({
   orgSlug,
   code,
   timeZone,
   attendee,
+  sessionId,
   checkInOpen,
   canChange,
   onEdit,
@@ -538,6 +607,7 @@ function SeatActions({
   code: string
   timeZone: string
   attendee: Attendee
+  sessionId: string | undefined
   checkInOpen: boolean
   canChange: boolean
   onEdit: (() => void) | null
@@ -547,8 +617,10 @@ function SeatActions({
   const refresh = () => refreshSeats(queryClient, orgSlug, code)
   const checkIn = useMutation(orpc.event.checkIn.mutationOptions({ onSettled: refresh }))
   const undo = useMutation(orpc.event.undoCheckIn.mutationOptions({ onSettled: refresh }))
-  const input = { orgSlug, code, registrationId: attendee.id, version: attendee.version }
-  const { checkedInAt, status } = attendee
+  const { id: registrationId, version, status, sessionCheckIns } = attendee
+  const input = { orgSlug, code, registrationId, version, sessionId }
+  const checkedInAt = sessionId ? attendee.checkedInAtSession : attendee.checkedInAt
+  const locked = attendee.checkedInAt !== null || sessionCheckIns.length > 0
   const active = status === 'active'
   const pending = checkIn.isPending || undo.isPending
   const failed = errorMessage(checkIn.error ?? undo.error)
@@ -564,9 +636,14 @@ function SeatActions({
           {checkIn.data?.alreadyCheckedIn ? (
             <p className="text-muted-foreground">{m.attendees_already_checked_in()}</p>
           ) : null}
-          {canChange && active ? (
-            <p className="text-muted-foreground">{m.attendees_checked_in()}</p>
+        </div>
+      ) : null}
+      {(sessionCheckIns.length && !sessionId) || (canChange && active && locked) ? (
+        <div className="text-right wrap-anywhere text-muted-foreground">
+          {sessionCheckIns.length && !sessionId ? (
+            <p>{m.attendees_checked_in_at_sessions({ titles: sessionCheckIns.join(', ') })}</p>
           ) : null}
+          {canChange && active && locked ? <p>{m.attendees_checked_in()}</p> : null}
         </div>
       ) : null}
       <div className="flex items-center gap-1">
@@ -596,7 +673,7 @@ function SeatActions({
             {m.attendees_check_in()}
           </Button>
         ) : null}
-        {canChange && !checkedInAt && canCancelAttendee(status) ? (
+        {canChange && !locked && canCancelAttendee(status) ? (
           <AttendeeMenu orgSlug={orgSlug} code={code} attendee={attendee} onEdit={onEdit} />
         ) : null}
       </div>

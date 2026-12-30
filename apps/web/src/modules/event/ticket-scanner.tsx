@@ -1,5 +1,7 @@
 import { isDefinedError } from '@orpc/client'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Session } from '@venuta/core'
+import { lastDayOf } from '@venuta/core/rules'
 import { CircleCheck, ScanQrCode, TriangleAlert } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
@@ -13,32 +15,39 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
+import { Label } from '#/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { errorMessage } from '#/lib/orpc-errors'
 import { attendeeName } from '#/modules/event/attendee-status'
-import { invalidateEventSeats } from '#/modules/event/event.queries'
+import { doorSessions, sessionAttendance, sessionOption } from '#/modules/event/door-sessions'
+import {
+  type Event,
+  invalidateEventSeats,
+  livePolling,
+  sessionsQuery,
+} from '#/modules/event/event.queries'
 import { useQrCamera } from '#/modules/event/qr-camera'
 import { dateList } from '#/modules/event/ticket-date'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 
-type ScannerProps = {
+type DoorProps = {
   orgSlug: string
-  code: string
-  timeZone: string
-  severalDays: boolean
+  event: Event
+  /** How many are checked in at the entrance. */
+  entranceCount: string | null
+  /** The Session to begin at, else the entrance. */
+  startAt: Session | undefined
 }
 
+/** `onSearch` gets the id of the Session whose door it was at, if any. */
 export function TicketScanner({
-  totals,
   onSearch,
-  ...event
-}: ScannerProps & {
-  totals: string | null
-  onSearch: () => void
-}) {
+  ...door
+}: DoorProps & { onSearch: (sessionId: string | undefined) => void }) {
   const [open, setOpen] = useState(false)
-  const search = useRef(false)
+  const search = useRef<{ sessionId: string | undefined }>(null)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -51,32 +60,74 @@ export function TicketScanner({
         className="max-h-[95dvh] overflow-y-auto"
         onCloseAutoFocus={(e) => {
           if (!search.current) return
-          search.current = false
+          const { sessionId } = search.current
+          search.current = null
           e.preventDefault()
-          onSearch()
+          onSearch(sessionId)
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{m.scan_tickets()}</DialogTitle>
-          <DialogDescription aria-live="polite">{totals}</DialogDescription>
-        </DialogHeader>
-        {open ? <Camera {...event} /> : null}
-        <DialogClose asChild>
-          <Button
-            variant="outline"
-            onClick={() => {
-              search.current = true
-            }}
-          >
-            {m.scan_manual()}
-          </Button>
-        </DialogClose>
+        <Door
+          {...door}
+          onSearch={(sessionId) => {
+            search.current = { sessionId }
+          }}
+        />
       </DialogContent>
     </Dialog>
   )
 }
 
-function Camera({ orgSlug, code, timeZone, severalDays }: ScannerProps) {
+/** Mounted with the open dialog, so it keeps the picked Session until the scanner closes. */
+function Door({
+  orgSlug,
+  event,
+  entranceCount,
+  startAt,
+  onSearch,
+}: DoorProps & { onSearch: (sessionId: string | undefined) => void }) {
+  const [picked, setPicked] = useState(startAt)
+  const { data: sessions } = useQuery({
+    ...sessionsQuery(orgSlug, event.shortCode),
+    ...livePolling,
+  })
+  const session = sessions?.find(({ id }) => id === picked?.id) ?? picked
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{m.scan_tickets()}</DialogTitle>
+        <DialogDescription aria-live="polite">
+          {session ? sessionAttendance(session) : entranceCount}
+        </DialogDescription>
+      </DialogHeader>
+      <Camera
+        orgSlug={orgSlug}
+        event={event}
+        session={session}
+        offered={doorSessions(event, sessions, session)}
+        onPick={setPicked}
+      />
+      <DialogClose asChild>
+        <Button variant="outline" onClick={() => onSearch(session?.id)}>
+          {m.scan_manual()}
+        </Button>
+      </DialogClose>
+    </>
+  )
+}
+
+function Camera({
+  orgSlug,
+  event,
+  session,
+  offered,
+  onPick,
+}: Pick<DoorProps, 'orgSlug' | 'event'> & {
+  session: Session | undefined
+  offered: Session[]
+  onPick: (session: Session | undefined) => void
+}) {
+  const { shortCode: code, timeZone } = event
+  const sessionId = session?.id
   const queryClient = useQueryClient()
   // Never queue an admission or Undo for when the phone reconnects.
   const immediate = {
@@ -89,7 +140,7 @@ function Camera({ orgSlug, code, timeZone, severalDays }: ScannerProps) {
   const scan = useMutation(orpc.event.checkInByCode.mutationOptions(immediate))
   const undo = useMutation(orpc.event.undoCheckIn.mutationOptions(immediate))
   const { video, state } = useQrCamera(scan.isIdle, (token) =>
-    scan.mutate({ orgSlug, code, token }),
+    scan.mutate({ orgSlug, code, token, sessionId }),
   )
   const admitted = scan.data
   const name = admitted ? attendeeName(admitted) : ''
@@ -103,6 +154,29 @@ function Camera({ orgSlug, code, timeZone, severalDays }: ScannerProps) {
 
   return (
     <div className="grid min-w-0 gap-3 wrap-anywhere">
+      {offered.length ? (
+        <Label className="grid min-w-0 gap-1.5">
+          {m.scan_door()}
+          <NativeSelect
+            fullWidth
+            aria-disabled={scan.isPending || undo.isPending || undefined}
+            value={sessionId ?? ''}
+            onChange={({ target }) => {
+              if (scan.isPending || undo.isPending) return
+              onPick(offered.find(({ id }) => id === target.value))
+              undo.reset()
+              scan.reset()
+            }}
+          >
+            <NativeSelectOption value="">{m.scan_entrance()}</NativeSelectOption>
+            {offered.map((each) => (
+              <NativeSelectOption key={each.id} value={each.id}>
+                {sessionOption(event, each)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Label>
+      ) : null}
       <video
         ref={video}
         aria-label={m.scan_camera_label()}
@@ -146,7 +220,7 @@ function Camera({ orgSlug, code, timeZone, severalDays }: ScannerProps) {
             <p className="font-medium">{name}</p>
             {admitted.buyer ? <p>{m.attendees_buyer(admitted.buyer)}</p> : null}
             <p>{admitted.ticketType}</p>
-            {admitted.dates || severalDays ? (
+            {!session && (admitted.dates || lastDayOf(event) > 1) ? (
               <p className="font-medium">
                 {admitted.dates ? dateList(admitted.dates) : m.ticket_types_admits_event()}
               </p>
@@ -181,6 +255,7 @@ function Camera({ orgSlug, code, timeZone, severalDays }: ScannerProps) {
                   code,
                   registrationId: admitted.registrationId,
                   version: admitted.version,
+                  sessionId,
                 })
               }
             >
