@@ -15,10 +15,7 @@ function takesChoices(event: Pick<Choosing, 'status' | 'endsAt' | 'agendaPublish
 }
 
 /** Read after the ticket's version: a save in between is then refused as stale, never overwritten. */
-async function readChoices(
-  db: Db,
-  tickets: (Choosing & { id: string })[],
-): Promise<Map<string, TicketSessions>> {
+async function readChoices(db: Db, tickets: Choosing[]): Promise<Map<string, TicketSessions>> {
   const [event] = tickets
   if (!event) return new Map()
   const now = new Date()
@@ -60,12 +57,10 @@ export async function findSessionChoices(
 /** Which of the tickets `personId` holds for the Event with `shortCode` have a Session to take or give up. */
 export async function listTicketsWithChoices(db: Db, shortCode: string, personId: string) {
   const held = await sessionPlaces.listChoosingOfPerson(db, shortCode, personId)
+  const [event] = held
+  if (!event || !takesChoices(event, new Date())) return new Set<string>()
   const found = await readChoices(db, held)
-  return new Set(
-    [...found].flatMap(([id, { changeable, choices }]) =>
-      changeable && choices.some(canChange) ? [id] : [],
-    ),
-  )
+  return new Set([...found].flatMap(([id, { choices }]) => (choices.some(canChange) ? [id] : [])))
 }
 
 /**
@@ -80,7 +75,7 @@ export async function findAttendeeSessions(
 ) {
   const ticket = await sessionPlaces.findChoosingOfOrg(db, orgId, shortCode, registrationId)
   if (!ticket) return undefined
-  return (await readChoices(db, [{ ...ticket, id: registrationId }])).get(registrationId)
+  return (await readChoices(db, [ticket])).get(registrationId)
 }
 
 type Refused = { ok: false; reason: 'SESSION_FULL' | 'SESSION_STARTED'; session: string }

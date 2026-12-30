@@ -498,8 +498,8 @@ test('a Buyer sees a checked-in ticket locked, with the rest of the Order editab
   const own = tickets.getByRole('listitem').filter({ hasText: 'Your ticket' })
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
 
-  await expect(grace).toContainText("Checked in, so it can't be changed or cancelled")
-  // Its QR code still shows, but nothing changes it.
+  await expect(grace).toContainText("Checked in, so it can't be edited or cancelled")
+  // Its QR code still shows, but nothing edits or cancels it.
   await expect(grace.getByRole('button', { name: /Show QR code/ })).toBeVisible()
   await expect(grace.getByRole('button')).toHaveCount(1)
   await expect(

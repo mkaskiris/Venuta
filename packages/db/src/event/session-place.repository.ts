@@ -82,6 +82,7 @@ export async function remove(
 }
 
 const choosingFields = {
+  id: registration.id,
   version: registration.version,
   days: admittedDays,
   organizationId: event.organizationId,
@@ -96,13 +97,9 @@ const choosingFields = {
 type ChoosingRow = RowOf<typeof choosingFields>
 
 /** The active tickets in `scope` of the Event with `shortCode`, each with what says which Sessions it can choose. */
-function listChoosing(
-  db: Db,
-  shortCode: string,
-  scope: SQL | undefined,
-): Promise<(ChoosingRow & { id: string })[]> {
+function listChoosing(db: Db, shortCode: string, scope: SQL | undefined): Promise<ChoosingRow[]> {
   return db
-    .select({ ...choosingFields, id: registration.id })
+    .select(choosingFields)
     .from(registration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
@@ -115,7 +112,7 @@ export function listChoosingOfPerson(
   db: Db,
   shortCode: string,
   personId: string,
-): Promise<(ChoosingRow & { id: string })[]> {
+): Promise<ChoosingRow[]> {
   return listChoosing(db, shortCode, heldBy(personId))
 }
 

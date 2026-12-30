@@ -83,7 +83,7 @@ function Row({
         ? m.sessions_full()
         : null
   const tickable = picked || held || refusal === null
-  const fixed = held ? started : !picked && refusal !== null
+  const fixed = held && started
   const Frame = tickable ? 'label' : 'div'
   return (
     <Frame

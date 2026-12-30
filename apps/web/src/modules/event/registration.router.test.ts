@@ -989,7 +989,7 @@ describe('a checked-in ticket', () => {
     const refusal = {
       code: 'TICKET_CHECKED_IN',
       defined: true,
-      message: "This ticket has been checked in, so it can't be changed or cancelled.",
+      message: "This ticket has been checked in, so it can't be edited or cancelled.",
     }
 
     await expect(actions[action](arranged)).rejects.toMatchObject(refusal)
