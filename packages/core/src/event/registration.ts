@@ -45,6 +45,7 @@ import {
   type AttendeeIssue,
   attendeeIssue,
   type OrderTickets,
+  type OrderTimes,
   type TicketAttendee,
 } from './order-input.ts'
 import { checksCreditNote, paidOrderOf, refundedOrderOf } from './paid-order.ts'
@@ -108,7 +109,7 @@ export function registerForEvent(
   payments: Payments,
   shortCode: string,
   tickets: OrderTickets,
-  buyer: Buyer & NewOrder,
+  buyer: Buyer & NewOrder & { times: OrderTimes },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
 ): Promise<Registered | undefined> {
@@ -153,7 +154,13 @@ export async function startCheckoutAgain(
     payments,
     shortCode,
     held.tickets,
-    { ...buyer, repeat: true, forMe: held.forBuyer, acceptedTermsUrl: held.acceptedTermsUrl },
+    {
+      ...buyer,
+      times: null,
+      repeat: true,
+      forMe: held.forBuyer,
+      acceptedTermsUrl: held.acceptedTermsUrl,
+    },
     baseUrl,
     termsAgreement,
     held,
@@ -222,7 +229,7 @@ async function register(
   payments: Payments,
   shortCode: string,
   tickets: (NewTicket | HeldTicket)[],
-  buyer: Buyer & NewOrder,
+  buyer: Buyer & NewOrder & { times: OrderTimes | null },
   baseUrl: string,
   termsAgreement: (termsUrl: string) => string,
   releasing?: { orderId: string; paymentId: string; checkoutId: string | null },
@@ -233,6 +240,14 @@ async function register(
   const now = new Date()
   const key = { publicShortCode: shortCode }
   const taken = await events.withLockedEvent(db, key, async (tx, event) => {
+    const { times } = buyer
+    if (
+      times &&
+      tickets.some(({ dates }) => dates === null) &&
+      (times.startsAt.getTime() !== event.startsAt.getTime() ||
+        times.endsAt.getTime() !== event.endsAt.getTime())
+    )
+      return fail('EVENT_CONFLICT')
     let stillHeld = false
     if (releasing) {
       // The same status Stripe's `checkout.session.expired` records, whichever comes first.

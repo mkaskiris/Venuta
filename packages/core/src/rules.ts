@@ -39,6 +39,7 @@ export {
   maxTicketsPerOrder,
   type OrderTickets,
   orderTickets,
+  orderTimes,
   type TicketAttendee,
   ticketAttendee,
 } from './event/order-input.ts'

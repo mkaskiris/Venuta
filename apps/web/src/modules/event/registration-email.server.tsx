@@ -409,54 +409,65 @@ function RefundText({
 }
 
 /**
- * Tells attendees how the Event's times or location changed, new and old, with
- * a calendar file that updates the entry their Registration email added.
+ * Only ticket holders get the join link and a calendar update.
  */
 export async function eventUpdatedEmail({
+  audience,
   event,
   org,
   change: { timesBefore, locationBefore },
   baseUrl,
 }: {
+  audience: 'holder' | 'unpaid'
   event: Omit<Event, 'coverKey' | 'bannerKey'> & { coverUrl: string | null }
   org: EmailOrg
   change: EventChange
   baseUrl: string
 }): Promise<MessageToEach> {
   const { title, location } = event
+  const unpaid = audience === 'unpaid'
   const changedTo = <Where extends 'place' | 'link'>(where: Where) =>
     !locationBefore ? 'time' : timesBefore ? (`time_and_${where}` as const) : where
-  const changed = changedTo(
-    locationBefore?.kind === 'online' && location.kind === 'online' ? 'link' : 'place',
-  )
+  const linkChanged = locationBefore?.kind === 'online' && location.kind === 'online'
+  const changed = changedTo(linkChanged ? 'link' : 'place')
   const time = startOf(event)
   const message = await eventMessage(
     org,
     m.event_changed_email_subject({ changed, title }),
     <EmailFrame
       preview={
-        location.kind === 'online'
-          ? m.event_changed_email_preview_online({ changed, time })
-          : m.event_changed_email_preview({
-              changed: changedTo('place'),
-              time,
-              place: location.venueName,
-            })
+        unpaid
+          ? m.event_changed_email_unpaid()
+          : location.kind === 'online'
+            ? m.event_changed_email_preview_online({ changed, time })
+            : m.event_changed_email_preview({
+                changed: changedTo('place'),
+                time,
+                place: location.venueName,
+              })
       }
       coverUrl={event.coverUrl}
       org={org}
     >
       <EmailHeading>{m.event_changed_email_title({ changed, title })}</EmailHeading>
-      <EmailText>{m.event_changed_email_intro()}</EmailText>
+      <EmailText>
+        {unpaid ? m.event_changed_email_unpaid() : m.event_changed_email_intro()}
+      </EmailText>
       {timesBefore ? <WhenRow times={event} before={timesBefore} /> : null}
-      {locationBefore ? <WhereRow location={location} before={locationBefore} /> : null}
-      <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
-        {m.event_changed_email_view()}
-      </EmailButton>
-      <EmailSmallText>{m.event_changed_email_calendar()}</EmailSmallText>
+      {locationBefore && !(unpaid && linkChanged) ? (
+        <WhereRow location={location} before={locationBefore} hideJoinLink={unpaid} />
+      ) : null}
+      {unpaid ? null : (
+        <>
+          <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
+            {m.event_changed_email_view()}
+          </EmailButton>
+          <EmailSmallText>{m.event_changed_email_calendar()}</EmailSmallText>
+        </>
+      )}
     </EmailFrame>,
   )
-  return { ...message, attachments: [calendarFile(event, baseUrl)] }
+  return unpaid ? message : { ...message, attachments: [calendarFile(event, baseUrl)] }
 }
 
 /** A message about one of the Org's Events, which replies to the Org. */

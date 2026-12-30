@@ -24,6 +24,7 @@ import {
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedOrg,
+  placeOrder,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
@@ -81,7 +82,7 @@ async function unnamedTicket() {
   const org = await orgWithPublishedEvent()
   const buyer = await newBuyer()
   const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
-  await call(event.register, { code: org.code, tickets }, { context: buyer })
+  await placeOrder(buyer, { code: org.code, tickets })
   buyer.mailer.clear()
   const ticket = (await ticketsAt(org)).find(({ attendeeEmail }) => !attendeeEmail)
   if (!ticket) throw new Error('No unnamed ticket')
@@ -219,8 +220,8 @@ describe('the limit on guest ticket emails to one address', () => {
     const other = { ...(await newBuyer('Bob')), payments: org.payments }
     const elsewhere = await orgWithPaidTicketType({ namedTickets: true })
     await expect(
-      call(
-        event.register,
+      placeOrder(
+        { ...other, payments: elsewhere.payments },
         {
           code: elsewhere.code,
           tickets: [
@@ -232,7 +233,6 @@ describe('the limit on guest ticket emails to one address', () => {
             },
           ],
         },
-        { context: { ...other, payments: elsewhere.payments } },
       ),
     ).rejects.toMatchObject(refusedFor(1))
     expect(elsewhere.payments.checkouts).toEqual([])

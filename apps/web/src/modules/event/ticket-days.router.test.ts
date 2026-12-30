@@ -4,7 +4,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { contextOf, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
+import { contextOf, emailOf, ownedOrg, refusals, signedInPerson } from '#/testing/auth'
 import {
   alwaysOnSale,
   buy,
@@ -14,7 +14,9 @@ import {
   orgWithDayTicket,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
+  placeOrder,
   register,
+  summit,
 } from '#/testing/event'
 import { event } from './event.router'
 import { formatDay } from './wall-clock'
@@ -137,6 +139,31 @@ describe('the days a Ticket Type admits to', () => {
   })
 })
 
+describe('an Order for the whole Event', () => {
+  it.each([
+    'free',
+    'paid',
+  ])('refuses a %s ticket when only the start or end changed', async (kind) => {
+    const org = await orgWithPaidTicketType()
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const ticketTypeId = kind === 'free' ? org.ticketTypeId : org.paidTicketTypeId
+    const tickets = [{ ticketTypeId, quantity: 1, dates: null }]
+    const times = { startsAt: '2099-05-20T06:00:00.000Z', endsAt: '2099-05-20T14:00:00.000Z' }
+
+    for (const changed of [
+      { startsAt: '2099-05-20T06:10:00.000Z' },
+      { endsAt: '2099-05-20T13:50:00.000Z' },
+    ]) {
+      const input = { code: org.code, tickets, times: { ...times, ...changed } }
+      await expect(call(event.register, input, { context: buyer })).rejects.toMatchObject({
+        code: 'EVENT_CONFLICT',
+      })
+    }
+    await expect(seatOf(org)).rejects.toThrow('No seat')
+    expect(org.payments.checkouts).toHaveLength(0)
+  })
+})
+
 describe('a day ticket’s sales', () => {
   it('have ended once its last day has, while the whole Event stays on sale', async () => {
     const org = await orgWithDayTicket([first])
@@ -164,11 +191,10 @@ describe('a day ticket’s sales', () => {
   })
 
   const order = async (org: Org, dates: string[] | null) =>
-    call(
-      event.register,
-      { code: org.code, tickets: [{ ticketTypeId: org.dayTicket.id, dates, quantity: 1 }] },
-      { context: await signedInPerson('Ada') },
-    )
+    placeOrder(await signedInPerson('Ada'), {
+      code: org.code,
+      tickets: [{ ticketTypeId: org.dayTicket.id, dates, quantity: 1 }],
+    })
 
   const lost: Record<string, (org: Org) => Promise<unknown>> = {
     'the Ticket Type was changed to other days': (org) => save(org.owner, org, [third]),
@@ -206,10 +232,40 @@ describe('a day ticket’s sales', () => {
     const org = await orgWithDayTicket([first])
     const tickets = [{ ticketTypeId: org.dayTicket.id, quantity: 1 }] as unknown as OrderTickets
 
-    await expect(
-      call(event.register, { code: org.code, tickets }, { context: org.owner }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(placeOrder(org.owner, { code: org.code, tickets })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    })
     await expect(seatOf(org)).rejects.toThrow('No seat')
+  })
+
+  it('tell the Buyer when a held day is dropped and keep Checkout open', async () => {
+    const org = await orgWithPaidTicketType({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
+    const buyer = await signedInPerson('Buyer')
+    const [, paid] = await call(
+      event.ticketTypes,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    if (!paid) throw new Error('No paid Ticket Type')
+    await save(org.owner, { ...org, dayTicket: paid }, [third])
+    const checkout = await buy(buyer, org, {
+      tickets: [{ ticketTypeId: paid.id, dates: [third], quantity: 1 }],
+    })
+
+    await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, timeZone: 'UTC' },
+      },
+      { context: org.owner },
+    )
+
+    expect(org.mailer.sent.map(({ to }) => to)).toEqual([[{ email: await emailOf(buyer) }]])
+    expect(org.mailer.sent[0]?.text).toContain('22 May 2099')
+    expect(checkout.status).toBe('open')
   })
 
   it('refuse starting an unpaid Checkout again after its last day', async () => {

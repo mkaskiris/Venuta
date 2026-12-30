@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { ticketAnswers } from './answer-input.ts'
 
+const shownTime = z.iso.datetime().pipe(z.coerce.date())
+export const orderTimes = z.object({ startsAt: shownTime, endsAt: shownTime })
+export type OrderTimes = z.infer<typeof orderTimes>
+
 export const maxTicketsPerOrder = 10
 
 /** A named ticket's Attendee, as the Buyer types them. */

@@ -4,6 +4,7 @@ import {
   type ApiPerson,
   addPresetQuestion,
   addTicketType,
+  arrangePendingCheckout,
   cancelEvent,
   closeDetails,
   createEvent,
@@ -21,7 +22,7 @@ import {
 import { expect, test } from './fixtures'
 import { quadrants } from './image-picker'
 import { fitsViewport, layoutShots } from './layout'
-import { openEmailTo } from './mailpit'
+import { emailTo, openEmailTo } from './mailpit'
 import { scan } from './scan'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
@@ -58,16 +59,20 @@ async function northwindEvent(
 /** `buyer` orders `quantities` of the Event's Ticket Types, in their order. */
 async function order(buyer: ApiPerson, slug: string, quantities: number[], repeat = false) {
   const code = shortCodeOf(slug)
-  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const { event } = await buyer.rpc<{
+    event: { startsAt: string; endsAt: string; ticketTypes: { id: string }[] }
+  }>('event/getPublished', { code })
   const tickets = quantities.map((quantity, index) => ({
     ticketTypeId: event.ticketTypes[index]?.id,
     dates: null,
     quantity,
   }))
-  await buyer.rpc('event/register', { code, tickets, repeat })
+  await buyer.rpc('event/register', {
+    times: { startsAt: event.startsAt, endsAt: event.endsAt },
+    code,
+    tickets,
+    repeat,
+  })
 }
 
 async function coverLoaded(page: Page) {
@@ -308,6 +313,30 @@ test('a ticket email fits the narrowest phone with the longest names', async ({
     expect(ticket?.width).toBeLessThanOrEqual(280)
   }
   await screenshots(page)('longest-names')
+})
+
+test('an unpaid Buyer sees the new place without the join link or calendar file', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await northwindEvent(request, productNight)
+  await publishEvent(owner, org, slug)
+  const buyer = await signInPage(page, 'Ada')
+  await arrangePendingCheckout(buyer, slug, 2000)
+
+  await editEvent(owner, org, slug, { ...productNight, location: designHour.location })
+
+  const subject = 'New place for Athens Product Night'
+  const message = await emailTo(buyer.email, subject)
+  expect(message.Attachments).toHaveLength(0)
+  expect(message.Text).not.toContain(designHour.location.url)
+  await openEmailTo(page, buyer.email, subject)
+  await expect(
+    page.getByRole('paragraph').filter({ hasText: "Your order hasn't been paid yet" }),
+  ).toBeVisible()
+  await expect(page.getByText('Was: Technopolis, Pireos 100, Athens')).toBeVisible()
+  await expect(page.getByRole('link')).toHaveText([/@/])
+  await screenshots(page)('unpaid')
 })
 
 test('the email about a moved Event shows its cover, and the new time and place before the old', async ({

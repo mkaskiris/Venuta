@@ -323,6 +323,7 @@
   "events_cancel_title": "Cancel {title}?",
   "events_cancel_description": "This can't be undone. Its public page will say it's cancelled, and it will take no more registrations.",
   "events_attendees_notified": "Attendees will receive an email update ({count} registered).",
+  "events_change_recipients": "We’ll email ticket holders and buyers who are still paying ({count} registered).",
   "events_cancel_checked_in": "Checked-in tickets are cancelled too and keep their Check-in ({count} checked in).",
   "events_cancel_refund": "It doesn't refund anyone. Refunds are made in Stripe.",
   "events_cancel_keep": "Keep Event",
@@ -345,6 +346,7 @@
       "match": { "countPlural=one": "{count} ticket", "countPlural=other": "{count} tickets" }
     }
   ],
+  "registration_time_changed": "This Event changed. Check the new dates and times before you try again.",
   "registration_price_changed": "The price of {ticketType} changed to {price}.",
   "registration_named_hint": "We'll email each attendee their ticket when your order is complete.",
   "registration_ticket_heading": "Ticket {ticket} · {type}",
@@ -1220,6 +1222,7 @@
     }
   ],
   "event_changed_email_intro": "Your ticket is still valid. Here is what changed.",
+  "event_changed_email_unpaid": "Your order hasn't been paid yet. Check what changed before you pay.",
   "event_changed_email_view": "View your ticket",
   "event_changed_email_calendar": "Open the attached calendar file to update your calendar.",
   "event_cancelled_email_title": "{title} is cancelled",

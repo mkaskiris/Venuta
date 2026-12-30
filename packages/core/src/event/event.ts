@@ -6,6 +6,7 @@ import * as performers from '@venuta/db/event/performer.repository'
 import {
   activeTicketHolders,
   hasCheckIns,
+  pendingBuyers,
   type TicketHolder,
 } from '@venuta/db/event/registration.repository'
 import * as sessions from '@venuta/db/event/session.repository'
@@ -165,7 +166,7 @@ export async function createEvent(db: Db, orgId: string, input: ValidEventInput)
  * when the Org has none. Its currency changes only while it has no Orders, and
  * an in-person Event moves online only while none of its tickets is checked in.
  * When its times or location changed, returns what they were and the
- * recipients for the active Registrations. Callers check the Member may.
+ * ticket holders and Buyers still paying. Callers check the Member may.
  */
 export async function updateEvent(
   db: Db,
@@ -175,7 +176,12 @@ export async function updateEvent(
   input: ValidEventInput,
 ): Promise<
   | Result<
-      { event: Event; change: EventChange; attendees: Addressee[] },
+      {
+        event: Event
+        change: EventChange
+        attendees: Addressee[]
+        unpaid: { id: string; email: string }[]
+      },
       | 'EVENT_CONFLICT'
       | 'EVENT_CANCELLED'
       | 'EVENT_ENDED'
@@ -202,11 +208,25 @@ export async function updateEvent(
     const change = changeOf({ startsAt, endsAt, timeZone, location: locationOf(before) }, event)
     const told = change.timesBefore || change.locationBefore
     const holders = told ? await activeTicketHolders(tx, before) : []
-    return ok({ event, change, holders })
+    const pending = told ? await pendingBuyers(tx, before) : []
+    return ok({ event, change, holders, pending })
   })
   if (!updated?.ok) return updated
-  const { holders, ...rest } = updated.value
-  return ok({ ...rest, attendees: await ticketRecipients(db, holders) })
+  const { holders, pending, ...rest } = updated.value
+  const attendees = await ticketRecipients(db, holders)
+  const told = new Set(attendees.map(({ email }) => email))
+  const buyers = await findPersonsAsShown(
+    db,
+    pending.map(({ id }) => id),
+  )
+  const unpaid = []
+  for (const [id, buyer] of buyers) {
+    const email = buyer.email.toLowerCase()
+    if (told.has(email)) continue
+    told.add(email)
+    unpaid.push({ id, email })
+  }
+  return ok({ ...rest, attendees, unpaid })
 }
 
 type Addressee = NonNullable<ReturnType<typeof recipientOf>> & { paid: boolean }

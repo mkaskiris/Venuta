@@ -24,6 +24,7 @@ import {
   orgWithPublishedEvent,
   type PublishedEventInput,
   past,
+  placeOrder,
   publish,
   register,
   summit,
@@ -104,7 +105,7 @@ describe('event.checkInByCode', () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Bea')
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
     const seat = await seatOf(org.owner, org.id, null)
 
     expect(await scan(org.owner, org, seat.token)).toMatchObject({

@@ -533,7 +533,7 @@ export function EventForm({
                 <CardContent>
                   <Alert>
                     <AlertDescription>
-                      {m.events_attendees_notified({ count: registeredCount })}
+                      {m.events_change_recipients({ count: registeredCount })}
                     </AlertDescription>
                   </Alert>
                 </CardContent>

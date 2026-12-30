@@ -48,6 +48,7 @@ import {
   listVisibleTickets,
   type Mailer,
   orderTickets,
+  orderTimes,
   pageByDate,
   pageByName,
   performerInput,
@@ -304,6 +305,7 @@ export const event = {
       z.object({
         code,
         tickets: orderTickets,
+        times: orderTimes,
         repeat: z.boolean().default(false),
         forMe: z.boolean().default(false),
         acceptedTermsUrl: z.string().nullable().default(null),
@@ -320,6 +322,7 @@ export const event = {
         input.tickets,
         {
           ...context.person,
+          times: input.times,
           repeat: input.repeat,
           forMe: input.forMe,
           acceptedTermsUrl: input.acceptedTermsUrl,
@@ -623,7 +626,7 @@ export const event = {
     return withImageUrls(context, created)
   }),
 
-  /** Changes the Org's Event with short code `code`, and emails its attendees when its times or location changed. */
+  /** Changes the Org's Event with short code `code`, and emails ticket holders and unpaid Buyers when its times or location changed. */
   update: orgScopedWith({ code, version, event: eventFormInput })
     .errors(
       errorsFor(
@@ -644,21 +647,26 @@ export const event = {
         input.event,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      const { event: updated, change, attendees } = orThrow(result, errors)
+      const { event: updated, change, attendees, unpaid } = orThrow(result, errors)
       const shown = withImageUrls(context, updated)
-      if (attendees.length) {
+      for (const [audience, recipients] of [
+        ['holder', attendees],
+        ['unpaid', unpaid],
+      ] as const) {
+        if (!recipients.length) continue
         await sendAfterCommit(
           `Event updated emails for Event ${input.code}`,
           null,
           async (emails) =>
             context.mailer.sendToEach(
               await emails.eventUpdatedEmail({
+                audience,
                 event: shown,
                 org: context.org,
                 change,
                 baseUrl: context.baseUrl,
               }),
-              attendees,
+              recipients,
             ),
         )
       }
