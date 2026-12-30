@@ -150,6 +150,7 @@ describe('the Sessions a holder can choose', () => {
 
     expect(Object.keys(choices[0] ?? {}).sort()).toEqual(
       [
+        'checkedIn',
         'day',
         'endsAt',
         'held',

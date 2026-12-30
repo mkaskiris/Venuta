@@ -40,11 +40,42 @@ export function refusalToTake(
   return hasRoom(session) ? null : 'full'
 }
 
+/**
+ * Why the door of a Session people choose turns away a ticket without a place in it, or null when
+ * it lets it in. One that has started is no reason: people come late.
+ */
+export function refusalAtDoor(
+  ticket: { admits: 'event' | 'days' | 'sessions'; days: number[] | null },
+  session: Pick<SessionToChoose, 'places'> & SessionTimes,
+  event: EventDates,
+): 'TICKET_NOT_FOR_SESSION' | 'NO_PLACE_IN_SESSION' | null {
+  // One for a number of Sessions covers only those it picked.
+  if (ticket.admits === 'sessions' || !coversSession(ticket.days, session, event))
+    return 'TICKET_NOT_FOR_SESSION'
+  return session.places === null ? null : 'NO_PLACE_IN_SESSION'
+}
+
+const endDay = (session: SessionTimes) => (endsNextDay(session) ? session.day + 1 : session.day)
+
+/** Sessions for a door to pick from, each half in agenda order: those on now or still to come, then the ended ones. */
+export function doorOrder<T extends SessionTimes & { id: string; title: string }>(
+  sessions: T[],
+  event: Omit<EventDates, 'endsAt'>,
+  now: Date,
+): T[] {
+  const inOrder = [...sessions].sort(byAgendaOrder)
+  const hasEnded = (session: T) => instantOn(event, endDay(session), session.endsAt) <= now
+  return [
+    ...inOrder.filter((session) => !hasEnded(session)),
+    ...inOrder.filter((session) => hasEnded(session)),
+  ]
+}
+
 function minutesOf(session: SessionTimes) {
   const at = (day: number, time: string) =>
     day * 1440 + Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
   const { day, startsAt, endsAt } = session
-  return { start: at(day, startsAt), end: at(endsNextDay(session) ? day + 1 : day, endsAt) }
+  return { start: at(day, startsAt), end: at(endDay(session), endsAt) }
 }
 
 /** Whether the Sessions run at the same time. One that starts as the other ends doesn't. */
@@ -63,6 +94,7 @@ export type SessionChoice = SessionTimes & {
   room: string | null
   /** Whether the ticket has a place in it already. */
   held: boolean
+  checkedIn: boolean
   started: boolean
   /** Why the ticket can't take a place in it now, null when it can. */
   refusal: ReturnType<typeof refusalToTake>
@@ -70,20 +102,27 @@ export type SessionChoice = SessionTimes & {
   placesLeft: number | null
 }
 
-/** The Sessions a ticket for `days` covers, and those among `heldIds` it doesn't, in agenda order. */
+/** The Sessions a ticket for `days` covers, and those of its `places` it doesn't, in agenda order. */
 export function choicesFor(
-  { days, heldIds }: { days: number[] | null; heldIds: string[] },
+  ticket: { days: number[] | null; places: { sessionId: string; checkedInAt: Date | null }[] },
   sessions: (SessionToChoose & Pick<SessionChoice, 'title' | 'room'>)[],
   event: EventDates,
   now: Date,
 ): SessionChoice[] {
   return sessions
     .map(({ entry, places, chosenCount, ...session }) => {
-      const refusal = refusalToTake(days, { entry, places, chosenCount, ...session }, event, now)
+      const refusal = refusalToTake(
+        ticket.days,
+        { entry, places, chosenCount, ...session },
+        event,
+        now,
+      )
+      const place = ticket.places.find(({ sessionId }) => sessionId === session.id)
       const left = places === null ? null : places - chosenCount
       return {
         ...session,
-        held: heldIds.includes(session.id),
+        held: place !== undefined,
+        checkedIn: Boolean(place?.checkedInAt),
         started: hasStarted(session, event, now),
         refusal,
         placesLeft: refusal === null && left !== null && left <= fewLeft ? left : null,
@@ -94,8 +133,13 @@ export function choicesFor(
 }
 
 /** Whether its ticket can still take a place in the Session, once there is room, or give up its own. */
-export function canChange({ held, started, refusal }: Omit<SessionChoice, 'placesLeft'>) {
-  return !started && (held || refusal === null || refusal === 'full')
+export function canChange({
+  held,
+  checkedIn,
+  started,
+  refusal,
+}: Omit<SessionChoice, 'placesLeft'>) {
+  return !started && !checkedIn && (held || refusal === null || refusal === 'full')
 }
 
 export type RefusedSessions =

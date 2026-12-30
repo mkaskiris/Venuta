@@ -9,6 +9,10 @@ export function isIncluded({ held, refusal }: SessionChoice) {
   return refusal === 'open' && !held
 }
 
+export function isFixed({ held, started, checkedIn }: SessionChoice) {
+  return held && (started || checkedIn)
+}
+
 /**
  * The Sessions of one ticket by day, with a tick on the `picked` ones. One that filled up or
  * started after it was picked can still be unpicked.
@@ -86,13 +90,15 @@ function Row({
   const { title, room, held, started, refusal, placesLeft } = choice
   const state = isIncluded(choice)
     ? m.sessions_included()
-    : started
-      ? m.sessions_started()
-      : refusal === 'full' && !held
-        ? m.sessions_full()
-        : null
+    : choice.checkedIn
+      ? m.sessions_checked_in()
+      : started
+        ? m.sessions_started()
+        : refusal === 'full' && !held
+          ? m.sessions_full()
+          : null
   const tickable = picked || held || refusal === null
-  const fixed = held && started
+  const fixed = isFixed(choice)
   const Frame = tickable ? 'label' : 'div'
   return (
     <Frame

@@ -105,7 +105,7 @@ test("an admin can't move an Event with a Check-in online, but can still edit an
   const form = page.locator('form')
   await expect(
     form.getByText(
-      'Someone has been checked in. Undo every Check-in first, then move this Event online.',
+      'Someone has been checked in, at the entrance or at a Session. Undo every Check-in first, then move this Event online.',
     ),
   ).toBeVisible()
   await shot('move-online-refused')

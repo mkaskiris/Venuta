@@ -28,7 +28,7 @@ export const toMinute = (
   column: typeof agendaSession.startsAt | typeof agendaSession.endsAt,
 ): SQL<string> => sql<string>`to_char(${column}, 'HH24:MI')`
 
-const sessionColumn = (column: Column): SQL => qualified(agendaSession, column)
+export const sessionColumn = (column: Column): SQL => qualified(agendaSession, column)
 const performerColumn = (column: Column): SQL => qualified(eventPerformer, column)
 const pickColumn = (column: Column): SQL => qualified(sessionPerformer, column)
 
@@ -54,14 +54,12 @@ const publicFields = {
 
 export type PublicSessionRow = RowOf<typeof publicFields>
 
-const placeColumn = (column: Column): SQL => qualified(sessionPlace, column)
+export const placeColumn = (column: Column): SQL => qualified(sessionPlace, column)
 const registrationColumn = (column: Column): SQL => qualified(registration, column)
 
-export const placeFields = {
-  entry: agendaSession.entry,
-  places: agendaSession.places,
-  /** The pending and active Registrations with a place in it. A cancelled one keeps its row. */
-  chosenCount: sql<number>`(select count(*)::int
+/** How many of the Session's places, each with its Registration, meet `condition`. */
+function countPlaces(condition: SQL): SQL<number> {
+  return sql<number>`(select count(*)::int
     from ${sessionPlace} inner join ${registration}
       on ${registrationColumn(registration.id)} = ${placeColumn(sessionPlace.registrationId)}
       and ${registrationColumn(registration.eventId)} = ${placeColumn(sessionPlace.eventId)}
@@ -69,10 +67,26 @@ export const placeFields = {
     where ${placeColumn(sessionPlace.sessionId)} = ${sessionColumn(agendaSession.id)}
       and ${placeColumn(sessionPlace.eventId)} = ${sessionColumn(agendaSession.eventId)}
       and ${placeColumn(sessionPlace.organizationId)} = ${sessionColumn(agendaSession.organizationId)}
-      and ${registrationColumn(registration.status)} in ('pending', 'active'))`,
+      and ${condition})`
+}
+
+export const placeFields = {
+  entry: agendaSession.entry,
+  places: agendaSession.places,
+  /** The pending and active Registrations with a place in it. A cancelled one keeps its row. */
+  chosenCount: countPlaces(
+    sql`${registrationColumn(registration.status)} in ('pending', 'active')`,
+  ),
 } as const
 
-const sessionFields = { ...publicFields, ...placeFields, version: agendaSession.version } as const
+const sessionFields = {
+  ...publicFields,
+  ...placeFields,
+  checkedInCount: countPlaces(
+    sql`${registrationColumn(registration.status)} = 'active' and ${placeColumn(sessionPlace.checkedInAt)} is not null`,
+  ),
+  version: agendaSession.version,
+} as const
 
 /** A Session as its Event's workspace shows it. */
 export type SessionRow = RowOf<typeof sessionFields>
@@ -122,7 +136,7 @@ export function listOfDraft(db: Db, orgId: string, shortCode: string): Promise<P
   )
 }
 
-const theSession = (of: LockedEvent, id: string): SQL | undefined =>
+export const theSession = (of: LockedEvent, id: string): SQL | undefined =>
   and(underEvent(of, agendaSession), eq(agendaSession.id, id))
 
 const stateFields = {

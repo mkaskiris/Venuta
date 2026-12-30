@@ -56,6 +56,7 @@ import {
   promoCodeForOrder,
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
+import { refusalAtDoor } from './session-choice.ts'
 import { placesOf, type SessionIssue } from './session-places.ts'
 import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
@@ -582,7 +583,7 @@ export function correctTicket(
     if (!found) return undefined
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    if (found.checkedInAt) return fail('TICKET_CHECKED_IN')
+    if (found.checkedIn) return fail('TICKET_CHECKED_IN')
     if (found.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
     // Only its Buyer names an unnamed ticket, so a name for one comes from an outdated copy.
     const named = found.attendeeName !== null
@@ -789,23 +790,34 @@ type NotForToday = { ok: false; reason: 'TICKET_NOT_FOR_TODAY'; dates: string[] 
 const datesOf = (days: number[] | null, event: events.LockedEvent) =>
   days && admittedDates(days, event)
 
+type RefusedAtSession =
+  | 'SESSION_WITHOUT_CHECK_IN'
+  | 'NO_PLACE_IN_SESSION'
+  | 'TICKET_NOT_FOR_SESSION'
+
 /**
- * Admits `seat` at the locked Event at the server's time, unless the Event or seat refuses it;
- * a seat admitted already answers with that earlier time, on any day. Manual and scanned Check-ins both
- * admit here, under the Event lock, so a seat is marked once. `stale` refuses a seat not
- * admitted yet, when it was selected at an outdated version.
+ * Admits `seat` at the entrance of the locked Event, or at its Session `sessionId`, at the
+ * server's time, unless the Event, the Session or the seat refuses it; a seat admitted there already
+ * answers with that earlier time, on any day. Manual and scanned Check-ins both admit here, under
+ * the Event lock, so a seat is marked once at each. `stale` refuses a seat not admitted yet, when it
+ * was selected at an outdated version.
  */
 async function admit<R extends BusinessErrorCode = never>(
   tx: events.EventTx,
   event: events.LockedEvent,
   seat: registrations.CheckInRow,
+  sessionId: string | null,
   stale?: R,
-): Promise<Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | R> | NotForToday> {
+): Promise<
+  | Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | RefusedAtSession | R>
+  | NotForToday
+> {
   // Read once the lock is held, so a Check-in that waited on another isn't dated before it.
   const now = new Date()
   const inPerson = event.onlineUrl === null
   if (!admitsCheckIns({ ...event, inPerson }, now)) return fail('CHECK_IN_CLOSED')
   if (seat.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+  if (sessionId !== null) return admitToSession(tx, event, seat, sessionId, now, stale)
   if (seat.checkedInAt)
     return ok({ checkedInAt: seat.checkedInAt, version: seat.version, alreadyCheckedIn: true })
   if (stale) return fail(stale)
@@ -815,6 +827,38 @@ async function admit<R extends BusinessErrorCode = never>(
   }
   const saved = await registrations.setCheckedIn(tx, event, seat, now)
   return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
+}
+
+/** Where the Session has no limit, a seat it covers that didn't choose it gets the place too. */
+async function admitToSession<R extends BusinessErrorCode>(
+  tx: events.EventTx,
+  event: events.LockedEvent,
+  seat: registrations.CheckInRow,
+  sessionId: string,
+  now: Date,
+  stale?: R,
+): Promise<Result<CheckIn, RefusedAtSession | R>> {
+  const session = await sessionPlaces.findSession(tx, event, sessionId)
+  if (session?.entry !== 'chosen') return fail('SESSION_WITHOUT_CHECK_IN')
+  const place = await placeOf(tx, event, seat.id, sessionId)
+  if (place?.checkedInAt)
+    return ok({ checkedInAt: place.checkedInAt, version: seat.version, alreadyCheckedIn: true })
+  if (stale) return fail(stale)
+  const refusal = place ? null : refusalAtDoor(seat, session, event)
+  if (refusal) return fail(refusal)
+  await sessionPlaces.checkIn(tx, event, { registrationId: seat.id, sessionId }, now)
+  const version = await registrations.raiseVersion(tx, event, seat)
+  return ok({ checkedInAt: now, version, alreadyCheckedIn: false })
+}
+
+async function placeOf(
+  tx: events.EventTx,
+  event: events.LockedEvent,
+  registrationId: string,
+  sessionId: string,
+) {
+  const places = await sessionPlaces.listOf(tx, event, [registrationId])
+  return places.find((place) => place.sessionId === sessionId)
 }
 
 /**
@@ -828,15 +872,20 @@ export function checkInAttendee(
   shortCode: string,
   registrationId: string,
   version: number,
+  sessionId: string | null,
 ): Promise<
-  | Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'>
+  | Result<
+      CheckIn,
+      'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT' | RefusedAtSession
+    >
   | NotForToday
   | undefined
 > {
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const seat = await registrations.findCheckIn(tx, event, registrationId)
     if (!seat) return undefined
-    return admit(tx, event, seat, seat.version === version ? undefined : 'REGISTRATION_CONFLICT')
+    const stale = seat.version === version ? undefined : 'REGISTRATION_CONFLICT'
+    return admit(tx, event, seat, sessionId, stale)
   })
 }
 
@@ -855,10 +904,11 @@ export async function checkInByCode(
   orgId: string,
   shortCode: string,
   token: string,
+  sessionId: string | null,
 ): Promise<
   | Result<
       CheckIn & ScannedSeat,
-      'TICKET_CODE_UNKNOWN' | 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE'
+      'TICKET_CODE_UNKNOWN' | 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | RefusedAtSession
     >
   | NotForToday
   | undefined
@@ -868,7 +918,7 @@ export async function checkInByCode(
     if (!parsed.success) return fail('TICKET_CODE_UNKNOWN')
     const seat = await registrations.findCheckInByToken(tx, event, parsed.data)
     if (!seat) return fail('TICKET_CODE_UNKNOWN')
-    const checkIn = await admit(tx, event, seat)
+    const checkIn = await admit(tx, event, seat, sessionId)
     return checkIn.ok ? ok({ ...checkIn.value, seat, dates: datesOf(seat.days, event) }) : checkIn
   })
   if (!admitted?.ok) return admitted
@@ -906,6 +956,7 @@ export function undoCheckIn(
   shortCode: string,
   registrationId: string,
   version: number,
+  sessionId: string | null,
 ): Promise<
   Result<{ version: number }, 'REGISTRATION_NOT_ACTIVE' | 'REGISTRATION_CONFLICT'> | undefined
 > {
@@ -914,7 +965,14 @@ export function undoCheckIn(
     if (!seat) return undefined
     if (seat.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
     // A repeated or stale Undo must not clear a later Check-in.
-    if (seat.version !== version || !seat.checkedInAt) return fail('REGISTRATION_CONFLICT')
+    if (seat.version !== version) return fail('REGISTRATION_CONFLICT')
+    if (sessionId !== null) {
+      const place = await placeOf(tx, event, seat.id, sessionId)
+      if (!place?.checkedInAt) return fail('REGISTRATION_CONFLICT')
+      await sessionPlaces.undoCheckIn(tx, event, place)
+      return ok({ version: await registrations.raiseVersion(tx, event, seat) })
+    }
+    if (!seat.checkedInAt) return fail('REGISTRATION_CONFLICT')
     return ok({ version: await registrations.setCheckedIn(tx, event, seat, null) })
   })
 }
@@ -1088,7 +1146,8 @@ export async function listRegisteredEvents(
  * `search` keeps the seats whose Attendee or Buyer has it, trimmed and taken
  * literally, in their name or email, ignoring case. `attendance` keeps only the
  * active seats checked in, or not, and `unanswered` only those without an answer to that
- * `question`, unless the Event has none with that id. `payments` links each payment and invoice in the
+ * `question`, unless the Event has none with that id. `sessionId` keeps only the pending and active
+ * seats with a place in that Session, and `attendance` is then about their Check-in there. `payments` links each payment and invoice in the
  * provider's dashboard; null for a reader who may not refund it. Callers check that
  * the reader may see the Registrations.
  */
@@ -1101,11 +1160,13 @@ export async function listRegistrationsOfEvent(
     search = '',
     attendance,
     unanswered,
+    sessionId,
     ...page
   }: PageInput & {
     search?: string | undefined
     attendance?: AttendanceFilter | undefined
     unanswered?: string | undefined
+    sessionId?: string | undefined
   },
 ) {
   const text = search.trim()
@@ -1123,6 +1184,7 @@ export async function listRegistrationsOfEvent(
         : undefined,
       attendance,
       unanswered: question?.id,
+      sessionId,
     },
   )
   const persons = await findPersonsAsShown(
@@ -1143,6 +1205,8 @@ export async function listRegistrationsOfEvent(
         registeredAt: createdAt,
         status,
         checkedInAt: item.checkedInAt,
+        checkedInAtSession: item.checkedInAtSession,
+        sessionCheckIns: item.sessionCheckIns,
         version: item.version,
         priceCents,
         paymentUrl: payment?.paymentId

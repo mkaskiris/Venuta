@@ -1,5 +1,6 @@
 import { and, asc, countDistinct, eq, isNull, type SQL, sql } from 'drizzle-orm'
 import type { Db } from '../index.ts'
+import { checkedInAnywhere } from './checked-in.ts'
 import {
   type EventTx,
   isPublic,
@@ -15,7 +16,7 @@ import {
   registrationQuestion,
 } from './event.schema.ts'
 import { joinEventOfQuestion, questionFields } from './question.repository.ts'
-import { checkedIn, heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
+import { heldBy, joinItsEvent, joinItsOrder } from './registration.repository.ts'
 
 // No answer or count: anyone reads these on the public page.
 const askedFields = {
@@ -198,7 +199,7 @@ export async function findUnanswered(
 const detailFields = {
   version: registration.version,
   status: registration.status,
-  checkedIn,
+  checkedIn: checkedInAnywhere,
   name: registration.attendeeName,
   email: registration.attendeeEmail,
 } as const

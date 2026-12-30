@@ -162,7 +162,17 @@ const changingSessionsErrors = [
   'AGENDA_HIDDEN',
   'SESSION_FULL',
   'SESSION_STARTED',
+  'SESSION_CHECKED_IN',
   'SESSION_NOT_OFFERED',
+] as const
+
+const checkInErrors = [
+  'CHECK_IN_CLOSED',
+  'REGISTRATION_NOT_ACTIVE',
+  'TICKET_NOT_FOR_TODAY',
+  'SESSION_WITHOUT_CHECK_IN',
+  'NO_PLACE_IN_SESSION',
+  'TICKET_NOT_FOR_SESSION',
 ] as const
 
 type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
@@ -500,7 +510,8 @@ export const event = {
    * The Registrations for the Org's Event with short code `code`, newest first,
    * a page at a time, only those whose Attendee or Buyer matches `search` when it
    * isn't blank, with `attendance` only the active seats checked in or not, and with
-   * `unanswered` only the active seats without an answer to that question of the Event. Only
+   * `unanswered` only the active seats without an answer to that question of the Event. With
+   * `sessionId` it lists who has a place in that Session, and `attendance` is about them there. Only
    * owners and admins get the links to payments in Stripe.
    */
   listRegistrations: orgScopedWith({
@@ -508,6 +519,7 @@ export const event = {
     search: searchInput.optional(),
     attendance: z.enum(attendanceFilters).optional(),
     unanswered: questionId.optional(),
+    sessionId: sessionId.optional(),
     ...pageByDate.shape,
   }).handler(({ context, input }) =>
     listRegistrationsOfEvent(
@@ -634,15 +646,13 @@ export const event = {
    * attendee list showed it at `version`. Every Member may; a seat admitted already answers
    * with its earlier time.
    */
-  checkIn: orgScopedWith({ code, registrationId: z.string(), version })
-    .errors(
-      errorsFor(
-        'CHECK_IN_CLOSED',
-        'REGISTRATION_NOT_ACTIVE',
-        'REGISTRATION_CONFLICT',
-        'TICKET_NOT_FOR_TODAY',
-      ),
-    )
+  checkIn: orgScopedWith({
+    code,
+    registrationId: z.string(),
+    version,
+    sessionId: sessionId.optional(),
+  })
+    .errors(errorsFor(...checkInErrors, 'REGISTRATION_CONFLICT'))
     .handler(async ({ context, input, errors }) => {
       const result = await checkInAttendee(
         context.getDb(),
@@ -650,6 +660,7 @@ export const event = {
         input.code,
         input.registrationId,
         input.version,
+        input.sessionId ?? null,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       if (!result.ok && result.reason === 'TICKET_NOT_FOR_TODAY') {
@@ -663,17 +674,16 @@ export const event = {
    * naming it for the door. Every Member may; a seat admitted already answers with its
    * earlier time, and any code that isn't one of the Event's current ones is refused alike.
    */
-  checkInByCode: orgScopedWith({ code, token: z.string() })
-    .errors(
-      errorsFor(
-        'TICKET_CODE_UNKNOWN',
-        'CHECK_IN_CLOSED',
-        'REGISTRATION_NOT_ACTIVE',
-        'TICKET_NOT_FOR_TODAY',
-      ),
-    )
+  checkInByCode: orgScopedWith({ code, token: z.string(), sessionId: sessionId.optional() })
+    .errors(errorsFor(...checkInErrors, 'TICKET_CODE_UNKNOWN'))
     .handler(async ({ context, input, errors }) => {
-      const result = await checkInByCode(context.getDb(), context.org.id, input.code, input.token)
+      const result = await checkInByCode(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.token,
+        input.sessionId ?? null,
+      )
       if (!result) throw new ORPCError('NOT_FOUND')
       if (!result.ok && result.reason === 'TICKET_NOT_FOR_TODAY') {
         throw errors.TICKET_NOT_FOR_TODAY({ message: notForTodayText(result) })
@@ -682,7 +692,12 @@ export const event = {
     }),
 
   /** Undoes the Check-in of the seat `registrationId`, as `checkIn` takes it; every Member may. */
-  undoCheckIn: orgScopedWith({ code, registrationId: z.string(), version })
+  undoCheckIn: orgScopedWith({
+    code,
+    registrationId: z.string(),
+    version,
+    sessionId: sessionId.optional(),
+  })
     .errors(errorsFor('REGISTRATION_NOT_ACTIVE', 'REGISTRATION_CONFLICT'))
     .handler(async ({ context, input, errors }) => {
       const result = await undoCheckIn(
@@ -691,6 +706,7 @@ export const event = {
         input.code,
         input.registrationId,
         input.version,
+        input.sessionId ?? null,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       return orThrow(result, errors)
@@ -1368,6 +1384,7 @@ async function sendCancelledEmail(
 const sessionRefusals = {
   SESSION_FULL: m.sessions_full_named,
   SESSION_STARTED: m.sessions_started_named,
+  SESSION_CHECKED_IN: m.sessions_checked_in_named,
 }
 
 /** Throws the refusal of one Session with its name, if `result` is one. */

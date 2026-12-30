@@ -97,6 +97,14 @@ export type BusinessErrorCode =
   | 'SESSION_STARTED'
   /** The ticket doesn't cover the Session, or people no longer choose it, or it was deleted. */
   | 'SESSION_NOT_OFFERED'
+  /** The ticket was checked in at the Session, so it can't give it up. */
+  | 'SESSION_CHECKED_IN'
+  /** The Session has a limit and the ticket has no place in it, so its door refuses it. */
+  | 'NO_PLACE_IN_SESSION'
+  /** The ticket doesn't cover the Session and has no place in it, so its door refuses it. */
+  | 'TICKET_NOT_FOR_SESSION'
+  /** People don't choose the Session any more, or it isn't the Event's, so nobody is checked in at it. */
+  | 'SESSION_WITHOUT_CHECK_IN'
   /** The Event's agenda is hidden, so nobody chooses its Sessions. */
   | 'AGENDA_HIDDEN'
   /** A Session names a Performer who was removed from its Event, or was never on it. */

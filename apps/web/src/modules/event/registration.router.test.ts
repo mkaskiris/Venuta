@@ -1841,6 +1841,8 @@ describe('event.listRegistrations', () => {
         payment: null,
         checkCreditNote: false,
         checkedInAt: null,
+        checkedInAtSession: null,
+        sessionCheckIns: [],
         version: 0,
       },
       expect.objectContaining({ name: 'Bob', status: 'cancelled' }),

@@ -928,11 +928,12 @@ export function addQuestion(
   })
 }
 
-/** An in-person Event and the two codes its Buyer can show at the door. */
+/** An in-person Event, with `sessions`, and the two codes its Buyer can show at the door. */
 export async function ticketsAtDoor(
   page: Page,
   request: APIRequestContext,
   event: { endsAt?: string; dates?: string[] } = {},
+  sessions: Parameters<typeof addSession>[3][] = [],
 ) {
   const staff = await signInPage(page, 'Sam Staff')
   const owner = await signedInPerson(request, 'Olive Owner')
@@ -943,6 +944,7 @@ export async function ticketsAtDoor(
     ...event,
   })
   await publishEvent(owner, org, slug)
+  for (const session of sessions) await addSession(owner, org, slug, session)
   await addMember(owner, org, staff, 'staff')
   const buyer = await signedInPerson(request, 'Ada Buyer')
   await register(buyer, slug, 2)

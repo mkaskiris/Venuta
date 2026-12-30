@@ -14,7 +14,9 @@ import {
  * A Session as an Order can choose it. `left` is its places left before the Order takes any, null for
  * no limit, and capped so visitors never learn how popular a Session is.
  */
-export type OfferedSession = Omit<SessionChoice, 'held' | 'placesLeft'> & { left: number | null }
+export type OfferedSession = Omit<SessionChoice, 'held' | 'checkedIn' | 'placesLeft'> & {
+  left: number | null
+}
 
 const mostLeft = maxTicketsPerOrder + fewLeft
 
@@ -31,8 +33,8 @@ export function offeredSessions(
       places === null ? null : Math.min(places - chosenCount, mostLeft),
     ]),
   )
-  return choicesFor({ days, heldIds: [] }, sessions, event, now).map(
-    ({ held: _, placesLeft: __, ...session }) => ({
+  return choicesFor({ days, places: [] }, sessions, event, now).map(
+    ({ held: _, checkedIn: __, placesLeft: ___, ...session }) => ({
       ...session,
       left: left.get(session.id) ?? null,
     }),
@@ -40,7 +42,7 @@ export function offeredSessions(
 }
 
 export function hasSessionsToChoose(sessions: OfferedSession[]) {
-  return sessions.some((session) => canChange({ ...session, held: false }))
+  return sessions.some((session) => canChange({ ...session, held: false, checkedIn: false }))
 }
 
 /**
@@ -66,6 +68,7 @@ export function choicesInOrder(sessions: OfferedSession[], others: string[][]): 
     return {
       ...session,
       held: false,
+      checkedIn: false,
       refusal,
       placesLeft: refusal === null && left !== null && left <= fewLeft ? left : null,
     }

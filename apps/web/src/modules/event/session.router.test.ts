@@ -152,6 +152,7 @@ describe('event.addSession', () => {
       entry: 'chosen',
       places: null,
       chosenCount: 0,
+      checkedInCount: 0,
       performers: [],
       version: 0,
     })
@@ -196,6 +197,7 @@ describe('event.updateSession', () => {
         id: added.id,
         ...changed,
         chosenCount: 0,
+        checkedInCount: 0,
         performers: [
           { id: grace.id, name: 'Grace' },
           { id: ada.id, name: 'Ada' },

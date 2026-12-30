@@ -22,16 +22,20 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
+import { checkedIn, checkedInAnywhere } from './checked-in.ts'
 import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
 import {
+  agendaSession,
   event,
   order,
   payment,
   refund,
   registration,
   registrationAnswer,
+  sessionPlace,
   ticketType,
 } from './event.schema.ts'
+import { placeColumn, sessionColumn } from './session.repository.ts'
 import { admittedDays } from './ticket-type.repository.ts'
 
 /** Joins a Registration to its Event, within its Org. */
@@ -95,15 +99,12 @@ export function pendingBuyers(tx: EventTx, of: LockedEvent): Promise<{ id: strin
     )
 }
 
-/** Whether the Registration has been marked as attended. */
-export const checkedIn: SQL<boolean> = sql<boolean>`${registration.checkedInAt} is not null`
-
 /** Whether any of the Event's active tickets has been checked in. */
 export async function hasCheckIns(tx: EventTx, of: LockedEvent): Promise<boolean> {
   const [found] = await tx
     .select({ id: registration.id })
     .from(registration)
-    .where(and(underEvent(of, registration), eq(registration.status, 'active'), checkedIn))
+    .where(and(underEvent(of, registration), eq(registration.status, 'active'), checkedInAnywhere))
     .limit(1)
   return Boolean(found)
 }
@@ -125,7 +126,7 @@ export async function findTicket(
       ...holderFields,
       status: registration.status,
       ticketTypeId: registration.ticketTypeId,
-      checkedIn,
+      checkedIn: checkedInAnywhere,
     })
     .from(registration)
     .innerJoin(order, joinItsOrder)
@@ -139,12 +140,14 @@ const checkInFields = {
   version: registration.version,
   checkedInAt: registration.checkedInAt,
   attendeeName: registration.attendeeName,
+  checkedIn: checkedInAnywhere,
+  admits: ticketType.admits,
   days: admittedDays,
 } as const
 
 export type CheckInRow = RowOf<typeof checkInFields>
 
-/** The Event's Registration `id`, active or not, with its Check-in time, Attendee's name and days, or undefined. */
+/** The Event's Registration `id`, active or not, with its Check-ins, Attendee's name and what it admits to, or undefined. */
 export async function findCheckIn(
   tx: EventTx,
   of: LockedEvent,
@@ -218,8 +221,8 @@ export async function setCheckedIn(
 }
 
 /**
- * Moves the active Registration on from its `version` for a change to its Sessions, also once it
- * is checked in. Throws when the version moved under the lock.
+ * Moves the active Registration on from its `version` for a change to its Sessions or a Check-in at
+ * one, also once it is checked in. Throws when the version moved under the lock.
  */
 export async function raiseVersion(
   tx: EventTx,
@@ -261,7 +264,7 @@ const claimableBy = (verifiedEmail: string): SQL | undefined =>
   and(
     eq(registration.attendeeEmail, verifiedEmail),
     isNull(registration.personId),
-    isNull(registration.checkedInAt),
+    not(checkedInAnywhere),
     live,
   )
 
@@ -300,7 +303,7 @@ const editFields = {
   attendeeEmail: registration.attendeeEmail,
   attendeeEmailChanges: registration.attendeeEmailChanges,
   version: registration.version,
-  checkedIn,
+  checkedIn: checkedInAnywhere,
   days: admittedDays,
 } as const
 
@@ -359,7 +362,7 @@ export async function edit(
         underEvent(of, registration),
         eq(registration.id, which.id),
         eq(registration.version, which.version),
-        isNull(registration.checkedInAt),
+        not(checkedInAnywhere),
       ),
     )
     .returning({ version: registration.version, checkInToken: registration.checkInToken })
@@ -528,7 +531,7 @@ export async function cancel(
         underEvent(of, registration),
         eq(registration.id, which.id),
         ne(registration.status, 'cancelled'),
-        isNull(registration.checkedInAt),
+        not(checkedInAnywhere),
       ),
     )
     .returning({ id: registration.id })
@@ -717,7 +720,7 @@ const ticketFields = {
   days: admittedDays,
   priceCents: registration.priceCents,
   claimed: sql<boolean>`${registration.personId} is not null`,
-  checkedIn,
+  checkedIn: checkedInAnywhere,
 } as const
 
 export const claimedBy = (personId: string): SQL<boolean> =>
@@ -1004,16 +1007,29 @@ const attendeeFields = {
   status: registration.status,
   createdAt: registration.createdAt,
   checkedInAt: registration.checkedInAt,
+  /** The titles of the Sessions it was checked in at, in agenda order. */
+  sessionCheckIns: sql<string[]>`array(select ${sessionColumn(agendaSession.title)}
+    from ${sessionPlace} inner join ${agendaSession}
+      on ${sessionColumn(agendaSession.organizationId)} = ${placeColumn(sessionPlace.organizationId)}
+      and ${sessionColumn(agendaSession.eventId)} = ${placeColumn(sessionPlace.eventId)}
+      and ${sessionColumn(agendaSession.id)} = ${placeColumn(sessionPlace.sessionId)}
+    where ${placeColumn(sessionPlace.organizationId)} = ${registration.organizationId}
+      and ${placeColumn(sessionPlace.eventId)} = ${registration.eventId}
+      and ${placeColumn(sessionPlace.registrationId)} = ${registration.id}
+      and ${placeColumn(sessionPlace.checkedInAt)} is not null
+    order by ${sessionColumn(agendaSession.day)}, ${sessionColumn(agendaSession.startsAt)}, ${sessionColumn(agendaSession.title)})`,
   version: registration.version,
 } as const
 
 /**
+ * `checkedInAtSession` is when it was checked in at the Session the list is of; null without one.
  * `payment` is null for a free Registration or an unpaid Order.
  * `refundedCents` sums its succeeded refunds and `refundFailed` says whether
  * one failed; both are null while it has no refunds. `cancelledCents` sums the
  * prices of its Order's cancelled Registrations.
  */
 type AttendeeRow = RowOf<typeof attendeeFields> & {
+  checkedInAtSession: Date | null
   payment: {
     accountId: string
     paymentId: string | null
@@ -1097,19 +1113,26 @@ export async function listBuyerIdsOfEvent(
 /**
  * Seats whose Attendee name or email contains `text`, or that one of `buyerIds` bought, among
  * active seats those checked in or not, and the active seats without an answer to the question
- * `unanswered`.
+ * `unanswered`. With `sessionId`, the pending and active seats with a place in that Session, and
+ * `attendance` is about their Check-in there.
  */
 export type AttendeeFilter = {
   search?: { text: string; buyerIds: string[] } | undefined
   attendance?: 'checked_in' | 'not_checked_in' | undefined
   unanswered?: string | undefined
+  sessionId?: string | undefined
 }
 
-function matching(db: Db, { search, attendance, unanswered }: AttendeeFilter): SQL | undefined {
+function matching(
+  db: Db,
+  { search, attendance, unanswered, sessionId }: AttendeeFilter,
+): SQL | undefined {
+  const came = sessionId ? isNotNull(sessionPlace.checkedInAt) : checkedIn
   return and(
     searching(search),
+    sessionId ? and(isNotNull(sessionPlace.sessionId), live) : undefined,
     attendance || unanswered ? eq(registration.status, 'active') : undefined,
-    attendance && (attendance === 'checked_in' ? checkedIn : not(checkedIn)),
+    attendance && (attendance === 'checked_in' ? came : not(came)),
     unanswered
       ? notExists(
           db
@@ -1154,6 +1177,7 @@ export async function listOfEvent(
     db
       .select({
         ...attendeeFields,
+        checkedInAtSession: sessionPlace.checkedInAt,
         sortValue,
         payment: {
           accountId: payment.providerAccountId,
@@ -1182,6 +1206,17 @@ export async function listOfEvent(
           eq(payment.status, 'succeeded'),
           gt(registration.priceCents, 0),
         ),
+      )
+      .leftJoin(
+        sessionPlace,
+        filter.sessionId
+          ? and(
+              eq(sessionPlace.organizationId, registration.organizationId),
+              eq(sessionPlace.eventId, registration.eventId),
+              eq(sessionPlace.registrationId, registration.id),
+              eq(sessionPlace.sessionId, filter.sessionId),
+            )
+          : sql`false`,
       )
       .where(
         and(

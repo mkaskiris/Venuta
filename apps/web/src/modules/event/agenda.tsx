@@ -1,5 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import type { Session } from '@venuta/core'
 import { type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
 import { Plus } from 'lucide-react'
@@ -42,6 +43,7 @@ import {
   performersQuery,
   sessionsQuery,
 } from '#/modules/event/event.queries'
+import { sections } from '#/modules/event/event-sections'
 import { type EventWriter, useSettingHandlers, WriteRefusal } from '#/modules/event/event-writer'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -114,7 +116,7 @@ export function Agenda({
               <li key={session.id}>
                 <CardRow className="flex-wrap wrap-anywhere">
                   <SessionSummary session={session} withDescription={readOnly !== null} />
-                  <SessionChoices session={session} />
+                  <SessionChoices orgSlug={orgSlug} slug={event.slug} session={session} />
                   {readOnly ? null : (
                     <div className="flex gap-2">
                       <SessionDialog
@@ -195,8 +197,16 @@ function SessionSummary({
   )
 }
 
-/** How many chose the Session, of its limit when it has one, or that nobody needs to. */
-function SessionChoices({ session: { entry, places, chosenCount: count } }: { session: Session }) {
+/** One opened to everyone keeps the link to its list while it has Check-ins to undo. */
+function SessionChoices({
+  orgSlug,
+  slug,
+  session: { id, title, entry, places, chosenCount: count, checkedInCount },
+}: {
+  orgSlug: string
+  slug: string
+  session: Session
+}) {
   return (
     <div className="order-last w-full space-y-1.5 text-sm sm:order-none sm:w-40">
       <p className="tabular-nums">
@@ -207,6 +217,17 @@ function SessionChoices({ session: { entry, places, chosenCount: count } }: { se
             : m.agenda_chosen_of({ count, places })}
       </p>
       {places === null ? null : <CapacityBar taken={count} capacity={places} />}
+      {entry === 'chosen' || checkedInCount ? (
+        <Link
+          to={sections.attendees.to}
+          params={{ orgSlug, slug }}
+          search={{ session: id }}
+          aria-label={m.agenda_who_chose_label({ title })}
+          className="underline"
+        >
+          {m.agenda_who_chose()}
+        </Link>
+      ) : null}
     </div>
   )
 }

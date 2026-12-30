@@ -46,7 +46,7 @@ export async function placesOf(
           )
         : automaticPlaces(days, sessions, event, now)
     const picked =
-      sessionIds && changesTo(choicesFor({ days, heldIds: [] }, sessions, event, now), sessionIds)
+      sessionIds && changesTo(choicesFor({ days, places: [] }, sessions, event, now), sessionIds)
     if (picked && !picked.ok) return { ...picked, ticket: index + 1 }
     const chosen = new Set((picked?.value ?? automatic()).map(({ id }) => id))
     taken.push(...[...chosen].map((sessionId) => ({ registrationId, sessionId })))
