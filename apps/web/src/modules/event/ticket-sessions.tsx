@@ -302,7 +302,8 @@ function SessionsForm({
           choices={choices}
           picked={sessionIds}
           readOnly={readOnly}
-          pending={pending}
+          // A Reload would drop what is picked after the conflict.
+          pending={pending || conflict}
           onPick={setPicked}
         />
       </div>
