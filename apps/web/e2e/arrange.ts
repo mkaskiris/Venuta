@@ -885,11 +885,11 @@ export function addSession(
   })
 }
 
-/** `manager` shows the agenda of the Org's Event at URL segment `slug` to visitors. */
-export async function showAgenda(manager: ApiPerson, org: ApiOrg, slug: string) {
+/** `manager` shows the agenda of the Org's Event at URL segment `slug` to visitors, or hides it. */
+export async function showAgenda(manager: ApiPerson, org: ApiOrg, slug: string, shown = true) {
   const { version } = await getEvent(manager, org, slug)
   const code = shortCodeOf(slug)
-  await manager.rpc('event/setAgendaShown', { orgSlug: org.slug, code, version, shown: true })
+  await manager.rpc('event/setAgendaShown', { orgSlug: org.slug, code, version, shown })
 }
 
 /** `manager` adds the ready-made question `preset` to the Org's Event at URL segment `slug`. */
