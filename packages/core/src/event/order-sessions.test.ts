@@ -58,6 +58,13 @@ describe('an Order asks for Sessions', () => {
   })
 })
 
+it('asks again for a ticket with picks, also none, once nothing overlaps, but not without an agenda', () => {
+  const sessions = offer([pricing])
+
+  expect(asksForSessions([{ sessions, picks: [] }])).toBe(true)
+  expect(asksForSessions([{ sessions: [], picks: ['pricing'] }])).toBe(false)
+})
+
 describe('the places left for one ticket of an Order', () => {
   const left = (change: Change, others: string[][]) =>
     choicesInOrder(offer([session('one', '10:00', '11:00', change)]), others).map(

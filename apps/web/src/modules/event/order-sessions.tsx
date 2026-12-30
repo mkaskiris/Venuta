@@ -9,7 +9,7 @@ import {
 import { useState } from 'react'
 import { Button } from '#/components/ui/button'
 import type { Event } from '#/modules/event/event.queries'
-import { isIncluded, SessionPicker } from '#/modules/event/session-picker'
+import { SessionPicker } from '#/modules/event/session-picker'
 import { m } from '#/paraglide/messages'
 
 type Seat = {
@@ -31,14 +31,22 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
   const [picks, setPicks] = useState<Record<string, string[]>>({})
   const [openKey, setOpenKey] = useState<string | null>(null)
   const offered = seats.filter(({ sessions }) => hasSessionsToChoose(sessions))
+  // One deleted, moved to another day or opened to everyone since it was picked can't be unticked.
+  const kept = Object.fromEntries(
+    offered.flatMap(({ key, sessions }) => {
+      const ids = picks[key]
+      if (!ids) return []
+      const left = sessions.filter(({ id, refusal }) => ids.includes(id) && refusal !== 'open')
+      return [[key, left.map(({ id }) => id)]]
+    }),
+  )
   const tickets = offered.map((seat): ChoosingTicket => {
-    const others = offered.filter((other) => other !== seat).map(({ key }) => picks[key] ?? [])
-    const choices = choicesInOrder(seat.sessions, others)
-    // One deleted or opened to everyone since it was picked is no longer there to untick.
-    const picked = choices.filter(
-      (choice) => picks[seat.key]?.includes(choice.id) && !isIncluded(choice),
-    )
-    return { ...seat, choices, picked: picked.map(({ id }) => id) }
+    const others = offered.filter((other) => other !== seat).map(({ key }) => kept[key] ?? [])
+    return {
+      ...seat,
+      choices: choicesInOrder(seat.sessions, others),
+      picked: kept[seat.key] ?? [],
+    }
   })
   const openTicket = tickets.find(({ key }) => key === openKey) ?? tickets[0]
   const at = openTicket ? tickets.indexOf(openTicket) : 0
@@ -53,14 +61,19 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
     openTicket,
     previous: tickets[at - 1],
     following: tickets[at + 1],
-    asks: asksForSessions(seats),
+    asks: asksForSessions(seats.map((seat) => ({ ...seat, picks: picks[seat.key] }))),
     /** Whether the step shows. A hidden agenda leaves it with nothing to choose. */
     choosing: stage === 'choosing' && tickets.length > 0,
     chosen: stage === 'chosen',
     open,
+    /** Opens the first ticket of the Ticket Type `id`, if the Order has one with Sessions. */
+    openType(id: string) {
+      const first = tickets.find(({ ticketTypeId }) => ticketTypeId === id)
+      if (first) open(first)
+    },
     pick: (key: string, ids: string[]) => setPicks({ ...picks, [key]: ids }),
     start() {
-      setPicks({ ...picks, ...startingPicks(offered, picks) })
+      setPicks({ ...picks, ...startingPicks(offered, kept) })
       setStage('choosing')
       if (offered[0]) open(offered[0])
     },

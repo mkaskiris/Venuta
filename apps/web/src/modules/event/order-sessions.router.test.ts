@@ -192,7 +192,9 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     await showAgenda(org, false)
     const ada = await signedInPerson('Ada')
 
-    await expect(order(ada, org, [[pricing.id]])).rejects.toMatchObject({ code: 'AGENDA_HIDDEN' })
+    for (const chosen of [[pricing.id], []]) {
+      await expect(order(ada, org, [chosen])).rejects.toMatchObject({ code: 'AGENDA_HIDDEN' })
+    }
 
     await register(ada, org.code)
     expect(await countsOf(org)).toEqual({ Pricing: 0, Interviews: 0, Talk: 1 })

@@ -44,7 +44,7 @@ export async function placesOf(
   const taken = []
   for (const [index, { id: registrationId, days, replaces, sessionIds }] of tickets.entries()) {
     const ticket = index + 1
-    if (sessionIds?.length && event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
+    if (sessionIds && event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
     if (sessionIds?.some((id) => !sessions.some((session) => session.id === id)))
       return { ok: false, reason: 'SESSION_NOT_OFFERED', ticket }
     const picked = sessions.filter(({ id }) => sessionIds?.includes(id))

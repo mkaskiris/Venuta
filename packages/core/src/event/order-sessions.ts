@@ -43,9 +43,15 @@ export function hasSessionsToChoose(sessions: OfferedSession[]) {
   return sessions.some((session) => canChange({ ...session, held: false }))
 }
 
-/** Whether an Order asks for Sessions before it is placed: when one of its `tickets` can take two at the same time. */
-export function asksForSessions(tickets: { sessions: OfferedSession[] }[]) {
-  return tickets.some(({ sessions }) => {
+/**
+ * Whether an Order asks for Sessions before it is placed: when one of its `tickets` can take two at
+ * the same time, or has `picks` already, which its automatic ones must not replace.
+ */
+export function asksForSessions(
+  tickets: { sessions: OfferedSession[]; picks?: string[] | undefined }[],
+) {
+  return tickets.some(({ sessions, picks }) => {
+    if (picks && hasSessionsToChoose(sessions)) return true
     const free = sessions.filter(({ refusal }) => refusal === null)
     return withoutRivals(free).length < free.length
   })

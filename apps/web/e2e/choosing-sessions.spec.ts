@@ -18,6 +18,7 @@ import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { gotoHydrated, setOwnClientIp } from './session'
 import { screenshots } from './shots'
+import { inStack } from './stack'
 
 const phone = { width: 390, height: 844 }
 const craftDays = { startsAt: '2099-05-20T09:00', endsAt: '2099-05-22T17:00' }
@@ -196,6 +197,7 @@ test('a signed-out Buyer chooses for two tickets on a phone, and keeps the choic
   await expect(button(page, 'Ticket 2')).toHaveAttribute('aria-pressed', 'true')
   await expect(tick(page, 'Pricing')).toBeChecked()
   await expect(tick(page, 'Closing talk')).not.toBeChecked()
+  await tick(page, 'Closing talk').scrollIntoViewIfNeeded()
   await shot('kept')
   await button(page, 'Continue · Free').click()
   await button(page, 'Next ticket').click()
@@ -240,6 +242,8 @@ test('a Session that filled up is refused by name, and the Buyer picks another',
   await expect(row(page, 'Pricing')).toContainText('Full')
   await expect(tick(page, 'Pricing')).toBeChecked()
   await expect(tick(page, 'Closing talk')).toBeChecked()
+  await tick(page, 'Closing talk').scrollIntoViewIfNeeded()
+  await expect(panel(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
   await shot('full')
 
   await tick(page, 'Pricing').click()
@@ -279,6 +283,49 @@ test('an agenda hidden while the Buyer chooses doesn’t stop them from buying',
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })
 
+test('a ticket keeps the choices made for it when the one whose Sessions overlap is removed', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request)
+  await addTicketType(owner, org, slug, {
+    name: 'Wednesday',
+    priceCents: 0,
+    vatRateBp: 0,
+    dates: ['2099-05-20'],
+  })
+  const opening = { title: 'Opening talk', day: 1, startsAt: '10:00', endsAt: '11:00' }
+  await addSession(owner, org, slug, opening)
+  await showAgenda(owner, org, slug)
+  const ada = await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await chooseTickets(panel(page), 'Wednesday', 1)
+  await button(page, 'Continue · Free').click()
+  await inStack(page, 'Thursday').press('ArrowRight')
+  await expect(button(page, 'Ticket 2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(inStack(page, 'Wednesday')).toBeChecked()
+  // Not in the Order, so there is nothing to choose for it.
+  await inStack(page, 'Wednesday').press('ArrowRight')
+  await expect(inStack(page, 'Wednesday')).toBeChecked()
+  await tick(page, 'Opening talk').click()
+  await button(page, 'Back').click()
+  await button(page, 'Back').click()
+  await chooseTickets(panel(page), 'Thursday', 0)
+  await button(page, 'Continue · Free').click()
+
+  await expect(tick(page, 'Opening talk')).not.toBeChecked()
+  await shot('kept')
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+  const { tickets } = await ada.rpc<{ tickets: { sessions: unknown[] }[] }>('event/getTickets', {
+    code: shortCodeOf(slug),
+  })
+  expect(tickets.map(({ sessions }) => sessions)).toEqual([[]])
+})
+
 test('nothing is asked while the agenda is hidden, or when no Sessions of the ticket overlap', async ({
   page,
   request,
@@ -302,7 +349,8 @@ test('nothing is asked while the agenda is hidden, or when no Sessions of the ti
   await gotoHydrated(page, `/events/${slug}`)
   await chooseTickets(panel(page), 'Wednesday', 1)
   await expect(button(page, 'Register')).toBeEnabled()
+  await shot('no-overlap')
   await chooseTickets(panel(page), 'Thursday', 1)
   await expect(button(page, 'Continue · Free')).toBeEnabled()
-  await shot('shown-agenda')
+  await shot('overlap')
 })

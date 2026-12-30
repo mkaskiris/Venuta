@@ -882,6 +882,7 @@ describe('event.getPublished', () => {
             days: null,
             sales: { state: 'on_sale' },
             maxQuantity: 10,
+            sessions: [],
           },
         ],
       },
