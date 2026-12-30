@@ -13,6 +13,7 @@ import {
 import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
+import { checkedInAnywhere } from './checked-in.ts'
 import { event, order, registration, ticketType } from './event.schema.ts'
 
 /** What an owner or admin sets on an Event, as stored. */
@@ -102,11 +103,11 @@ const eventDetailFields = {
   ...placeFields,
   hasOrders,
   hasPaidOrders,
-  /** Its active tickets that have been checked in. */
+  /** Its active tickets that have been checked in, at the entrance or a Session. */
   checkedInCount: sql<number>`(select count(*)::int from ${registration}
     where ${registration.eventId} = ${eventColumn(event.id)}
       and ${registration.organizationId} = ${eventColumn(event.organizationId)}
-      and ${registration.status} = 'active' and ${registration.checkedInAt} is not null)`,
+      and ${registration.status} = 'active' and ${checkedInAnywhere})`,
 } as const
 
 /** An Event as its manage page shows it, with its Ticket Types' capacity and registered count. */

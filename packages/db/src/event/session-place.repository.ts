@@ -41,15 +41,31 @@ export function listSessions(db: Db | EventTx, of: EventKey): Promise<RowOf<type
   return db.select(roomFields).from(agendaSession).where(underEvent(of, agendaSession))
 }
 
-/** The places of the Event's Registrations `registrationIds`, cancelled ones too. */
+export async function findSession(
+  tx: EventTx,
+  of: LockedEvent,
+  id: string,
+): Promise<RowOf<typeof roomFields> | undefined> {
+  const [found] = await tx
+    .select(roomFields)
+    .from(agendaSession)
+    .where(and(underEvent(of, agendaSession), eq(agendaSession.id, id)))
+  return found
+}
+
+/** The places of the Event's Registrations `registrationIds`, cancelled ones too, each with its Check-in at the Session. */
 export async function listOf(
   db: Db | EventTx,
   of: EventKey,
   registrationIds: string[],
-): Promise<Place[]> {
+): Promise<(Place & Pick<typeof sessionPlace.$inferSelect, 'checkedInAt'>)[]> {
   if (!registrationIds.length) return []
   return db
-    .select({ registrationId: sessionPlace.registrationId, sessionId: sessionPlace.sessionId })
+    .select({
+      registrationId: sessionPlace.registrationId,
+      sessionId: sessionPlace.sessionId,
+      checkedInAt: sessionPlace.checkedInAt,
+    })
     .from(sessionPlace)
     .where(and(underEvent(of, sessionPlace), inArray(sessionPlace.registrationId, registrationIds)))
 }
@@ -77,6 +93,40 @@ export async function remove(
         underEvent(of, sessionPlace),
         eq(sessionPlace.registrationId, registrationId),
         inArray(sessionPlace.sessionId, sessionIds),
+      ),
+    )
+}
+
+/** Marks the ticket checked in at the Session at `at`, giving it a place there when it has none. */
+export async function checkIn(
+  tx: EventTx,
+  { organizationId, id: eventId }: LockedEvent,
+  place: Place,
+  at: Date,
+): Promise<void> {
+  await tx
+    .insert(sessionPlace)
+    .values({ ...place, organizationId, eventId, checkedInAt: at })
+    .onConflictDoUpdate({
+      target: [sessionPlace.registrationId, sessionPlace.sessionId],
+      set: { checkedInAt: at },
+    })
+}
+
+/** Clears the ticket's Check-in at the Session and keeps its place. */
+export async function undoCheckIn(
+  tx: EventTx,
+  of: LockedEvent,
+  { registrationId, sessionId }: Place,
+): Promise<void> {
+  await tx
+    .update(sessionPlace)
+    .set({ checkedInAt: null })
+    .where(
+      and(
+        underEvent(of, sessionPlace),
+        eq(sessionPlace.registrationId, registrationId),
+        eq(sessionPlace.sessionId, sessionId),
       ),
     )
 }

@@ -30,8 +30,8 @@ async function readChoices(db: Db, tickets: Choosing[]): Promise<Map<string, Tic
   ])
   return new Map(
     tickets.map(({ id, version, days }) => {
-      const heldIds = places.flatMap((p) => (p.registrationId === id ? [p.sessionId] : []))
-      const choices = choicesFor({ days, heldIds }, sessions, event, now)
+      const own = places.filter((place) => place.registrationId === id)
+      const choices = choicesFor({ days, places: own }, sessions, event, now)
       return [id, { version, changeable: takesChoices(event, now), choices }]
     }),
   )
@@ -78,7 +78,11 @@ export async function findAttendeeSessions(
   return (await readChoices(db, [ticket])).get(registrationId)
 }
 
-type Refused = { ok: false; reason: 'SESSION_FULL' | 'SESSION_STARTED'; session: string }
+type Refused = {
+  ok: false
+  reason: 'SESSION_FULL' | 'SESSION_STARTED' | 'SESSION_CHECKED_IN'
+  session: string
+}
 
 type Changed =
   | Result<
@@ -95,7 +99,7 @@ type Changed =
  * Gives the ticket `registrationId` for the Event with `shortCode` places in exactly `sessionIds`,
  * from its `version`, or changes nothing. A place it keeps is always fine; one it takes needs a
  * Session it covers that people choose and that has room, and none it takes or gives up may have
- * started. Only the Person who holds the ticket may: whoever claimed it, else its Buyer.
+ * started, nor one it gives up have checked it in. Only the Person who holds the ticket may: whoever claimed it, else its Buyer.
  * Undefined when they neither bought nor claimed such a ticket.
  */
 export function changeSessions(
@@ -145,13 +149,14 @@ async function change(
   if (ticket.version !== version) return fail('REGISTRATION_CONFLICT')
   if (event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
   const sessions = await sessionPlaces.listSessions(tx, event)
-  const heldIds = (await sessionPlaces.listOf(tx, event, [ticket.id])).map((p) => p.sessionId)
-  const choices = choicesFor({ days: ticket.days, heldIds }, sessions, event, now)
+  const places = await sessionPlaces.listOf(tx, event, [ticket.id])
+  const choices = choicesFor({ days: ticket.days, places }, sessions, event, now)
   // Also one that is gone, or that isn't this Event's.
   if (sessionIds.some((id) => !choices.some((choice) => choice.id === id)))
     return fail('SESSION_NOT_OFFERED')
   const changed = choices.filter(({ id, held }) => sessionIds.includes(id) !== held)
-  for (const { title: session, held, started, refusal } of changed) {
+  for (const { title: session, held, checkedIn, started, refusal } of changed) {
+    if (checkedIn) return { ok: false, reason: 'SESSION_CHECKED_IN', session }
     if (started) return { ok: false, reason: 'SESSION_STARTED', session }
     if (held || refusal === null) continue
     if (refusal === 'full') return { ok: false, reason: 'SESSION_FULL', session }
