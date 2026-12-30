@@ -21,11 +21,17 @@ export const orderTickets = z
         /** Each ticket's answers, in the order of `attendees`; a ticket left out has none. */
         answers: z.array(ticketAnswers).optional(),
         ticketTypeId: z.string(),
+        /**
+         * The Sessions the Buyer chose for each ticket, none for an empty list. Left out, its tickets
+         * get their automatic ones.
+         */
+        sessionIds: z.array(z.array(z.string())).optional(),
         /** The dates the Buyer saw it admit on, null for the whole Event. The Order is refused if it lost one. */
         dates: z.array(z.iso.date()).nullable(),
         quantity: z.int().positive().max(maxTicketsPerOrder),
       })
-      .refine(({ answers = [], quantity }) => answers.length <= quantity),
+      .refine(({ answers = [], quantity }) => answers.length <= quantity)
+      .refine(({ sessionIds, quantity }) => !sessionIds || sessionIds.length === quantity),
   )
   .min(1)
   .max(maxTicketsPerOrder)

@@ -1,0 +1,341 @@
+import type { APIRequestContext, Page } from '@playwright/test'
+import { shortCodeOf } from '@venuta/core/rules'
+import {
+  addSession,
+  addTicketType,
+  chooseSessions,
+  createEvent,
+  createOrg,
+  newEmail,
+  password,
+  personWithPassword,
+  publishEvent,
+  register,
+  showAgenda,
+  signedInPerson,
+  signInPage,
+} from './arrange'
+import { chooseTickets, panel, quantityOf } from './buying'
+import { expect, test } from './fixtures'
+import { fitsViewport } from './layout'
+import { gotoHydrated, setOwnClientIp } from './session'
+import { screenshots } from './shots'
+import { inStack } from './stack'
+
+const phone = { width: 390, height: 844 }
+const craftDays = { startsAt: '2099-05-20T09:00', endsAt: '2099-05-22T17:00' }
+const thursday = '2099-05-21'
+
+/**
+ * A Published three-day Event with a Thursday ticket. On Thursday two workshops run at the same
+ * time, "Pricing" with `places`, before lunch for everyone and a closing talk.
+ */
+async function craftDaysEvent(
+  request: APIRequestContext,
+  { places = 3, ...event }: { places?: number; namedTickets?: boolean } = {},
+) {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, {
+    title: 'Product Craft Days',
+    ...craftDays,
+    ...event,
+  })
+  await addTicketType(owner, org, slug, {
+    name: 'Thursday',
+    priceCents: 0,
+    vatRateBp: 0,
+    dates: [thursday],
+  })
+  await publishEvent(owner, org, slug)
+  const add = (title: string, startsAt: string, endsAt: string, change = {}) =>
+    addSession(owner, org, slug, { title, day: 2, startsAt, endsAt, ...change })
+  const pricing = await add('Pricing your first product', '10:45', '12:45', {
+    room: 'Studio 1',
+    places,
+  })
+  await add('Interviews that change your roadmap', '10:45', '12:45', { room: 'Studio 2' })
+  await add('Lunch', '13:00', '14:00', { room: 'Foyer', entry: 'open' })
+  const closing = await add('Closing talk', '16:00', '17:00', { room: 'Main hall' })
+  return { owner, org, slug, pricing, closing }
+}
+
+/** After its end time, so that another's "same time as" doesn't match. */
+const starting = (title: string) => new RegExp(`[AP]M ${title}`)
+const row = (page: Page, title: string) =>
+  panel(page)
+    .getByRole('listitem')
+    .filter({ hasText: starting(title) })
+const tick = (page: Page, title: string) =>
+  panel(page).getByRole('checkbox', { name: starting(title) })
+const button = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true })
+const heading = (page: Page, name: string) => panel(page).getByRole('heading', { name })
+const onTicket = (page: Page) =>
+  page.getByRole('region', { name: 'Tickets' }).getByRole('group').getByRole('listitem')
+
+/** Takes one of the places in `session`, on a new Person's whole-Event ticket. */
+async function takePlace(request: APIRequestContext, slug: string, session: { id: string }) {
+  const person = await signedInPerson(request, 'Someone Else')
+  await register(person, slug, [{ name: 'Someone Else', email: person.email }])
+  await chooseSessions(person, slug, [session])
+}
+
+test('a person buys a day ticket, chooses between two Sessions at the same time and finds theirs in My tickets', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request)
+  await showAgenda(owner, org, slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await shot('tickets')
+  await button(page, 'Continue · Free').click()
+
+  await expect(heading(page, 'Choose Sessions')).toBeFocused()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await expect(tick(page, 'Pricing')).not.toBeChecked()
+  await expect(row(page, 'Pricing')).toContainText('Studio 1 · 3 places left')
+  await expect(row(page, 'Pricing')).toContainText(
+    'Choose one: same time as Interviews that change your roadmap',
+  )
+  await expect(row(page, 'Interviews')).toContainText(
+    'Choose one: same time as Pricing your first product',
+  )
+  await expect(row(page, 'Interviews')).not.toContainText('left')
+  await expect(row(page, 'Lunch')).toContainText('Included')
+  await expect(page.locator('main [data-position="0"]').first()).toContainText('Thursday')
+  await expect(button(page, 'Register')).toBeEnabled()
+  await shot('choose')
+
+  await tick(page, 'Pricing').click()
+  await expect(row(page, 'Pricing')).not.toContainText('ame time as')
+  await expect(row(page, 'Interviews')).toContainText('Same time as Pricing your first product')
+  await tick(page, 'Closing talk').click()
+  await shot('chosen')
+
+  await button(page, 'Back').click()
+  await expect(heading(page, 'Tickets')).toBeFocused()
+  await button(page, 'Continue · Free').click()
+  await expect(tick(page, 'Pricing')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).not.toBeChecked()
+
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await expect(onTicket(page)).toHaveText([/Pricing your first product/])
+  await onTicket(page).first().scrollIntoViewIfNeeded()
+  await shot('my-tickets')
+})
+
+test('a signed-out Buyer chooses for two tickets on a phone, and keeps the choices through signing in and going back', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request, { namedTickets: true })
+  await showAgenda(owner, org, slug)
+  const ada = await personWithPassword(request, 'Ada King')
+  await setOwnClientIp(page)
+  await page.setViewportSize(phone)
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await page.getByRole('button', { name: 'Get ticket' }).click()
+  await chooseTickets(panel(page), 'General admission', 1)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await button(page, 'Continue · Free').click()
+
+  await expect(heading(page, 'Choose Sessions')).toBeFocused()
+  await expect(button(page, 'Ticket 1')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel(page)).toContainText('General admission · We picked')
+  await tick(page, 'Pricing').click()
+  await fitsViewport(page)
+  await shot('ticket-1')
+
+  await button(page, 'Next: ticket 2').click()
+  await expect(heading(page, 'Choose Sessions')).toBeFocused()
+  await expect(panel(page)).toContainText('Thursday · We picked')
+  await expect(row(page, 'Pricing')).toContainText('2 places left')
+  await expect(tick(page, 'Pricing')).not.toBeChecked()
+  await shot('ticket-2')
+  await button(page, 'Same as ticket 1').click()
+  await expect(tick(page, 'Pricing')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await expect(button(page, 'Same as ticket 1')).toHaveCount(0)
+  await tick(page, 'Closing talk').click()
+  await shot('same-as-ticket-1')
+
+  await button(page, 'Back').click()
+  await expect(button(page, 'Ticket 1')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, 'Ticket 2').click()
+  await button(page, 'Continue · Free').click()
+  await expect(heading(page, 'How do you want to continue?')).toBeFocused()
+  await button(page, 'Sign in').click()
+  await panel(page).getByLabel('Email').fill(ada.email)
+  await panel(page).getByLabel('Password').fill(password)
+  await button(page, 'Sign in').click()
+
+  await expect(heading(page, "Who's coming?")).toBeFocused()
+  await button(page, 'Back').click()
+  await expect(button(page, 'Ticket 2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tick(page, 'Pricing')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).not.toBeChecked()
+  await tick(page, 'Closing talk').scrollIntoViewIfNeeded()
+  await shot('kept')
+  await button(page, 'Continue · Free').click()
+  await button(page, 'Next ticket').click()
+  await panel(page).getByLabel('Name').fill('Grace Hopper')
+  await panel(page).getByLabel('Email').fill(newEmail())
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+
+  const { tickets } = await ada.rpc<{ tickets: { sessions: { title: string }[] }[] }>(
+    'event/getTickets',
+    { code: shortCodeOf(slug) },
+  )
+  expect(tickets.map(({ sessions }) => sessions.map(({ title }) => title)).sort()).toEqual([
+    ['Pricing your first product'],
+    ['Pricing your first product', 'Closing talk'],
+  ])
+})
+
+test('a Session that filled up is refused by name, and the Buyer picks another', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, pricing } = await craftDaysEvent(request, {
+    places: 1,
+    namedTickets: true,
+  })
+  await showAgenda(owner, org, slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'General admission', 1)
+  await button(page, 'Continue · Free').click()
+  await tick(page, 'Pricing').click()
+  await button(page, 'Continue · Free').click()
+  await expect(heading(page, "Who's coming?")).toBeFocused()
+  await takePlace(request, slug, pricing)
+  await button(page, 'Register').click()
+
+  await expect(heading(page, 'Choose Sessions')).toBeFocused()
+  await expect(panel(page).getByRole('alert')).toContainText('Pricing your first product is full')
+  await expect(row(page, 'Pricing')).toContainText('Full')
+  await expect(tick(page, 'Pricing')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await tick(page, 'Closing talk').scrollIntoViewIfNeeded()
+  await expect(panel(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await shot('full')
+
+  await tick(page, 'Pricing').click()
+  await expect(panel(page).getByRole('alert')).toHaveCount(0)
+  await expect(tick(page, 'Pricing')).toHaveCount(0)
+  await tick(page, 'Interviews').click()
+  await shot('another')
+  await button(page, 'Continue · Free').click()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('an agenda hidden while the Buyer chooses doesn’t stop them from buying', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request, { namedTickets: true })
+  await showAgenda(owner, org, slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'General admission', 1)
+  await button(page, 'Continue · Free').click()
+  await tick(page, 'Pricing').click()
+  await button(page, 'Continue · Free').click()
+  await showAgenda(owner, org, slug, false)
+  await button(page, 'Register').click()
+
+  await expect(heading(page, 'Tickets')).toBeFocused()
+  await expect(panel(page).getByRole('alert')).toContainText('has just hidden the agenda')
+  await expect(quantityOf(panel(page), 'General admission')).toHaveText('1')
+  await shot('hidden')
+  await button(page, 'Continue · Free').click()
+  await expect(heading(page, "Who's coming?")).toBeFocused()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('a ticket keeps the choices made for it when the one whose Sessions overlap is removed', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request)
+  await addTicketType(owner, org, slug, {
+    name: 'Wednesday',
+    priceCents: 0,
+    vatRateBp: 0,
+    dates: ['2099-05-20'],
+  })
+  const opening = { title: 'Opening talk', day: 1, startsAt: '10:00', endsAt: '11:00' }
+  await addSession(owner, org, slug, opening)
+  await showAgenda(owner, org, slug)
+  const ada = await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await chooseTickets(panel(page), 'Wednesday', 1)
+  await button(page, 'Continue · Free').click()
+  await inStack(page, 'Thursday').press('ArrowRight')
+  await expect(button(page, 'Ticket 2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(inStack(page, 'Wednesday')).toBeChecked()
+  // Not in the Order, so there is nothing to choose for it.
+  await inStack(page, 'Wednesday').press('ArrowRight')
+  await expect(inStack(page, 'Wednesday')).toBeChecked()
+  await tick(page, 'Opening talk').click()
+  await button(page, 'Back').click()
+  await button(page, 'Back').click()
+  await chooseTickets(panel(page), 'Thursday', 0)
+  await button(page, 'Continue · Free').click()
+
+  await expect(tick(page, 'Opening talk')).not.toBeChecked()
+  await shot('kept')
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+  const { tickets } = await ada.rpc<{ tickets: { sessions: unknown[] }[] }>('event/getTickets', {
+    code: shortCodeOf(slug),
+  })
+  expect(tickets.map(({ sessions }) => sessions)).toEqual([[]])
+})
+
+test('nothing is asked while the agenda is hidden, or when no Sessions of the ticket overlap', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request)
+  await addTicketType(owner, org, slug, {
+    name: 'Wednesday',
+    priceCents: 0,
+    vatRateBp: 0,
+    dates: ['2099-05-20'],
+  })
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await expect(button(page, 'Register')).toBeEnabled()
+  await shot('hidden-agenda')
+
+  await showAgenda(owner, org, slug)
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Wednesday', 1)
+  await expect(button(page, 'Register')).toBeEnabled()
+  await shot('no-overlap')
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await expect(button(page, 'Continue · Free')).toBeEnabled()
+  await shot('overlap')
+})

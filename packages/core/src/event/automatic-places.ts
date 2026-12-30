@@ -1,4 +1,5 @@
 import type { EventDates } from './agenda.ts'
+import type { SessionTimes } from './agenda-order.ts'
 import { overlaps, refusalToTake, type SessionToChoose } from './session-choice.ts'
 
 /**
@@ -11,8 +12,14 @@ export function automaticPlaces<T extends SessionToChoose>(
   event: EventDates,
   now: Date,
 ): T[] {
-  const offered = sessions.filter((session) => refusalToTake(days, session, event, now) === null)
-  return offered.filter(
-    (session) => !offered.some((other) => other !== session && overlaps(session, other)),
+  return withoutRivals(
+    sessions.filter((session) => refusalToTake(days, session, event, now) === null),
+  )
+}
+
+/** Those of `sessions` that run at the same time as no other of them. */
+export function withoutRivals<T extends SessionTimes>(sessions: T[]): T[] {
+  return sessions.filter(
+    (session) => !sessions.some((other) => other !== session && overlaps(session, other)),
   )
 }

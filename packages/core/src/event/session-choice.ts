@@ -54,7 +54,7 @@ export function overlaps(one: SessionTimes, other: SessionTimes) {
 }
 
 /** With this many places left or fewer, people see how many. */
-const fewPlaces = 5
+export const fewLeft = 5
 
 /** A Session as someone choosing for one ticket sees it. */
 export type SessionChoice = SessionTimes & {
@@ -86,7 +86,7 @@ export function choicesFor(
         held: heldIds.includes(session.id),
         started: hasStarted(session, event, now),
         refusal,
-        placesLeft: refusal === null && left !== null && left <= fewPlaces ? left : null,
+        placesLeft: refusal === null && left !== null && left <= fewLeft ? left : null,
       }
     })
     .filter(({ held, refusal }) => held || refusal !== 'uncovered')
@@ -96,4 +96,26 @@ export function choicesFor(
 /** Whether its ticket can still take a place in the Session, once there is room, or give up its own. */
 export function canChange({ held, started, refusal }: Omit<SessionChoice, 'placesLeft'>) {
   return !started && (held || refusal === null || refusal === 'full')
+}
+
+export type RefusedSessions =
+  | { ok: false; reason: 'SESSION_FULL' | 'SESSION_STARTED'; session: string }
+  | { ok: false; reason: 'SESSION_NOT_OFFERED' }
+
+/** Those of its `choices` a ticket takes or gives up to have exactly `sessionIds`, or why it can't. */
+export function changesTo(
+  choices: SessionChoice[],
+  sessionIds: string[],
+): { ok: true; value: SessionChoice[] } | RefusedSessions {
+  // Also one that is gone, or that isn't this Event's.
+  if (sessionIds.some((id) => !choices.some((choice) => choice.id === id)))
+    return { ok: false, reason: 'SESSION_NOT_OFFERED' }
+  const changed = choices.filter(({ id, held }) => sessionIds.includes(id) !== held)
+  for (const { title: session, held, started, refusal } of changed) {
+    if (started) return { ok: false, reason: 'SESSION_STARTED', session }
+    if (held || refusal === null) continue
+    if (refusal === 'full') return { ok: false, reason: 'SESSION_FULL', session }
+    return { ok: false, reason: 'SESSION_NOT_OFFERED' }
+  }
+  return { ok: true, value: changed }
 }

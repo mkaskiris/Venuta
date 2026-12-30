@@ -1,4 +1,4 @@
-import { overlaps, type SessionChoice } from '@venuta/core/rules'
+import { overlaps, rivalsOf, type SessionChoice } from '@venuta/core/rules'
 import { Check } from 'lucide-react'
 import { byHeadedDay, sessionTimes } from '#/modules/event/agenda-days'
 import type { Event } from '#/modules/event/event.queries'
@@ -17,6 +17,7 @@ export function SessionPicker({
   event,
   choices,
   picked,
+  asksToChoose = false,
   readOnly = false,
   pending = false,
   onPick,
@@ -24,6 +25,8 @@ export function SessionPicker({
   event: Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
   choices: SessionChoice[]
   picked: string[]
+  /** Whether an unpicked one says which others at the same time it is a choice between. */
+  asksToChoose?: boolean
   readOnly?: boolean
   pending?: boolean
   onPick: (picked: string[]) => void
@@ -41,6 +44,7 @@ export function SessionPicker({
                 (other) =>
                   other.id !== choice.id && picked.includes(other.id) && overlaps(choice, other),
               )}
+              options={asksToChoose ? rivalsOf(choice, choices) : []}
               readOnly={readOnly}
               pending={pending}
               onToggle={() =>
@@ -58,10 +62,13 @@ export function SessionPicker({
   ))
 }
 
+const titlesOf = (sessions: SessionChoice[]) => sessions.map(({ title }) => title).join(', ')
+
 function Row({
   choice,
   picked,
   rivals,
+  options,
   readOnly,
   pending,
   onToggle,
@@ -70,6 +77,8 @@ function Row({
   picked: boolean
   /** The other picked Sessions that run at the same time. */
   rivals: SessionChoice[]
+  /** Named as the choice it is one of, when none is picked. */
+  options: SessionChoice[]
   readOnly: boolean
   pending: boolean
   onToggle: () => void
@@ -110,7 +119,11 @@ function Row({
         ) : null}{' '}
         {tickable && rivals.length ? (
           <span className="block font-semibold text-warning">
-            {m.sessions_same_time({ titles: rivals.map((rival) => rival.title).join(', ') })}
+            {m.sessions_same_time({ titles: titlesOf(rivals) })}
+          </span>
+        ) : refusal === null && !picked && options.length ? (
+          <span className="block font-semibold text-warning">
+            {m.sessions_choose_one({ titles: titlesOf(options) })}
           </span>
         ) : null}
       </span>{' '}

@@ -885,11 +885,11 @@ export function addSession(
   })
 }
 
-/** `manager` shows the agenda of the Org's Event at URL segment `slug` to visitors. */
-export async function showAgenda(manager: ApiPerson, org: ApiOrg, slug: string) {
+/** `manager` shows the agenda of the Org's Event at URL segment `slug` to visitors, or hides it. */
+export async function showAgenda(manager: ApiPerson, org: ApiOrg, slug: string, shown = true) {
   const { version } = await getEvent(manager, org, slug)
   const code = shortCodeOf(slug)
-  await manager.rpc('event/setAgendaShown', { orgSlug: org.slug, code, version, shown: true })
+  await manager.rpc('event/setAgendaShown', { orgSlug: org.slug, code, version, shown })
 }
 
 /** `manager` adds the ready-made question `preset` to the Org's Event at URL segment `slug`. */
@@ -966,4 +966,19 @@ export async function ticketsAtDoor(
     named: token(true),
     unnamed: token(false),
   }
+}
+
+type OwnTicket = { id: string; own: boolean; edit: { version: number } | null }
+
+/** `person` gives their own ticket places in exactly `sessions`. */
+export async function chooseSessions(person: ApiPerson, slug: string, sessions: { id: string }[]) {
+  const code = shortCodeOf(slug)
+  const { tickets } = await person.rpc<{ tickets: OwnTicket[] }>('event/getTickets', { code })
+  const registrationId = tickets.find(({ own }) => own)?.id
+  const { version } = await person.rpc<{ version: number }>('event/sessionChoices', {
+    code,
+    registrationId,
+  })
+  const sessionIds = sessions.map(({ id }) => id)
+  await person.rpc('event/changeSessions', { code, registrationId, version, sessionIds })
 }

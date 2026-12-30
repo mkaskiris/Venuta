@@ -141,6 +141,7 @@ const registeringErrors = {
     'PROMO_CODE_ENDED',
     'PROMO_CODE_NOT_STARTED',
     'PROMO_CODE_USED_UP',
+    'AGENDA_HIDDEN',
   ),
   ATTENDEE_REQUIRED: { ...businessErrors.ATTENDEE_REQUIRED, data: refusedTicket },
   GUEST_EMAIL_LIMIT: { ...businessErrors.GUEST_EMAIL_LIMIT, data: refusedTicket },
@@ -148,6 +149,9 @@ const registeringErrors = {
     ...businessErrors.ANSWER_REQUIRED,
     data: refusedTicket.extend({ questionId: z.string() }),
   },
+  SESSION_FULL: { ...businessErrors.SESSION_FULL, data: refusedTicket },
+  SESSION_STARTED: { ...businessErrors.SESSION_STARTED, data: refusedTicket },
+  SESSION_NOT_OFFERED: { ...businessErrors.SESSION_NOT_OFFERED, data: refusedTicket },
 }
 
 const changingSessionsErrors = [
@@ -1383,6 +1387,7 @@ function notForTodayText({ dates }: { dates: string[] }) {
 const ticketRefusals = {
   ATTENDEE_REQUIRED: m.registration_ticket_required,
   GUEST_EMAIL_LIMIT: m.registration_ticket_guest_email_limit,
+  SESSION_NOT_OFFERED: m.registration_session_not_offered,
 }
 
 /** A paid registration's Checkout to pay on; a free one is done, and its email sent. */
@@ -1422,6 +1427,17 @@ async function answerRegistration(
       message: m.registration_ticket_answer_required({ ticket, question: question.label }),
       data: { ticket, questionId: question.id },
     })
+  }
+  if (!result.ok && result.reason === 'AGENDA_HIDDEN') {
+    throw errors.AGENDA_HIDDEN({ message: m.registration_agenda_hidden() })
+  }
+  if (!result.ok && 'session' in result) {
+    const { reason, session, ticket } = result
+    const message =
+      reason === 'SESSION_FULL'
+        ? m.sessions_full_named({ session })
+        : m.registration_session_started({ session })
+    throw errors[reason]({ message, data: { ticket } })
   }
   if (!result.ok && 'ticket' in result) {
     const { reason, ticket } = result

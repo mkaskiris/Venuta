@@ -44,6 +44,14 @@ export {
   ticketAttendee,
 } from './event/order-input.ts'
 export {
+  asksForSessions,
+  choicesInOrder,
+  hasSessionsToChoose,
+  type OfferedSession,
+  rivalsOf,
+  startingPicks,
+} from './event/order-sessions.ts'
+export {
   type PerformerInput,
   type PerformerKind,
   performerInput,

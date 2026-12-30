@@ -8,6 +8,7 @@ import { CardPerforation } from '#/components/ui/card'
 import { Label, RequiredMark } from '#/components/ui/label'
 import { StatusText } from '#/components/ui/status-text'
 import { BuyerSignIn } from '#/modules/event/buyer-sign-in'
+import { OrderSessions } from '#/modules/event/order-sessions'
 import { priceLabel } from '#/modules/event/price'
 import {
   PromoCodeBox,
@@ -75,9 +76,17 @@ export function BuyTickets({
     if (!refused) heading.current?.focus()
   }, [screen, refused])
 
+  /** Another ticket's Sessions are the same screen, so its top doesn't come into view by itself. */
+  function backToTop() {
+    if (step !== 'sessions') return
+    heading.current?.closest('dialog')?.scrollTo(0, 0)
+    heading.current?.focus()
+  }
+
   function title() {
     if (step === 'tickets') return m.events_public_tickets()
     if (step === 'signIn') return order.signIn.title
+    if (step === 'sessions') return m.sessions_choose_title()
     return event.namedTickets ? m.registration_who() : m.registration_almost_done()
   }
 
@@ -87,6 +96,8 @@ export function BuyTickets({
     }
     if (notOnSale) return notOnSale
     if (!count) return m.registration_choose()
+    const following = step === 'sessions' ? order.sessions.following : undefined
+    if (following) return m.registration_sessions_next({ ticket: following.number })
     if (!isLast) return m.registration_continue({ total })
     if (order.paid) return m.registration_buy({ total })
     return order.repeat ? m.registration_more() : m.registration_register()
@@ -102,7 +113,10 @@ export function BuyTickets({
             size="icon-sm"
             aria-label={m.registration_back()}
             pending={pending}
-            onClick={order.back}
+            onClick={() => {
+              order.back()
+              backToTop()
+            }}
           >
             <ArrowLeft aria-hidden />
           </Button>
@@ -163,10 +177,18 @@ export function BuyTickets({
           onSubmit={(submit) => {
             submit.preventDefault()
             order.next()
+            if (!isLast) backToTop()
           }}
         >
           {step === 'tickets' ? (
             <TicketTypeList event={event} order={order} stack={stack} preview={preview} />
+          ) : step === 'sessions' ? (
+            <OrderSessions
+              sessions={order.sessions}
+              event={event}
+              pending={pending}
+              onPick={order.clearProblems}
+            />
           ) : order.attendees.tickets.length ? (
             <div className="px-6">
               <TicketAttendees
