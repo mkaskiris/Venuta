@@ -59,16 +59,20 @@ async function northwindEvent(
 /** `buyer` orders `quantities` of the Event's Ticket Types, in their order. */
 async function order(buyer: ApiPerson, slug: string, quantities: number[], repeat = false) {
   const code = shortCodeOf(slug)
-  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const { event } = await buyer.rpc<{
+    event: { startsAt: string; endsAt: string; ticketTypes: { id: string }[] }
+  }>('event/getPublished', { code })
   const tickets = quantities.map((quantity, index) => ({
     ticketTypeId: event.ticketTypes[index]?.id,
     dates: null,
     quantity,
   }))
-  await buyer.rpc('event/register', { code, tickets, repeat })
+  await buyer.rpc('event/register', {
+    times: { startsAt: event.startsAt, endsAt: event.endsAt },
+    code,
+    tickets,
+    repeat,
+  })
 }
 
 async function coverLoaded(page: Page) {
@@ -317,7 +321,7 @@ test('an unpaid Buyer sees the new place without the join link or calendar file'
 }) => {
   const { owner, org, slug } = await northwindEvent(request, productNight)
   await publishEvent(owner, org, slug)
-  const buyer = await signedInPerson(request, 'Ada')
+  const buyer = await signInPage(page, 'Ada')
   await arrangePendingCheckout(buyer, slug, 2000)
 
   await editEvent(owner, org, slug, { ...productNight, location: designHour.location })
@@ -327,7 +331,9 @@ test('an unpaid Buyer sees the new place without the join link or calendar file'
   expect(message.Attachments).toHaveLength(0)
   expect(message.Text).not.toContain(designHour.location.url)
   await openEmailTo(page, buyer.email, subject)
-  await expect(page.getByText("Your order hasn't been paid yet", { exact: false })).toBeVisible()
+  await expect(
+    page.getByRole('paragraph').filter({ hasText: "Your order hasn't been paid yet" }),
+  ).toBeVisible()
   await expect(page.getByText('Was: Technopolis, Pireos 100, Athens')).toBeVisible()
   await expect(page.getByRole('link')).toHaveText([/@/])
   await screenshots(page)('unpaid')

@@ -26,6 +26,7 @@ import {
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   past,
+  placeOrder,
   register,
 } from '#/testing/event'
 import { guestEmail, guestNamed } from '#/testing/guests'
@@ -179,15 +180,11 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     if (!named) await register(buyer, org.code)
     mailer.clear()
 
-    await call(
-      event.register,
-      {
-        code: org.code,
-        tickets: [named ? { ...line, attendees } : line],
-        repeat: !named,
-      },
-      { context: buyer },
-    )
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [named ? { ...line, attendees } : line],
+      repeat: !named,
+    })
 
     const [confirmation] = sentTo(mailer, await emailOf(buyer))
     expect(labelsIn(confirmation), order).toEqual([])
@@ -204,7 +201,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
       { ticketTypeId: (await addFreeTicketType(org)).id, dates: null, quantity: 2 },
     ]
 
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
 
     const [confirmation] = mailer.sent
     expect(groupTextOf(confirmation)).toContain(
@@ -253,7 +250,7 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const buyer = { ...(await signedInPerson('Ada')), mailer }
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
 
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
 
     const [confirmation] = mailer.sent
     const text = groupTextOf(confirmation)
@@ -271,10 +268,10 @@ describe('the list of tickets in a group Order’s confirmation', () => {
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
     mailer.clear()
 
-    await call(event.register, { code: org.code, tickets, repeat: true }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets, repeat: true })
 
     const [confirmation] = mailer.sent
     expect(confirmation?.subject).toBe("You're going to Tech Summit")
@@ -300,7 +297,7 @@ describe('ticket codes in Order emails', () => {
     ]
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }]
 
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
 
     expect(labelsIn(sentTo(mailer, buyerEmail)[0])).toEqual([
       'QR code for ticket 1: General admission, Your ticket',
@@ -326,11 +323,10 @@ describe('ticket codes in Order emails', () => {
     })
     const vip = await addFreeTicketType(org)
 
-    await call(
-      event.register,
-      { code: org.code, tickets: [line(vip.id, 2), line(org.ticketTypeId, 1)] },
-      { context: buyer },
-    )
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [line(vip.id, 2), line(org.ticketTypeId, 1)],
+    })
 
     const [confirmation] = mailer.sent
     expect(await pdfsIn(confirmation)).toEqual([
@@ -352,11 +348,11 @@ describe('ticket codes in Order emails', () => {
     await register(await signedInPerson('Lin'), org.code)
     await register(buyer, (await orgWithPublishedEvent()).code)
     mailer.clear()
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
     expect(await pdfsIn(mailer.sent[0])).toEqual(['Ticket 2 - General admission.pdf'])
     mailer.clear()
 
-    await call(event.register, { code: org.code, tickets, repeat: true }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets, repeat: true })
 
     expect(await pdfsIn(mailer.sent[0])).toEqual([
       'Order 2 - Ticket 1 - General admission.pdf',
@@ -374,10 +370,10 @@ describe('ticket codes in Order emails', () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
     expect(await numbersOf(buyer, org.code)).toEqual([[null, null]])
 
-    await call(event.register, { code: org.code, tickets, repeat: true }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets, repeat: true })
 
     expect(await numbersOf(buyer, org.code)).toEqual([
       [1, null],
@@ -390,7 +386,7 @@ describe('ticket codes in Order emails', () => {
     const mailer = new InMemoryMailer()
     const buyer = { ...(await signedInPerson('Ada')), mailer }
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 4 }]
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
     const before = (await call(event.getTickets, { code: org.code }, { context: buyer })).tickets
     const [, second, third] = before
     if (!second?.edit || !third) throw new Error('No tickets')
@@ -591,7 +587,7 @@ describe('ticket codes in Order emails', () => {
       }
     })()
 
-    await call(event.register, { code: org.code, tickets }, { context: { ...buyer, mailer } })
+    await placeOrder({ ...buyer, mailer }, { code: org.code, tickets })
 
     expect(mailer.sent.map((message) => message.to[0]?.email)).toEqual([
       buyerEmail,
@@ -638,14 +634,10 @@ describe('ticket codes in Order emails', () => {
         { name: 'Ada', email: await emailOf(buyer) },
         { name: 'Grace', email: guestEmail('grace') },
       ]
-      await call(
-        event.register,
-        {
-          code: org.code,
-          tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, attendees }],
-        },
-        { context: buyer },
-      )
+      await placeOrder(buyer, {
+        code: org.code,
+        tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, attendees }],
+      })
       return 2
     },
     'unnamed tickets for an online Event': async (mailer: InMemoryMailer) => {
@@ -654,7 +646,7 @@ describe('ticket codes in Order emails', () => {
       })
       const buyer = { ...(await signedInPerson('Ada')), mailer }
       const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
-      await call(event.register, { code: org.code, tickets }, { context: buyer })
+      await placeOrder(buyer, { code: org.code, tickets })
       return 1
     },
     'a payment that arrives after the Event ended': async (mailer: InMemoryMailer) => {
@@ -718,14 +710,10 @@ describe('ticket codes in Order emails', () => {
     mailer.failFor(guestEmail('grace'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await call(
-      event.register,
-      {
-        code: org.code,
-        tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees }],
-      },
-      { context: buyer },
-    )
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees }],
+    })
 
     const [seat] = await org.owner
       .getDb()

@@ -48,6 +48,7 @@ import {
   listVisibleTickets,
   type Mailer,
   orderTickets,
+  orderTimes,
   pageByDate,
   pageByName,
   performerInput,
@@ -304,6 +305,7 @@ export const event = {
       z.object({
         code,
         tickets: orderTickets,
+        times: orderTimes,
         repeat: z.boolean().default(false),
         forMe: z.boolean().default(false),
         acceptedTermsUrl: z.string().nullable().default(null),
@@ -320,6 +322,7 @@ export const event = {
         input.tickets,
         {
           ...context.person,
+          times: input.times,
           repeat: input.repeat,
           forMe: input.forMe,
           acceptedTermsUrl: input.acceptedTermsUrl,

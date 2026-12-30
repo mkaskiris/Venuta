@@ -125,36 +125,45 @@ test('at an Event shortened to one day, a ticket shows that day, and one left wi
   await expect(row('Saturday')).toContainText('On sale')
 })
 
-test('an Order is refused when its ticket loses a day while the Buyer signs in', async ({
-  page,
-  request,
-}) => {
-  const ada = await personWithPassword(request, 'Ada')
-  await setOwnClientIp(page)
-  const owner = await signedInPerson(request, 'Olive Owner')
-  const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
-  await addPresetQuestion(owner, org, slug, 'company')
-  await publishEvent(owner, org, slug)
-  const shot = screenshots(page)
+for (const admission of ['day ticket', 'whole Event']) {
+  test(`an Order for the ${admission} is refused when the Event is shortened while the Buyer signs in`, async ({
+    page,
+    request,
+  }) => {
+    const ada = await personWithPassword(request, 'Ada')
+    await setOwnClientIp(page)
+    const owner = await signedInPerson(request, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Acme' })
+    const slug = await createEvent(owner, org, {
+      ...weekend,
+      dates: admission === 'day ticket' ? [friday, saturday] : null,
+    })
+    await addPresetQuestion(owner, org, slug, 'company')
+    await publishEvent(owner, org, slug)
+    const shot = screenshots(page)
 
-  await gotoHydrated(page, `/events/${slug}`)
-  await panel(page)
-    .getByRole('button', { name: /Continue|Register/ })
-    .click()
-  await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-12T17:00' })
-  await panel(page).getByRole('button', { name: 'Sign in' }).click()
-  await panel(page).getByLabel('Email').fill(ada.email)
-  await panel(page).getByLabel('Password').fill(password)
-  await panel(page).getByRole('button', { name: 'Sign in' }).click()
-  await panel(page).getByLabel('Company').fill('Northwind')
-  await panel(page).getByRole('button', { name: 'Register' }).click()
+    await gotoHydrated(page, `/events/${slug}`)
+    await panel(page)
+      .getByRole('button', { name: /Continue|Register/ })
+      .click()
+    await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-12T17:00' })
+    await panel(page).getByRole('button', { name: 'Sign in' }).click()
+    await panel(page).getByLabel('Email').fill(ada.email)
+    await panel(page).getByLabel('Password').fill(password)
+    await panel(page).getByRole('button', { name: 'Sign in' }).click()
+    await panel(page).getByLabel('Company').fill('Northwind')
+    await panel(page).getByRole('button', { name: 'Register' }).click()
 
-  await expect(panel(page).getByRole('alert')).toContainText('This Event changed')
-  await expect(panel(page)).toContainText('Fri 12 Mar')
-  await expect(panel(page)).not.toContainText('Sat 13 Mar')
-  await shot('refused')
-})
+    await expect(panel(page).getByRole('alert')).toContainText('This Event changed')
+    if (admission === 'day ticket') {
+      await expect(panel(page)).toContainText('Fri 12 Mar')
+      await expect(panel(page)).not.toContainText('Sat 13 Mar')
+    } else {
+      await expect(page.locator('main [data-slot=ticket]').first()).toContainText('12Mar')
+    }
+    await shot('refused')
+  })
+}
 
 test('an Order sent again with the names it lacked is refused when its ticket lost a day meanwhile', async ({
   page,
@@ -320,4 +329,29 @@ test('a ticket for other days is refused at the entrance, scanned or picked by h
   await expect(page.getByRole('button', { name: 'Check in Ada Buyer' })).toBeVisible()
   await page.getByRole('alert').scrollIntoViewIfNeeded()
   await shot('by-hand-refused')
+})
+
+test('a whole-Event Order needs another look at the dates after a move', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, weekend)
+  await publishEvent(owner, org, slug)
+  await signInPage(page, 'Ada')
+  const shot = screenshots(page)
+  const register = panel(page).getByRole('button', { name: 'Register' })
+  const ticket = page.locator('main [data-slot=ticket]').first()
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await expect(ticket).toContainText('12–14Mar')
+  await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-13T17:00' })
+  await register.click()
+  await expect(ticket).toContainText('12–13Mar')
+  await expect(panel(page).getByRole('alert')).toContainText('Check the new dates and times')
+  await shot('after-move')
+  await register.click()
+  await expect(panel(page)).toContainText("You're registered")
+  await shot('registered')
 })

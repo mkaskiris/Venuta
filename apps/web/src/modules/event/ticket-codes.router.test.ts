@@ -14,6 +14,7 @@ import {
   orgWithPublishedEvent,
   type PublishedEventInput,
   past,
+  placeOrder,
   register,
   versionOf,
 } from '#/testing/event'
@@ -71,7 +72,7 @@ describe('event.ticketCodes', () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }]
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
 
     const codes = await codesOf(buyer, org.code)
 

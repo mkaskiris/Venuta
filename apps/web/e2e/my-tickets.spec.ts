@@ -662,10 +662,9 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
   const buyer = await signInPage(page, 'Ada King')
   const slug = await eventWithFreeTicketTypes(request, { names: ['VIP'], namedTickets: true })
   const code = shortCodeOf(slug)
-  const { event } = await buyer.rpc<{ event: { ticketTypes: { id: string; name: string }[] } }>(
-    'event/getPublished',
-    { code },
-  )
+  const { event } = await buyer.rpc<{
+    event: { startsAt: string; endsAt: string; ticketTypes: { id: string; name: string }[] }
+  }>('event/getPublished', { code })
   const claimant = await signedInPerson(request, 'Lin Chen')
   const order = [
     [{ name: 'Ada King', email: buyer.email }],
@@ -675,6 +674,7 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
     ],
   ]
   await buyer.rpc('event/register', {
+    times: { startsAt: event.startsAt, endsAt: event.endsAt },
     code,
     tickets: event.ticketTypes.map(({ id }, index) => ({
       ticketTypeId: id,

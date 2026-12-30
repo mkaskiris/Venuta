@@ -21,6 +21,7 @@ import {
   orgWithPublishedEvent,
   type PublishedEventInput,
   past,
+  placeOrder,
   register,
   running,
   versionOf,
@@ -133,7 +134,7 @@ describe('event.checkIn', () => {
       const org = await orgWithPublishedEvent()
       const buyer = await signedInPerson('Buyer')
       const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
-      await call(event.register, { code: org.code, tickets }, { context: buyer })
+      await placeOrder(buyer, { code: org.code, tickets })
       return { org, seat: await seatOf(org.owner, org, null) }
     },
     'a seat registered while the Event is running': async () => {

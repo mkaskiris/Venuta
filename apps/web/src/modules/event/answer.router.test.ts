@@ -35,6 +35,7 @@ import {
   orgWithPublishedEvent,
   type PublishedOrg,
   past,
+  placeOrder,
   running,
   summit,
   versionOf,
@@ -107,7 +108,7 @@ async function answersOf(org: AskingOrg, status: 'active' | 'pending' | 'cancell
 }
 
 function order(context: ORPCContext, code: string, tickets: OrderTickets) {
-  return call(event.register, { code, tickets }, { context })
+  return placeOrder(context, { code, tickets })
 }
 
 const guest = guestNamed('Grace')

@@ -27,6 +27,7 @@ import {
   orgWithPaidTicketType,
   type PublishedEventInput,
   past,
+  placeOrder,
   publish,
   register,
   running,
@@ -376,8 +377,7 @@ describe('choosing a paid Ticket Type', () => {
     const { org, ada, buyMore } = await holderBuyingMore()
     const { checkoutId } = await buyMore(true)
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 }]
-    const free = () =>
-      call(event.register, { code: org.code, tickets, repeat: true }, { context: ada })
+    const free = () => placeOrder(ada, { code: org.code, tickets, repeat: true })
 
     await expect(free()).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
     await expect(buyMore(true)).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' })
@@ -456,6 +456,17 @@ describe('choosing a paid Ticket Type', () => {
       registeredCount: 0,
     })
     expect((await viewOf(buyer, org.code)).event.sales.state).toBe('on_sale')
+    await call(
+      event.update,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        version: org.current.version,
+        event: { ...summit, endsAt: '2099-05-20T18:00' },
+      },
+      { context: org.owner },
+    )
+    expect(org.mailer.sent).toEqual([])
   })
 
   it.each([
@@ -863,11 +874,7 @@ describe('the payments on My tickets', () => {
       quantity: 1,
       attendees: [newSignUp('Free')],
     }
-    await call(
-      event.register,
-      { code: org.code, tickets: [free], repeat: true },
-      { context: buyer },
-    )
+    await placeOrder(buyer, { code: org.code, tickets: [free], repeat: true })
 
     expect(await paymentsSeenBy(buyer, org)).toEqual([
       { orderId: refunded.orderId, status: 'refunded', refundedCents: 12100 },
@@ -1651,10 +1658,14 @@ describe('starting a paid Checkout again', () => {
     expect(org.payments.checkouts).toMatchObject([{ status: 'expired' }, { status: 'open' }])
   })
 
-  it('restarts the whole mixed Order with the same ticket for the Buyer', async () => {
+  it('restarts the whole mixed Order with the same ticket for the Buyer after a move', async () => {
     const org = await orgWithPaidTicketType({ capacity: 2 })
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
     const first = await buy(buyer, org, { tickets: mixedTickets(org) })
+    await moveEvent(org.owner, org.id, {
+      startsAt: new Date('2099-06-20T06:00Z'),
+      endsAt: new Date('2099-06-20T14:00Z'),
+    })
     await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
 
     expect(org.payments.checkouts).toMatchObject([
@@ -1778,14 +1789,10 @@ describe('starting a paid Checkout again', () => {
     })
 
     await expect(
-      call(
-        event.register,
-        {
-          code: org.code,
-          tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 }],
-        },
-        { context: buyer },
-      ),
+      placeOrder(buyer, {
+        code: org.code,
+        tickets: [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 }],
+      }),
     ).rejects.toThrow()
 
     const [restarted, late, ...more] = org.payments.checkouts

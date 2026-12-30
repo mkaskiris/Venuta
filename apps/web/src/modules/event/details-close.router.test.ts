@@ -24,6 +24,7 @@ import {
   orgWithPublishedEvent,
   type PublishedOrg,
   past,
+  placeOrder,
   summit,
   versionOf,
 } from '#/testing/event'
@@ -131,22 +132,18 @@ async function adasOrder({ namedTickets = false } = {}) {
   const answered = (text: string): TicketAnswer[] => [{ questionId, text }]
   const own = { name: 'Ada', email: await emailOf(buyer) }
   const order = (context: ORPCContext, attendees: { name: string; email: string }[]) =>
-    call(
-      event.register,
-      {
-        code: org.code,
-        tickets: [
-          {
-            ticketTypeId: org.ticketTypeId,
-            dates: null,
-            quantity: attendees.length,
-            answers: attendees.map(({ name }) => answered(`${name}'s`)),
-            ...(namedTickets ? { attendees } : {}),
-          },
-        ],
-      },
-      { context },
-    )
+    placeOrder(context, {
+      code: org.code,
+      tickets: [
+        {
+          ticketTypeId: org.ticketTypeId,
+          dates: null,
+          quantity: attendees.length,
+          answers: attendees.map(({ name }) => answered(`${name}'s`)),
+          ...(namedTickets ? { attendees } : {}),
+        },
+      ],
+    })
   await order(buyer, [own, lin])
   return { org, buyer, answered, order }
 }
@@ -256,7 +253,7 @@ describe('once details close', () => {
     const email = await emailOf(buyer)
     const attendees = namedTickets ? [{ name: 'Ada', email }] : undefined
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees }]
-    await call(event.register, { code: org.code, tickets }, { context: buyer })
+    await placeOrder(buyer, { code: org.code, tickets })
     expect((await ticketsOf(buyer, org)).own).toMatchObject({ edit: null, closed: null })
 
     await closeDetails(org, 7)

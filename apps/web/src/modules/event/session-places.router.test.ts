@@ -15,6 +15,7 @@ import {
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedOrg,
+  placeOrder,
   publish,
   register,
   showAgenda,
@@ -208,7 +209,7 @@ describe('the places a new ticket gets', () => {
     const ada = await signedInPerson('Ada')
 
     const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
-    await call(event.register, { code: org.code, tickets }, { context: ada })
+    await placeOrder(ada, { code: org.code, tickets })
 
     expect(await ticketsOf(ada, org)).toEqual([['Workshop'], []])
   })
