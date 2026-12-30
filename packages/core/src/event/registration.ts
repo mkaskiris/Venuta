@@ -56,7 +56,7 @@ import {
   promoCodeForOrder,
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
-import { takePlaces } from './session-places.ts'
+import { placesOf, type SessionIssue } from './session-places.ts'
 import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
@@ -202,8 +202,10 @@ type Registered =
       | 'ALREADY_REGISTERED'
       | 'TERMS_NOT_ACCEPTED'
       | 'ORGANIZER_CANNOT_TAKE_PAYMENTS'
+      | 'AGENDA_HIDDEN'
     >
   | PromoCodeIssue
+  | SessionIssue
   | AttendeeIssue
   | AnswerIssue
   | SalesIssue
@@ -213,10 +215,12 @@ type NewTicket = OrderTickets[number] & { registrationIds?: never }
 
 /**
  * A held Order's tickets of one Ticket Type. `registrationIds` are those it replaces, in the order
- * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day.
+ * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day. It
+ * keeps its places, so it has no choice of Sessions either.
  */
-type HeldTicket = Omit<OrderTickets[number], 'dates'> & {
+type HeldTicket = Omit<OrderTickets[number], 'dates' | 'sessionIds'> & {
   dates?: never
+  sessionIds?: never
   registrationIds: string[]
   promoCodeId: string | null
 }
@@ -295,6 +299,7 @@ async function register(
       quantity,
       attendees,
       answers: given = [],
+      sessionIds,
       registrationIds,
     } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
@@ -316,6 +321,7 @@ async function register(
             id,
             answers: given[index] ?? [],
             replaces: registrationIds?.[index],
+            sessionIds: sessionIds?.[index],
             attendee: details
               ? { ...details, id: details.email === attendee.email ? buyer.id : null }
               : first && (!buyer.repeat || buyer.forMe)
@@ -351,6 +357,8 @@ async function register(
       )
       if (issue) return issue
     }
+    const places = await placesOf(tx, event, seats, now)
+    if (!places.ok) return places
     const items = lines.flatMap((line) =>
       line.priceCents === 0
         ? []
@@ -396,7 +404,7 @@ async function register(
     for (const { id, replaces } of seats) {
       if (replaces) await answers.move(tx, event, { from: replaces, to: id })
     }
-    await takePlaces(tx, event, seats, now)
+    await sessionPlaces.insert(tx, event, places.value)
     const held = payment && {
       orderId,
       paymentId: payment.paymentId,

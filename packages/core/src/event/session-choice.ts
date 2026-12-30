@@ -54,7 +54,7 @@ export function overlaps(one: SessionTimes, other: SessionTimes) {
 }
 
 /** With this many places left or fewer, people see how many. */
-const fewPlaces = 5
+export const fewLeft = 5
 
 /** A Session as someone choosing for one ticket sees it. */
 export type SessionChoice = SessionTimes & {
@@ -86,7 +86,7 @@ export function choicesFor(
         held: heldIds.includes(session.id),
         started: hasStarted(session, event, now),
         refusal,
-        placesLeft: refusal === null && left !== null && left <= fewPlaces ? left : null,
+        placesLeft: refusal === null && left !== null && left <= fewLeft ? left : null,
       }
     })
     .filter(({ held, refusal }) => held || refusal !== 'uncovered')
