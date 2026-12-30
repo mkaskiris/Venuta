@@ -34,7 +34,6 @@ function coversSession(
   }
 }
 
-/** Whether the ticket covers the Session as far as its list goes, which only says something of a chosen one. */
 function isListed({ listed }: Admission, { id }: Pick<SessionToChoose, 'id'>) {
   return listed === undefined || listed.includes(id)
 }
