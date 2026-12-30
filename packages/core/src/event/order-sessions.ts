@@ -39,7 +39,6 @@ export function offeredSessions(
   )
 }
 
-/** Whether a ticket for `sessions` has any that people choose, full ones too. */
 export function hasSessionsToChoose(sessions: OfferedSession[]) {
   return sessions.some((session) => canChange({ ...session, held: false }))
 }

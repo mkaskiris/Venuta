@@ -8,7 +8,6 @@ type NewTicket = {
   id: string
   days: number[] | null
   replaces: string | undefined
-  /** The Sessions its Buyer chose, or undefined for the automatic ones. */
   sessionIds: string[] | undefined
 }
 
@@ -46,7 +45,6 @@ export async function placesOf(
   for (const [index, { id: registrationId, days, replaces, sessionIds }] of tickets.entries()) {
     const ticket = index + 1
     if (sessionIds?.length && event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
-    // One that is gone, or that isn't this Event's.
     if (sessionIds?.some((id) => !sessions.some((session) => session.id === id)))
       return { ok: false, reason: 'SESSION_NOT_OFFERED', ticket }
     const picked = sessions.filter(({ id }) => sessionIds?.includes(id))

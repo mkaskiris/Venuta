@@ -23,9 +23,8 @@ type Seat = {
 type ChoosingTicket = Seat & { choices: SessionChoice[]; picked: string[] }
 
 /**
- * The Sessions the Buyer chooses for each ticket of the Order before it is placed. Its tickets are
- * those with any to choose, so the places left count the whole Order. Calls `onOpen` with each one
- * it opens.
+ * The Sessions the Buyer chooses for each ticket before the Order is placed. Its `tickets` are all
+ * those with any to choose, so the places left count the whole Order.
  */
 export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) {
   const [stage, setStage] = useState<'choosing' | 'chosen' | null>(null)
@@ -60,7 +59,6 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
     chosen: stage === 'chosen',
     open,
     pick: (key: string, ids: string[]) => setPicks({ ...picks, [key]: ids }),
-    /** Opens the step at the first ticket, with the automatic ones picked on each new one. */
     start() {
       setPicks({ ...picks, ...startingPicks(offered, picks) })
       setStage('choosing')
@@ -75,7 +73,6 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
       setPicks(Object.fromEntries(tickets.map(({ key, picked }) => [key, picked])))
       setStage('chosen')
     },
-    /** Goes on without the step. What was picked stays for when it shows again. */
     skip: () => setStage(null),
     clear() {
       setStage(null)

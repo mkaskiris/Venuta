@@ -215,8 +215,7 @@ type NewTicket = OrderTickets[number] & { registrationIds?: never }
 
 /**
  * A held Order's tickets of one Ticket Type. `registrationIds` are those it replaces, in the order
- * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day. It
- * keeps its places, so it has no choice of Sessions either.
+ * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day.
  */
 type HeldTicket = Omit<OrderTickets[number], 'dates' | 'sessionIds'> & {
   dates?: never
