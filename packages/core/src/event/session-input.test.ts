@@ -8,6 +8,8 @@ it('takes a Session with only a title, day and times', () => {
     ...lunch,
     description: '',
     room: '',
+    entry: 'chosen',
+    places: null,
     performerIds: [],
   })
 })
