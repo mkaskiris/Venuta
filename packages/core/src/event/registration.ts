@@ -789,7 +789,6 @@ type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 /** `dates` (`YYYY-MM-DD`) are those the ticket is for. */
 type NotForToday = { ok: false; reason: 'TICKET_NOT_FOR_TODAY'; dates: string[] }
 
-/** What a ticket admits to, as the door sees it: its dates, or those of its Sessions that are today. */
 type SeatAdmission =
   | Exclude<Admission<string>, { kind: 'sessions' }>
   | { kind: 'sessions'; today: Pick<sessionPlaces.ListedSession, 'id' | 'title' | 'startsAt'>[] }

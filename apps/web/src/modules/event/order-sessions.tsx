@@ -33,7 +33,6 @@ function seen(sessions: OfferedSession[], picks: string[]): SeenSession[] {
     .map(({ id, day, startsAt, endsAt }) => ({ id, day, startsAt, endsAt }))
 }
 
-/** How many more Sessions the ticket needs before it can be bought. */
 function missingOf({ admits, picked }: ChoosingTicket) {
   return admits.kind === 'sessions' ? admits.count - picked.length : 0
 }
@@ -97,7 +96,6 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
     previous: tickets[at - 1],
     following:
       tickets[at + 1] ?? tickets.find((ticket) => ticket !== openTicket && missingOf(ticket) > 0),
-    /** How many more Sessions the open ticket needs. */
     missing: openTicket ? missingOf(openTicket) : 0,
     asks: asksForSessions(
       seats.map((seat) => ({ ...seat, picks: picks[seat.key]?.map(({ id }) => id) })),

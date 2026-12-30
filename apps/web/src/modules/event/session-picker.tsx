@@ -89,7 +89,6 @@ function Row({
 }: {
   choice: SessionChoice
   picked: boolean
-  /** Whether another has to be unpicked first. */
   locked: boolean
   /** The other picked Sessions that run at the same time. */
   rivals: SessionChoice[]

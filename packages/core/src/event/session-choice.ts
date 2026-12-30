@@ -161,7 +161,6 @@ export function hasChange(admits: Admission, choices: SessionChoice[]) {
   return choices.some((choice) => !(isFull && choice.held) && canChange(choice))
 }
 
-/** The fewest and most Sessions a ticket is saved with. */
 export type SessionNumber = { least: number; most: number }
 
 /**

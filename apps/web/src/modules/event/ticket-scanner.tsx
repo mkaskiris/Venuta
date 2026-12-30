@@ -264,7 +264,6 @@ function Camera({
   )
 }
 
-/** What the entrance let the ticket in for. A one-day Event has nothing to add about the whole of it. */
 function Admits({
   admits,
   event,

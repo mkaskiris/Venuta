@@ -52,7 +52,6 @@ export function admittedDates(days: number[], event: EventDates) {
   return (left.length ? left : days).map((day) => sessionDate(event, day))
 }
 
-/** What a ticket admits to, with `admittedDates` for its days. */
 export function datedAdmission(admits: Admission, event: EventDates): Admission<string> {
   return admits.kind === 'days' ? { ...admits, days: admittedDates(admits.days, event) } : admits
 }

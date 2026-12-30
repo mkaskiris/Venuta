@@ -165,7 +165,6 @@ function salesStatus({ sales }: TicketType, { status }: Event) {
   return sales.state === 'on_sale' && status !== 'draft' ? 'on_sale' : 'not_on_sale_yet'
 }
 
-/** What the organizer can do something about: the agenda and its Sessions. */
 function WhyNotOnSale({
   ticketType: { sales, admits },
   event: { status },
@@ -600,7 +599,6 @@ function TicketTypeForm({
   )
 }
 
-/** What the form's ticket shows, also while `admits` can't be saved. */
 function previewed(admits: AdmitsValue, event: Event): Admission {
   const admission = toAdmission(admits)
   switch (admission.kind) {
@@ -635,7 +633,6 @@ function AdmitsField({
   pastDates: string[]
   value: AdmitsValue
   fixedDates: string[] | null
-  /** Whether the Event has no Session that people choose. */
   noSessions: boolean
   onChange: (value: AdmitsValue) => void
 }) {

@@ -87,6 +87,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(text.x).toBeGreaterThan(edge.x + edge.width * 0.05)
       expect(text.x + text.width).toBeLessThan(edge.x + edge.width * 0.95)
     }
+    // Every Session's slot stays between the ticket's top and bottom lines.
+    const picking = tickets.filter({ has: page.locator('[data-slot=ticket-session]') })
+    await expect(picking).toHaveCount(4)
+    for (const ticket of await picking.all()) {
+      const area = await boxOf(ticket.locator('[data-slot=ticket-slots]'))
+      const slots = ticket.locator('[data-slot=ticket-slots] > *')
+      const [first, last] = [await boxOf(slots.first()), await boxOf(slots.last())]
+      expect(first.y).toBeGreaterThanOrEqual(area.y)
+      expect(last.y + last.height).toBeLessThanOrEqual(area.y + area.height)
+    }
     await page
       .getByRole('heading', { name: 'Ticket', exact: true })
       .evaluate((heading) => heading.scrollIntoView())

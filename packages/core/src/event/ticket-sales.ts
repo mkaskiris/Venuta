@@ -13,7 +13,6 @@ export type TicketSales =
   | { state: 'sold_out' }
   /** Its Buyer picks Sessions, and can't see any. */
   | { state: 'agenda_hidden' }
-  /** Fewer Sessions than its number can still be picked. */
   | { state: 'too_few_sessions' }
 
 /**

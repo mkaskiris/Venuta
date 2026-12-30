@@ -75,6 +75,7 @@ function SessionSlots({
   const many = count > 2
   return (
     <div
+      data-slot="ticket-slots"
       className={`flex min-h-0 flex-1 flex-col justify-center py-[3cqw] leading-tight ${many ? 'gap-[2.2cqw]' : 'gap-[4cqw]'}`}
     >
       {Array.from({ length: shown }, (_, index) => {
