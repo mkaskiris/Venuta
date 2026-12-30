@@ -89,6 +89,8 @@ export type BusinessErrorCode =
   | 'PERFORMER_ALREADY_ADDED'
   /** The Session changed since the write's copy (docs/adr/0005). */
   | 'SESSION_CONFLICT'
+  /** More tickets chose the Session than the limit it was given. */
+  | 'SESSION_LIMIT_BELOW_CHOSEN'
   /** A Session names a Performer who was removed from its Event, or was never on it. */
   | 'PERFORMER_NOT_ON_EVENT'
   /** The question changed since the write's copy (docs/adr/0005). */

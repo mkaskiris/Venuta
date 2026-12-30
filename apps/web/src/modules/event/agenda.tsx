@@ -10,6 +10,7 @@ import { ReloadAlert } from '#/components/reload-alert'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { CapacityBar } from '#/components/ui/capacity-bar'
 import {
   Card,
   CardAction,
@@ -113,6 +114,7 @@ export function Agenda({
               <li key={session.id}>
                 <CardRow className="flex-wrap wrap-anywhere">
                   <SessionSummary session={session} withDescription={readOnly !== null} />
+                  <SessionChoices session={session} />
                   {readOnly ? null : (
                     <div className="flex gap-2">
                       <SessionDialog
@@ -189,6 +191,22 @@ function SessionSummary({
       {withDescription && session.description ? (
         <p className="mt-2 max-w-[60ch] text-sm whitespace-pre-line">{session.description}</p>
       ) : null}
+    </div>
+  )
+}
+
+/** How many chose the Session, of its limit when it has one, or that nobody needs to. */
+function SessionChoices({ session: { entry, places, chosenCount: count } }: { session: Session }) {
+  return (
+    <div className="order-last w-full space-y-1.5 text-sm sm:order-none sm:w-40">
+      <p className="tabular-nums">
+        {entry === 'open'
+          ? m.agenda_open()
+          : places === null
+            ? m.agenda_chosen({ count })
+            : m.agenda_chosen_of({ count, places })}
+      </p>
+      {places === null ? null : <CapacityBar taken={count} capacity={places} />}
     </div>
   )
 }
@@ -325,6 +343,7 @@ const invalidMessage = {
   startsAt: m.agenda_starts_at_missing,
   endsAt: m.agenda_ends_at_missing,
   room: m.agenda_room_invalid,
+  places: m.events_capacity_invalid,
   description: m.agenda_description_invalid,
 }
 
@@ -334,15 +353,27 @@ const fieldAtPath = {
   startsAt: 'startsAt',
   endsAt: 'endsAt',
   room: 'room',
+  places: 'places',
   description: 'description',
 } as const
 
 type PickedPerformer = Session['performers'][number]
 
-type SessionValues = Omit<SessionInput, 'performerIds'> & { performers: PickedPerformer[] }
+type SessionValues = Omit<SessionInput, 'performerIds' | 'places'> & {
+  performers: PickedPerformer[]
+  places: string
+}
+
+function toInput({ performers, places, ...rest }: SessionValues): SessionInput {
+  return {
+    ...rest,
+    places: rest.entry === 'chosen' && places.trim() ? Number(places) : null,
+    performerIds: performers.map(({ id }) => id),
+  }
+}
 
 function checkSession(values: SessionValues) {
-  const { error } = sessionInput.safeParse(values)
+  const { error } = sessionInput.safeParse(toInput(values))
   if (!error) return undefined
   const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
   // The schema compares the times only once every other field is valid.
@@ -371,15 +402,18 @@ function SessionForm({
     startsAt: session?.startsAt ?? '',
     endsAt: session?.endsAt ?? '',
     room: session?.room ?? '',
+    entry: session?.entry ?? 'chosen',
+    places: session?.places == null ? '' : String(session.places),
     description: session?.description ?? '',
     performers: session?.performers ?? [],
   }
   const form = useForm({
     defaultValues,
     ...checkedBy(checkSession),
-    onSubmit: ({ value: { performers, ...rest } }) =>
-      onSave({ ...rest, performerIds: performers.map(({ id }) => id) }),
+    onSubmit: ({ value }) => onSave(toInput(value)),
   })
+  // Settings give nobody a place, so holders of a ticket don't have one in what people choose from now on.
+  const newToHolders = event.registeredCount > 0 && session?.entry !== 'chosen'
 
   return (
     <CheckedForm form={form}>
@@ -445,6 +479,46 @@ function SessionForm({
           />
         )}
       </form.Field>
+      <form.Field name="entry">
+        {(field) => (
+          <div className="space-y-1.5">
+            <Label>
+              <input
+                type="checkbox"
+                aria-describedby="entry-hint"
+                checked={field.state.value === 'chosen'}
+                onChange={(e) => field.handleChange(e.target.checked ? 'chosen' : 'open')}
+              />
+              {m.agenda_field_chosen()}
+            </Label>
+            <p id="entry-hint" className="text-sm text-muted-foreground">
+              {newToHolders && field.state.value === 'chosen'
+                ? m.agenda_chosen_after_sales()
+                : m.agenda_field_chosen_hint()}
+            </p>
+          </div>
+        )}
+      </form.Field>
+      <form.Subscribe selector={(state) => state.values.entry}>
+        {(entry) =>
+          entry === 'open' ? null : (
+            <form.Field name="places">
+              {(field) => (
+                <TextField
+                  {...textFieldProps(field)}
+                  label={m.agenda_field_places()}
+                  hint={m.agenda_field_places_hint()}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={sessionLimits.places}
+                  step={1}
+                />
+              )}
+            </form.Field>
+          )
+        }
+      </form.Subscribe>
       <form.Field name="performers">
         {(field) => (
           <PerformerPicker

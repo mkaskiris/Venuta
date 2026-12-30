@@ -16,13 +16,20 @@ import {
   orgWithPublishedEvent,
   past,
   register,
+  showAgenda,
   summit,
   versionOf,
 } from '#/testing/event'
 import { event } from './event.router'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
-type SessionFields = typeof lunch & { description?: string; room?: string; performerIds?: string[] }
+type SessionFields = typeof lunch & {
+  description?: string
+  room?: string
+  entry?: 'chosen' | 'open'
+  places?: number | null
+  performerIds?: string[]
+}
 
 const keynote = {
   title: 'Keynote',
@@ -147,6 +154,9 @@ describe('event.addSession', () => {
       startsAt: '22:00',
       endsAt: '01:00',
       room: '',
+      entry: 'chosen',
+      places: null,
+      chosenCount: 0,
       performers: [],
       version: 0,
     })
@@ -176,6 +186,8 @@ describe('event.updateSession', () => {
       startsAt: '14:00',
       endsAt: '15:30',
       room: 'Hall B',
+      entry: 'chosen' as const,
+      places: 24,
     }
 
     const updated = update(await contextOf(caller, org), org, added, {
@@ -188,6 +200,7 @@ describe('event.updateSession', () => {
       await expect(updated).resolves.toEqual({
         id: added.id,
         ...changed,
+        chosenCount: 0,
         performers: [
           { id: grace.id, name: 'Grace' },
           { id: ada.id, name: 'Ada' },
@@ -386,10 +399,6 @@ function setShown(context: ORPCContext, org: Org, shown: boolean, version: numbe
   )
 }
 
-async function show(org: Org, shown = true) {
-  return setShown(org.owner, org, shown, await versionOf(org))
-}
-
 const visitor = () => testContext(createTestAuth())
 
 describe('event.setAgendaShown', () => {
@@ -405,7 +414,7 @@ describe('event.setAgendaShown', () => {
     if (refusal) {
       const refused = { code: refusal }
       await expect(setShown(context, org, true, opened)).rejects.toMatchObject(refused)
-      const { version } = await show(org)
+      const { version } = await showAgenda(org)
       await expect(setShown(context, org, false, version)).rejects.toMatchObject(refused)
       return
     }
@@ -443,7 +452,7 @@ describe('event.setAgendaShown', () => {
   it('is refused as Cancelled before ended, and either before an outdated Event', async () => {
     const org = await orgWithPublishedEvent()
     const opened = await versionOf(org)
-    await show(org)
+    await showAgenda(org)
     const refusedWith = (code: string) =>
       expect(setShown(org.owner, org, false, opened)).rejects.toMatchObject({ code, defined: true })
 
@@ -483,9 +492,9 @@ describe('the agenda visitors read', () => {
       }
     }
     await expectNone()
-    await show(org)
+    await showAgenda(org)
     expect((await page(visitor(), org)).event.sessions).toHaveLength(1)
-    await show(org, false)
+    await showAgenda(org, false)
     await expectNone()
   })
 
@@ -494,7 +503,7 @@ describe('the agenda visitors read', () => {
     await add(org.owner, org, { ...lunch, title: 'Breakfast', day: 2, startsAt: '08:00' })
     await add(org.owner, org, { ...keynote, title: 'Awards', performerIds: [grace.id, ada.id] })
     await add(org.owner, org, { ...lunch, title: 'Dinner', day: 0 })
-    await show(org)
+    await showAgenda(org)
 
     const { sessions } = (await page(visitor(), org)).event
 
@@ -516,7 +525,7 @@ describe('the agenda visitors read', () => {
       performerIds: [grace.id, ada.id],
     })
     await add(org.owner, org, { ...lunch, performerIds: [grace.id] })
-    await show(org)
+    await showAgenda(org)
 
     const titlesOf = async (performer: { id: string }) =>
       (await performerPage(visitor(), org, performer)).sessions.map(({ title }) => title)
@@ -527,7 +536,7 @@ describe('the agenda visitors read', () => {
 
   it('never has the Sessions of another Event that is shown, or shows its own because of one', async () => {
     const shown = await withKeynote()
-    await show(shown.org)
+    await showAgenda(shown.org)
     const hidden = await withKeynote()
 
     expect((await page(visitor(), hidden.org)).event.sessions).toEqual([])
@@ -537,10 +546,10 @@ describe('the agenda visitors read', () => {
 
   it('stays shown once the Event has ended or is Cancelled', async () => {
     const ended = (await withKeynote()).org
-    await show(ended)
+    await showAgenda(ended)
     await moveEvent(ended.owner, ended.id, past)
     const cancelled = (await withKeynote()).org
-    await show(cancelled)
+    await showAgenda(cancelled)
     await cancelEvent(cancelled.owner, cancelled, await versionOf(cancelled))
 
     for (const org of [ended, cancelled]) {
@@ -552,7 +561,7 @@ describe('the agenda visitors read', () => {
     const { org } = await withKeynote({ draft: true })
     expect((await preview(org)).event.sessions).toEqual([])
 
-    await show(org)
+    await showAgenda(org)
 
     expect((await preview(org)).event.sessions).toMatchObject([{ title: 'Keynote' }])
     await expect(page(visitor(), org)).rejects.toMatchObject({ code: 'NOT_FOUND' })

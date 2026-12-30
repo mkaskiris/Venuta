@@ -8,16 +8,23 @@ import {
   type RowOf,
   underEvent,
 } from './event.repository.ts'
-import { agendaSession, event, eventPerformer, sessionPerformer } from './event.schema.ts'
+import {
+  agendaSession,
+  event,
+  eventPerformer,
+  registration,
+  sessionPerformer,
+  sessionPlace,
+} from './event.schema.ts'
 
 /** What an owner or admin sets on a Session, as stored. */
 export type SessionValues = Pick<
   typeof agendaSession.$inferInsert,
-  'title' | 'description' | 'day' | 'startsAt' | 'endsAt' | 'room'
+  'title' | 'description' | 'day' | 'startsAt' | 'endsAt' | 'room' | 'entry' | 'places'
 >
 
 /** Postgres reads a `time` with seconds; the forms and the date rules take `HH:mm`. */
-const toMinute = (
+export const toMinute = (
   column: typeof agendaSession.startsAt | typeof agendaSession.endsAt,
 ): SQL<string> => sql<string>`to_char(${column}, 'HH24:MI')`
 
@@ -47,7 +54,27 @@ const publicFields = {
 
 export type PublicSessionRow = RowOf<typeof publicFields>
 
-const sessionFields = { ...publicFields, version: agendaSession.version } as const
+const placeColumn = (column: Column): SQL => qualified(sessionPlace, column)
+const registrationColumn = (column: Column): SQL => qualified(registration, column)
+
+/** What decides whether a ticket can get a place in the Session. */
+export const placeFields = {
+  entry: agendaSession.entry,
+  /** Its limit; null for none. */
+  places: agendaSession.places,
+  /** The pending and active Registrations with a place in it. A cancelled one keeps its row. */
+  chosenCount: sql<number>`(select count(*)::int
+    from ${sessionPlace} inner join ${registration}
+      on ${registrationColumn(registration.id)} = ${placeColumn(sessionPlace.registrationId)}
+      and ${registrationColumn(registration.eventId)} = ${placeColumn(sessionPlace.eventId)}
+      and ${registrationColumn(registration.organizationId)} = ${placeColumn(sessionPlace.organizationId)}
+    where ${placeColumn(sessionPlace.sessionId)} = ${sessionColumn(agendaSession.id)}
+      and ${placeColumn(sessionPlace.eventId)} = ${sessionColumn(agendaSession.eventId)}
+      and ${placeColumn(sessionPlace.organizationId)} = ${sessionColumn(agendaSession.organizationId)}
+      and ${registrationColumn(registration.status)} in ('pending', 'active'))`,
+} as const
+
+const sessionFields = { ...publicFields, ...placeFields, version: agendaSession.version } as const
 
 /** A Session as its Event's workspace shows it. */
 export type SessionRow = RowOf<typeof sessionFields>
@@ -100,16 +127,18 @@ export function listOfDraft(db: Db, orgId: string, shortCode: string): Promise<P
 const theSession = (of: LockedEvent, id: string): SQL | undefined =>
   and(underEvent(of, agendaSession), eq(agendaSession.id, id))
 
-export async function findVersion(
+const stateFields = {
+  version: agendaSession.version,
+  chosenCount: placeFields.chosenCount,
+} as const
+
+export async function findState(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-): Promise<number | undefined> {
-  const [found] = await tx
-    .select({ version: agendaSession.version })
-    .from(agendaSession)
-    .where(theSession(of, id))
-  return found?.version
+): Promise<RowOf<typeof stateFields> | undefined> {
+  const [found] = await tx.select(stateFields).from(agendaSession).where(theSession(of, id))
+  return found
 }
 
 /** Adds the Session with `performerIds`, in that order. */

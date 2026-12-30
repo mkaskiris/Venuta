@@ -1,6 +1,6 @@
 import { call } from '@orpc/server'
 import type { OrderTickets, QuestionInput, QuestionPreset } from '@venuta/core'
-import type { TicketAnswer } from '@venuta/core/rules'
+import type { SessionInput, TicketAnswer } from '@venuta/core/rules'
 import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
@@ -457,6 +457,29 @@ export function inThreeDays() {
 export async function orgWithDayTicket(dates: string[]) {
   const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
   return { ...org, dayTicket: await addFreeTicketType(org, null, { name: 'Day ticket', dates }) }
+}
+
+/** Adds a Session `title` to the Org's Event, by default one people choose on Day 1 from 10:00 to 11:00. */
+export function addSession(
+  org: AskingOrg & { owner: ORPCContext },
+  title: string,
+  change: Partial<SessionInput> = {},
+) {
+  const session = { title, day: 1, startsAt: '10:00', endsAt: '11:00', ...change }
+  return call(
+    event.addSession,
+    { orgSlug: org.slug, code: org.code, session },
+    { context: org.owner },
+  )
+}
+
+/** Shows the Event's agenda to visitors, or hides it, from its current version. */
+export async function showAgenda(
+  org: { owner: ORPCContext; slug: string; code: string },
+  shown = true,
+) {
+  const input = { orgSlug: org.slug, code: org.code, version: await versionOf(org), shown }
+  return call(event.setAgendaShown, input, { context: org.owner })
 }
 
 /** Moves the Event so that it lasts three days and today is Day `day`: 0 is the day before it. */

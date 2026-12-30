@@ -521,6 +521,13 @@
   "my_tickets_directions": "Directions",
   "my_tickets_add_to_calendar": "Add to calendar",
   "my_tickets_add_tickets": "Add tickets",
+  "my_tickets_sessions": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{count} Session", "countPlural=other": "{count} Sessions" }
+    }
+  ],
   "my_tickets_loading": "Loading your tickets…",
   "registration_email_view": "View the Event",
   "registration_not_active_error": "This ticket was already cancelled, or its payment hasn't gone through yet.",
@@ -1017,6 +1024,16 @@
   "agenda_room_invalid": "Use up to 120 characters",
   "agenda_description_invalid": "Use up to 3000 characters",
   "agenda_save": "Save Session",
+  "agenda_field_chosen": "People choose this Session",
+  "agenda_field_chosen_hint": "Turn it off for a lunch or a keynote that everyone just turns up to.",
+  "agenda_field_places": "Limit",
+  "agenda_field_places_hint": "How many people can choose it. Leave empty for no limit.",
+  "agenda_chosen_after_sales": "People who already have a ticket need to choose this session.",
+  "agenda_chosen": "{count} chose this",
+  "agenda_chosen_of": "{count} of {places}",
+  "agenda_open": "Open to everyone",
+  "agenda_limit_below_chosen": "{count} already chose this Session, so its limit can't be lower than that.",
+  "agenda_limit_below_chosen_error": "The limit can't be lower than the number who chose this Session.",
   "agenda_conflict": "This Session changed since you opened it. Reload to see the latest version.",
   "agenda_performer_not_on_event": "Someone you picked is no longer on the Event. Unpick them and save again.",
   "agenda_moves_hint": "Times are in the Event's time zone. If you change the date, the agenda moves with it.",

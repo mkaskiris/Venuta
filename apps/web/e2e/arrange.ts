@@ -872,6 +872,8 @@ export function addSession(
     endsAt: string
     description?: string
     room?: string
+    entry?: 'chosen' | 'open'
+    places?: number | null
     performerIds?: string[]
   },
 ) {
@@ -880,6 +882,13 @@ export function addSession(
     code: shortCodeOf(slug),
     session,
   })
+}
+
+/** `manager` shows the agenda of the Org's Event at URL segment `slug` to visitors. */
+export async function showAgenda(manager: ApiPerson, org: ApiOrg, slug: string) {
+  const { version } = await getEvent(manager, org, slug)
+  const code = shortCodeOf(slug)
+  await manager.rpc('event/setAgendaShown', { orgSlug: org.slug, code, version, shown: true })
 }
 
 /** `manager` adds the ready-made question `preset` to the Org's Event at URL segment `slug`. */

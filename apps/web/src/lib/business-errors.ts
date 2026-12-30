@@ -70,6 +70,7 @@ export const businessErrors = {
   PERFORMERS_CHANGED: { status: 409, message: m.performers_changed() },
   PERFORMER_ALREADY_ADDED: { status: 409, message: m.performers_already_added() },
   SESSION_CONFLICT: { status: 409, message: m.agenda_conflict() },
+  SESSION_LIMIT_BELOW_CHOSEN: { status: 409, message: m.agenda_limit_below_chosen_error() },
   PERFORMER_NOT_ON_EVENT: { status: 409, message: m.agenda_performer_not_on_event() },
   QUESTION_CONFLICT: { status: 409, message: m.questions_conflict() },
   QUESTION_ANSWERED: { status: 409, message: m.questions_type_fixed() },
