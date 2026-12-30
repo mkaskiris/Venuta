@@ -1,6 +1,7 @@
 import type { EventTx, LockedEvent } from '@venuta/db/event/event.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
-import { automaticPlaces, hasRoom } from './automatic-places.ts'
+import { automaticPlaces } from './automatic-places.ts'
+import { hasRoom } from './session-choice.ts'
 
 /**
  * Gives the new `tickets` their places, one after the other, so two of them never share the last one.

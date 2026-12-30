@@ -12,7 +12,9 @@ import {
   cancelAttendeeRegistration,
   cancelEvent,
   cancelRegistration,
+  changeAttendeeSessions,
   changeEventStatus,
+  changeSessions,
   checkInAttendee,
   checkInByCode,
   copyPerformer,
@@ -25,6 +27,7 @@ import {
   detailsCloseDays,
   editTicket,
   eventImageSlots,
+  findAttendeeSessions,
   findDraftPreview,
   findEvent,
   findHeldEvent,
@@ -34,6 +37,7 @@ import {
   findPublishedEvent,
   findPublishedPerformer,
   findRegistration,
+  findSessionChoices,
   findTicketDetails,
   listEventsOfOrg,
   listPerformers,
@@ -145,6 +149,17 @@ const registeringErrors = {
     data: refusedTicket.extend({ questionId: z.string() }),
   },
 }
+
+const changingSessionsErrors = [
+  'EVENT_CANCELLED',
+  'EVENT_ENDED',
+  'REGISTRATION_NOT_ACTIVE',
+  'REGISTRATION_CONFLICT',
+  'AGENDA_HIDDEN',
+  'SESSION_FULL',
+  'SESSION_STARTED',
+  'SESSION_NOT_OFFERED',
+] as const
 
 type PublicPage = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
 
@@ -403,6 +418,40 @@ export const event = {
       return { version }
     }),
 
+  /**
+   * The Sessions of the ticket `registrationId` for the Event with short code `code`, and those it
+   * can choose, for the signed-in Person who holds it.
+   */
+  sessionChoices: authed
+    .input(z.object({ code, registrationId: z.string() }))
+    .handler(async ({ context, input }) => {
+      const { getDb, person } = context
+      const found = await findSessionChoices(getDb(), input.code, input.registrationId, person.id)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return found
+    }),
+
+  /**
+   * Gives the ticket `registrationId`, which the signed-in Person holds, places in exactly
+   * `sessionIds`. A refusal changes nothing.
+   */
+  changeSessions: authed
+    .input(z.object({ code, registrationId: z.string(), version, sessionIds: z.array(sessionId) }))
+    .errors(errorsFor(...changingSessionsErrors, 'TICKET_NOT_EDITABLE'))
+    .handler(async ({ context, input, errors }) => {
+      const result = await changeSessions(
+        context.getDb(),
+        input.code,
+        input.registrationId,
+        context.person.id,
+        input.version,
+        input.sessionIds,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      refuseSession(result, errors)
+      return orThrow(result, errors)
+    }),
+
   /** Stripe's hosted invoice for the signed-in Buyer's Order. */
   invoiceUrl: authed
     .input(z.object({ registrationId: z.string() }))
@@ -521,6 +570,39 @@ export const event = {
         input,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
+      return orThrow(result, errors)
+    }),
+
+  /** The Sessions of an active ticket of the Org's Event, as `sessionChoices` has them. Every Member reads them. */
+  attendeeSessions: orgScopedWith({ code, registrationId: z.string() }).handler(
+    async ({ context, input }) => {
+      const { org, getDb } = context
+      const found = await findAttendeeSessions(getDb(), org.id, input.code, input.registrationId)
+      if (!found) throw new ORPCError('NOT_FOUND')
+      return found
+    },
+  ),
+
+  /** Changes them as `changeSessions` does, as an owner or admin, emailing nobody. */
+  changeAttendeeSessions: orgScopedWith({
+    code,
+    registrationId: z.string(),
+    version,
+    sessionIds: z.array(sessionId),
+  })
+    .errors(errorsFor(...changingSessionsErrors))
+    .handler(async ({ context, input, errors }) => {
+      if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
+      const result = await changeAttendeeSessions(
+        context.getDb(),
+        context.org.id,
+        input.code,
+        input.registrationId,
+        input.version,
+        input.sessionIds,
+      )
+      if (!result) throw new ORPCError('NOT_FOUND')
+      refuseSession(result, errors)
       return orThrow(result, errors)
     }),
 
@@ -1277,6 +1359,21 @@ async function sendCancelledEmail(
       )
     },
   )
+}
+
+const sessionRefusals = {
+  SESSION_FULL: m.sessions_full_named,
+  SESSION_STARTED: m.sessions_started_named,
+}
+
+/** Throws the refusal of one Session with its name, if `result` is one. */
+function refuseSession(
+  result: NonNullable<Awaited<ReturnType<typeof changeSessions>>>,
+  errors: Record<keyof typeof sessionRefusals, (options: { message: string }) => Error>,
+) {
+  if (result.ok || !('session' in result)) return
+  const { reason, session } = result
+  throw errors[reason]({ message: sessionRefusals[reason]({ session }) })
 }
 
 function notForTodayText({ dates }: { dates: string[] }) {

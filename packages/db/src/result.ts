@@ -91,6 +91,14 @@ export type BusinessErrorCode =
   | 'SESSION_CONFLICT'
   /** More tickets chose the Session than the limit it was given. */
   | 'SESSION_LIMIT_BELOW_CHOSEN'
+  /** Every place in the Session is taken. */
+  | 'SESSION_FULL'
+  /** The Session has started, so its places are neither taken nor given up. */
+  | 'SESSION_STARTED'
+  /** The ticket doesn't cover the Session, or people no longer choose it, or it was deleted. */
+  | 'SESSION_NOT_OFFERED'
+  /** The Event's agenda is hidden, so nobody chooses its Sessions. */
+  | 'AGENDA_HIDDEN'
   /** A Session names a Performer who was removed from its Event, or was never on it. */
   | 'PERFORMER_NOT_ON_EVENT'
   /** The question changed since the write's copy (docs/adr/0005). */

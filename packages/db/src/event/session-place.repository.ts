@@ -1,9 +1,23 @@
-import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { type EventTx, type LockedEvent, type RowOf, underEvent } from './event.repository.ts'
-import { agendaSession, event, order, registration, sessionPlace } from './event.schema.ts'
-import { joinItsEvent, joinItsOrder } from './registration.repository.ts'
+import {
+  type EventKey,
+  type EventTx,
+  type LockedEvent,
+  type RowOf,
+  underEvent,
+} from './event.repository.ts'
+import {
+  agendaSession,
+  event,
+  order,
+  registration,
+  sessionPlace,
+  ticketType,
+} from './event.schema.ts'
+import { heldBy, joinItsEvent, joinItsOrder, joinItsTicketType } from './registration.repository.ts'
 import { placeFields, toMinute } from './session.repository.ts'
+import { admittedDays } from './ticket-type.repository.ts'
 
 type Place = Pick<typeof sessionPlace.$inferSelect, 'registrationId' | 'sessionId'>
 
@@ -14,21 +28,27 @@ const timeFields = {
   endsAt: toMinute(agendaSession.endsAt),
 } as const
 
-const roomFields = { ...timeFields, ...placeFields } as const
+const listedFields = {
+  ...timeFields,
+  title: agendaSession.title,
+  room: agendaSession.room,
+} as const
 
-/** The locked Event's Sessions, each with its limit and how many have a place, in no order. */
-export function listSessions(tx: EventTx, of: LockedEvent): Promise<RowOf<typeof roomFields>[]> {
-  return tx.select(roomFields).from(agendaSession).where(underEvent(of, agendaSession))
+const roomFields = { ...listedFields, ...placeFields } as const
+
+/** The Event's Sessions, each with its limit and how many have a place, in no order. */
+export function listSessions(db: Db | EventTx, of: EventKey): Promise<RowOf<typeof roomFields>[]> {
+  return db.select(roomFields).from(agendaSession).where(underEvent(of, agendaSession))
 }
 
-/** The places of the locked Event's Registrations `registrationIds`, cancelled ones too. */
+/** The places of the Event's Registrations `registrationIds`, cancelled ones too. */
 export async function listOf(
-  tx: EventTx,
-  of: LockedEvent,
+  db: Db | EventTx,
+  of: EventKey,
   registrationIds: string[],
 ): Promise<Place[]> {
   if (!registrationIds.length) return []
-  return tx
+  return db
     .select({ registrationId: sessionPlace.registrationId, sessionId: sessionPlace.sessionId })
     .from(sessionPlace)
     .where(and(underEvent(of, sessionPlace), inArray(sessionPlace.registrationId, registrationIds)))
@@ -42,11 +62,74 @@ export async function insert(tx: EventTx, of: LockedEvent, places: Place[]): Pro
     .values(places.map((place) => ({ ...place, organizationId, eventId })))
 }
 
-const listedFields = {
-  ...timeFields,
-  title: agendaSession.title,
-  room: agendaSession.room,
+/** Frees the places of the locked Event's Registration `registrationId` in `sessionIds`. */
+export async function remove(
+  tx: EventTx,
+  of: LockedEvent,
+  registrationId: string,
+  sessionIds: string[],
+): Promise<void> {
+  if (!sessionIds.length) return
+  await tx
+    .delete(sessionPlace)
+    .where(
+      and(
+        underEvent(of, sessionPlace),
+        eq(sessionPlace.registrationId, registrationId),
+        inArray(sessionPlace.sessionId, sessionIds),
+      ),
+    )
+}
+
+const choosingFields = {
+  id: registration.id,
+  version: registration.version,
+  days: admittedDays,
+  organizationId: event.organizationId,
+  eventId: event.id,
+  status: event.status,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  timeZone: event.timeZone,
+  agendaPublishedAt: event.agendaPublishedAt,
 } as const
+
+type ChoosingRow = RowOf<typeof choosingFields>
+
+/** The active tickets in `scope` of the Event with `shortCode`, each with what says which Sessions it can choose. */
+function listChoosing(db: Db, shortCode: string, scope: SQL | undefined): Promise<ChoosingRow[]> {
+  return db
+    .select(choosingFields)
+    .from(registration)
+    .innerJoin(event, joinItsEvent)
+    .innerJoin(order, joinItsOrder)
+    .innerJoin(ticketType, joinItsTicketType)
+    .where(and(eq(event.shortCode, shortCode), eq(registration.status, 'active'), scope))
+}
+
+/** Of the tickets `personId` holds: claimed ones, and those they bought that nobody has claimed. */
+export function listChoosingOfPerson(
+  db: Db,
+  shortCode: string,
+  personId: string,
+): Promise<ChoosingRow[]> {
+  return listChoosing(db, shortCode, heldBy(personId))
+}
+
+/** The ticket `registrationId` of the Org's Event. */
+export async function findChoosingOfOrg(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+): Promise<ChoosingRow | undefined> {
+  const [found] = await listChoosing(
+    db,
+    shortCode,
+    and(eq(registration.organizationId, orgId), eq(registration.id, registrationId)),
+  )
+  return found
+}
 
 /**
  * The Sessions, in no order, that the active tickets `personId` bought or claimed for the Event with

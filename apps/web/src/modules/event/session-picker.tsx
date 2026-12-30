@@ -1,0 +1,140 @@
+import { overlaps, type SessionChoice } from '@venuta/core/rules'
+import { Check } from 'lucide-react'
+import { byHeadedDay, sessionTimes } from '#/modules/event/agenda-days'
+import type { Event } from '#/modules/event/event.queries'
+import { m } from '#/paraglide/messages'
+
+/** Whether the ticket is let into the Session without choosing it. */
+export function isIncluded({ held, refusal }: SessionChoice) {
+  return refusal === 'open' && !held
+}
+
+/**
+ * The Sessions of one ticket by day, with a tick on the `picked` ones. One that filled up or
+ * started after it was picked can still be unpicked.
+ */
+export function SessionPicker({
+  event,
+  choices,
+  picked,
+  readOnly = false,
+  pending = false,
+  onPick,
+}: {
+  event: Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
+  choices: SessionChoice[]
+  picked: string[]
+  readOnly?: boolean
+  pending?: boolean
+  onPick: (picked: string[]) => void
+}) {
+  return byHeadedDay(event, choices).map(({ day, heading, sessions }) => (
+    <section key={day}>
+      {heading ? <h3 className="border-t px-6 pt-4 pb-2 text-sm font-bold">{heading}</h3> : null}
+      <ul>
+        {sessions.map((choice) => (
+          <li key={choice.id} className="border-t">
+            <Row
+              choice={choice}
+              picked={picked.includes(choice.id)}
+              rivals={choices.filter(
+                (other) =>
+                  other.id !== choice.id && picked.includes(other.id) && overlaps(choice, other),
+              )}
+              readOnly={readOnly}
+              pending={pending}
+              onToggle={() =>
+                onPick(
+                  picked.includes(choice.id)
+                    ? picked.filter((id) => id !== choice.id)
+                    : [...picked, choice.id],
+                )
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
+}
+
+function Row({
+  choice,
+  picked,
+  rivals,
+  readOnly,
+  pending,
+  onToggle,
+}: {
+  choice: SessionChoice
+  picked: boolean
+  /** The other picked Sessions that run at the same time. */
+  rivals: SessionChoice[]
+  readOnly: boolean
+  pending: boolean
+  onToggle: () => void
+}) {
+  const { title, room, held, started, refusal, placesLeft } = choice
+  const state = isIncluded(choice)
+    ? m.sessions_included()
+    : started
+      ? m.sessions_started()
+      : refusal === 'full' && !held
+        ? m.sessions_full()
+        : null
+  const tickable = picked || held || refusal === null
+  const fixed = held && started
+  const Frame = tickable ? 'label' : 'div'
+  return (
+    <Frame
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-6 py-3 text-sm wrap-anywhere has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:grid-cols-[9rem_minmax(0,1fr)_auto] ${tickable && !fixed && !readOnly ? 'cursor-pointer' : ''}`}
+    >
+      <span className="text-muted-foreground max-sm:col-span-full">{sessionTimes(choice)}</span>{' '}
+      <span className="min-w-0">
+        <span
+          className={`block text-[15px] font-semibold ${tickable ? '' : 'text-muted-foreground'}`}
+        >
+          {title}
+        </span>{' '}
+        {room ? <span className="text-muted-foreground">{room}</span> : null}
+        {placesLeft !== null && !held ? (
+          <>
+            {room ? <span className="text-muted-foreground"> · </span> : null}
+            <span className="font-semibold text-warning">
+              {m.sessions_places_left({ count: placesLeft })}
+            </span>
+          </>
+        ) : null}{' '}
+        {tickable && state ? (
+          <span className="block font-semibold text-muted-foreground">{state}</span>
+        ) : null}{' '}
+        {tickable && rivals.length ? (
+          <span className="block font-semibold text-warning">
+            {m.sessions_same_time({ titles: rivals.map((rival) => rival.title).join(', ') })}
+          </span>
+        ) : null}
+      </span>{' '}
+      {tickable ? (
+        <span className="relative size-6">
+          <input
+            type="checkbox"
+            checked={picked}
+            disabled={readOnly || fixed}
+            aria-disabled={pending || undefined}
+            onChange={() => {
+              if (!pending) onToggle()
+            }}
+            className="peer size-6 cursor-[inherit] appearance-none rounded-full border-[1.5px] border-input outline-none checked:border-primary checked:bg-primary"
+          />
+          <Check
+            aria-hidden
+            strokeWidth={3}
+            className="pointer-events-none absolute inset-0 m-auto hidden size-4 text-primary-foreground peer-checked:block"
+          />
+        </span>
+      ) : (
+        <span className="text-xs font-bold text-muted-foreground">{state}</span>
+      )}
+    </Frame>
+  )
+}

@@ -277,9 +277,12 @@ export function withLockedEvent<T>(
   })
 }
 
-/** The rows of `table` under the locked Event, within its Org. */
+/** Names an Event within its Org, for reads that need no lock. */
+export type EventKey = Pick<EventRow, 'organizationId' | 'id'>
+
+/** The rows of `table` under the Event, within its Org. */
 export function underEvent(
-  of: LockedEvent,
+  of: EventKey,
   table: { organizationId: Column; eventId: Column },
 ): SQL | undefined {
   return and(eq(table.organizationId, of.organizationId), eq(table.eventId, of.id))
