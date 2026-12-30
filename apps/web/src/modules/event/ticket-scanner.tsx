@@ -220,7 +220,7 @@ function Camera({
             <p className="font-medium">{name}</p>
             {admitted.buyer ? <p>{m.attendees_buyer(admitted.buyer)}</p> : null}
             <p>{admitted.ticketType}</p>
-            {session ? null : <Admits admits={admitted.admits} event={event} />}
+            {admitted.admits ? <Admits admits={admitted.admits} event={event} /> : null}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -268,7 +268,7 @@ function Admits({
   admits,
   event,
 }: {
-  admits: Scanned['admits']
+  admits: NonNullable<Scanned['admits']>
   event: Parameters<typeof lastDayOf>[0]
 }) {
   switch (admits.kind) {

@@ -846,6 +846,7 @@ async function admit<R extends BusinessErrorCode = never>(
   seat: registrations.CheckInRow,
   sessionId: string | null,
   stale?: R,
+  admission?: Awaited<ReturnType<typeof admissionAt>>,
 ): Promise<
   | Result<CheckIn, 'CHECK_IN_CLOSED' | 'REGISTRATION_NOT_ACTIVE' | RefusedAtSession | R>
   | NotForToday
@@ -859,7 +860,7 @@ async function admit<R extends BusinessErrorCode = never>(
   if (seat.checkedInAt)
     return ok({ checkedInAt: seat.checkedInAt, version: seat.version, alreadyCheckedIn: true })
   if (stale) return fail(stale)
-  const { otherDates: dates } = await admissionAt(tx, event, seat, now)
+  const { otherDates: dates } = admission ?? (await admissionAt(tx, event, seat, now))
   if (dates) return { ok: false, reason: 'TICKET_NOT_FOR_TODAY', dates }
   const saved = await registrations.setCheckedIn(tx, event, seat, now)
   return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
@@ -954,10 +955,11 @@ export async function checkInByCode(
     if (!parsed.success) return fail('TICKET_CODE_UNKNOWN')
     const seat = await registrations.findCheckInByToken(tx, event, parsed.data)
     if (!seat) return fail('TICKET_CODE_UNKNOWN')
-    const checkIn = await admit(tx, event, seat, sessionId)
+    const admission =
+      sessionId === null ? await admissionAt(tx, event, seat, new Date()) : undefined
+    const checkIn = await admit<never>(tx, event, seat, sessionId, undefined, admission)
     if (!checkIn.ok) return checkIn
-    const { admits } = await admissionAt(tx, event, seat, new Date())
-    return ok({ ...checkIn.value, seat, admits })
+    return ok({ ...checkIn.value, seat, admits: admission?.admits ?? null })
   })
   if (!admitted?.ok) return admitted
   const { seat, ...checkIn } = admitted.value
@@ -980,7 +982,8 @@ type ScannedSeat = {
   name: string | null
   buyer?: { name: string; email: string }
   ticketType: string
-  admits: SeatAdmission
+  /** Null at a Session's door, which doesn't show it. */
+  admits: SeatAdmission | null
 }
 
 /**
@@ -1162,16 +1165,18 @@ export async function listRegisteredEvents(
   input: PageInput & Pick<Parameters<typeof registrations.listOfPerson>[2], 'section'>,
 ) {
   const { items, nextCursor } = await registrations.listOfPerson(db, personId, input)
-  const names = await orgNamesOf(
-    db,
-    items.map((event) => event.organizationId),
-  )
   const toPick = items.filter(({ admits }) => admits.kind === 'sessions')
-  const picked = await sessionPlaces.listOfPerson(
-    db,
-    { registrationIds: toPick.map(({ registrationId }) => registrationId) },
-    personId,
-  )
+  const [names, picked] = await Promise.all([
+    orgNamesOf(
+      db,
+      items.map((event) => event.organizationId),
+    ),
+    sessionPlaces.listOfPerson(
+      db,
+      { registrationIds: toPick.map(({ registrationId }) => registrationId) },
+      personId,
+    ),
+  ])
   return {
     nextCursor,
     items: items.map(({ id: _, organizationId, registrationId, ...event }) => ({

@@ -57,7 +57,7 @@ const dateSizes = {
   months: { alone: 'text-[min(23cqw,47cqh)]', banner: 'gap-[2.5cqw] text-[12.5cqw]' },
 }
 
-export type TicketSession = { id: string; title: string; day: number; startsAt: string }
+type TicketSession = { id: string; title: string; day: number; startsAt: string }
 
 const mostSlots = 5
 

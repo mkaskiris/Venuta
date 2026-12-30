@@ -234,6 +234,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       : chosen
   const sessionsLeft =
     step === 'tickets' ? sessions.asks : step === 'sessions' && sessions.following !== undefined
+  const missing = step === 'sessions' ? sessions.missing : 0
   const isLast =
     step === 'details' ||
     (step !== 'signIn' && !sessionsLeft && !!viewer && !toFill.length && !signIn.signingUp)
@@ -368,6 +369,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     step,
     signIn,
     sessions,
+    /** How many Sessions the open ticket still needs before going on. */
+    missing,
     isLast,
     canChoose,
     available,
@@ -395,7 +398,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     },
     /** Goes to the next step, or from the last one registers or opens Checkout. */
     next() {
-      if (pending || !count || (step === 'sessions' && sessions.missing)) return
+      if (pending || !count || missing) return
       setChosen(shown)
       if (step === 'tickets' && !sessions.asks) sessions.skip()
       // The quantities on screen, so signing in or a refetch can't change them unseen.

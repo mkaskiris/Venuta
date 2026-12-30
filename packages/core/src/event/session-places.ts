@@ -54,8 +54,8 @@ export async function placesOf(
     { id: registrationId, admits, replaces, sessions: seen },
   ] of tickets.entries()) {
     const ticket = index + 1
-    const mustPick = admits.kind === 'sessions' && !replaces
-    if ((seen || mustPick) && event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
+    const picks = seen ?? (admits.kind === 'sessions' && !replaces ? [] : undefined)
+    if (picks && event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
     let chosen: { id: string }[]
     if (replaces) {
       const kept = listed.filter(({ id }) =>
@@ -65,8 +65,7 @@ export async function placesOf(
       if (full && admits.kind === 'sessions')
         return { ok: false, reason: 'SESSION_FULL', session: full.title, ticket }
       chosen = kept.filter(hasRoom)
-    } else if (seen || mustPick) {
-      const picks = seen ?? []
+    } else if (picks) {
       const choices = choicesFor({ admits, places: [] }, listed, event, now)
       const picked = changesTo(
         choices,

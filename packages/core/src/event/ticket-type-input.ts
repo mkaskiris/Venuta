@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { admissionInput, maxSessionsOfTicket } from './admission.ts'
+import { admissionInput } from './admission.ts'
 import { instant, text } from './event-input.ts'
 import { ticketLooks } from './ticket-look.ts'
 
@@ -10,7 +10,6 @@ export const ticketTypeLimits = {
   /** Minor units: 1,000,000.00 in a two-decimal currency. */
   priceCents: 100_000_000,
   capacity: 1_000_000,
-  sessionCount: maxSessionsOfTicket,
 }
 
 /** What an owner or admin enters for a Ticket Type. Price and VAT rate are integers: minor units and basis points. */

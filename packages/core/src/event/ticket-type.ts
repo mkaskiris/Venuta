@@ -24,6 +24,15 @@ function toTicketType(
   return { ...row, sales: ticketSales({ ...row, hasRoom: true }, event, sessions, now) }
 }
 
+/** The Event's Sessions, when one of `types` has its Buyer pick from them. */
+async function sessionsToPick(
+  db: Db | events.EventTx,
+  event: Parameters<typeof listSessions>[1],
+  types: { admits: Admission }[],
+) {
+  return types.some(({ admits }) => admits.kind === 'sessions') ? listSessions(db, event) : []
+}
+
 export type TicketType = ReturnType<typeof toTicketType>
 
 /**
@@ -36,8 +45,11 @@ export async function listTicketTypes(db: Db, orgId: string, shortCode: string) 
   const now = new Date()
   const [first] = listed
   if (!first) return undefined
-  const picksSessions = listed.some(({ row }) => row.admits.kind === 'sessions')
-  const sessions = picksSessions ? await listSessions(db, first.event) : []
+  const sessions = await sessionsToPick(
+    db,
+    first.event,
+    listed.map(({ row }) => row),
+  )
   return listed.map(({ row, event }) => toTicketType(row, event, sessions, now))
 }
 
@@ -71,7 +83,7 @@ export async function addTicketType(
       look,
       id: crypto.randomUUID(),
     })
-    return ok(toTicketType(added, event, await listSessions(tx, event), now))
+    return ok(toTicketType(added, event, await sessionsToPick(tx, event, [added]), now))
   })
 }
 
@@ -125,7 +137,7 @@ export async function updateTicketType(
       return fail('TICKET_TYPE_ADMISSION_FIXED')
     }
     const saved = await ticketTypes.update(tx, event, id, version, { ...input, admits })
-    return saved && ok(toTicketType(saved, event, await listSessions(tx, event), now))
+    return saved && ok(toTicketType(saved, event, await sessionsToPick(tx, event, [saved]), now))
   })
 }
 

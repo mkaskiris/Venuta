@@ -47,8 +47,7 @@ export function BuyTickets({
   preview: boolean
 }) {
   const { event, viewer } = page
-  const { step, isLast, count } = order
-  const missing = step === 'sessions' ? order.sessions.missing : 0
+  const { step, isLast, count, missing } = order
   const heading = useRef<HTMLHeadingElement>(null)
   const promoCode = usePromoCode(event, {
     onChange: order.changePrices,
