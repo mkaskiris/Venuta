@@ -31,7 +31,7 @@ const hasRegistrations: SQL<boolean> = sql<boolean>`exists (select 1 from ${regi
     and ${registration.eventId} = ${own.eventId}
     and ${registration.ticketTypeId} = ${own.id})`
 
-/** What a ticket admits to: `days` as the Event's day numbers, in order, and `listed` absent for any Session. */
+/** What a ticket admits to. `days` are the Event's day numbers, in order. */
 export type Admission = (
   | { kind: 'event' }
   | { kind: 'days'; days: number[] }

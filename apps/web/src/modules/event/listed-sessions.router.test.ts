@@ -51,7 +51,10 @@ async function orgWithListedTicket(kind: Kind, listed: Listed[] | 'any') {
       listed.map((name) => sessions[name]),
     )
   const buy = (context: ORPCContext, chosen?: Session[]) =>
-    register(context, org.code, type.id, { admits: kinds[kind], sessions: chosen })
+    register(context, org.code, type.id, {
+      admits: kinds[kind],
+      ...(chosen && { sessions: chosen }),
+    })
   return { ...org, ...sessions, type, buy }
 }
 
