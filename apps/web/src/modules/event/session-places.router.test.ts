@@ -8,14 +8,17 @@ import {
   addSession,
   buy,
   cancelOwnTicket,
+  moveEvent,
   moveToDay,
   orderForOthers,
   orgWithDayTicket,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedOrg,
+  publish,
   register,
   showAgenda,
+  summit,
 } from '#/testing/event'
 import { checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
@@ -182,6 +185,22 @@ describe('the places a new ticket gets', () => {
     ])
   })
 
+  it('are on none of a day ticket’s days that the Event was shortened by', async () => {
+    const dates = ['2099-05-21', '2099-05-22']
+    const org = await orgWithDayTicket(dates)
+    await addSession(org, 'Workshop', { day: 2 })
+    await addSession(org, 'Masterclass', { day: 3, places: 1 })
+    await showAgenda(org)
+    await moveEvent(org.owner, org.id, {
+      startsAt: new Date('2099-05-20T09:00Z'),
+      endsAt: new Date('2099-05-21T17:00Z'),
+    })
+
+    const ada = await registerNew(org, org.dayTicket.id, ['2099-05-21'])
+
+    expect(await ticketsOf(ada, org)).toEqual([['Workshop']])
+  })
+
   it('never put two tickets of one Order in the last place', async () => {
     const org = await orgWithPublishedEvent()
     await addSession(org, 'Workshop', { places: 1 })
@@ -306,11 +325,25 @@ describe('who reads the Sessions on a ticket', () => {
     expect(await ticketsOf(await signedInPerson('Stranger'), org)).toEqual([])
   })
 
-  it('never mixes in the Sessions of another Event or Org', async () => {
+  /** Another Published Event of the same Org. */
+  async function secondEvent(org: PublishedOrg): Promise<PublishedOrg> {
+    const created = await call(
+      event.create,
+      { orgSlug: org.slug, event: { ...summit, title: 'Second' } },
+      { context: org.owner },
+    )
+    const current = await publish(org.owner, org.slug, created)
+    return { ...org, created, current, code: created.shortCode, id: created.id }
+  }
+
+  it.each([
+    ['another Event of the Org', secondEvent],
+    ['another Org', () => orgWithPublishedEvent()],
+  ])('never mixes in or changes the Sessions of %s', async (_, arrange) => {
     const org = await orgWithPublishedEvent()
     const mine = await addSession(org, 'Mine')
     await showAgenda(org)
-    const other = await orgWithPublishedEvent()
+    const other = await arrange(org)
     const theirs = await addSession(other, 'Theirs', { places: 1 })
     await showAgenda(other)
 

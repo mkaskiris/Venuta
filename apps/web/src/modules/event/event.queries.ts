@@ -167,7 +167,7 @@ export function sessionsQuery(orgSlug: string, code: string) {
   return orpc.event.sessions.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Caches the Event's Sessions after a write to one, back in agenda order, and marks what visitors see stale. */
+/** Caches the Event's Sessions after a write to one, back in agenda order, and marks what visitors and ticket holders see stale. */
 export function cacheSessions(
   queryClient: QueryClient,
   orgSlug: string,
@@ -179,6 +179,7 @@ export function cacheSessions(
   )
   restartFetch(queryClient, sessionsQuery(orgSlug, code).queryKey)
   invalidatePublicPages(queryClient, orgSlug, code)
+  void queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) })
 }
 
 /**
@@ -223,7 +224,7 @@ export function eventAttendanceQuery(orgSlug: string, code: string) {
   return orpc.event.attendance.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Marks what shows the Event's seats stale, under every search and filter: its attendee list, attendance, answer counts and what its promo codes sold. */
+/** Marks what shows the Event's seats stale, under every search and filter: its attendee list, attendance, answer counts, how many chose each Session and what its promo codes sold. */
 export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({
@@ -231,6 +232,7 @@ export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, 
     }),
     queryClient.invalidateQueries({ queryKey: eventAttendanceQuery(orgSlug, code).queryKey }),
     queryClient.invalidateQueries({ queryKey: answerCountsQuery(orgSlug, code).queryKey }),
+    queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey }),
     queryClient.invalidateQueries({ queryKey: promoCodesQuery(orgSlug, code).queryKey }),
   ])
 }
@@ -292,7 +294,7 @@ export function ticketCodesQuery(code: string) {
 
 /**
  * Marks what a Registration change shows stale: the Event's public page, its tickets, codes for the
- * door, its answer counts, what its promo codes sold, My tickets and home.
+ * door, its answer counts, how many chose each Session, what its promo codes sold, My tickets and home.
  */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {
   return Promise.all([
@@ -300,6 +302,7 @@ export function invalidateRegistration(queryClient: QueryClient, code: string) {
     queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.answerCounts.key({ input: { code } }) }),
+    queryClient.invalidateQueries({ queryKey: orpc.event.sessions.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: orpc.event.promoCodes.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),

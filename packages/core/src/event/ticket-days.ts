@@ -39,7 +39,7 @@ export function coversNow(
 }
 
 /** Those of `days` the Event still has: shortening it can leave some out. */
-function daysLeft(days: number[], event: EventDates) {
+export function daysLeft(days: number[], event: EventDates) {
   const last = lastDayOf(event)
   return days.filter((day) => day <= last)
 }

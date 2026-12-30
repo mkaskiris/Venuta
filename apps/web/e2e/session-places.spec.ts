@@ -12,6 +12,7 @@ import {
 } from './arrange'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
+import { choose } from './menu'
 import { gotoHydrated } from './session'
 import { screenshots } from './shots'
 
@@ -99,11 +100,18 @@ test('an admin limits a Session, sees how many chose it, and opens another to ev
   await chosen.uncheck()
   await save.click()
   await expect(row(page, workshop.title)).toContainText('Open to everyone')
+  await shot('choosing-turned-off')
   await edit.click()
   await chosen.check()
   await expect(newToHolders).toBeVisible()
   await save.click()
   await expect(row(page, workshop.title)).toContainText('2 chose this')
+  await shot('places-shown-again')
+
+  // Without a reload: cancelling frees every place.
+  await choose(page, 'Product Craft Days', 'Cancel Event')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel Event' }).click()
+  await expect(row(page, workshop.title)).toContainText('0 chose this')
 })
 
 test('staff see how many chose each Session and its limit, without changing them', async ({
