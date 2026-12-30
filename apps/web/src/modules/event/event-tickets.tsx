@@ -7,6 +7,7 @@ import { ReloadAlert } from '#/components/reload-alert'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
+import { byHeadedDay, sessionTimes } from '#/modules/event/agenda-days'
 import { type AskedQuestion, answerTexts, toAnswers, toDrafts } from '#/modules/event/answer-fields'
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
@@ -158,6 +159,9 @@ export function EventTickets({
                     </div>
                   )}
                 </div>
+                {event && ticket.sessions.length ? (
+                  <TicketSessions event={event} ticket={ticket} open={tickets.length === 1} />
+                ) : null}
                 {ticket.closed ? (
                   <ClosedDetails questions={questions} ticket={ticket} closed={ticket.closed} />
                 ) : null}
@@ -181,6 +185,42 @@ export function EventTickets({
         })}
       </ol>
     </>
+  )
+}
+
+function TicketSessions({
+  event,
+  ticket: { sessions },
+  open,
+}: {
+  event: TicketsPage['event']
+  ticket: YourTicket
+  open: boolean
+}) {
+  return (
+    <details open={open} className="border-t px-3 py-2.5 wrap-anywhere">
+      <summary className="w-fit cursor-pointer font-semibold">
+        {m.my_tickets_sessions({ count: sessions.length })}
+      </summary>
+      {byHeadedDay(event, sessions).map(({ day, heading, sessions }) => (
+        <div key={day} className="pt-2">
+          {heading ? <h4 className="font-semibold">{heading}</h4> : null}
+          <ul className="grid gap-1.5 pt-1">
+            {sessions.map((session) => (
+              <li key={session.id} className="grid gap-x-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                <span className="text-muted-foreground">{sessionTimes(session)}</span>{' '}
+                <span>
+                  <span className="font-medium">{session.title}</span>
+                  {session.room ? (
+                    <span className="text-muted-foreground"> · {session.room}</span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </details>
   )
 }
 

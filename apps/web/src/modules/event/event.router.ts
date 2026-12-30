@@ -1210,7 +1210,13 @@ export const event = {
   /** Changes the Session `sessionId` of the Org's Event with short code `code`, its Performers included. */
   updateSession: orgScopedWith({ code, sessionId, version, session: sessionInput })
     .errors(
-      errorsFor('SESSION_CONFLICT', 'PERFORMER_NOT_ON_EVENT', 'EVENT_CANCELLED', 'EVENT_ENDED'),
+      errorsFor(
+        'SESSION_CONFLICT',
+        'SESSION_LIMIT_BELOW_CHOSEN',
+        'PERFORMER_NOT_ON_EVENT',
+        'EVENT_CANCELLED',
+        'EVENT_ENDED',
+      ),
     )
     .handler(async ({ context, input, errors }) => {
       if (!canManageEvents(context.role)) throw new ORPCError('FORBIDDEN')
@@ -1223,6 +1229,10 @@ export const event = {
         input.session,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
+      if (!result.ok && result.reason === 'SESSION_LIMIT_BELOW_CHOSEN') {
+        const { chosenCount: count } = result
+        throw errors.SESSION_LIMIT_BELOW_CHOSEN({ message: m.agenda_limit_below_chosen({ count }) })
+      }
       return orThrow(result, errors)
     }),
 

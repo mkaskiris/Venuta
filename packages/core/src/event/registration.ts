@@ -4,12 +4,14 @@ import * as checkouts from '@venuta/db/event/checkout.repository'
 import * as events from '@venuta/db/event/event.repository'
 import * as questions from '@venuta/db/event/question.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
+import * as sessionPlaces from '@venuta/db/event/session-place.repository'
 import { listOfPublished } from '@venuta/db/event/ticket-type.repository'
 import { z } from 'zod'
 import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, type Org, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
+import { byAgendaOrder } from './agenda-order.ts'
 import {
   type AnswerEditIssue,
   type AnswerIssue,
@@ -53,6 +55,7 @@ import {
   promoCodeForOrder,
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
+import { takePlaces } from './session-places.ts'
 import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
@@ -322,7 +325,9 @@ async function register(
         promoCodeId: promoCode?.id ?? null,
       }
     })
-    const seats = lines.flatMap((line) => line.registrations)
+    const seats = lines.flatMap(({ days, registrations }) =>
+      registrations.map((seat) => ({ ...seat, days })),
+    )
     if (!releasing) {
       const issue = answerIssue(
         await answers.listAsked(tx, event),
@@ -375,6 +380,7 @@ async function register(
     for (const { id, replaces } of seats) {
       if (replaces) await answers.move(tx, event, { from: replaces, to: id })
     }
+    await takePlaces(tx, event, seats, now)
     const held = payment && {
       orderId,
       paymentId: payment.paymentId,
@@ -925,6 +931,7 @@ export async function listVisibleTickets(
     questions.length && rows.some((row) => row.details && (closed || !row.checkedIn))
       ? await answers.listOfPerson(db, shortCode, personId)
       : undefined
+  const chosen = await sessionPlaces.listOfPerson(db, shortCode, personId)
   const checkout = found && { id: found.id, status: found.status }
   // A pending Order has no tickets here yet, but its Buyer may need to ask about the payment.
   const orgId = rows[0]?.orgId ?? (found?.status === 'pending' ? found.orgId : undefined)
@@ -944,6 +951,8 @@ export async function listVisibleTickets(
       const { orderId } = ticket
       return {
         ...ticket,
+        /** Those it has a place in, in agenda order; none while the agenda is hidden. */
+        sessions: (chosen.get(ticket.id) ?? []).sort(byAgendaOrder),
         number: rows.filter((row) => row.orderId === orderId).length > 1 ? ticket.number : null,
         orderNumber: rows.some((row) => row.orderId && row.orderId !== orderId)
           ? ticket.orderNumber

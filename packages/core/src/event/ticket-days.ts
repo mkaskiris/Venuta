@@ -1,5 +1,5 @@
 import { Temporal } from 'temporal-polyfill'
-import { dateIn, dayOfDate, type EventDates, lastDayOf, sessionDate } from './agenda.ts'
+import { dateIn, dayOfDate, type EventDates, instantOn, lastDayOf, sessionDate } from './agenda.ts'
 import { sessionLimits } from './session-input.ts'
 
 /** A day lasts until this hour of the next morning. */
@@ -14,10 +14,7 @@ function dateBegun(timeZone: string, epochMilliseconds: number) {
 }
 
 function endOfDay(event: Omit<EventDates, 'endsAt'>, day: number) {
-  const { epochMilliseconds } = Temporal.PlainDate.from(
-    sessionDate(event, day + 1),
-  ).toZonedDateTime({ timeZone: event.timeZone, plainTime: { hour: dayEndsAtHour } })
-  return new Date(epochMilliseconds)
+  return instantOn(event, day + 1, `0${dayEndsAtHour}:00`)
 }
 
 export function daysOfEvent(event: EventDates) {
@@ -39,7 +36,7 @@ export function coversNow(
 }
 
 /** Those of `days` the Event still has: shortening it can leave some out. */
-function daysLeft(days: number[], event: EventDates) {
+export function daysLeft(days: number[], event: EventDates) {
   const last = lastDayOf(event)
   return days.filter((day) => day <= last)
 }

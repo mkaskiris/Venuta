@@ -1,6 +1,6 @@
 // Kept free of Temporal: every page's bundle reaches this file through the query cache.
 
-type SessionTimes = { day: number; startsAt: string; endsAt: string }
+export type SessionTimes = { day: number; startsAt: string; endsAt: string }
 
 /** Whether a Session finishes on the day after its own: its end is earlier than its start. */
 export function endsNextDay({ startsAt, endsAt }: Omit<SessionTimes, 'day'>) {

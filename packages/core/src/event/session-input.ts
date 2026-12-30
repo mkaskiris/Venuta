@@ -7,6 +7,7 @@ export const sessionLimits = {
   description: 3000,
   room: 120,
   day: 1000,
+  places: 1_000_000,
 }
 
 /** A clock time to the minute, `HH:mm`, as `<input type="time">` reads and writes it. */
@@ -21,6 +22,10 @@ export const sessionInput = z
     startsAt: clockTime,
     endsAt: clockTime,
     room: optionalText(sessionLimits.room),
+    /** `chosen` when people choose it; `open` admits every ticket that covers its day. */
+    entry: z.enum(['chosen', 'open']).default('chosen'),
+    /** The most tickets that can choose it; null for no limit. An open one has none. */
+    places: z.number().int().min(1).max(sessionLimits.places).nullable().default(null),
     /** Each Performer's `id` on the Event, in the order they show. */
     performerIds: z
       .array(z.string())
@@ -28,5 +33,6 @@ export const sessionInput = z
       .default([]),
   })
   .refine((session) => session.endsAt !== session.startsAt, { path: ['endsAt'] })
+  .transform((session) => (session.entry === 'open' ? { ...session, places: null } : session))
 
 export type SessionInput = z.output<typeof sessionInput>

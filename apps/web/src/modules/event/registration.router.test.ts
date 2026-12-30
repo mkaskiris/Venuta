@@ -2273,6 +2273,7 @@ describe('event.getPublished for an attendee', () => {
         ticketType: 'General admission',
         look: 'aurora',
         days: null,
+        sessions: [],
         priceCents: 0,
         orderId: null,
         number: null,

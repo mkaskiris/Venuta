@@ -1,4 +1,4 @@
-import { type BusinessErrorCode, type Db, fail, ok, type Result } from '@venuta/db'
+import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as performers from '@venuta/db/event/performer.repository'
 import * as sessions from '@venuta/db/event/session.repository'
@@ -36,9 +36,12 @@ export function addSession(
   })
 }
 
+type LimitTooLow = { ok: false; reason: 'SESSION_LIMIT_BELOW_CHOSEN'; chosenCount: number }
+
 /**
  * Changes the Session `id` of the Org's Event with `shortCode` and replaces its Performers,
- * if it is still at `version`, or returns undefined when the Event has no such Session.
+ * if it is still at `version`, or returns undefined when the Event has no such Session. Those who
+ * chose it keep their places, also once it is open or without a limit.
  * Callers check the Member may.
  */
 export function updateSession(
@@ -49,9 +52,14 @@ export function updateSession(
   version: number,
   { performerIds, ...values }: SessionInput,
 ): Promise<
-  Result<Session, 'SESSION_CONFLICT' | 'PERFORMER_NOT_ON_EVENT' | EventClosed> | undefined
+  | Result<Session, 'SESSION_CONFLICT' | 'PERFORMER_NOT_ON_EVENT' | EventClosed>
+  | LimitTooLow
+  | undefined
 > {
-  return withSession(db, orgId, shortCode, id, version, async (tx, event) => {
+  return withSession(db, orgId, shortCode, id, version, async (tx, event, { chosenCount }) => {
+    if (values.places !== null && values.places < chosenCount) {
+      return { ok: false, reason: 'SESSION_LIMIT_BELOW_CHOSEN', chosenCount } as const
+    }
     if (!(await allOnEvent(tx, event, performerIds))) return fail('PERFORMER_NOT_ON_EVENT')
     const updated = await sessions.update(tx, event, id, version, values, performerIds)
     return updated && ok(updated)
@@ -73,22 +81,26 @@ export function deleteSession(
 }
 
 /** Runs `write` with the Event locked, once it takes edits and has the Session `id` at `version`. */
-function withSession<T, R extends BusinessErrorCode = never>(
+function withSession<R>(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
   version: number,
-  write: (tx: events.EventTx, event: events.LockedEvent) => Promise<Result<T, R> | undefined>,
-): Promise<Result<T, R | 'SESSION_CONFLICT' | EventClosed> | undefined> {
+  write: (
+    tx: events.EventTx,
+    event: events.LockedEvent,
+    stored: { chosenCount: number },
+  ) => Promise<R>,
+): Promise<R | Result<never, 'SESSION_CONFLICT' | EventClosed> | undefined> {
   const now = new Date()
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
-    const stored = await sessions.findVersion(tx, event, id)
+    const stored = await sessions.findState(tx, event, id)
     if (stored === undefined) return undefined
-    if (stored !== version) return fail('SESSION_CONFLICT')
-    return write(tx, event)
+    if (stored.version !== version) return fail('SESSION_CONFLICT')
+    return write(tx, event, stored)
   })
 }
 
