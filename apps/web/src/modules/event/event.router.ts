@@ -162,7 +162,6 @@ const changingSessionsErrors = [
   'SESSION_NOT_OFFERED',
 ] as const
 
-/** Refusals of a Check-in, by hand or by code, at the entrance or a Session. */
 const checkInErrors = [
   'CHECK_IN_CLOSED',
   'REGISTRATION_NOT_ACTIVE',
@@ -640,8 +639,8 @@ export const event = {
 
   /**
    * Checks in the seat `registrationId` of the Org's Event with short code `code`, as the
-   * attendee list showed it at `version`: at its Session `sessionId`, or else at the entrance. Every
-   * Member may; a seat admitted there already answers with its earlier time.
+   * attendee list showed it at `version`. Every Member may; a seat admitted already answers
+   * with its earlier time.
    */
   checkIn: orgScopedWith({
     code,
@@ -668,8 +667,8 @@ export const event = {
 
   /**
    * Checks in the seat whose QR code reads `token` at the Org's Event with short code `code`,
-   * naming it for the door: that of its Session `sessionId`, or else the entrance. Every Member may; a
-   * seat admitted there already answers with its earlier time, and any code that isn't one of the Event's current ones is refused alike.
+   * naming it for the door. Every Member may; a seat admitted already answers with its
+   * earlier time, and any code that isn't one of the Event's current ones is refused alike.
    */
   checkInByCode: orgScopedWith({ code, token: z.string(), sessionId: sessionId.optional() })
     .errors(errorsFor(...checkInErrors, 'TICKET_CODE_UNKNOWN'))

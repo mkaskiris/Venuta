@@ -35,9 +35,7 @@ import { m } from '#/paraglide/messages'
 type DoorProps = {
   orgSlug: string
   event: Event
-  /** How many are checked in at the entrance. */
   entranceCount: string | null
-  /** The Session to begin at, else the entrance. */
   startAt: Session | undefined
 }
 

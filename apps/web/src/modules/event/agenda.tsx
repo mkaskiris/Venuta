@@ -197,10 +197,7 @@ function SessionSummary({
   )
 }
 
-/**
- * How many chose the Session, of its limit when it has one, or that nobody needs to, with the way to
- * the list of them. One opened to everyone keeps its list while it has Check-ins to undo.
- */
+/** One opened to everyone keeps the link to its list while it has Check-ins to undo. */
 function SessionChoices({
   orgSlug,
   slug,

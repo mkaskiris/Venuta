@@ -103,7 +103,7 @@ const eventDetailFields = {
   ...placeFields,
   hasOrders,
   hasPaidOrders,
-  /** Its active tickets that have been checked in, at the entrance or a Session. */
+  /** Its active tickets that have been checked in. */
   checkedInCount: sql<number>`(select count(*)::int from ${registration}
     where ${registration.eventId} = ${eventColumn(event.id)}
       and ${registration.organizationId} = ${eventColumn(event.organizationId)}

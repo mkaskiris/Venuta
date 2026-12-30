@@ -268,7 +268,6 @@ export function AttendeeList({
     void queryClient.resetQueries({ queryKey, exact: true })
   }
 
-  /** Lists who chose the Session with id `next`, or everyone. */
   function list(next: string | undefined) {
     if (next === sessionId) return
     startAfresh({ search, attendance, sessionId: next })
@@ -588,10 +587,10 @@ function Standing({ attendee, currency }: { attendee: Attendee; currency: Event[
 }
 
 /**
- * A seat's Check-in time, at the Session `sessionId` or else the entrance, in the Event's time zone with Undo while the seat is active, or Check
+ * A seat's Check-in time in the Event's time zone with Undo while the seat is active, or Check
  * in while the Event admits Check-ins, with the refusal of the last attempt. Every Member checks
- * seats in; `canChange` adds a menu to an active seat not checked in anywhere, with Cancel and,
- * given `onEdit`, Edit details.
+ * seats in; `canChange` adds a menu to an active seat not checked in, with Cancel and, given
+ * `onEdit`, Edit details.
  */
 function SeatActions({
   orgSlug,

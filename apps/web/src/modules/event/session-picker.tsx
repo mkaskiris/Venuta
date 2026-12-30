@@ -9,7 +9,6 @@ export function isIncluded({ held, refusal }: SessionChoice) {
   return refusal === 'open' && !held
 }
 
-/** Whether the ticket has it and can't give it up any more. */
 export function isFixed({ held, started, checkedIn }: SessionChoice) {
   return held && (started || checkedIn)
 }

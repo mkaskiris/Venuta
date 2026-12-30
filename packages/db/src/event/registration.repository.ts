@@ -99,7 +99,7 @@ export function pendingBuyers(tx: EventTx, of: LockedEvent): Promise<{ id: strin
     )
 }
 
-/** Whether any of the Event's active tickets has been checked in, at the entrance or a Session. */
+/** Whether any of the Event's active tickets has been checked in. */
 export async function hasCheckIns(tx: EventTx, of: LockedEvent): Promise<boolean> {
   const [found] = await tx
     .select({ id: registration.id })
@@ -140,7 +140,6 @@ const checkInFields = {
   version: registration.version,
   checkedInAt: registration.checkedInAt,
   attendeeName: registration.attendeeName,
-  /** Whether it was checked in at the entrance or at a Session. */
   checkedIn: checkedInAnywhere,
   admits: ticketType.admits,
   days: admittedDays,
@@ -1235,8 +1234,8 @@ export async function listOfEvent(
 }
 
 /**
- * How many of the active seats at the Org's Event with `shortCode` are checked in at the entrance,
- * out of all of them; null when the Org has no such Event.
+ * How many of the active seats at the Org's Event with `shortCode` are checked in, out of
+ * all of them; null when the Org has no such Event.
  */
 export async function countAttendance(
   db: Db,

@@ -95,7 +95,6 @@ export type SessionChoice = SessionTimes & {
   room: string | null
   /** Whether the ticket has a place in it already. */
   held: boolean
-  /** Whether it was checked in at it, so it can't give it up. */
   checkedIn: boolean
   started: boolean
   /** Why the ticket can't take a place in it now, null when it can. */

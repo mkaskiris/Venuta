@@ -53,7 +53,7 @@ export async function findSession(
   return found
 }
 
-/** The places of the Event's Registrations `registrationIds`, cancelled ones too, each with its Check-in at the Session. */
+/** The places of the Event's Registrations `registrationIds`, cancelled ones too. */
 export async function listOf(
   db: Db | EventTx,
   of: EventKey,
@@ -113,7 +113,6 @@ export async function checkIn(
     })
 }
 
-/** Clears the ticket's Check-in at the Session and keeps its place. */
 export async function undoCheckIn(
   tx: EventTx,
   of: LockedEvent,

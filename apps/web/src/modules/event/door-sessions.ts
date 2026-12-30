@@ -34,7 +34,6 @@ export function listedSessions(
   )
 }
 
-/** When the Session is, with its day at an Event that has several. */
 export function sessionWhen(event: Event, session: Session) {
   const oneDay = lastDayOf(event) === 1 && session.day === 1
   return oneDay

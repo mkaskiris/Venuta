@@ -82,7 +82,6 @@ export const placeFields = {
 const sessionFields = {
   ...publicFields,
   ...placeFields,
-  /** Those of them checked in at it. */
   checkedInCount: countPlaces(
     sql`${registrationColumn(registration.status)} = 'active' and ${placeColumn(sessionPlace.checkedInAt)} is not null`,
   ),

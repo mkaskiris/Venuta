@@ -774,7 +774,7 @@ export type CancelledRegistration = {
   event: registrations.ListedEventRow & { slug: string; inPerson: boolean }
 }
 
-/** A seat's Check-in, at the entrance or a Session: when it was admitted, its `version`, and whether that was earlier. */
+/** A seat's Check-in: when it was admitted, its `version`, and whether that was earlier. */
 type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 
 /** `dates` (`YYYY-MM-DD`) are those the ticket is for. */
@@ -855,8 +855,8 @@ async function placeOf(
 }
 
 /**
- * Checks in the active seat `registrationId` of the Org's Event with `shortCode` at the entrance, or
- * at its Session `sessionId`, as selected at its `version`, at the server's time. A seat admitted already answers with that earlier
+ * Checks in the active seat `registrationId` of the Org's Event with `shortCode`, as selected
+ * at its `version`, at the server's time. A seat admitted already answers with that earlier
  * time. Undefined when the Org's Event has no such seat. Any Member may.
  */
 export function checkInAttendee(
@@ -939,9 +939,8 @@ type ScannedSeat = {
 }
 
 /**
- * Clears the Check-in at the entrance, or at the Session `sessionId`, of the active seat
- * `registrationId` of the Org's Event with `shortCode`, as selected at its `version`, even after the
- * Event ends or the Session became open. It keeps its place in the Session. Undefined when the Org's Event has
+ * Clears the Check-in of the active seat `registrationId` of the Org's Event with `shortCode`,
+ * as selected at its `version`, even after the Event ends. Undefined when the Org's Event has
  * no such seat. Any Member may.
  */
 export function undoCheckIn(
@@ -1237,8 +1236,8 @@ async function buyersMatching(db: Db, orgId: string, shortCode: string, text: st
 }
 
 /**
- * How many active seats at the Org's Event with `shortCode` are checked in at the entrance, out of
- * all of them, on every page and whatever the list's search; null when the Org has no such Event.
+ * How many active seats at the Org's Event with `shortCode` are checked in, out of all of
+ * them, on every page and whatever the list's search; null when the Org has no such Event.
  * Callers check that the reader may see the Registrations.
  */
 export function attendanceOfEvent(db: Db, orgId: string, shortCode: string) {
