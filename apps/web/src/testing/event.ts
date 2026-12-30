@@ -109,6 +109,23 @@ export function setSales(
   return context.getDb().update(schema.ticketType).set(period).where(eq(schema.ticketType.id, id))
 }
 
+/** Limits the Event's Ticket Type `ticketTypeId` to `sessions`, straight in the database: also to none. */
+export async function limitToSessions(
+  { id: eventId, orgId: organizationId, owner }: Pick<PublishedOrg, 'id' | 'orgId' | 'owner'>,
+  ticketTypeId: string,
+  sessions: { id: string }[],
+) {
+  const db = owner.getDb()
+  await db
+    .update(schema.ticketType)
+    .set({ sessionScope: 'listed' })
+    .where(eq(schema.ticketType.id, ticketTypeId))
+  if (!sessions.length) return
+  await db
+    .insert(schema.ticketTypeSession)
+    .values(sessions.map(({ id }) => ({ organizationId, eventId, ticketTypeId, sessionId: id })))
+}
+
 export function addFreeTicketType(
   org: PublishedOrg,
   capacity: number | null = null,

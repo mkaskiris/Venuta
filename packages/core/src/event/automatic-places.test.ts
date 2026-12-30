@@ -84,6 +84,19 @@ describe('automaticPlaces', () => {
     expect(placesIn(agenda, { kind: 'days', days: [1] })).toEqual(['talk'])
   })
 
+  it('are only in listed ones the ticket covers, and an unlisted one rivals no other', () => {
+    const agenda = [
+      session('masterclass', '09:00', '11:00'),
+      session('talk', '10:00', '11:00'),
+      session('saturday', '10:00', '11:00', { day: 2 }),
+    ]
+    const listed = ['talk', 'saturday']
+
+    expect(placesIn(agenda, { kind: 'event', listed })).toEqual(['talk', 'saturday'])
+    expect(placesIn(agenda, { kind: 'days', days: [1], listed })).toEqual(['talk'])
+    expect(placesIn(agenda, { kind: 'event', listed: [] })).toEqual([])
+  })
+
   it('are in none that has started by its clock time at the Event', () => {
     const agenda = [session('nine', '09:00', '12:00'), session('ten', '10:00', '11:00')]
 
