@@ -2,7 +2,7 @@ import { fail, ok, type Result } from '@venuta/db'
 import type { EventTx, LockedEvent } from '@venuta/db/event/event.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
 import { automaticPlaces } from './automatic-places.ts'
-import { hasRoom, refusalToTake } from './session-choice.ts'
+import { changesTo, choicesFor, hasRoom, type RefusedSessions } from './session-choice.ts'
 
 type NewTicket = {
   id: string
@@ -14,14 +14,7 @@ type NewTicket = {
 type Places = Parameters<typeof sessionPlaces.insert>[2]
 
 /** `ticket` is the refused one's number in the Order. */
-export type SessionIssue =
-  | {
-      ok: false
-      reason: 'SESSION_FULL' | 'SESSION_STARTED'
-      session: string
-      ticket: number
-    }
-  | { ok: false; reason: 'SESSION_NOT_OFFERED'; ticket: number }
+export type SessionIssue = RefusedSessions & { ticket: number }
 
 /**
  * The places the new `tickets` get, one ticket after the other, so two of them never share the last
@@ -43,20 +36,7 @@ export async function placesOf(
   )
   const taken = []
   for (const [index, { id: registrationId, days, replaces, sessionIds }] of tickets.entries()) {
-    const ticket = index + 1
     if (sessionIds && event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
-    if (sessionIds?.some((id) => !sessions.some((session) => session.id === id)))
-      return { ok: false, reason: 'SESSION_NOT_OFFERED', ticket }
-    const picked = sessions.filter(({ id }) => sessionIds?.includes(id))
-    for (const session of picked) {
-      const refusal = refusalToTake(days, session, event, now)
-      if (refusal === null) continue
-      if (refusal === 'full' || refusal === 'started') {
-        const reason = refusal === 'full' ? 'SESSION_FULL' : 'SESSION_STARTED'
-        return { ok: false, reason, session: session.title, ticket }
-      }
-      return { ok: false, reason: 'SESSION_NOT_OFFERED', ticket }
-    }
     const automatic = () =>
       replaces
         ? sessions.filter(
@@ -65,10 +45,13 @@ export async function placesOf(
               held.some((p) => p.registrationId === replaces && p.sessionId === session.id),
           )
         : automaticPlaces(days, sessions, event, now)
-    const chosen = sessionIds ? picked : automatic()
-    taken.push(...chosen.map(({ id: sessionId }) => ({ registrationId, sessionId })))
+    const picked =
+      sessionIds && changesTo(choicesFor({ days, heldIds: [] }, sessions, event, now), sessionIds)
+    if (picked && !picked.ok) return { ...picked, ticket: index + 1 }
+    const chosen = new Set((picked?.value ?? automatic()).map(({ id }) => id))
+    taken.push(...[...chosen].map((sessionId) => ({ registrationId, sessionId })))
     sessions = sessions.map((session) =>
-      chosen.includes(session) ? { ...session, chosenCount: session.chosenCount + 1 } : session,
+      chosen.has(session.id) ? { ...session, chosenCount: session.chosenCount + 1 } : session,
     )
   }
   return ok(taken)

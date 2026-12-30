@@ -3,12 +3,14 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   addSession,
   addTicketType,
+  chooseSessions,
   createEvent,
   createOrg,
   newEmail,
   password,
   personWithPassword,
   publishEvent,
+  register,
   showAgenda,
   signedInPerson,
   signInPage,
@@ -71,28 +73,11 @@ const heading = (page: Page, name: string) => panel(page).getByRole('heading', {
 const onTicket = (page: Page) =>
   page.getByRole('region', { name: 'Tickets' }).getByRole('group').getByRole('listitem')
 
-/** Takes one of the places in the Session `sessionId`, on a new Person's whole-Event ticket. */
-async function takePlace(request: APIRequestContext, slug: string, sessionId: string) {
+/** Takes one of the places in `session`, on a new Person's whole-Event ticket. */
+async function takePlace(request: APIRequestContext, slug: string, session: { id: string }) {
   const person = await signedInPerson(request, 'Someone Else')
-  const code = shortCodeOf(slug)
-  const { event } = await person.rpc<{
-    event: { startsAt: string; endsAt: string; ticketTypes: { id: string }[] }
-  }>('event/getPublished', { code })
-  // On an Event that names every ticket.
-  const attendees = [{ name: 'Someone Else', email: newEmail() }]
-  await person.rpc('event/register', {
-    code,
-    times: { startsAt: event.startsAt, endsAt: event.endsAt },
-    tickets: [
-      {
-        ticketTypeId: event.ticketTypes[0]?.id,
-        dates: null,
-        quantity: 1,
-        attendees,
-        sessionIds: [[sessionId]],
-      },
-    ],
-  })
+  await register(person, slug, [{ name: 'Someone Else', email: person.email }])
+  await chooseSessions(person, slug, [session])
 }
 
 test('a person buys a day ticket, chooses between two Sessions at the same time and finds theirs in My tickets', async ({
@@ -234,7 +219,7 @@ test('a Session that filled up is refused by name, and the Buyer picks another',
   await tick(page, 'Pricing').click()
   await button(page, 'Continue · Free').click()
   await expect(heading(page, "Who's coming?")).toBeFocused()
-  await takePlace(request, slug, pricing.id)
+  await takePlace(request, slug, pricing)
   await button(page, 'Register').click()
 
   await expect(heading(page, 'Choose Sessions')).toBeFocused()

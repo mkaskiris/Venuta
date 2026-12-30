@@ -97,3 +97,25 @@ export function choicesFor(
 export function canChange({ held, started, refusal }: Omit<SessionChoice, 'placesLeft'>) {
   return !started && (held || refusal === null || refusal === 'full')
 }
+
+export type RefusedSessions =
+  | { ok: false; reason: 'SESSION_FULL' | 'SESSION_STARTED'; session: string }
+  | { ok: false; reason: 'SESSION_NOT_OFFERED' }
+
+/** Those of its `choices` a ticket takes or gives up to have exactly `sessionIds`, or why it can't. */
+export function changesTo(
+  choices: SessionChoice[],
+  sessionIds: string[],
+): { ok: true; value: SessionChoice[] } | RefusedSessions {
+  // Also one that is gone, or that isn't this Event's.
+  if (sessionIds.some((id) => !choices.some((choice) => choice.id === id)))
+    return { ok: false, reason: 'SESSION_NOT_OFFERED' }
+  const changed = choices.filter(({ id, held }) => sessionIds.includes(id) !== held)
+  for (const { title: session, held, started, refusal } of changed) {
+    if (started) return { ok: false, reason: 'SESSION_STARTED', session }
+    if (held || refusal === null) continue
+    if (refusal === 'full') return { ok: false, reason: 'SESSION_FULL', session }
+    return { ok: false, reason: 'SESSION_NOT_OFFERED' }
+  }
+  return { ok: true, value: changed }
+}

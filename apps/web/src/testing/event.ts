@@ -491,3 +491,16 @@ export function moveToDay(org: { owner: ORPCContext; id: string }, day: number) 
     endsAt: new Date(startsAt + 2 * 86_400_000 + 3_600_000),
   })
 }
+
+/** The titles of the Sessions on each of the Person's tickets, as My tickets lists them. */
+export async function sessionsOnTickets(context: ORPCContext, org: PublishedOrg) {
+  const { tickets } = await call(event.getTickets, { code: org.code }, { context })
+  return tickets.map(({ sessions }) => sessions.map(({ title }) => title))
+}
+
+/** How many chose each of the Event's Sessions, by title. */
+export async function chosenCounts(org: PublishedOrg) {
+  const input = { orgSlug: org.slug, code: org.code }
+  const sessions = await call(event.sessions, input, { context: org.owner })
+  return Object.fromEntries(sessions.map(({ title, chosenCount }) => [title, chosenCount]))
+}

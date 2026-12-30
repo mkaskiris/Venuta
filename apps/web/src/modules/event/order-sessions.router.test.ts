@@ -6,6 +6,7 @@ import type { ORPCContext } from '#/orpc/procedures'
 import { onOwnConnection, signedInPerson } from '#/testing/auth'
 import {
   addSession,
+  chosenCounts,
   moveToDay,
   orgWithDayTicket,
   orgWithPaidTicketType,
@@ -13,23 +14,10 @@ import {
   type PublishedOrg,
   placeOrder,
   register,
+  sessionsOnTickets,
   showAgenda,
 } from '#/testing/event'
 import { event } from './event.router'
-
-async function ticketsOf(context: ORPCContext, org: PublishedOrg) {
-  const { tickets } = await call(event.getTickets, { code: org.code }, { context })
-  return tickets.map(({ sessions }) => sessions.map(({ title }) => title))
-}
-
-async function countsOf(org: PublishedOrg) {
-  const sessions = await call(
-    event.sessions,
-    { orgSlug: org.slug, code: org.code },
-    { context: org.owner },
-  )
-  return Object.fromEntries(sessions.map(({ title, chosenCount }) => [title, chosenCount]))
-}
 
 /** Two workshops at the same time, one with a single place, and a talk later. */
 async function addWorkshops(org: PublishedOrg) {
@@ -70,7 +58,11 @@ describe('the Sessions an Order is placed with', () => {
 
     await order(ada, org, [[pricing.id], [], [talk.id, interviews.id]])
 
-    expect((await ticketsOf(ada, org)).sort()).toEqual([[], ['Interviews', 'Talk'], ['Pricing']])
+    expect((await sessionsOnTickets(ada, org)).sort()).toEqual([
+      [],
+      ['Interviews', 'Talk'],
+      ['Pricing'],
+    ])
   })
 
   it('are the automatic ones when it says nothing', async () => {
@@ -80,7 +72,7 @@ describe('the Sessions an Order is placed with', () => {
 
     await order(ada, org)
 
-    expect(await ticketsOf(ada, org)).toEqual([['Talk']])
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Talk']])
   })
 
   it('are held by an unpaid Order, and kept when it is paid again', async () => {
@@ -89,10 +81,10 @@ describe('the Sessions an Order is placed with', () => {
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
 
     await order(buyer, org, [[pricing.id]])
-    expect(await countsOf(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
 
     await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
-    expect(await countsOf(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
   })
 
   it('must name as many tickets as the line has', async () => {
@@ -126,7 +118,7 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
 
     expect(org.payments.checkouts).toHaveLength(checkouts)
     expect(await registrationsOf(org)).toEqual(held)
-    expect(await countsOf(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
   })
 
   it('when two of its own tickets want the last place', async () => {
@@ -197,6 +189,6 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     }
 
     await register(ada, org.code)
-    expect(await countsOf(org)).toEqual({ Pricing: 0, Interviews: 0, Talk: 1 })
+    expect(await chosenCounts(org)).toEqual({ Pricing: 0, Interviews: 0, Talk: 1 })
   })
 })

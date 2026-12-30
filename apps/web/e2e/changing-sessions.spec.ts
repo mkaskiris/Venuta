@@ -6,6 +6,7 @@ import {
   addMember,
   addSession,
   checkIn,
+  chooseSessions,
   closeDetails,
   createEvent,
   createOrg,
@@ -50,21 +51,6 @@ async function craftDays(owner: ApiPerson, namedTickets = false) {
   return { org, slug, pricing, interviews }
 }
 
-type Ticket = { id: string; own: boolean; edit: { version: number } | null }
-
-/** `person` gives their own ticket places in exactly `sessions`. */
-async function choose(person: ApiPerson, slug: string, sessions: { id: string }[]) {
-  const code = shortCodeOf(slug)
-  const { tickets } = await person.rpc<{ tickets: Ticket[] }>('event/getTickets', { code })
-  const registrationId = tickets.find(({ own }) => own)?.id
-  const { version } = await person.rpc<{ version: number }>('event/sessionChoices', {
-    code,
-    registrationId,
-  })
-  const sessionIds = sessions.map(({ id }) => id)
-  await person.rpc('event/changeSessions', { code, registrationId, version, sessionIds })
-}
-
 const dialogOf = (page: Page) => page.getByRole('dialog')
 /** After its end time, so that another's "Same time as" doesn't match. */
 const starting = (title: string) => new RegExp(`[AP]M ${title}`)
@@ -93,7 +79,7 @@ test('a holder chooses between Sessions at the same time, then swaps one', async
   const design = { ...at('14:00', '16:00'), title: 'Prototyping without a designer' }
   const full = await addSession(owner, org, slug, { ...design, room: 'Lab', places: 1 })
   await register(owner, slug)
-  await choose(owner, slug, [full])
+  await chooseSessions(owner, slug, [full])
   await addSession(owner, org, slug, {
     ...at('10:00', '12:00'),
     day: 3,
@@ -102,7 +88,7 @@ test('a holder chooses between Sessions at the same time, then swaps one', async
   })
   const ada = await signInPage(page, 'Ada King')
   await register(ada, slug)
-  await choose(ada, slug, [])
+  await chooseSessions(ada, slug, [])
   const shot = screenshots(page)
   const dialog = dialogOf(page)
   const opens = page.getByRole('button', { name: /^(Choose|Change) Sessions: General admission/ })
@@ -169,10 +155,10 @@ test('a holder whose Session filled up keeps their choices, and one changed else
   const audit = { ...at('14:00', '16:00'), title: 'Accessibility audit' }
   const last = await addSession(owner, org, slug, { ...audit, room: 'Lab', places: 1 })
   await register(owner, slug)
-  await choose(owner, slug, [])
+  await chooseSessions(owner, slug, [])
   const ada = await signInPage(page, 'Ada King')
   await register(ada, slug)
-  await choose(ada, slug, [])
+  await chooseSessions(ada, slug, [])
   const shot = screenshots(page)
   const dialog = dialogOf(page)
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
@@ -181,7 +167,7 @@ test('a holder whose Session filled up keeps their choices, and one changed else
   await tick(page, 'Accessibility audit').click()
   await tick(page, 'Interviews').click()
 
-  await choose(owner, slug, [last])
+  await chooseSessions(owner, slug, [last])
   await save(page).click()
 
   await expect(
@@ -194,7 +180,7 @@ test('a holder whose Session filled up keeps their choices, and one changed else
   await tick(page, 'Accessibility audit').click()
   await expect(tick(page, 'Accessibility audit')).toHaveCount(0)
 
-  await choose(ada, slug, [interviews])
+  await chooseSessions(ada, slug, [interviews])
   await save(page).click()
   await expect(dialog.getByText('This ticket changed since you opened it.')).toBeVisible()
   await shot('changed-elsewhere')
@@ -215,7 +201,7 @@ test('a Session that has started stays on the ticket, and one missed cannot be c
   await addSession(owner, org, slug, { ...at('10:00', '11:00'), day: 3, title: 'Closing talk' })
   const ada = await signInPage(page, 'Ada King')
   await register(ada, slug)
-  await choose(ada, slug, [pricing])
+  await chooseSessions(ada, slug, [pricing])
   await moveToDay(slug, 2)
   const shot = screenshots(page)
 
@@ -239,7 +225,7 @@ test('a holder who gives up a Session as it starts keeps it, and saves the rest'
   await addSession(owner, org, slug, { ...at('10:00', '11:00'), day: 3, title: 'Closing talk' })
   const ada = await signInPage(page, 'Ada King')
   await register(ada, slug)
-  await choose(ada, slug, [pricing])
+  await chooseSessions(ada, slug, [pricing])
   await gotoHydrated(page, `/my-tickets?event=${slug}`)
   await page.getByRole('button', { name: /^Change Sessions/ }).click()
   await tick(page, 'Pricing').click()
@@ -318,7 +304,7 @@ for (const role of ['admin', 'staff'] as const) {
     await addMember(owner, org, await signInPage(page, 'Mel Member'), role)
     const ada = await signedInPerson(request, 'Ada King')
     await register(ada, slug)
-    await choose(ada, slug, [pricing])
+    await chooseSessions(ada, slug, [pricing])
     await checkIn(ada.email)
     const shot = screenshots(page)
     const sessions = page.getByRole('button', { name: 'Sessions of Ada King' })
