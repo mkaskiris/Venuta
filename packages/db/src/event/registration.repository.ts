@@ -47,7 +47,7 @@ export const joinItsOrder: SQL | undefined = and(
 )
 
 /** Joins a Registration to its Ticket Type, within its Org's Event. */
-const joinItsTicketType: SQL | undefined = and(
+export const joinItsTicketType: SQL | undefined = and(
   eq(ticketType.organizationId, registration.organizationId),
   eq(ticketType.eventId, registration.eventId),
   eq(ticketType.id, registration.ticketTypeId),
@@ -203,6 +203,31 @@ export async function setCheckedIn(
   return marked.version
 }
 
+/**
+ * Moves the active Registration on from its `version` for a change to its Sessions, also once it
+ * is checked in. Throws when the version moved under the lock.
+ */
+export async function raiseVersion(
+  tx: EventTx,
+  of: LockedEvent,
+  which: { id: string; version: number },
+): Promise<number> {
+  const [raised] = await tx
+    .update(registration)
+    .set({ version: sql`${registration.version} + 1` })
+    .where(
+      and(
+        underEvent(of, registration),
+        eq(registration.id, which.id),
+        eq(registration.version, which.version),
+        eq(registration.status, 'active'),
+      ),
+    )
+    .returning({ version: registration.version })
+  if (!raised) throw new Error(`Registration ${which.id} changed under the Event lock`)
+  return raised.version
+}
+
 /** The Event's Registration `id`, active or not, or undefined. */
 export async function findById(
   tx: EventTx,
@@ -262,6 +287,7 @@ const editFields = {
   attendeeEmailChanges: registration.attendeeEmailChanges,
   version: registration.version,
   checkedIn,
+  days: admittedDays,
 } as const
 
 /** The Event's Registration `id` that `personId` bought or claimed, or undefined. */
@@ -275,6 +301,7 @@ export async function findOfPerson(
     .select(editFields)
     .from(registration)
     .innerJoin(order, joinItsOrder)
+    .innerJoin(ticketType, joinItsTicketType)
     .where(
       and(
         underEvent(of, registration),

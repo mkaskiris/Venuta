@@ -66,6 +66,7 @@ export {
   questionLimits,
   questionPresets,
 } from './event/question-input.ts'
+export { canChange, overlaps, type SessionChoice } from './event/session-choice.ts'
 export { type SessionInput, sessionInput, sessionLimits } from './event/session-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
 export { admittedDates, daysOfEvent, ticketDates } from './event/ticket-days.ts'

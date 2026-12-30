@@ -1,0 +1,178 @@
+import { type Db, fail, ok, type Result } from '@venuta/db'
+import * as events from '@venuta/db/event/event.repository'
+import * as registrations from '@venuta/db/event/registration.repository'
+import * as sessionPlaces from '@venuta/db/event/session-place.repository'
+import { closedToEdits, type EventClosed } from './event.ts'
+import { canChange, choicesFor, type SessionChoice } from './session-choice.ts'
+
+type Choosing = NonNullable<Awaited<ReturnType<typeof sessionPlaces.findChoosingOfOrg>>>
+
+/** `changeable` says whether the Event lets anyone change its tickets' Sessions now. */
+type TicketSessions = { version: number; changeable: boolean; choices: SessionChoice[] }
+
+function takesChoices(event: Pick<Choosing, 'status' | 'endsAt' | 'agendaPublishedAt'>, now: Date) {
+  return event.agendaPublishedAt !== null && !closedToEdits(event, now)
+}
+
+/** Read after the ticket's version: a save in between is then refused as stale, never overwritten. */
+async function readChoices(
+  db: Db,
+  tickets: (Choosing & { id: string })[],
+): Promise<Map<string, TicketSessions>> {
+  const [event] = tickets
+  if (!event) return new Map()
+  const now = new Date()
+  const key = { organizationId: event.organizationId, id: event.eventId }
+  const [sessions, places] = await Promise.all([
+    sessionPlaces.listSessions(db, key),
+    sessionPlaces.listOf(
+      db,
+      key,
+      tickets.map(({ id }) => id),
+    ),
+  ])
+  return new Map(
+    tickets.map(({ id, version, days }) => {
+      const heldIds = places.flatMap((p) => (p.registrationId === id ? [p.sessionId] : []))
+      const choices = choicesFor({ days, heldIds }, sessions, event, now)
+      return [id, { version, changeable: takesChoices(event, now), choices }]
+    }),
+  )
+}
+
+/**
+ * The Sessions of the ticket `registrationId` for the Event with `shortCode`, and those it can
+ * choose, for the Person who holds it: whoever claimed it, else its Buyer. Undefined when they
+ * hold no such active ticket, or while the agenda is hidden.
+ */
+export async function findSessionChoices(
+  db: Db,
+  shortCode: string,
+  registrationId: string,
+  personId: string,
+) {
+  const held = await sessionPlaces.listChoosingOfPerson(db, shortCode, personId)
+  const ticket = held.find(({ id }) => id === registrationId)
+  if (!ticket?.agendaPublishedAt) return undefined
+  return (await readChoices(db, [ticket])).get(registrationId)
+}
+
+/** Which of the tickets `personId` holds for the Event with `shortCode` have a Session to take or give up. */
+export async function listTicketsWithChoices(db: Db, shortCode: string, personId: string) {
+  const held = await sessionPlaces.listChoosingOfPerson(db, shortCode, personId)
+  const found = await readChoices(db, held)
+  return new Set(
+    [...found].flatMap(([id, { changeable, choices }]) =>
+      changeable && choices.some(canChange) ? [id] : [],
+    ),
+  )
+}
+
+/**
+ * The same of the active ticket `registrationId` of the Org's Event with `shortCode`, also while
+ * its agenda is hidden. Callers check the reader is a Member.
+ */
+export async function findAttendeeSessions(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+) {
+  const ticket = await sessionPlaces.findChoosingOfOrg(db, orgId, shortCode, registrationId)
+  if (!ticket) return undefined
+  return (await readChoices(db, [{ ...ticket, id: registrationId }])).get(registrationId)
+}
+
+type Refused = { ok: false; reason: 'SESSION_FULL' | 'SESSION_STARTED'; session: string }
+
+type Changed =
+  | Result<
+      { version: number },
+      | EventClosed
+      | 'AGENDA_HIDDEN'
+      | 'REGISTRATION_NOT_ACTIVE'
+      | 'REGISTRATION_CONFLICT'
+      | 'SESSION_NOT_OFFERED'
+    >
+  | Refused
+
+/**
+ * Gives the ticket `registrationId` for the Event with `shortCode` places in exactly `sessionIds`,
+ * from its `version`, or changes nothing. A place it keeps is always fine; one it takes needs a
+ * Session it covers that people choose and that has room, and none it takes or gives up may have
+ * started. Only the Person who holds the ticket may: whoever claimed it, else its Buyer.
+ * Undefined when they neither bought nor claimed such a ticket.
+ */
+export function changeSessions(
+  db: Db,
+  shortCode: string,
+  registrationId: string,
+  personId: string,
+  version: number,
+  sessionIds: string[],
+): Promise<Changed | Result<never, 'TICKET_NOT_EDITABLE'> | undefined> {
+  return events.withLockedEvent(db, { publicShortCode: shortCode }, async (tx, event) => {
+    const ticket = await registrations.findOfPerson(tx, event, registrationId, personId)
+    if (!ticket) return undefined
+    // Claiming a ticket leaves its version as it was.
+    if (ticket.personId !== null && ticket.personId !== personId) return fail('TICKET_NOT_EDITABLE')
+    return change(tx, event, ticket, version, sessionIds)
+  })
+}
+
+/** Does the same for any ticket of the Org's Event with `shortCode`. Callers check the Member may. */
+export function changeAttendeeSessions(
+  db: Db,
+  orgId: string,
+  shortCode: string,
+  registrationId: string,
+  version: number,
+  sessionIds: string[],
+): Promise<Changed | undefined> {
+  return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
+    const ticket = await registrations.findCheckIn(tx, event, registrationId)
+    return ticket && change(tx, event, ticket, version, sessionIds)
+  })
+}
+
+async function change(
+  tx: events.EventTx,
+  event: events.LockedEvent,
+  ticket: Pick<registrations.CheckInRow, 'id' | 'status' | 'version' | 'days'>,
+  version: number,
+  sessionIds: string[],
+): Promise<Changed> {
+  // Read once the lock is held: a Session can start while this waits for it.
+  const now = new Date()
+  const closed = closedToEdits(event, now)
+  if (closed) return fail(closed)
+  if (ticket.status !== 'active') return fail('REGISTRATION_NOT_ACTIVE')
+  if (ticket.version !== version) return fail('REGISTRATION_CONFLICT')
+  if (event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
+  const sessions = await sessionPlaces.listSessions(tx, event)
+  const heldIds = (await sessionPlaces.listOf(tx, event, [ticket.id])).map((p) => p.sessionId)
+  const choices = choicesFor({ days: ticket.days, heldIds }, sessions, event, now)
+  // Also one that is gone, or that isn't this Event's.
+  if (sessionIds.some((id) => !choices.some((choice) => choice.id === id)))
+    return fail('SESSION_NOT_OFFERED')
+  const changed = choices.filter(({ id, held }) => sessionIds.includes(id) !== held)
+  for (const { title: session, held, started, refusal } of changed) {
+    if (started) return { ok: false, reason: 'SESSION_STARTED', session }
+    if (held || refusal === null) continue
+    if (refusal === 'full') return { ok: false, reason: 'SESSION_FULL', session }
+    return fail('SESSION_NOT_OFFERED')
+  }
+  if (!changed.length) return ok({ version })
+  await sessionPlaces.remove(
+    tx,
+    event,
+    ticket.id,
+    changed.flatMap(({ id, held }) => (held ? [id] : [])),
+  )
+  await sessionPlaces.insert(
+    tx,
+    event,
+    changed.flatMap(({ id, held }) => (held ? [] : [{ registrationId: ticket.id, sessionId: id }])),
+  )
+  return ok({ version: await registrations.raiseVersion(tx, event, ticket) })
+}

@@ -60,6 +60,7 @@ import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
+import { listTicketsWithChoices } from './ticket-sessions.ts'
 import { vatAmountCents } from './vat.ts'
 
 /** Claims every ticket naming the Person's email. A checked-in one keeps the holder it was admitted as. */
@@ -918,7 +919,7 @@ type PublicEvent = NonNullable<Awaited<ReturnType<typeof findPublishedEvent>>>
  */
 export async function listVisibleTickets(
   db: Db,
-  event: Pick<PublicEvent, 'shortCode' | 'detailsClosed' | 'questions'>,
+  event: Pick<PublicEvent, 'shortCode' | 'detailsClosed' | 'questions' | 'sessions'>,
   personId: string,
   orderId?: string,
 ) {
@@ -932,6 +933,11 @@ export async function listVisibleTickets(
       ? await answers.listOfPerson(db, shortCode, personId)
       : undefined
   const chosen = await sessionPlaces.listOfPerson(db, shortCode, personId)
+  // The public page lists none while the agenda is hidden.
+  const choosing =
+    event.sessions.length && rows.some((row) => row.details)
+      ? await listTicketsWithChoices(db, shortCode, personId)
+      : undefined
   const checkout = found && { id: found.id, status: found.status }
   // A pending Order has no tickets here yet, but its Buyer may need to ask about the payment.
   const orgId = rows[0]?.orgId ?? (found?.status === 'pending' ? found.orgId : undefined)
@@ -953,6 +959,8 @@ export async function listVisibleTickets(
         ...ticket,
         /** Those it has a place in, in agenda order; none while the agenda is hidden. */
         sessions: (chosen.get(ticket.id) ?? []).sort(byAgendaOrder),
+        /** Whether the Person may change them and has one to take or give up. */
+        changesSessions: choosing?.has(ticket.id) ?? false,
         number: rows.filter((row) => row.orderId === orderId).length > 1 ? ticket.number : null,
         orderNumber: rows.some((row) => row.orderId && row.orderId !== orderId)
           ? ticket.orderNumber

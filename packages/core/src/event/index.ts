@@ -91,6 +91,12 @@ export {
   updateSession,
 } from './session.ts'
 export {
+  changeAttendeeSessions,
+  changeSessions,
+  findAttendeeSessions,
+  findSessionChoices,
+} from './ticket-sessions.ts'
+export {
   addTicketType,
   deleteTicketType,
   listTicketTypes,
