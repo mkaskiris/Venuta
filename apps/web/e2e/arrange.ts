@@ -326,6 +326,7 @@ export async function register(
       : { quantity: tickets.length, attendees: tickets }
   await person.rpc('event/register', {
     code,
+    times: { startsAt: event.startsAt, endsAt: event.endsAt },
     tickets: [
       {
         ticketTypeId: ticket.id,

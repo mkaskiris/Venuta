@@ -25,7 +25,9 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
   await publishEvent(owner, org, slug)
   const attendee = await signedInPerson(request, 'Ada Attendee')
   await register(attendee, slug)
-  const note = page.getByText('Attendees will receive an email update (1 registered).')
+  const note = page.getByText(
+    'We’ll email ticket holders and buyers who are still paying (1 registered).',
+  )
   const shot = screenshots(page)
 
   await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/details`)
@@ -38,12 +40,14 @@ test('an owner moves an Event, is told its attendee will be emailed, and the att
 
   await fillEventTimes(page, { starts: '2099-05-20T10:00' })
   await expect(note).toBeVisible()
+  await note.scrollIntoViewIfNeeded()
   await shot('start-changed-note')
 
   await fillEventTimes(page, { starts: '2099-05-20T09:00' })
   await expect(note).toHaveCount(0)
   await page.getByLabel('Venue').fill('Onassis Stegi')
   await expect(note).toBeVisible()
+  await note.scrollIntoViewIfNeeded()
   await shot('venue-changed-note')
 
   await page.getByRole('button', { name: 'Save' }).click()

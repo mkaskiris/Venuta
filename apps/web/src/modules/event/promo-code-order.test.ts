@@ -13,6 +13,7 @@ import {
   cancelOwnTicket,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
+  placeOrder,
   register,
   updatePromoCode,
   versionOf,
@@ -527,11 +528,7 @@ describe('an Order that a promo code makes free', () => {
     const buyer = await buyerOf(org)
     await register(buyer, org.code, org.ticketTypeId)
     const add = (promoCode: string) =>
-      call(
-        event.register,
-        { code: org.code, tickets: vips(org, 1), repeat: true, promoCode },
-        { context: buyer },
-      )
+      placeOrder(buyer, { code: org.code, tickets: vips(org, 1), repeat: true, promoCode })
 
     await expect(add('GUEST')).resolves.toEqual({ checkoutUrl: null })
     expect(await registrationsOf(org)).toHaveLength(2)

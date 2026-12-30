@@ -56,8 +56,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const [checkedTerms, setCheckedTerms] = useState(false)
   // What the Buyer saw each Ticket Type cost when they sent the Order.
   const [sentPrices, setSentPrices] = useState<Record<string, number>>({})
-  // What each Ticket Type was for when the Buyer left the ticket step. A refetch can change it.
-  const [chosenDates, setChosenDates] = useState<Record<string, string[] | null>>({})
+  // A refetch after leaving the ticket step must not replace what the Buyer saw.
+  const [chosen, setChosen] = useState<{
+    times: { startsAt: string; endsAt: string }
+    dates: Record<string, string[] | null>
+  } | null>(null)
   const termsBox = useRef<HTMLInputElement>(null)
   const { data: buyer } = useQuery({
     ...orpc.me.queryOptions(),
@@ -202,16 +205,24 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         : viewer
           ? 'details'
           : 'signIn'
-  const datesShown =
-    step === 'tickets'
-      ? Object.fromEntries(
-          lines.map(({ type: { id, days } }) => [id, days && admittedDates(days, event)]),
-        )
-      : chosenDates
+  const shown =
+    step === 'tickets' || !chosen
+      ? {
+          times: { startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() },
+          dates: Object.fromEntries(
+            lines.map(({ type: { id, days } }) => [id, days && admittedDates(days, event)]),
+          ),
+        }
+      : chosen
   const isLast =
     step === 'details' || (step === 'tickets' && !!viewer && !toFill.length && !signIn.signingUp)
 
-  const registerError = errorMessage(register.error)
+  const registerError =
+    isCode(register.error, 'EVENT_CONFLICT') &&
+    chosen &&
+    (chosen.times.startsAt !== shown.times.startsAt || chosen.times.endsAt !== shown.times.endsAt)
+      ? m.registration_time_changed()
+      : errorMessage(register.error)
   const error = repriced.length
     ? repriced
         .map(({ name, priceCents }) =>
@@ -253,7 +264,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       return
     }
     const order = lines.flatMap(({ type: { id }, quantity }) => {
-      const dates = datesShown[id]
+      const dates = shown.dates[id]
       if (dates === undefined) return []
       const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
       return {
@@ -276,6 +287,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       {
         code: event.shortCode,
         tickets: order,
+        times: shown.times,
         repeat,
         forMe,
         acceptedTermsUrl: termsUrl,
@@ -336,7 +348,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     /** Goes to the next step, or from the last one registers or opens Checkout. */
     next() {
       if (pending || !count) return
-      setChosenDates(datesShown)
+      setChosen(shown)
       if (isLast) return send()
       clearProblems()
       // Signing in can change the default quantity, so it becomes a choice.

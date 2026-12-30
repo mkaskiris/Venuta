@@ -5,6 +5,7 @@ import { contextOf, emailOf, refusals, signedInPerson } from '#/testing/auth'
 import {
   orderNamedTickets,
   orgWithPublishedEvent,
+  placeOrder,
   publish,
   summit,
   versionOf,
@@ -56,11 +57,10 @@ async function doorList() {
     { context: org.owner },
   )
   const kostas = await signedInPerson('ΚΩΣΤΑΣ')
-  await call(
-    event.register,
-    { code: org.code, tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }] },
-    { context: kostas },
-  )
+  await placeOrder(kostas, {
+    code: org.code,
+    tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }],
+  })
 
   const created = await call(
     event.create,
@@ -78,14 +78,10 @@ async function doorList() {
 
   const other = await orgWithPublishedEvent({ namedTickets: true })
   const attendees = [{ name: 'ΚΩΣΤΑΣ', email: await emailOf(kostas) }, grace]
-  await call(
-    event.register,
-    {
-      code: other.code,
-      tickets: [{ ticketTypeId: other.ticketTypeId, dates: null, quantity: 2, attendees }],
-    },
-    { context: kostas },
-  )
+  await placeOrder(kostas, {
+    code: other.code,
+    tickets: [{ ticketTypeId: other.ticketTypeId, dates: null, quantity: 2, attendees }],
+  })
 
   return org
 }

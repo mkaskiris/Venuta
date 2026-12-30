@@ -1,4 +1,4 @@
-import { call } from '@orpc/server'
+import { call, type InferRouterInputs } from '@orpc/server'
 import type { OrderTickets, QuestionInput, QuestionPreset } from '@venuta/core'
 import type { SessionInput, TicketAnswer } from '@venuta/core/rules'
 import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
@@ -200,6 +200,20 @@ export function updatePromoCode(
  */
 type BuyingInput = { acceptedTermsUrl?: string | null; needsInvoice?: boolean; promoCode?: string }
 
+export async function placeOrder(
+  context: ORPCContext,
+  input: Omit<InferRouterInputs<typeof event.register>, 'times'>,
+) {
+  const [shown] = await context
+    .getDb()
+    .select({ startsAt: schema.event.startsAt, endsAt: schema.event.endsAt })
+    .from(schema.event)
+    .where(eq(schema.event.shortCode, input.code))
+  if (!shown) throw new Error(`No Event ${input.code}`)
+  const times = { startsAt: shown.startsAt.toISOString(), endsAt: shown.endsAt.toISOString() }
+  return call(event.register, { ...input, times }, { context })
+}
+
 type RepeatInput = { repeat?: boolean; forMe?: boolean }
 
 /**
@@ -219,24 +233,20 @@ export async function register(
     dates = null,
   }: BuyingInput & { answers?: TicketAnswer[]; dates?: string[] | null } = {},
 ) {
-  return call(
-    event.register,
-    {
-      code,
-      tickets: [
-        {
-          ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
-          dates,
-          quantity: 1,
-          answers: [answers],
-        },
-      ],
-      acceptedTermsUrl,
-      needsInvoice,
-      promoCode,
-    },
-    { context },
-  )
+  return placeOrder(context, {
+    code,
+    tickets: [
+      {
+        ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
+        dates,
+        quantity: 1,
+        answers: [answers],
+      },
+    ],
+    acceptedTermsUrl,
+    needsInvoice,
+    promoCode,
+  })
 }
 
 /** Cancels the ticket `registrationId` for the Event with short code `code`, as the context's Person. */
@@ -258,14 +268,10 @@ export function orderNamedTickets(
   attendees: NonNullable<OrderTickets[number]['attendees']>,
   ticketTypeId = org.ticketTypeId,
 ) {
-  return call(
-    event.register,
-    {
-      code: org.code,
-      tickets: [{ ticketTypeId, dates: null, quantity: attendees.length, attendees }],
-    },
-    { context: org.owner },
-  )
+  return placeOrder(org.owner, {
+    code: org.code,
+    tickets: [{ ticketTypeId, dates: null, quantity: attendees.length, attendees }],
+  })
 }
 
 /**
@@ -281,14 +287,10 @@ export async function orderForOthers(org: PublishedOrg) {
     { name: 'Grace', email: grace.email },
     { name: 'Lin', email: guestEmail('lin') },
   ]
-  await call(
-    event.register,
-    {
-      code: org.code,
-      tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }],
-    },
-    { context: buyer },
-  )
+  await placeOrder(buyer, {
+    code: org.code,
+    tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }],
+  })
   const services = createTestAuth()
   const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
   return { buyer, buyerEmail, attendee: testContext(services, headers) }
@@ -398,10 +400,9 @@ export async function buy(
     ...buying
   }: BuyingInput & RepeatInput & { tickets?: OrderTickets } = {},
 ) {
-  const { checkoutUrl } = await call(
-    event.register,
+  const { checkoutUrl } = await placeOrder(
+    { ...buyer, payments: org.payments },
     { code: org.code, tickets, ...buying },
-    { context: { ...buyer, payments: org.payments } },
   )
   const checkout = org.payments.checkouts.at(-1)
   if (!checkoutUrl || checkout?.url !== checkoutUrl) throw new Error('No Checkout')
