@@ -12,7 +12,7 @@ import { type AskedQuestion, answerTexts, toAnswers, toDrafts } from '#/modules/
 import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.queries'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
-import { dayList } from '#/modules/event/ticket-date'
+import { admissionText } from '#/modules/event/ticket-date'
 import { ChangeSessions } from '#/modules/event/ticket-sessions'
 import { formatDay } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
@@ -65,7 +65,7 @@ export function EventTickets({
       <ol className="grid gap-2 text-sm">
         {tickets.map((ticket, index) => {
           const isEditing = canEdit && ticket.edit !== null && editing === ticket.id
-          const dates = event && dayList(ticket.days, event)
+          const admission = event && admissionText(ticket.admits, event)
           const text = (
             <>
               <TicketSwatch look={ticket.look} faded={ticket.cancelled} />
@@ -79,10 +79,10 @@ export function EventTickets({
                     </>
                   )}
                   <span>{ticket.ticketType}</span>
-                  {dates ? (
+                  {admission ? (
                     <>
                       {' · '}
-                      <span>{dates}</span>
+                      <span>{admission}</span>
                     </>
                   ) : null}
                   {!ticket.own && ticket.attendeeName !== null ? (
@@ -224,7 +224,7 @@ function TicketSessions({
   return (
     <details open={open} className="min-w-0 flex-1 wrap-anywhere">
       <summary className="w-fit cursor-pointer font-semibold">
-        {m.my_tickets_sessions({ count: sessions.length })}
+        {m.sessions_count({ count: sessions.length })}
       </summary>
       {byHeadedDay(event, sessions).map(({ day, heading, sessions }) => (
         <div key={day} className="pt-2">

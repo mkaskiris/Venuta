@@ -8,7 +8,7 @@ import { PublicAgenda } from '#/modules/event/public-agenda'
 import { PublicPerformers } from '#/modules/event/public-performers'
 import { Ticket } from '#/modules/event/ticket'
 import { TicketBar } from '#/modules/event/ticket-bar'
-import { dayList } from '#/modules/event/ticket-date'
+import { admissionText } from '#/modules/event/ticket-date'
 import { type PublishedEventPage, useTicketOrder } from '#/modules/event/ticket-order'
 import { salesStamp, salesText } from '#/modules/event/ticket-sales'
 import { TicketSheet, useTicketSheet } from '#/modules/event/ticket-sheet'
@@ -67,7 +67,7 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
         nameOf={(type) =>
           [
             type.name,
-            dayList(type.days, event),
+            admissionText(type.admits, event),
             ticketPriceText(type, event.currency),
             sellsTickets ? salesText(type.sales, event.timeZone) : null,
           ]
@@ -79,7 +79,8 @@ function EventPage({ page, promoCode, preview = false }: PublicEventProps) {
             look={type.look}
             orgName={event.org.name}
             ticketType={type.name}
-            days={type.days}
+            admits={type.admits}
+            sessions={order.pickedFor(type.id)}
             startsAt={event.startsAt}
             endsAt={event.endsAt}
             timeZone={event.timeZone}

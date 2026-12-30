@@ -25,6 +25,7 @@ import {
   orgWithPublishedEvent,
   type PublishedOrg,
   placeOrder,
+  wholeEvent,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
@@ -81,7 +82,7 @@ async function guestAtLimit() {
 async function unnamedTicket() {
   const org = await orgWithPublishedEvent()
   const buyer = await newBuyer()
-  const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
+  const tickets = [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 2 }]
   await placeOrder(buyer, { code: org.code, tickets })
   buyer.mailer.clear()
   const ticket = (await ticketsAt(org)).find(({ attendeeEmail }) => !attendeeEmail)
@@ -212,7 +213,7 @@ describe('the limit on guest ticket emails to one address', () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = { ...(await newBuyer()), payments: org.payments }
     const tickets = [
-      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees: [guest] },
+      { ticketTypeId: org.paidTicketTypeId, admits: wholeEvent, quantity: 1, attendees: [guest] },
     ]
     const started = await buy(buyer, org, { tickets })
     await orderAndCancel(flooder, flood, guest, 1)
@@ -227,7 +228,7 @@ describe('the limit on guest ticket emails to one address', () => {
           tickets: [
             {
               ticketTypeId: elsewhere.paidTicketTypeId,
-              dates: null,
+              admits: wholeEvent,
               quantity: 1,
               attendees: [guest],
             },
@@ -253,7 +254,7 @@ describe('the limit on guest ticket emails to one address', () => {
     const org = await orgWithPaidTicketType({ namedTickets: true })
     const buyer = await newBuyer()
     const tickets = [
-      { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1, attendees: [guest] },
+      { ticketTypeId: org.paidTicketTypeId, admits: wholeEvent, quantity: 1, attendees: [guest] },
     ]
     const { checkoutId } = await buy(buyer, org, { tickets })
     await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), buyer.mailer)

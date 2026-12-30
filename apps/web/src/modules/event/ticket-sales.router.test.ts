@@ -13,6 +13,7 @@ import {
   register,
   setSales,
   ticketTypesOf,
+  wholeEvent,
 } from '#/testing/event'
 import { checkoutCompleted, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
@@ -64,7 +65,7 @@ describe('an Order outside the sale period', () => {
     // One ticket on sale beside it doesn't let the Order through.
     const tickets = [org.ticketTypeId, org.paidTicketTypeId].map((ticketTypeId) => ({
       ticketTypeId,
-      dates: null,
+      admits: wholeEvent,
       quantity: 1,
     }))
 

@@ -14,6 +14,7 @@ import {
   orgWithPublishedEvent,
   register,
   summit,
+  wholeEvent,
 } from '#/testing/event'
 import { event } from './event.router'
 
@@ -83,7 +84,7 @@ async function askedEvent() {
     tickets: [
       {
         ticketTypeId: org.paidTicketTypeId,
-        dates: null,
+        admits: wholeEvent,
         quantity: 1,
         answers: [[picked('Halal')]],
       },

@@ -45,7 +45,7 @@ async function craftDaysEvent(
     name: 'Thursday',
     priceCents: 0,
     vatRateBp: 0,
-    dates: [thursday],
+    admits: { kind: 'days', days: [thursday] },
   })
   await publishEvent(owner, org, slug)
   const add = (title: string, startsAt: string, endsAt: string, change = {}) =>
@@ -277,7 +277,7 @@ test('a ticket keeps the choices made for it when the one whose Sessions overlap
     name: 'Wednesday',
     priceCents: 0,
     vatRateBp: 0,
-    dates: ['2099-05-20'],
+    admits: { kind: 'days', days: ['2099-05-20'] },
   })
   const opening = { title: 'Opening talk', day: 1, startsAt: '10:00', endsAt: '11:00' }
   await addSession(owner, org, slug, opening)
@@ -320,7 +320,7 @@ test('nothing is asked while the agenda is hidden, or when no Sessions of the ti
     name: 'Wednesday',
     priceCents: 0,
     vatRateBp: 0,
-    dates: ['2099-05-20'],
+    admits: { kind: 'days', days: ['2099-05-20'] },
   })
   await signInPage(page, 'Ada King')
   const shot = screenshots(page)

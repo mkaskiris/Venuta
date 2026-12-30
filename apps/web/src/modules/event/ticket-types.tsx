@@ -1,10 +1,12 @@
 import { useForm } from '@tanstack/react-form'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { TicketType } from '@venuta/core'
 import {
+  type Admission,
   amountText,
   dayOfDate,
   daysOfEvent,
+  maxSessionsOfTicket,
   nextTicketLook,
   parseMoney,
   parsePercentage,
@@ -42,6 +44,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '#/components/ui/dialog'
+import { Input } from '#/components/ui/input'
 import { Menu, MenuItem } from '#/components/ui/menu'
 import { StatusText } from '#/components/ui/status-text'
 import { fieldProps, pickerProps, textFieldProps } from '#/lib/form-field'
@@ -49,10 +52,15 @@ import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cityOf } from '#/lib/time-zones'
 import { useKeptRow } from '#/lib/use-kept-row'
-import { cacheTicketTypes, type Event, ticketTypesQuery } from '#/modules/event/event.queries'
+import {
+  cacheTicketTypes,
+  type Event,
+  sessionsQuery,
+  ticketTypesQuery,
+} from '#/modules/event/event.queries'
 import { priceLabel } from '#/modules/event/price'
 import { SmallTicket, Ticket, TicketSwatch } from '#/modules/event/ticket'
-import { dayList } from '#/modules/event/ticket-date'
+import { admissionText } from '#/modules/event/ticket-date'
 import { type TicketTypeFormInput, ticketTypeFormInput } from '#/modules/event/ticket-type-input'
 import { type Times, timeErrors, timesOf, wallClocksOf } from '#/modules/event/time-errors'
 import { formatDay, formatInZone } from '#/modules/event/wall-clock'
@@ -113,7 +121,8 @@ export function TicketTypes({
                     ? ` · ${m.ticket_types_vat({ rate: percentageText(ticketType.vatRateBp) })}`
                     : null}
                 </p>
-                {ticketType.days ? <p>{dayList(ticketType.days, event)}</p> : null}
+                <p>{admissionText(ticketType.admits, event)}</p>
+                <WhyNotOnSale ticketType={ticketType} event={event} />
                 <SalesPeriod ticketType={ticketType} timeZone={event.timeZone} />
               </div>
               <div className="order-last w-full space-y-1.5 text-sm sm:order-none sm:w-52">
@@ -153,7 +162,27 @@ export function TicketTypes({
 /** Nothing is on sale while the Event is a Draft, nor once it is Cancelled. */
 function salesStatus({ sales }: TicketType, { status }: Event) {
   if (sales.state === 'ended' || status === 'cancelled') return 'sales_ended'
-  return sales.state === 'scheduled' || status === 'draft' ? 'not_on_sale_yet' : 'on_sale'
+  return sales.state === 'on_sale' && status !== 'draft' ? 'on_sale' : 'not_on_sale_yet'
+}
+
+/** What the organizer can do something about: the agenda and its Sessions. */
+function WhyNotOnSale({
+  ticketType: { sales, admits },
+  event: { status },
+}: {
+  ticketType: TicketType
+  event: Event
+}) {
+  if (status === 'cancelled' || admits.kind !== 'sessions') return null
+  if (sales.state === 'agenda_hidden')
+    return <p className="font-semibold text-warning">{m.ticket_types_agenda_hidden()}</p>
+  if (sales.state === 'too_few_sessions')
+    return (
+      <p className="font-semibold text-warning">
+        {m.ticket_types_too_few_sessions({ count: admits.count })}
+      </p>
+    )
+  return null
 }
 
 function SalesPeriod({
@@ -278,10 +307,24 @@ type TicketTypeValues = Times & {
   capacity: string
   /** Undefined while Venuta picks it. */
   look: TicketLook | undefined
-  dates: string[] | null
+  admits: AdmitsValue
 }
 
+/** What the form holds of each kind, so that switching back finds it as it was. */
+type AdmitsValue = { kind: Admission['kind']; dates: string[]; count: string }
+
 type FieldName = Exclude<keyof TicketTypeValues, 'look' | keyof Times>
+
+function toAdmission({ kind, dates, count }: AdmitsValue): Admission<string> {
+  switch (kind) {
+    case 'event':
+      return { kind }
+    case 'days':
+      return { kind, days: dates }
+    case 'sessions':
+      return { kind, count: count.trim() ? Number(count) : Number.NaN }
+  }
+}
 
 /** The form's strings as the server's input; a field that doesn't parse becomes NaN, which the schema refuses. */
 function toInput(values: TicketTypeValues, timeZone: string) {
@@ -293,7 +336,7 @@ function toInput(values: TicketTypeValues, timeZone: string) {
     vatRateBp: parsePercentage(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
     look: values.look,
-    dates: values.dates,
+    admits: toAdmission(values.admits),
     salesStartAt: startsAt,
     salesEndAt: endsAt,
     timeZone,
@@ -307,7 +350,8 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   priceCents: 'price',
   vatRateBp: 'vatRate',
   capacity: 'capacity',
-  dates: 'dates',
+  'admits.days': 'admits',
+  'admits.count': 'admits',
 }
 
 const invalidMessage = {
@@ -316,7 +360,10 @@ const invalidMessage = {
   price: blankOr(m.ticket_types_price_missing, m.ticket_types_price_invalid),
   vatRate: blankOr(m.ticket_types_vat_rate_missing, m.ticket_types_vat_rate_invalid),
   capacity: m.events_capacity_invalid,
-  dates: () => m.ticket_types_days_missing(),
+  admits: ({ kind }) =>
+    kind === 'days'
+      ? m.ticket_types_days_missing()
+      : m.ticket_types_session_count_invalid({ max: maxSessionsOfTicket }),
 } satisfies { [Field in FieldName]: (value: TicketTypeValues[Field]) => string }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
@@ -357,11 +404,12 @@ function TicketTypeForm({
   // The Event the times and dates were read in. A refetch mustn't change what they mean.
   const [opened] = useState(event)
   const { timeZone } = opened
-  const heldDates = ticketType?.days?.map((day) => sessionDate(opened, day)) ?? null
+  const held = ticketType?.admits ?? { kind: 'event' }
+  const heldDates = held.kind === 'days' ? held.days.map((day) => sessionDate(opened, day)) : []
   const eventDates = daysOfEvent(opened).map((day) => sessionDate(opened, day))
   // Shortening the Event can leave some outside it.
-  const pastDates = heldDates?.filter((date) => !eventDates.includes(date)) ?? []
-  const stranded = !!heldDates && pastDates.length === heldDates.length
+  const pastDates = heldDates.filter((date) => !eventDates.includes(date))
+  const { data: sessions } = useQuery(sessionsQuery(orgSlug, event.shortCode))
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
@@ -370,7 +418,11 @@ function TicketTypeForm({
     vatRate: ticketType ? percentageText(ticketType.vatRateBp) : '0',
     capacity: ticketType?.capacity == null ? '' : String(ticketType.capacity),
     look: ticketType?.look,
-    dates: heldDates,
+    admits: {
+      kind: held.kind,
+      dates: heldDates,
+      count: held.kind === 'sessions' ? String(held.count) : '1',
+    },
     ...timesOf(ticketType?.salesStartAt ?? null, ticketType?.salesEndAt ?? null, timeZone),
   }
   const form = useForm({
@@ -436,20 +488,19 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
-      {eventDates.length > 1 || stranded ? (
-        <form.Field name="dates">
-          {(field) => (
-            <AdmitsField
-              {...fieldProps(field)}
-              dates={eventDates}
-              pastDates={pastDates}
-              admitted={field.state.value}
-              fixed={ticketType?.hasRegistrations ? { dates: heldDates } : null}
-              onChange={field.handleChange}
-            />
-          )}
-        </form.Field>
-      ) : null}
+      <form.Field name="admits">
+        {(field) => (
+          <AdmitsField
+            {...fieldProps(field)}
+            dates={eventDates}
+            pastDates={pastDates}
+            value={field.state.value}
+            fixedDates={ticketType?.hasRegistrations ? heldDates : null}
+            noSessions={sessions?.every(({ entry }) => entry === 'open') ?? false}
+            onChange={field.handleChange}
+          />
+        )}
+      </form.Field>
       <form.Subscribe
         selector={({ values: { startDate, endDate } }) => ({ start: startDate, end: endDate })}
       >
@@ -516,14 +567,14 @@ function TicketTypeForm({
             </fieldset>
           )}
         </form.Field>
-        <form.Subscribe selector={({ values: { name, look, dates } }) => ({ name, look, dates })}>
-          {({ name, look, dates }) => (
+        <form.Subscribe selector={({ values: { name, look, admits } }) => ({ name, look, admits })}>
+          {({ name, look, admits }) => (
             <div aria-hidden="true" className="w-42 shrink-0 sm:w-46">
               <Ticket
                 look={look ?? nextLook}
                 orgName={org.name}
                 ticketType={name}
-                days={dates?.length ? dates.map((date) => dayOfDate(opened, date)) : null}
+                admits={previewed(admits, opened)}
                 startsAt={opened.startsAt}
                 endsAt={opened.endsAt}
                 timeZone={timeZone}
@@ -549,14 +600,32 @@ function TicketTypeForm({
   )
 }
 
-/** Picks the whole Event, `admitted` null, or some `dates`. With `fixed` ones, dates can only be added. */
+/** What the form's ticket shows, also while `admits` can't be saved. */
+function previewed(admits: AdmitsValue, event: Event): Admission {
+  const admission = toAdmission(admits)
+  switch (admission.kind) {
+    case 'event':
+      return admission
+    case 'days':
+      return admission.days.length
+        ? { kind: 'days', days: admission.days.map((date) => dayOfDate(event, date)) }
+        : { kind: 'event' }
+    case 'sessions': {
+      const { count } = admission
+      return { kind: 'sessions', count: count >= 1 && count <= maxSessionsOfTicket ? count : 1 }
+    }
+  }
+}
+
+/** Picks what a ticket admits to. With `fixedDates`, the ones it has, dates can only be added and nothing else changes. */
 function AdmitsField({
   name,
   error,
   dates,
   pastDates,
-  admitted,
-  fixed,
+  value,
+  fixedDates,
+  noSessions,
   onChange,
 }: {
   name: string
@@ -564,56 +633,56 @@ function AdmitsField({
   dates: string[]
   /** Those it is for that the Event no longer has. */
   pastDates: string[]
-  admitted: string[] | null
-  fixed: { dates: string[] | null } | null
-  onChange: (admitted: string[] | null) => void
+  value: AdmitsValue
+  fixedDates: string[] | null
+  /** Whether the Event has no Session that people choose. */
+  noSessions: boolean
+  onChange: (value: AdmitsValue) => void
 }) {
   const id = useId()
+  const fixed = fixedDates !== null
   // Shortened to one day, the Event leaves only that day to add.
   const oneDay = dates.length === 1
-  const choice = (kind: 'event' | 'days', label: string) => (
+  const warnsNoSessions = value.kind === 'sessions' && noSessions
+  const describedBy =
+    [fixed && `${id}-hint`, warnsNoSessions && `${id}-no-sessions`, error && `${id}-error`]
+      .filter(Boolean)
+      .join(' ') || undefined
+  const choice = (kind: AdmitsValue['kind'], label: string) => (
     <label className="flex min-h-9 items-center gap-2.5 text-sm">
       <input
         type="radio"
         name={name}
-        checked={(admitted === null) === (kind === 'event')}
-        disabled={fixed !== null}
-        onChange={() => onChange(kind === 'event' ? null : [])}
+        checked={value.kind === kind}
+        disabled={fixed}
+        onChange={() => onChange({ ...value, kind })}
       />
       {label}
     </label>
   )
   return (
-    <fieldset
-      className="min-w-0"
-      aria-describedby={
-        [fixed && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
-      }
-    >
+    <fieldset className="min-w-0" aria-describedby={describedBy}>
       <legend className="text-sm leading-tight font-semibold">
         {m.ticket_types_field_admits()}
       </legend>
-      {oneDay ? null : (
-        <>
-          {choice('event', m.ticket_types_admits_event())}
-          {choice('days', m.ticket_types_admits_days())}
-        </>
-      )}
-      {admitted ? (
+      {choice('event', m.ticket_types_admits_event())}
+      {oneDay && value.kind !== 'days' ? null : choice('days', m.ticket_types_admits_days())}
+      {value.kind === 'days' ? (
         <div className="flex max-h-48 flex-wrap gap-x-5 overflow-y-auto pl-7">
           {[...dates, ...pastDates].map((date) => (
             <label key={date} className="flex min-h-9 items-center gap-2.5 text-sm">
               <input
                 type="checkbox"
-                checked={admitted.includes(date)}
-                disabled={fixed?.dates?.includes(date) || (oneDay && pastDates.includes(date))}
+                checked={value.dates.includes(date)}
+                disabled={fixedDates?.includes(date) || (oneDay && pastDates.includes(date))}
                 aria-invalid={error ? true : undefined}
                 onChange={({ target }) =>
-                  onChange(
-                    target.checked
-                      ? [...admitted, date].sort()
-                      : admitted.filter((each) => each !== date),
-                  )
+                  onChange({
+                    ...value,
+                    dates: target.checked
+                      ? [...value.dates, date].sort()
+                      : value.dates.filter((each) => each !== date),
+                  })
                 }
               />
               {pastDates.includes(date)
@@ -623,14 +692,46 @@ function AdmitsField({
           ))}
         </div>
       ) : null}
+      {choice('sessions', m.ticket_types_admits_sessions())}
+      {value.kind === 'sessions' ? (
+        <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 pl-7 text-sm">
+          <label htmlFor={`${id}-count`}>{m.ticket_types_field_session_count()}</label>
+          <span className="w-20">
+            <Input
+              id={`${id}-count`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={maxSessionsOfTicket}
+              step={1}
+              value={value.count}
+              disabled={fixed}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={describedBy}
+              onChange={({ target }) => onChange({ ...value, count: target.value })}
+            />
+          </span>
+        </div>
+      ) : null}
+      {warnsNoSessions ? (
+        <p id={`${id}-no-sessions`} className="text-sm text-warning">
+          {m.ticket_types_no_sessions_hint()}
+        </p>
+      ) : null}
       {fixed ? (
         <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          {fixed.dates ? m.ticket_types_days_fixed_hint() : m.ticket_types_admits_fixed_hint()}
+          {fixedHints[value.kind]()}
         </p>
       ) : null}
       {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
     </fieldset>
   )
+}
+
+const fixedHints = {
+  event: m.ticket_types_admits_fixed_hint,
+  days: m.ticket_types_days_fixed_hint,
+  sessions: m.ticket_types_session_count_fixed_hint,
 }
 
 /** A Ticket Type's menu, which deletes it once the organizer confirms; the server refuses one with Registrations or the last. */

@@ -9,6 +9,7 @@ import {
   cancelOwnTicket,
   moveEvent,
   moveToDay,
+  onDays,
   orderForOthers,
   orgWithDayTicket,
   orgWithPaidTicketType,
@@ -20,6 +21,7 @@ import {
   sessionsOnTickets,
   showAgenda,
   summit,
+  wholeEvent,
 } from '#/testing/event'
 import { checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
@@ -57,7 +59,9 @@ async function save(
 
 async function registerNew(org: PublishedOrg, ticketTypeId?: string, dates?: string[]) {
   const person = await signedInPerson('Ada')
-  await register(person, org.code, ticketTypeId, { dates: dates ?? null })
+  await register(person, org.code, ticketTypeId, {
+    admits: dates ? onDays(...dates) : wholeEvent,
+  })
   return person
 }
 
@@ -202,7 +206,7 @@ describe('the places a new ticket gets', () => {
     await showAgenda(org)
     const ada = await signedInPerson('Ada')
 
-    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 2 }]
     await placeOrder(ada, { code: org.code, tickets })
 
     expect(await sessionsOnTickets(ada, org)).toEqual([['Workshop'], []])

@@ -3,7 +3,7 @@ import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
 import { Ticket } from './ticket'
-import { dayList } from './ticket-date'
+import { ownDates } from './ticket-date'
 import { formatInZone, hasPassed } from './wall-clock'
 
 type Items = PersonalEvent[]
@@ -29,20 +29,23 @@ function stampOf({ status }: PersonalEvent) {
   return status === 'cancelled' || status === 'ticket_cancelled' ? m.my_tickets_cancelled() : null
 }
 
-/** When the ticket is for, in words: its days, or the start of the whole Event. */
+/** When the ticket is for, in words: its own dates, or the start of the Event. */
 export const ticketWhen = (item: PersonalEvent) =>
-  dayList(item.days, item) ?? formatInZone(item.startsAt, item.timeZone)
+  ownDates(item, item) ?? formatInZone(item.startsAt, item.timeZone)
 
 export const ticketLabel = (item: PersonalEvent) => `${item.title}, ${ticketWhen(item)}`
 
 /** The Event's ticket to show in front, stamped when it can't be used. */
 export function PersonalTicket({ item }: { item: PersonalEvent }) {
+  // Its places went with it, and its open ones aren't there to choose.
+  const lost = item.status === 'cancelled' || item.status === 'ticket_cancelled'
   return (
     <Ticket
       look={item.look}
       orgName={item.orgName}
       ticketType={item.ticketType}
-      days={item.days}
+      admits={item.admits}
+      sessions={item.agendaShown && !lost ? item.sessions : null}
       startsAt={item.startsAt}
       endsAt={item.endsAt}
       timeZone={item.timeZone}

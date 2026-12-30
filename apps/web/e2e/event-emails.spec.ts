@@ -64,7 +64,7 @@ async function order(buyer: ApiPerson, slug: string, quantities: number[], repea
   }>('event/getPublished', { code })
   const tickets = quantities.map((quantity, index) => ({
     ticketTypeId: event.ticketTypes[index]?.id,
-    dates: null,
+    admits: { kind: 'event' },
     quantity,
   }))
   await buyer.rpc('event/register', {

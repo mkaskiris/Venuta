@@ -18,7 +18,7 @@ import {
 } from '#/modules/event/promo-code-box'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketAttendees } from '#/modules/event/ticket-attendees'
-import { dayList } from '#/modules/event/ticket-date'
+import { admissionText } from '#/modules/event/ticket-date'
 import {
   type EventStack,
   hasHistory,
@@ -48,6 +48,7 @@ export function BuyTickets({
 }) {
   const { event, viewer } = page
   const { step, isLast, count } = order
+  const missing = step === 'sessions' ? order.sessions.missing : 0
   const heading = useRef<HTMLHeadingElement>(null)
   const promoCode = usePromoCode(event, {
     onChange: order.changePrices,
@@ -96,6 +97,7 @@ export function BuyTickets({
     }
     if (notOnSale) return notOnSale
     if (!count) return m.registration_choose()
+    if (missing) return m.sessions_pick_more({ count: missing })
     const following = step === 'sessions' ? order.sessions.following : undefined
     if (following) return m.registration_sessions_next({ ticket: following.number })
     if (!isLast) return m.registration_continue({ total })
@@ -207,7 +209,12 @@ export function BuyTickets({
               <BuyingOptions order={order} event={event} />
               <div className="grid gap-3 px-6 py-4 max-lg:sticky max-lg:bottom-0 max-lg:z-1 max-lg:border-t max-lg:bg-popover max-lg:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <OrderError order={order} />
-                <Button size="lg" type="submit" disabled={preview || !count} pending={pending}>
+                <Button
+                  size="lg"
+                  type="submit"
+                  disabled={preview || !count || missing > 0}
+                  pending={pending}
+                >
                   {mainLabel()}
                 </Button>
               </div>
@@ -438,9 +445,11 @@ function TicketTypeRow({
   onChoose: () => void
   children: ReactNode
 }) {
-  const { name, description, look, sales, days } = ticketType
-  const dates = dayList(days, { startsAt, endsAt, timeZone })
+  const { name, description, look, sales, admits } = ticketType
+  const admission = admissionText(admits, { startsAt, endsAt, timeZone })
   const notOnSale = salesText(sales, timeZone)
+  // The others are too long to stand beside the price.
+  const isShort = sales.state === 'sold_out' || sales.state === 'ended'
   return (
     <li
       className={`relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-6 py-3.5 text-sm has-[[type=radio]:focus-visible]:outline-2 has-[[type=radio]:focus-visible]:-outline-offset-2 has-[[type=radio]:focus-visible]:outline-ring ${inOrder ? 'bg-primary/12' : ''}`}
@@ -461,11 +470,11 @@ function TicketTypeRow({
           />
           {name}
         </label>
-        {dates ? <p>{dates}</p> : null}
+        {admission ? <p>{admission}</p> : null}
         {description ? (
           <p className="whitespace-pre-line text-muted-foreground">{description}</p>
         ) : null}
-        {sales.state === 'scheduled' ? <p className="font-semibold">{notOnSale}</p> : null}
+        {notOnSale && !isShort ? <p className="font-semibold">{notOnSale}</p> : null}
       </div>
       <p
         className={`text-right text-lg last:col-span-2 font-bold tracking-[-0.02em] ${notOnSale ? 'text-muted-foreground' : ''}`}
@@ -474,7 +483,7 @@ function TicketTypeRow({
       </p>
       {/* Above the label, which covers the row. */}
       {children ? <div className="relative">{children}</div> : null}
-      {notOnSale && sales.state !== 'scheduled' ? (
+      {notOnSale && isShort ? (
         <p className="font-semibold text-muted-foreground">{notOnSale}</p>
       ) : null}
     </li>

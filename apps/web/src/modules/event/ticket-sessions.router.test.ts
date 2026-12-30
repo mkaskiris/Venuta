@@ -13,6 +13,7 @@ import {
   markCheckedIn,
   moveEvent,
   moveToDay,
+  onDays,
   orderForOthers,
   orgWithDayTicket,
   orgWithPaidTicketType,
@@ -127,7 +128,7 @@ describe('the Sessions a holder can choose', () => {
     await register(first, org.code)
     await change(first, org, (await ownTicket(first, org)).id, [full])
     const ada = await signedInPerson('Ada')
-    await register(ada, org.code, org.dayTicket.id, { dates })
+    await register(ada, org.code, org.dayTicket.id, { admits: onDays(...dates) })
     const ticket = await ownTicket(ada, org)
 
     const { choices, changeable, version } = await choicesOf(ada, org, ticket.id)
@@ -288,7 +289,7 @@ describe('event.changeSessions', () => {
     const other = await orgWithPublishedEvent()
     const theirs = await addSession(other, 'Theirs')
     const ada = await signedInPerson('Ada')
-    await register(ada, org.code, org.dayTicket.id, { dates })
+    await register(ada, org.code, org.dayTicket.id, { admits: onDays(...dates) })
     const { id } = await ownTicket(ada, org)
 
     for (const session of [saturday, theirs, { id: 'gone' }]) {

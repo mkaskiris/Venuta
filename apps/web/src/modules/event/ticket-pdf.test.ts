@@ -16,7 +16,7 @@ const productNight: Ticket = {
   ticket: {
     ticketType: 'General',
     look: 'aurora',
-    days: null,
+    admits: { kind: 'event' },
     number: 4,
     orderNumber: 1,
     token: 'token',

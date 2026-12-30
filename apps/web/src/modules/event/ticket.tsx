@@ -1,8 +1,9 @@
-import type { TicketLook } from '@venuta/core/rules'
+import { type Admission, sessionDate, type TicketLook } from '@venuta/core/rules'
 import type { ReactNode } from 'react'
 import { barcodeDashes, barcodePath } from '#/modules/event/ticket-barcode'
 import { ticketCode } from '#/modules/event/ticket-code'
 import { ticketDate } from '#/modules/event/ticket-date'
+import { formatClockTime, formatDay } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
@@ -56,17 +57,72 @@ const dateSizes = {
   months: { alone: 'text-[min(23cqw,47cqh)]', banner: 'gap-[2.5cqw] text-[12.5cqw]' },
 }
 
+export type TicketSession = { id: string; title: string; day: number; startsAt: string }
+
+const mostSlots = 5
+
+/** A place for each of the ticket's `count` Sessions, filled by those picked; past `mostSlots`, how many more. */
+function SessionSlots({
+  count,
+  sessions,
+  event,
+}: {
+  count: number
+  sessions: TicketSession[]
+  event: Parameters<typeof ticketDate>[1] | null
+}) {
+  const shown = count > mostSlots ? mostSlots - 1 : count
+  const many = count > 2
+  return (
+    <div
+      className={`flex min-h-0 flex-1 flex-col justify-center py-[3cqw] leading-tight ${many ? 'gap-[2.2cqw]' : 'gap-[4cqw]'}`}
+    >
+      {Array.from({ length: shown }, (_, index) => {
+        const session = sessions[index]
+        return (
+          <p
+            // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its place on the ticket.
+            key={index}
+            data-slot="ticket-session"
+            data-filled={session ? true : undefined}
+            className={`flex flex-col justify-center rounded-[3cqw] border-[1.5px] border-dashed border-current/50 transition-colors data-filled:border-solid data-filled:border-current data-filled:bg-white/35 motion-reduce:transition-none ${many ? 'px-[3.5cqw] py-[1.8cqw]' : 'min-h-[22cqw] px-[4cqw] py-[3.2cqw]'}`}
+          >
+            {/* No room for both lines on a small ticket. */}
+            <span
+              className={`truncate text-[max(9px,3.8cqw)] font-semibold ${many ? '@max-[10rem]:hidden' : ''}`}
+            >
+              {session && event
+                ? `${formatDay(sessionDate(event, session.day), 'short')} ${formatClockTime(session.startsAt)}`
+                : m.ticket_session_empty({ number: index + 1 })}
+            </span>{' '}
+            <span className="truncate text-[max(10px,5cqw)] font-bold">
+              {session?.title ?? m.ticket_session_choose()}
+            </span>
+          </p>
+        )
+      })}
+      {count > shown ? (
+        <p className="text-center text-[max(10px,4.4cqw)] font-bold">
+          {m.ticket_sessions_more({ count: count - shown })}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 /**
  * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
- * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date. A
- * start that isn't known yet leaves its places marked. The date is its own: that of its `days`, or
- * of the whole Event. It fills its container's width and scales with it.
+ * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date, and
+ * on a ticket for a number of Sessions their slots do, unless `sessions` is null. A start that isn't
+ * known yet leaves its places marked. The date is its own: that of its days, or of the whole Event.
+ * It fills its container's width and scales with it.
  */
 export function Ticket({
   look,
   orgName,
   ticketType,
-  days = null,
+  admits = { kind: 'event' },
+  sessions = [],
   startsAt,
   endsAt,
   timeKnown = true,
@@ -79,7 +135,9 @@ export function Ticket({
   look: TicketLook
   orgName: string
   ticketType: string
-  days?: number[] | null
+  admits?: Admission | undefined
+  /** Those picked, in agenda order. Null when they can't be shown. */
+  sessions?: TicketSession[] | null
   /** Null while an Event's form holds no date. */
   startsAt: Date | null
   endsAt: Date | null
@@ -92,19 +150,23 @@ export function Ticket({
   attendeeName?: string
   quantity?: number
 }) {
-  const date = startsAt && ticketDate(days, { startsAt, endsAt: endsAt ?? startsAt, timeZone })
+  const event = startsAt && { startsAt, endsAt: endsAt ?? startsAt, timeZone }
+  const date = event && ticketDate(admits, event)
+  const slots = admits.kind === 'sessions' && sessions ? { count: admits.count, sessions } : null
   const dateSize = dateSizes[date?.span ?? 'day']
   return (
     <div data-slot="ticket" data-look={look} className="@container relative">
       <TicketShape className="ticket-face" faded={stamp !== null} stub={<Barcode />}>
         {/* Each name gets what the other leaves, and half when both are long. */}
         <p
-          className={`${line} grid grid-cols-[auto_auto] ${bannerUrl ? 'pb-[3.2cqw]' : 'border-b pb-[3.6cqw]'}`}
+          className={`${line} grid grid-cols-[auto_auto] ${bannerUrl && !slots ? 'pb-[3.2cqw]' : 'border-b pb-[3.6cqw]'}`}
         >
           <span className="truncate">{orgName}</span>
           <span className="truncate">{ticketType}</span>
         </p>
-        {bannerUrl ? (
+        {slots ? (
+          <SessionSlots {...slots} event={event} />
+        ) : bannerUrl ? (
           // Shrinks on a small ticket, whose text can't.
           <img
             src={bannerUrl}
@@ -113,25 +175,30 @@ export function Ticket({
             className="aspect-square h-[86.4cqw] min-h-0 shrink self-center rounded-[2.4cqw] object-cover"
           />
         ) : null}
-        <p
-          className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto]' : 'min-h-0 flex-1 [container-type:size]'}`}
-        >
-          <span
-            className={`flex items-center ${bannerUrl ? dateSize.banner : `flex-col ${dateSize.alone}`}`}
+        {slots ? null : (
+          <p
+            className={`flex items-center justify-center font-ticket leading-[1.06] whitespace-nowrap uppercase ${bannerUrl ? 'flex-[1_0_auto]' : 'min-h-0 flex-1 [container-type:size]'}`}
           >
-            {date ? (
-              <>
-                <span>{date.lines[0]}</span>
-                <span>{date.lines[1]}</span>
-              </>
-            ) : (
-              <span className="opacity-25">?</span>
-            )}
-          </span>
-        </p>
+            <span
+              className={`flex items-center ${bannerUrl ? dateSize.banner : `flex-col ${dateSize.alone}`}`}
+            >
+              {date ? (
+                <>
+                  <span>{date.lines[0]}</span>
+                  <span>{date.lines[1]}</span>
+                </>
+              ) : (
+                <span className="opacity-25">?</span>
+              )}
+            </span>
+          </p>
+        )}
         <p className={`${line} flex flex-wrap border-t pt-[3.6cqw] whitespace-nowrap`}>
           <span className="max-w-full truncate">
-            {attendeeName || (date ? `${date.weekday} · ${date.year}` : m.ticket_date_unknown())}
+            {attendeeName ||
+              (date
+                ? `${slots ? date.lines.join(' ') : date.weekday} · ${date.year}`
+                : m.ticket_date_unknown())}
           </span>
           {date && !date.fromStart ? null : (
             <span>

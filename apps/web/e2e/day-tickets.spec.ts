@@ -91,8 +91,15 @@ test('at an Event shortened to one day, a ticket shows that day, and one left wi
 }) => {
   const owner = await signInPage(page, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
-  await addTicketType(owner, org, slug, { name: 'Saturday', ...free, dates: [saturday] })
+  const slug = await createEvent(owner, org, {
+    ...weekend,
+    admits: { kind: 'days', days: [friday, saturday] },
+  })
+  await addTicketType(owner, org, slug, {
+    name: 'Saturday',
+    ...free,
+    admits: { kind: 'days', days: [saturday] },
+  })
   await publishEvent(owner, org, slug)
   await editEvent(owner, org, slug, { ...weekend, endsAt: '2100-03-12T17:00' })
   const shot = screenshots(page)
@@ -136,7 +143,7 @@ for (const admission of ['day ticket', 'whole Event']) {
     const org = await createOrg(owner, { name: 'Acme' })
     const slug = await createEvent(owner, org, {
       ...weekend,
-      dates: admission === 'day ticket' ? [friday, saturday] : null,
+      ...(admission === 'day ticket' ? { admits: { kind: 'days', days: [friday, saturday] } } : {}),
     })
     await addPresetQuestion(owner, org, slug, 'company')
     await publishEvent(owner, org, slug)
@@ -171,7 +178,10 @@ test('an Order sent again with the names it lacked is refused when its ticket lo
 }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, saturday] })
+  const slug = await createEvent(owner, org, {
+    ...weekend,
+    admits: { kind: 'days', days: [friday, saturday] },
+  })
   await publishEvent(owner, org, slug)
   await signInPage(page, 'Ada')
   const shot = screenshots(page)
@@ -214,7 +224,10 @@ test('the days aren’t asked at an Event of one day', async ({ page }) => {
 test('staff see which days a ticket is for but can’t change them', async ({ page, request }) => {
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
-  const slug = await createEvent(owner, org, { ...weekend, dates: [friday, sunday] })
+  const slug = await createEvent(owner, org, {
+    ...weekend,
+    admits: { kind: 'days', days: [friday, sunday] },
+  })
   await addMember(owner, org, await signInPage(page, 'Stan Staff'), 'staff')
   const shot = screenshots(page)
   const row = page.getByRole('listitem').filter({ hasText: 'General admission' })
@@ -233,8 +246,16 @@ test('a person buys a Saturday ticket and sees its date in My tickets', async ({
   const owner = await signedInPerson(request, 'Olive Owner')
   const org = await createOrg(owner, { name: 'Acme' })
   const slug = await createEvent(owner, org, weekend)
-  await addTicketType(owner, org, slug, { name: 'Saturday', ...free, dates: [saturday] })
-  await addTicketType(owner, org, slug, { name: 'Weekend', ...free, dates: [saturday, sunday] })
+  await addTicketType(owner, org, slug, {
+    name: 'Saturday',
+    ...free,
+    admits: { kind: 'days', days: [saturday] },
+  })
+  await addTicketType(owner, org, slug, {
+    name: 'Weekend',
+    ...free,
+    admits: { kind: 'days', days: [saturday, sunday] },
+  })
   await publishEvent(owner, org, slug)
   await signInPage(page, 'Ada')
   const shot = screenshots(page)
@@ -275,7 +296,7 @@ test('a ticket whose day is over is no longer sold, while the others are', async
   const slug = await publishedEvent(request, {
     ...weekend,
     title: 'Tech Summit',
-    dates: [friday],
+    admits: { kind: 'days', days: [friday] },
   })
   await moveToDay(slug, 3)
   const shot = screenshots(page)
@@ -290,7 +311,7 @@ test('a ticket whose day is over is no longer sold, while the others are', async
 async function atDoorOnDay(page: Page, request: Parameters<typeof ticketsAtDoor>[1], day: number) {
   const door = await ticketsAtDoor(page, request, {
     endsAt: '2099-05-22T17:00',
-    dates: ['2099-05-20', '2099-05-22'],
+    admits: { kind: 'days', days: ['2099-05-20', '2099-05-22'] },
   })
   await moveToDay(door.slug, day)
   await page.setViewportSize(phone)

@@ -197,6 +197,9 @@
   "events_live_ticket_no_venue": "Venue to come",
   "ticket_date_unknown": "Date",
   "ticket_time_unknown": "Time",
+  "ticket_session_empty": "Session {number}",
+  "ticket_session_choose": "You choose",
+  "ticket_sessions_more": "+{count} more",
   "events_new_cancel": "Cancel",
   "events_field_title_placeholder": "Design Assembly",
   "events_field_category_placeholder": "Conference, meetup, dinner…",
@@ -343,7 +346,10 @@
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "{count} ticket", "countPlural=other": "{count} tickets" }
+      "match": {
+        "countPlural=one": "{count} ticket",
+        "countPlural=other": "{count} tickets"
+      }
     }
   ],
   "registration_time_changed": "This Event changed. Check the new dates and times before you try again.",
@@ -426,6 +432,9 @@
   "registration_on_sale_stamp": "On sale {day}",
   "registration_not_on_sale_yet": "Not on sale yet",
   "registration_sales_ended": "Sales ended",
+  "registration_agenda_to_come": "On sale once the agenda is shown",
+  "registration_agenda_to_come_stamp": "No agenda yet",
+  "registration_too_few_sessions": "Too few Sessions left",
   "registration_sales_not_started": "{ticketType} goes on sale on {day} at {time}.",
   "registration_sales_not_started_error": "This ticket isn't on sale yet.",
   "registration_sales_ended_for": "Sales of {ticketType} have ended.",
@@ -523,11 +532,14 @@
   "my_tickets_directions": "Directions",
   "my_tickets_add_to_calendar": "Add to calendar",
   "my_tickets_add_tickets": "Add tickets",
-  "my_tickets_sessions": [
+  "sessions_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "{count} Session", "countPlural=other": "{count} Sessions" }
+      "match": {
+        "countPlural=one": "{count} Session",
+        "countPlural=other": "{count} Sessions"
+      }
     }
   ],
   "my_tickets_loading": "Loading your tickets…",
@@ -623,9 +635,11 @@
   "scan_undone": "Check-in undone",
   "scan_next": "Scan next",
   "attendees_not_for_today": "Not for today. This ticket is for {dates}.",
+  "attendees_not_for_today_no_sessions": "Not for today. This ticket has no Sessions.",
   "attendees_not_for_today_error": "This ticket isn't for today.",
   "scan_door": "Check in at",
   "scan_entrance": "Entrance",
+  "scan_sessions_today": "Today's Sessions",
   "scan_no_place_error": "No place in this session",
   "scan_not_for_session_error": "This ticket isn't for this session",
   "scan_session_without_check_in_error": "People don't check in at this Session any more. Pick another.",
@@ -700,14 +714,30 @@
   "ticket_types_sales_from": "Sales from {start}",
   "ticket_types_sales_until": "Sales until {end}",
   "ticket_types_sales_from_until": "Sales from {start} until {end}",
+  "ticket_types_agenda_hidden": "Can't be bought while the agenda is hidden",
+  "ticket_types_too_few_sessions": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Can't be bought: no Session is left to pick",
+        "countPlural=other": "Can't be bought: fewer than {count} Sessions are left to pick"
+      }
+    }
+  ],
   "ticket_types_field_admits": "What it admits to",
   "ticket_types_admits_event": "The whole Event",
   "ticket_types_admits_days": "Some days",
+  "ticket_types_admits_sessions": "A number of Sessions",
+  "ticket_types_field_session_count": "How many Sessions the buyer picks",
+  "ticket_types_session_count_invalid": "Enter a whole number from 1 to {max}",
+  "ticket_types_no_sessions_hint": "This Event has no Session that people choose yet. Add one to the agenda, or nobody can buy this ticket.",
   "ticket_types_day_removed": "{date} (no longer in the Event)",
   "ticket_types_days_missing": "Pick at least one day",
   "ticket_types_admits_fixed_hint": "This ticket type has registrations, so it stays for the whole Event.",
   "ticket_types_days_fixed_hint": "This ticket type has registrations, so you can add days but not take them away.",
-  "ticket_types_admission_fixed": "This ticket type has registrations. You can add days, but not take any away or switch between days and the whole Event.",
+  "ticket_types_session_count_fixed_hint": "This ticket type has registrations, so its number of Sessions can't change.",
+  "ticket_types_admission_fixed": "This ticket type has registrations. You can add days, but not change what it admits to in any other way.",
   "ticket_types_field_look": "Ticket look",
   "ticket_types_look_aurora": "Aurora",
   "ticket_types_look_gold": "Gold",
@@ -937,28 +967,40 @@
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "Speaker", "countPlural=other": "Speakers" }
+      "match": {
+        "countPlural=one": "Speaker",
+        "countPlural=other": "Speakers"
+      }
     }
   ],
   "performers_kind_instructor": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "Instructor", "countPlural=other": "Instructors" }
+      "match": {
+        "countPlural=one": "Instructor",
+        "countPlural=other": "Instructors"
+      }
     }
   ],
   "performers_kind_host": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "Host", "countPlural=other": "Hosts" }
+      "match": {
+        "countPlural=one": "Host",
+        "countPlural=other": "Hosts"
+      }
     }
   ],
   "performers_kind_artist": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "Artist", "countPlural=other": "Artists" }
+      "match": {
+        "countPlural=one": "Artist",
+        "countPlural=other": "Artists"
+      }
     }
   ],
   "performers_public_other_events": "Other events by {org}",
@@ -1050,10 +1092,31 @@
   "agenda_limit_below_chosen_error": "The limit can't be lower than the number who chose this Session.",
   "agenda_conflict": "This Session changed since you opened it. Reload to see the latest version.",
   "agenda_performer_not_on_event": "Someone you picked is no longer on the Event. Unpick them and save again.",
-  "registration_agenda_hidden": "The organizer has just hidden the agenda, so you can't choose Sessions now. You can still buy, and choose once it's shown again.",
+  "registration_agenda_hidden": "The organizer has just hidden the agenda, so you can't choose Sessions now. You can still buy a ticket for the whole Event or some days, and choose once it's shown again.",
   "registration_session_started": "{session} has started. Leave it out to continue.",
+  "registration_session_moved": "{session} has moved to another time. Check the new time and continue.",
+  "registration_session_count": [
+    {
+      "declarations": ["input count", "input ticket", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Pick {count} Session for ticket {ticket}.",
+        "countPlural=other": "Pick {count} different Sessions for ticket {ticket}."
+      }
+    }
+  ],
   "registration_session_not_offered": "A Session you picked for ticket {ticket} can't be chosen any more. Check your choices and continue.",
   "registration_sessions_hint": "We picked the ones that don't clash. Where Sessions run at the same time, choose one, now or later.",
+  "registration_sessions_pick": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Pick one. You can swap it later, while there are places.",
+        "countPlural=other": "Pick any {count}. You can swap them later, while there are places."
+      }
+    }
+  ],
   "registration_sessions_same": "Same as ticket {ticket}",
   "registration_sessions_next": "Next: ticket {ticket}",
   "sessions_choose_one": "Choose one: same time as {titles}",
@@ -1081,6 +1144,29 @@
   "sessions_same_time": "Same time as {titles}",
   "sessions_nothing": "There are no Sessions to choose for this ticket.",
   "sessions_save": "Save Sessions",
+  "sessions_pick_more": "Pick {count} more",
+  "sessions_can_have_more": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "This ticket can have {count} more Session.",
+        "countPlural=other": "This ticket can have {count} more Sessions."
+      }
+    }
+  ],
+  "sessions_moved_error": "A Session you picked has moved to another time. Check the new time and continue.",
+  "sessions_count_wrong": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Pick {count} Session for this ticket.",
+        "countPlural=other": "Pick {count} different Sessions for this ticket."
+      }
+    }
+  ],
+  "sessions_count_wrong_error": "This ticket needs its full number of Sessions. Pick them and try again.",
   "sessions_full_named": "{session} is full now. Choose another, or leave it out.",
   "sessions_full_error": "A Session you picked is full now. Choose another, or leave it out.",
   "sessions_started_named": "{session} has started, so it can't be changed any more.",

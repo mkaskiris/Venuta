@@ -13,6 +13,7 @@ import {
   cancelTicket,
   markCheckedIn,
   moveEvent,
+  onDays,
   orderNamedTickets,
   orgWithDayTicket,
   orgWithPaidTicketType,
@@ -25,6 +26,7 @@ import {
   showAgenda,
   summit,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { event } from './event.router'
 
@@ -258,7 +260,7 @@ describe('a Check-in at a Session', () => {
   ])('refuses a day ticket for another day, with a limit of %s', async (places) => {
     const org = await orgWithDayTicket(['2099-05-21'])
     const ada = await signedInPerson('Ada')
-    await register(ada, org.code, org.dayTicket.id, { dates: ['2099-05-21'] })
+    await register(ada, org.code, org.dayTicket.id, { admits: onDays('2099-05-21') })
     const friday = await addSession(org, 'Friday', { day: 1, places })
     const saturday = await addSession(org, 'Saturday', { day: 2 })
     const before = await stored(org)
@@ -506,7 +508,7 @@ describe('the list of who chose a Session', () => {
     const bea = await signedInPerson('Bea')
     await placeOrder(bea, {
       code: org.code,
-      tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 2 }],
+      tickets: [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 2 }],
     })
     await buy(await signedInPerson('Pia'), org)
     const gone = await signedInPerson('Gone')

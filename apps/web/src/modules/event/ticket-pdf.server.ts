@@ -35,7 +35,7 @@ export async function ticketPdf({
   buyer,
 }: {
   event: Pick<RegisteredEvent, 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'>
-  ticket: Pick<OrderTicket, 'ticketType' | 'look' | 'days' | 'number' | 'orderNumber'> & {
+  ticket: Pick<OrderTicket, 'ticketType' | 'look' | 'admits' | 'number' | 'orderNumber'> & {
     token: string
   }
   total: number
@@ -60,7 +60,7 @@ export async function ticketPdf({
   drawCard(doc, ticket.look)
   drawQrCode(doc, ticket.token)
   drawHeader(doc, capitals(event.org.name), capitals(ticket.ticketType))
-  const { day, start } = ticketDay(ticket.days, event)
+  const { day, start } = ticketDay(ticket.admits, event)
   doc.font(extraBold).fontSize(17).text(capitals(day), left, 252, { lineBreak: false })
   drawRight(doc.fontSize(9), capitals(start), 258.5)
   const number = m.ticket_pdf_number({ order, ticket: ticket.number, total })

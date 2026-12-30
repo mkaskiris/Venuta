@@ -179,7 +179,14 @@ export function cacheSessions(
   )
   restartFetch(queryClient, sessionsQuery(orgSlug, code).queryKey)
   invalidatePublicPages(queryClient, orgSlug, code)
+  invalidateSales(queryClient, orgSlug, code)
   void queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) })
+  void queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() })
+}
+
+/** Marks the organizer's Ticket Types stale: whether one can be bought depends on the Event's times and agenda. */
+function invalidateSales(queryClient: QueryClient, orgSlug: string, code: string) {
+  void queryClient.invalidateQueries({ queryKey: ticketTypesQuery(orgSlug, code).queryKey })
 }
 
 /**
@@ -349,6 +356,7 @@ export function cacheEvent(queryClient: QueryClient, orgSlug: string, event: Eve
   void queryClient.invalidateQueries({ queryKey: orgEventsQuery(orgSlug).queryKey })
   void queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey })
   invalidatePublicPages(queryClient, orgSlug, event.shortCode)
+  invalidateSales(queryClient, orgSlug, event.shortCode)
   void queryClient.invalidateQueries({
     queryKey: orpc.event.getTickets.key({ input: { code: event.shortCode } }),
   })

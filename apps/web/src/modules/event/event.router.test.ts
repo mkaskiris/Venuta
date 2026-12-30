@@ -33,6 +33,7 @@ import {
   running as runningTimes,
   ticketTypesOf,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { connectStripe, join } from '#/testing/organization'
 import { event } from './event.router'
@@ -879,7 +880,7 @@ describe('event.getPublished', () => {
             priceCents: 0,
             fullPriceCents: 0,
             look: 'aurora',
-            days: null,
+            admits: wholeEvent,
             sales: { state: 'on_sale' },
             maxQuantity: 10,
             sessions: [],

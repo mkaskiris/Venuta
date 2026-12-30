@@ -1,4 +1,4 @@
-import { eventInput, type TicketLook } from '@venuta/core/rules'
+import { type Admission, eventInput, type TicketLook } from '@venuta/core/rules'
 import type { ReactNode } from 'react'
 import { heldDate, readTime } from '#/lib/typed-date'
 import type { EventFormValues, useEventForm } from '#/modules/event/event-form'
@@ -31,7 +31,7 @@ export function BesideLiveTicket({
   draft: ReturnType<typeof useEventForm>
   orgName: string
   /** Undefined while it isn't loaded, which leaves the ticket out. */
-  ticketType: { name: string; look: TicketLook; days?: number[] | null } | undefined
+  ticketType: { name: string; look: TicketLook; admits?: Admission } | undefined
   bannerUrl?: string | null
   children: ReactNode
 }) {
@@ -52,7 +52,7 @@ export function BesideLiveTicket({
               <>
                 <Ticket
                   {...enteredTimes(values)}
-                  days={ticketType.days ?? null}
+                  admits={ticketType.admits}
                   look={ticketType.look}
                   orgName={orgName}
                   ticketType={ticketType.name}

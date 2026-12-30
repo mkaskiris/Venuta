@@ -1,6 +1,6 @@
 import { call, type InferRouterInputs } from '@orpc/server'
 import type { OrderTickets, QuestionInput, QuestionPreset } from '@venuta/core'
-import type { SessionInput, TicketAnswer } from '@venuta/core/rules'
+import type { Admission, SeenSession, SessionInput, TicketAnswer } from '@venuta/core/rules'
 import { InMemoryImageStore, type InMemoryPayments } from '@venuta/core/testing'
 import { schema } from '@venuta/db'
 import { asc, eq } from 'drizzle-orm'
@@ -86,9 +86,15 @@ export async function orgWithPublishedEvent(
   }
 }
 
+/** What a ticket for the whole Event admits to. */
+export const wholeEvent = { kind: 'event' } as const
+
+/** What a ticket for some `days`, as dates, admits to. */
+export const onDays = (...days: string[]) => ({ kind: 'days', days }) as const
+
 /** What the Ticket Type form sends for one for the whole Event without a start or an end of sales. */
 export const alwaysOnSale = {
-  dates: null,
+  admits: wholeEvent,
   salesStartAt: null,
   salesEndAt: null,
   timeZone: summit.timeZone,
@@ -106,7 +112,7 @@ export function setSales(
 export function addFreeTicketType(
   org: PublishedOrg,
   capacity: number | null = null,
-  change: { name?: string; dates?: string[] } = {},
+  change: { name?: string; admits?: Admission<string> } = {},
 ) {
   return call(
     event.addTicketType,
@@ -218,8 +224,8 @@ type RepeatInput = { repeat?: boolean; forMe?: boolean }
 
 /**
  * Registers the context's Person for the Event with short code `code`, on
- * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions. `dates` are those
- * they saw it admit on.
+ * `ticketTypeId` or else its first Ticket Type, with `answers` to its questions. `admits` is what
+ * they saw it admit to, and `sessions` the ones they chose.
  */
 export async function register(
   context: ORPCContext,
@@ -230,16 +236,22 @@ export async function register(
     needsInvoice = false,
     promoCode,
     answers = [],
-    dates = null,
-  }: BuyingInput & { answers?: TicketAnswer[]; dates?: string[] | null } = {},
+    admits = wholeEvent,
+    sessions,
+  }: BuyingInput & {
+    answers?: TicketAnswer[]
+    admits?: Admission<string>
+    sessions?: SeenSession[]
+  } = {},
 ) {
   return placeOrder(context, {
     code,
     tickets: [
       {
         ticketTypeId: ticketTypeId ?? (await firstTicketTypeOf(context, code)),
-        dates,
+        admits,
         quantity: 1,
+        sessions: sessions && [sessions],
         answers: [answers],
       },
     ],
@@ -270,7 +282,7 @@ export function orderNamedTickets(
 ) {
   return placeOrder(org.owner, {
     code: org.code,
-    tickets: [{ ticketTypeId, dates: null, quantity: attendees.length, attendees }],
+    tickets: [{ ticketTypeId, admits: wholeEvent, quantity: attendees.length, attendees }],
   })
 }
 
@@ -289,7 +301,7 @@ export async function orderForOthers(org: PublishedOrg) {
   ]
   await placeOrder(buyer, {
     code: org.code,
-    tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3, attendees }],
+    tickets: [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 3, attendees }],
   })
   const services = createTestAuth()
   const headers = await signUpVerifiedAndSignIn(services.auth, services.mailer, grace)
@@ -396,7 +408,7 @@ export async function buy(
   buyer: ORPCContext,
   org: { code: string; paidTicketTypeId: string; payments: InMemoryPayments },
   {
-    tickets = [{ ticketTypeId: org.paidTicketTypeId, dates: null, quantity: 1 }],
+    tickets = [{ ticketTypeId: org.paidTicketTypeId, admits: wholeEvent, quantity: 1 }],
     ...buying
   }: BuyingInput & RepeatInput & { tickets?: OrderTickets } = {},
 ) {
@@ -457,7 +469,10 @@ export function inThreeDays() {
 /** A Published Event from 20 to 22 May 2099 in UTC, with a free day ticket for `dates`. */
 export async function orgWithDayTicket(dates: string[]) {
   const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
-  return { ...org, dayTicket: await addFreeTicketType(org, null, { name: 'Day ticket', dates }) }
+  return {
+    ...org,
+    dayTicket: await addFreeTicketType(org, null, { name: 'Day ticket', admits: onDays(...dates) }),
+  }
 }
 
 /** Adds a Session `title` to the Org's Event, by default one people choose on Day 1 from 10:00 to 11:00. */

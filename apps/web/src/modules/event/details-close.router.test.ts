@@ -27,6 +27,7 @@ import {
   placeOrder,
   summit,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { guestEmail, guestNamed } from '#/testing/guests'
 import { event } from './event.router'
@@ -137,7 +138,7 @@ async function adasOrder({ namedTickets = false } = {}) {
       tickets: [
         {
           ticketTypeId: org.ticketTypeId,
-          dates: null,
+          admits: wholeEvent,
           quantity: attendees.length,
           answers: attendees.map(({ name }) => answered(`${name}'s`)),
           ...(namedTickets ? { attendees } : {}),
@@ -252,7 +253,7 @@ describe('once details close', () => {
     const buyer = await signedInPerson('Ada')
     const email = await emailOf(buyer)
     const attendees = namedTickets ? [{ name: 'Ada', email }] : undefined
-    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 1, attendees }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 1, attendees }]
     await placeOrder(buyer, { code: org.code, tickets })
     expect((await ticketsOf(buyer, org)).own).toMatchObject({ edit: null, closed: null })
 

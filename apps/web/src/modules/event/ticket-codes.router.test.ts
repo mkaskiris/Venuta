@@ -17,6 +17,7 @@ import {
   placeOrder,
   register,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { event } from './event.router'
 
@@ -71,7 +72,7 @@ describe('event.ticketCodes', () => {
   it("gives the Buyer a distinct code for each of a group's unnamed seats", async () => {
     const org = await orgWithPublishedEvent()
     const buyer = await signedInPerson('Ada')
-    const tickets = [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }]
+    const tickets = [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 3 }]
     await placeOrder(buyer, { code: org.code, tickets })
 
     const codes = await codesOf(buyer, org.code)
