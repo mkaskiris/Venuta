@@ -7,7 +7,7 @@ const valid = {
   priceCents: 12100,
   vatRateBp: 2100,
   capacity: 50,
-  dates: ['2027-03-12', '2027-03-13'],
+  admits: { kind: 'days', days: ['2027-03-12', '2027-03-13'] },
   salesStartAt: new Date('2027-02-01T08:00:00Z'),
   salesEndAt: new Date('2027-03-01T08:00:00Z'),
 }
@@ -16,7 +16,9 @@ describe('ticketTypeInput', () => {
   it.each([
     ['a free one at 0% VAT with no limit', { priceCents: 0, vatRateBp: 0, capacity: null }],
     ['a VAT rate of 100%', { vatRateBp: 10_000 }],
-    ['one for the whole Event', { dates: null }],
+    ['one for the whole Event', { admits: { kind: 'event' } }],
+    ['one for 1 Session', { admits: { kind: 'sessions', count: 1 } }],
+    ['one for 20 Sessions', { admits: { kind: 'sessions', count: 20 } }],
     ['one always on sale', { salesStartAt: null, salesEndAt: null }],
     ['one with only a start of sales', { salesEndAt: null }],
     ['one with only an end of sales', { salesStartAt: null }],
@@ -26,7 +28,10 @@ describe('ticketTypeInput', () => {
 
   it.each([
     ['a description over 500 characters', { description: 'a'.repeat(501) }, 'description'],
-    ['no days', { dates: [] }, 'dates'],
+    ['no days', { admits: { kind: 'days', days: [] } }, 'admits.days'],
+    ['0 Sessions', { admits: { kind: 'sessions', count: 0 } }, 'admits.count'],
+    ['21 Sessions', { admits: { kind: 'sessions', count: 21 } }, 'admits.count'],
+    ['half a Session', { admits: { kind: 'sessions', count: 1.5 } }, 'admits.count'],
     ['a blank name', { name: '  ' }, 'name'],
     ['a negative price', { priceCents: -1 }, 'priceCents'],
     ['a fractional price', { priceCents: 12.5 }, 'priceCents'],

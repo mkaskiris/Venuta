@@ -11,6 +11,8 @@ import { findPersonsAsShown } from '../identity/index.ts'
 import { connectedPaymentAccountId, findOrg, type Org, orgNamesOf } from '../organization/index.ts'
 import type { PageInput } from '../page.ts'
 import type { Payments } from '../payments/payments.ts'
+import type { Admission } from './admission.ts'
+import { sessionDate } from './agenda.ts'
 import { byAgendaOrder } from './agenda-order.ts'
 import {
   type AnswerEditIssue,
@@ -59,7 +61,7 @@ import {
 import { refusalAtDoor } from './session-choice.ts'
 import { placesOf, type SessionIssue } from './session-places.ts'
 import { eventSlug } from './short-code.ts'
-import { admittedDates, coversNow, keepsAdmission } from './ticket-days.ts'
+import { admittedDates, coversNow, datedAdmission, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
 import { listTicketsWithChoices } from './ticket-sessions.ts'
@@ -216,11 +218,11 @@ type NewTicket = OrderTickets[number] & { registrationIds?: never }
 
 /**
  * A held Order's tickets of one Ticket Type. `registrationIds` are those it replaces, in the order
- * of `attendees`. Without dates to check: a Ticket Type with Registrations can't lose a day.
+ * of `attendees`. Without what it admits to: a Ticket Type with Registrations can't take that away.
  */
-type HeldTicket = Omit<OrderTickets[number], 'dates' | 'sessionIds'> & {
-  dates?: never
-  sessionIds?: never
+type HeldTicket = Omit<OrderTickets[number], 'admits' | 'sessions'> & {
+  admits?: never
+  sessions?: never
   registrationIds: string[]
   promoCodeId: string | null
 }
@@ -248,7 +250,7 @@ async function register(
     const { times } = buyer
     if (
       times &&
-      tickets.some(({ dates }) => dates === null) &&
+      tickets.some(({ admits }) => admits && admits.kind !== 'days') &&
       (times.startsAt.getTime() !== event.startsAt.getTime() ||
         times.endsAt.getTime() !== event.endsAt.getTime())
     )
@@ -285,9 +287,9 @@ async function register(
     // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
     const notOnSale = releasing ? undefined : salesIssue(types, event, now)
     if (notOnSale) return notOnSale
-    const changed = tickets.some(({ ticketTypeId, dates: seen }) => {
+    const changed = tickets.some(({ ticketTypeId, admits: seen }) => {
       const type = types.find(({ id }) => id === ticketTypeId)
-      return seen !== undefined && type && !keepsAdmission(seen, datesOf(type.days, event))
+      return seen && type && !keepsAdmission(seen, datedAdmission(type.admits, event))
     })
     if (changed) return fail('EVENT_CONFLICT')
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)
@@ -299,7 +301,7 @@ async function register(
       quantity,
       attendees,
       answers: given = [],
-      sessionIds,
+      sessions,
       registrationIds,
     } of tickets) {
       const type = types.find((type) => type.id === ticketTypeId)
@@ -321,7 +323,7 @@ async function register(
             id,
             answers: given[index] ?? [],
             replaces: registrationIds?.[index],
-            sessionIds: sessionIds?.[index],
+            sessions: sessions?.[index],
             attendee: details
               ? { ...details, id: details.email === attendee.email ? buyer.id : null }
               : first && (!buyer.repeat || buyer.forMe)
@@ -347,8 +349,8 @@ async function register(
         promoCodeId: promoCode?.id ?? null,
       }
     })
-    const seats = lines.flatMap(({ days, registrations }) =>
-      registrations.map((seat) => ({ ...seat, days })),
+    const seats = lines.flatMap(({ admits, registrations }) =>
+      registrations.map((seat) => ({ ...seat, admits })),
     )
     if (!releasing) {
       const issue = answerIssue(
@@ -437,7 +439,7 @@ export type OrderTicket = {
   ticketTypeId: string
   ticketType: string
   look: TicketLook
-  days: number[] | null
+  admits: Admission
   own: boolean
   attendeeName: string | null
   attendeeEmail: string | null
@@ -625,7 +627,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   if (!person || (!inviting && person.email.toLowerCase() !== change.email)) return
   const seat = await registrations.changedTicketForEmail(db, change)
   if (!seat) return
-  const { ticketType, look, days, attendeeName } = seat
+  const { ticketType, look, admits: admission, attendeeName } = seat
   const event = toEvent(seat.event)
   const now = new Date()
   const inPerson = event.location.kind === 'in_person'
@@ -643,7 +645,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       attendeeName,
       ticketType,
       look,
-      days,
+      admits: admission,
       own: !inviting,
       token: admits ? change.checkInToken : null,
       claimed: !inviting,
@@ -787,8 +789,45 @@ type CheckIn = { checkedInAt: Date; version: number; alreadyCheckedIn: boolean }
 /** `dates` (`YYYY-MM-DD`) are those the ticket is for. */
 type NotForToday = { ok: false; reason: 'TICKET_NOT_FOR_TODAY'; dates: string[] }
 
-const datesOf = (days: number[] | null, event: events.LockedEvent) =>
-  days && admittedDates(days, event)
+/** What a ticket admits to, as the door sees it: its dates, or those of its Sessions that are today. */
+type SeatAdmission =
+  | Exclude<Admission<string>, { kind: 'sessions' }>
+  | { kind: 'sessions'; today: Pick<sessionPlaces.ListedSession, 'id' | 'title' | 'startsAt'>[] }
+
+/** What `seat` admits to, and every date it does when `now` is on none of them. */
+async function admissionAt(
+  tx: events.EventTx,
+  event: events.LockedEvent,
+  seat: registrations.CheckInRow,
+  now: Date,
+): Promise<{ admits: SeatAdmission; otherDates: string[] | null }> {
+  const { admits } = seat
+  switch (admits.kind) {
+    case 'event':
+      return { admits, otherDates: null }
+    case 'days': {
+      const days = admittedDates(admits.days, event)
+      return {
+        admits: { kind: 'days', days },
+        otherDates: coversNow(admits.days, event, now) ? null : days,
+      }
+    }
+    case 'sessions': {
+      const places = await sessionPlaces.listOf(tx, event, [seat.id])
+      const picked = (await sessionPlaces.listSessions(tx, event))
+        .filter(({ id }) => places.some(({ sessionId }) => sessionId === id))
+        .sort(byAgendaOrder)
+      const today = picked
+        .filter(({ day }) => coversNow([day], event, now))
+        .map(({ id, title, startsAt }) => ({ id, title, startsAt }))
+      const days = [...new Set(picked.map(({ day }) => day))]
+      return {
+        admits: { kind: 'sessions', today },
+        otherDates: today.length ? null : days.map((day) => sessionDate(event, day)),
+      }
+    }
+  }
+}
 
 type RefusedAtSession =
   | 'SESSION_WITHOUT_CHECK_IN'
@@ -821,10 +860,8 @@ async function admit<R extends BusinessErrorCode = never>(
   if (seat.checkedInAt)
     return ok({ checkedInAt: seat.checkedInAt, version: seat.version, alreadyCheckedIn: true })
   if (stale) return fail(stale)
-  const dates = datesOf(seat.days, event)
-  if (dates && !coversNow(seat.days, event, now)) {
-    return { ok: false, reason: 'TICKET_NOT_FOR_TODAY', dates }
-  }
+  const { otherDates: dates } = await admissionAt(tx, event, seat, now)
+  if (dates) return { ok: false, reason: 'TICKET_NOT_FOR_TODAY', dates }
   const saved = await registrations.setCheckedIn(tx, event, seat, now)
   return ok({ checkedInAt: now, version: saved, alreadyCheckedIn: false })
 }
@@ -896,7 +933,7 @@ const checkInToken = z.uuid()
  * Checks in the seat whose QR code, as scanned, is `token` at the Org's Event with `shortCode`,
  * as `checkInAttendee` does. The code is resolved under the Event lock, so one replaced by a
  * new holder or a claim no longer admits. Names the seat for the door: its Attendee, or its
- * Buyer while it is unnamed, its Ticket Type and its dates. A code that isn't one of the Event's current
+ * Buyer while it is unnamed, its Ticket Type and what it admits to. A code that isn't one of the Event's current
  * ones is refused alike, whoever's it is. Undefined when the Org has no such Event. Any Member may.
  */
 export async function checkInByCode(
@@ -919,7 +956,9 @@ export async function checkInByCode(
     const seat = await registrations.findCheckInByToken(tx, event, parsed.data)
     if (!seat) return fail('TICKET_CODE_UNKNOWN')
     const checkIn = await admit(tx, event, seat, sessionId)
-    return checkIn.ok ? ok({ ...checkIn.value, seat, dates: datesOf(seat.days, event) }) : checkIn
+    if (!checkIn.ok) return checkIn
+    const { admits } = await admissionAt(tx, event, seat, new Date())
+    return ok({ ...checkIn.value, seat, admits })
   })
   if (!admitted?.ok) return admitted
   const { seat, ...checkIn } = admitted.value
@@ -942,7 +981,7 @@ type ScannedSeat = {
   name: string | null
   buyer?: { name: string; email: string }
   ticketType: string
-  dates: string[] | null
+  admits: SeatAdmission
 }
 
 /**
@@ -1012,7 +1051,7 @@ export async function listVisibleTickets(
     questions.length && rows.some((row) => row.details && (closed || !row.checkedIn))
       ? await answers.listOfPerson(db, shortCode, personId)
       : undefined
-  const chosen = await sessionPlaces.listOfPerson(db, shortCode, personId)
+  const chosen = await sessionPlaces.listOfPerson(db, { shortCode }, personId)
   // The public page lists none while the agenda is hidden.
   const choosing =
     event.sessions.length && rows.some((row) => row.details)
@@ -1128,10 +1167,18 @@ export async function listRegisteredEvents(
     db,
     items.map((event) => event.organizationId),
   )
+  const toPick = items.filter(({ admits }) => admits.kind === 'sessions')
+  const picked = await sessionPlaces.listOfPerson(
+    db,
+    { registrationIds: toPick.map(({ registrationId }) => registrationId) },
+    personId,
+  )
   return {
     nextCursor,
-    items: items.map(({ id: _, organizationId, ...event }) => ({
+    items: items.map(({ id: _, organizationId, registrationId, ...event }) => ({
       ...event,
+      /** Those of the ticket in front, when it is for a number of them, in agenda order. */
+      sessions: (picked.get(registrationId) ?? []).sort(byAgendaOrder),
       orgName: names.get(organizationId) ?? '',
       slug: eventSlug(event.title, event.shortCode),
     })),

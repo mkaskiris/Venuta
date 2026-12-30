@@ -25,15 +25,22 @@ const hasRegistrations: SQL<boolean> = sql<boolean>`exists (select 1 from ${regi
     and ${registration.eventId} = ${own.eventId}
     and ${registration.ticketTypeId} = ${own.id})`
 
-/** The Event's days the Ticket Type admits to, in order; null for the whole Event. */
-export const admittedDays: SQL<number[] | null> = sql<
-  number[] | null
->`case when ${qualified(ticketType, ticketType.admits)} = 'days' then array(
-  select ${ticketTypeDay.day} from ${ticketTypeDay}
-  where ${ticketTypeDay.organizationId} = ${own.orgId}
-    and ${ticketTypeDay.eventId} = ${own.eventId}
-    and ${ticketTypeDay.ticketTypeId} = ${own.id}
-  order by ${ticketTypeDay.day}) end`
+/** What a ticket admits to. `days` are the Event's day numbers, in order. */
+export type Admission =
+  | { kind: 'event' }
+  | { kind: 'days'; days: number[] }
+  | { kind: 'sessions'; count: number }
+
+export const admission: SQL<Admission> = sql<Admission>`case ${qualified(ticketType, ticketType.admits)}
+  when 'days' then jsonb_build_object('kind', 'days', 'days', array(
+    select ${ticketTypeDay.day} from ${ticketTypeDay}
+    where ${ticketTypeDay.organizationId} = ${own.orgId}
+      and ${ticketTypeDay.eventId} = ${own.eventId}
+      and ${ticketTypeDay.ticketTypeId} = ${own.id}
+    order by ${ticketTypeDay.day}))
+  when 'sessions' then jsonb_build_object('kind', 'sessions',
+    'count', ${qualified(ticketType, ticketType.sessionCount)})
+  else jsonb_build_object('kind', 'event') end`
 
 const ticketTypeFields = {
   id: ticketType.id,
@@ -46,7 +53,7 @@ const ticketTypeFields = {
   look: ticketType.look,
   salesStartAt: ticketType.salesStartAt,
   salesEndAt: ticketType.salesEndAt,
-  days: admittedDays,
+  admits: admission,
   hasRegistrations,
   version: ticketType.version,
 } as const
@@ -56,16 +63,31 @@ export type TicketTypeRow = RowOf<typeof ticketTypeFields>
 
 const firstCreatedFirst: SQL[] = [asc(ticketType.createdAt), asc(ticketType.id)]
 
-/** The Org's Event with `shortCode`'s Ticket Types, first created first, each with when the Event is; none when it has no such Event. */
+/** The Org's Event with `shortCode`'s Ticket Types, first created first, each with its Event; none when it has no such Event. */
 export function listOfEvent(
   db: Db,
   orgId: string,
   shortCode: string,
-): Promise<{ row: TicketTypeRow; event: Pick<EventRow, 'startsAt' | 'endsAt' | 'timeZone'> }[]> {
+): Promise<
+  {
+    row: TicketTypeRow
+    event: Pick<
+      EventRow,
+      'id' | 'organizationId' | 'startsAt' | 'endsAt' | 'timeZone' | 'agendaPublishedAt'
+    >
+  }[]
+> {
   return db
     .select({
       row: ticketTypeFields,
-      event: { startsAt: event.startsAt, endsAt: event.endsAt, timeZone: event.timeZone },
+      event: {
+        id: event.id,
+        organizationId: event.organizationId,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        timeZone: event.timeZone,
+        agendaPublishedAt: event.agendaPublishedAt,
+      },
     })
     .from(ticketType)
     .innerJoin(event, and(eq(event.id, ticketType.eventId), eq(event.organizationId, orgId)))
@@ -83,7 +105,7 @@ const publishedFields = {
   look: ticketType.look,
   salesStartAt: ticketType.salesStartAt,
   salesEndAt: ticketType.salesEndAt,
-  days: admittedDays,
+  admits: admission,
 } as const
 
 /** A Ticket Type as the public Event page lists it. */
@@ -134,22 +156,27 @@ export async function listLooks(
   return rows.map(({ look }) => look)
 }
 
-type TicketTypeWrite = TicketTypeValues & { days: number[] | null }
+type TicketTypeWrite = TicketTypeValues & { admits: Admission }
 
-const admitsOf = (days: number[] | null): 'days' | 'event' => (days ? 'days' : 'event')
+const admissionColumns = (
+  admits: Admission,
+): Pick<typeof ticketType.$inferInsert, 'admits' | 'sessionCount'> => ({
+  admits: admits.kind,
+  sessionCount: admits.kind === 'sessions' ? admits.count : null,
+})
 
 export async function insert(
   tx: EventTx,
   of: LockedEvent,
-  { days, ...values }: TicketTypeWrite & { id: string },
+  { admits, ...values }: TicketTypeWrite & { id: string },
 ): Promise<TicketTypeRow> {
   await tx.insert(ticketType).values({
     ...values,
-    admits: admitsOf(days),
+    ...admissionColumns(admits),
     organizationId: of.organizationId,
     eventId: of.id,
   })
-  await insertDays(tx, of, values.id, days)
+  await insertDays(tx, of, values.id, admits)
   const inserted = await findState(tx, of, values.id)
   if (!inserted) throw new Error(`Ticket Type ${values.id} was not inserted`)
   return inserted
@@ -163,18 +190,18 @@ export async function update(
   of: LockedEvent,
   id: string,
   version: number,
-  { days, ...values }: TicketTypeWrite,
+  { admits, ...values }: TicketTypeWrite,
 ): Promise<TicketTypeRow | undefined> {
   const updated = await tx
     .update(ticketType)
-    .set({ ...values, admits: admitsOf(days), version: sql`${ticketType.version} + 1` })
+    .set({ ...values, ...admissionColumns(admits), version: sql`${ticketType.version} + 1` })
     .where(and(theTicketType(of, id), eq(ticketType.version, version)))
     .returning({ id: ticketType.id })
   if (!updated.length) return undefined
   await tx
     .delete(ticketTypeDay)
     .where(and(underEvent(of, ticketTypeDay), eq(ticketTypeDay.ticketTypeId, id)))
-  await insertDays(tx, of, id, days)
+  await insertDays(tx, of, id, admits)
   return findState(tx, of, id)
 }
 
@@ -182,12 +209,12 @@ async function insertDays(
   tx: EventTx,
   { organizationId, id: eventId }: LockedEvent,
   ticketTypeId: string,
-  days: number[] | null,
+  admits: Admission,
 ): Promise<void> {
-  if (!days) return
+  if (admits.kind !== 'days') return
   await tx
     .insert(ticketTypeDay)
-    .values(days.map((day) => ({ organizationId, eventId, ticketTypeId, day })))
+    .values(admits.days.map((day) => ({ organizationId, eventId, ticketTypeId, day })))
 }
 
 export async function remove(tx: EventTx, of: LockedEvent, id: string): Promise<void> {

@@ -4,17 +4,24 @@ import * as registrations from '@venuta/db/event/registration.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
 import { closedToEdits, type EventClosed } from './event.ts'
 import {
-  canChange,
   changesTo,
   choicesFor,
+  hasChange,
   type RefusedSessions,
   type SessionChoice,
+  type SessionNumber,
+  sessionNumber,
 } from './session-choice.ts'
 
 type Choosing = NonNullable<Awaited<ReturnType<typeof sessionPlaces.findChoosingOfOrg>>>
 
-/** `changeable` says whether the Event lets anyone change its tickets' Sessions now. */
-type TicketSessions = { version: number; changeable: boolean; choices: SessionChoice[] }
+/** `changeable` says whether the Event lets anyone change its tickets' Sessions now, and `number` how many it must have. */
+type TicketSessions = {
+  version: number
+  changeable: boolean
+  number: SessionNumber | null
+  choices: SessionChoice[]
+}
 
 function takesChoices(event: Pick<Choosing, 'status' | 'endsAt' | 'agendaPublishedAt'>, now: Date) {
   return event.agendaPublishedAt !== null && !closedToEdits(event, now)
@@ -35,10 +42,11 @@ async function readChoices(db: Db, tickets: Choosing[]): Promise<Map<string, Tic
     ),
   ])
   return new Map(
-    tickets.map(({ id, version, days }) => {
+    tickets.map(({ id, version, admits }) => {
       const own = places.filter((place) => place.registrationId === id)
-      const choices = choicesFor({ days, places: own }, sessions, event, now)
-      return [id, { version, changeable: takesChoices(event, now), choices }]
+      const choices = choicesFor({ admits, places: own }, sessions, event, now)
+      const number = sessionNumber(admits, own.length)
+      return [id, { version, changeable: takesChoices(event, now), number, choices }]
     }),
   )
 }
@@ -66,7 +74,9 @@ export async function listTicketsWithChoices(db: Db, shortCode: string, personId
   const [event] = held
   if (!event || !takesChoices(event, new Date())) return new Set<string>()
   const found = await readChoices(db, held)
-  return new Set([...found].flatMap(([id, { choices }]) => (choices.some(canChange) ? [id] : [])))
+  return new Set(
+    held.flatMap(({ id, admits }) => (hasChange(admits, found.get(id)?.choices ?? []) ? [id] : [])),
+  )
 }
 
 /**
@@ -96,7 +106,8 @@ type Changed =
  * Gives the ticket `registrationId` for the Event with `shortCode` places in exactly `sessionIds`,
  * from its `version`, or changes nothing. A place it keeps is always fine; one it takes needs a
  * Session it covers that people choose and that has room, and none it takes or gives up may have
- * started, nor one it gives up have checked it in. Only the Person who holds the ticket may: whoever claimed it, else its Buyer.
+ * started, nor one it gives up have checked it in. One for a number of Sessions keeps its number.
+ * Only the Person who holds the ticket may: whoever claimed it, else its Buyer.
  * Undefined when they neither bought nor claimed such a ticket.
  */
 export function changeSessions(
@@ -134,7 +145,7 @@ export function changeAttendeeSessions(
 async function change(
   tx: events.EventTx,
   event: events.LockedEvent,
-  ticket: Pick<registrations.CheckInRow, 'id' | 'status' | 'version' | 'days'>,
+  ticket: Pick<registrations.CheckInRow, 'id' | 'status' | 'version' | 'admits'>,
   version: number,
   sessionIds: string[],
 ): Promise<Changed> {
@@ -147,10 +158,10 @@ async function change(
   if (event.agendaPublishedAt === null) return fail('AGENDA_HIDDEN')
   const sessions = await sessionPlaces.listSessions(tx, event)
   const places = await sessionPlaces.listOf(tx, event, [ticket.id])
-  const choices = choicesFor({ days: ticket.days, places }, sessions, event, now)
+  const choices = choicesFor({ admits: ticket.admits, places }, sessions, event, now)
   const checkedInAt = choices.find(({ id, checkedIn }) => checkedIn && !sessionIds.includes(id))
   if (checkedInAt) return { ok: false, reason: 'SESSION_CHECKED_IN', session: checkedInAt.title }
-  const changes = changesTo(choices, sessionIds)
+  const changes = changesTo(choices, sessionIds, sessionNumber(ticket.admits, places.length))
   if (!changes.ok) return changes
   const changed = changes.value
   if (!changed.length) return ok({ version })

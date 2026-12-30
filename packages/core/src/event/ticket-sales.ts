@@ -1,24 +1,31 @@
+import type { Admission } from './admission.ts'
 import type { EventDates } from './agenda.ts'
+import { refusalToTake, type SessionToChoose } from './session-choice.ts'
 import { lastAdmission } from './ticket-days.ts'
 
-/** `days` are those a ticket of it admits to, null for the whole Event. */
-type SalePeriod = { salesStartAt: Date | null; salesEndAt: Date | null; days: number[] | null }
+type SalePeriod = { salesStartAt: Date | null; salesEndAt: Date | null; admits: Admission }
 
 type SaleState = { state: 'on_sale' | 'ended' } | { state: 'scheduled'; startsAt: Date }
 
 /** What a visitor can do about a Ticket Type, or about all of an Event's together. */
-export type TicketSales = SaleState | { state: 'sold_out' }
+export type TicketSales =
+  | SaleState
+  | { state: 'sold_out' }
+  /** Its Buyer picks Sessions, and can't see any. */
+  | { state: 'agenda_hidden' }
+  /** Fewer Sessions than its number can still be picked. */
+  | { state: 'too_few_sessions' }
 
 /**
  * Whether a Ticket Type is on sale at `now`: from its start of sales until, not including, its end,
  * its last day's or its Event's, whichever is first. Says nothing about places left or the Event's status.
  */
 export function saleState(
-  { salesStartAt, salesEndAt, days }: SalePeriod,
+  { salesStartAt, salesEndAt, admits }: SalePeriod,
   event: EventDates,
   now: Date,
 ): SaleState {
-  const lastEntry = lastAdmission(days, event)
+  const lastEntry = lastAdmission(admits, event)
   if (!lastEntry || lastEntry <= now || (salesEndAt && salesEndAt <= now)) return { state: 'ended' }
   if (salesStartAt && salesStartAt > now) {
     // An Event moved earlier can end before its sales would start.
@@ -29,15 +36,24 @@ export function saleState(
   return { state: 'on_sale' }
 }
 
-/** `saleState`, or sold out when it can't be bought now or later because no places are left. */
+/**
+ * `saleState`, or what else keeps the Ticket Type from being bought: no places left or, when its
+ * Buyer picks from the Event's `sessions`, too few of those.
+ */
 export function ticketSales(
-  period: SalePeriod,
-  event: EventDates,
-  hasRoom: boolean,
+  type: SalePeriod & { hasRoom: boolean },
+  event: EventDates & { agendaPublishedAt: Date | null },
+  sessions: SessionToChoose[],
   now: Date,
 ): TicketSales {
-  const sales = saleState(period, event, now)
-  return hasRoom || sales.state === 'ended' ? sales : { state: 'sold_out' }
+  const { admits, hasRoom } = type
+  const sales = saleState(type, event, now)
+  if (sales.state === 'ended') return sales
+  if (!hasRoom) return { state: 'sold_out' }
+  if (sales.state === 'scheduled' || admits.kind !== 'sessions') return sales
+  if (event.agendaPublishedAt === null) return { state: 'agenda_hidden' }
+  const free = sessions.filter((session) => refusalToTake(admits, session, event, now) === null)
+  return free.length < admits.count ? { state: 'too_few_sessions' } : sales
 }
 
 /** What the Event offers when its Ticket Types offer `types`: the soonest any can be bought, if any can. */
@@ -47,7 +63,9 @@ export function eventSales(types: TicketSales[]): TicketSales {
     .flatMap((sales) => (sales.state === 'scheduled' ? [sales] : []))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
   if (next) return next
-  return { state: types.every(({ state }) => state === 'ended') ? 'ended' : 'sold_out' }
+  // The first says best what can still change.
+  const reasons = ['agenda_hidden', 'sold_out', 'too_few_sessions'] as const
+  return { state: reasons.find((reason) => types.some(({ state }) => state === reason)) ?? 'ended' }
 }
 
 export type SalesIssue =

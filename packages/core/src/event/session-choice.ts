@@ -1,3 +1,4 @@
+import type { Admission } from './admission.ts'
 import { type EventDates, instantOn } from './agenda.ts'
 import { byAgendaOrder, endsNextDay, type SessionTimes } from './agenda-order.ts'
 import { daysLeft } from './ticket-days.ts'
@@ -14,27 +15,39 @@ export function hasRoom({ places, chosenCount }: Pick<SessionToChoose, 'places' 
   return places === null || chosenCount < places
 }
 
-/** Whether a ticket for `days`, null for the whole Event, covers the Session. A day the Event lost covers none. */
+/**
+ * Whether the ticket is let into the Session without having picked it. A day the Event lost covers
+ * none, and a ticket for a number of Sessions covers only those it picked.
+ */
 function coversSession(
-  days: number[] | null,
+  admits: Admission,
   { day }: Pick<SessionTimes, 'day'>,
   event: EventDates,
-) {
-  return !days || daysLeft(days, event).includes(day)
+): boolean {
+  switch (admits.kind) {
+    case 'event':
+      return true
+    case 'days':
+      return daysLeft(admits.days, event).includes(day)
+    case 'sessions':
+      return false
+  }
 }
 
 export function hasStarted(session: SessionTimes, event: EventDates, now: Date) {
   return instantOn(event, session.day, session.startsAt) <= now
 }
 
-/** Why a ticket for `days`, null for the whole Event, can't take a place in the Session, or null when it can. */
+/** Why a ticket can't take a place in the Session, or null when it can. */
 export function refusalToTake(
-  days: number[] | null,
+  admits: Admission,
   session: SessionToChoose,
   event: EventDates,
   now: Date,
 ): 'uncovered' | 'open' | 'started' | 'full' | null {
-  if (!coversSession(days, session, event)) return 'uncovered'
+  const offered =
+    admits.kind === 'sessions' ? session.entry === 'chosen' : coversSession(admits, session, event)
+  if (!offered) return 'uncovered'
   if (session.entry === 'open') return 'open'
   if (hasStarted(session, event, now)) return 'started'
   return hasRoom(session) ? null : 'full'
@@ -45,13 +58,11 @@ export function refusalToTake(
  * it lets it in. One that has started is no reason: people come late.
  */
 export function refusalAtDoor(
-  ticket: { admits: 'event' | 'days' | 'sessions'; days: number[] | null },
+  { admits }: { admits: Admission },
   session: Pick<SessionToChoose, 'places'> & SessionTimes,
   event: EventDates,
 ): 'TICKET_NOT_FOR_SESSION' | 'NO_PLACE_IN_SESSION' | null {
-  // One for a number of Sessions covers only those it picked.
-  if (ticket.admits === 'sessions' || !coversSession(ticket.days, session, event))
-    return 'TICKET_NOT_FOR_SESSION'
+  if (!coversSession(admits, session, event)) return 'TICKET_NOT_FOR_SESSION'
   return session.places === null ? null : 'NO_PLACE_IN_SESSION'
 }
 
@@ -102,9 +113,9 @@ export type SessionChoice = SessionTimes & {
   placesLeft: number | null
 }
 
-/** The Sessions a ticket for `days` covers, and those of its `places` it doesn't, in agenda order. */
+/** The Sessions a ticket covers or can pick, and those of its `places` it can't, in agenda order. */
 export function choicesFor(
-  ticket: { days: number[] | null; places: { sessionId: string; checkedInAt: Date | null }[] },
+  ticket: { admits: Admission; places: { sessionId: string; checkedInAt: Date | null }[] },
   sessions: (SessionToChoose & Pick<SessionChoice, 'title' | 'room'>)[],
   event: EventDates,
   now: Date,
@@ -112,7 +123,7 @@ export function choicesFor(
   return sessions
     .map(({ entry, places, chosenCount, ...session }) => {
       const refusal = refusalToTake(
-        ticket.days,
+        ticket.admits,
         { entry, places, chosenCount, ...session },
         event,
         now,
@@ -142,14 +153,39 @@ export function canChange({
   return !started && !checkedIn && (held || refusal === null || refusal === 'full')
 }
 
+/** Whether its ticket has one of `choices` to take or give up. With all of its number, only by a swap. */
+export function hasChange(admits: Admission, choices: SessionChoice[]) {
+  const held = choices.filter((choice) => choice.held)
+  const isFull = admits.kind === 'sessions' && held.length >= admits.count
+  if (isFull && !held.some(canChange)) return false
+  return choices.some((choice) => !(isFull && choice.held) && canChange(choice))
+}
+
+/** The fewest and most Sessions a ticket is saved with. */
+export type SessionNumber = { least: number; most: number }
+
+/**
+ * How many Sessions a ticket must have, null for any number: exactly its number, or while it has
+ * fewer, `held`, no less than that. Only a deleted Session leaves it with fewer. A new one has no `held`.
+ */
+export function sessionNumber(admits: Admission, held?: number): SessionNumber | null {
+  if (admits.kind !== 'sessions') return null
+  return { least: Math.min(held ?? admits.count, admits.count), most: admits.count }
+}
+
+export const isSameTime = (one: SessionTimes, other: SessionTimes) =>
+  one.day === other.day && one.startsAt === other.startsAt && one.endsAt === other.endsAt
+
 export type RefusedSessions =
   | { ok: false; reason: 'SESSION_FULL' | 'SESSION_STARTED'; session: string }
   | { ok: false; reason: 'SESSION_NOT_OFFERED' }
+  | { ok: false; reason: 'SESSION_COUNT_WRONG'; count: number }
 
 /** Those of its `choices` a ticket takes or gives up to have exactly `sessionIds`, or why it can't. */
 export function changesTo(
   choices: SessionChoice[],
   sessionIds: string[],
+  number: SessionNumber | null,
 ): { ok: true; value: SessionChoice[] } | RefusedSessions {
   // Also one that is gone, or that isn't this Event's.
   if (sessionIds.some((id) => !choices.some((choice) => choice.id === id)))
@@ -161,5 +197,8 @@ export function changesTo(
     if (refusal === 'full') return { ok: false, reason: 'SESSION_FULL', session }
     return { ok: false, reason: 'SESSION_NOT_OFFERED' }
   }
+  const picked = new Set(sessionIds).size
+  if (number && (picked < number.least || picked > number.most))
+    return { ok: false, reason: 'SESSION_COUNT_WRONG', count: number.most }
   return { ok: true, value: changed }
 }

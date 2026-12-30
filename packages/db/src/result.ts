@@ -97,6 +97,10 @@ export type BusinessErrorCode =
   | 'SESSION_STARTED'
   /** The ticket doesn't cover the Session, or people no longer choose it, or it was deleted. */
   | 'SESSION_NOT_OFFERED'
+  /** The Session's day or time changed since the Buyer chose it. */
+  | 'SESSION_MOVED'
+  /** The ticket is for a number of Sessions, and this isn't that many different ones. */
+  | 'SESSION_COUNT_WRONG'
   /** The ticket was checked in at the Session, so it can't give it up. */
   | 'SESSION_CHECKED_IN'
   /** The Session has a limit and the ticket has no place in it, so its door refuses it. */

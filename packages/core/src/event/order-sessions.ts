@@ -1,3 +1,4 @@
+import type { Admission } from './admission.ts'
 import type { EventDates } from './agenda.ts'
 import { withoutRivals } from './automatic-places.ts'
 import { maxTicketsPerOrder } from './order-input.ts'
@@ -20,9 +21,9 @@ export type OfferedSession = Omit<SessionChoice, 'held' | 'checkedIn' | 'placesL
 
 const mostLeft = maxTicketsPerOrder + fewLeft
 
-/** The Sessions a new ticket for `days`, null for the whole Event, covers, in agenda order. */
+/** The Sessions a new ticket covers or can pick, in agenda order. */
 export function offeredSessions(
-  days: number[] | null,
+  admits: Admission,
   sessions: (SessionToChoose & Pick<SessionChoice, 'title' | 'room'>)[],
   event: EventDates,
   now: Date,
@@ -33,7 +34,7 @@ export function offeredSessions(
       places === null ? null : Math.min(places - chosenCount, mostLeft),
     ]),
   )
-  return choicesFor({ days, places: [] }, sessions, event, now).map(
+  return choicesFor({ admits, places: [] }, sessions, event, now).map(
     ({ held: _, checkedIn: __, placesLeft: ___, ...session }) => ({
       ...session,
       left: left.get(session.id) ?? null,
@@ -46,13 +47,15 @@ export function hasSessionsToChoose(sessions: OfferedSession[]) {
 }
 
 /**
- * Whether an Order asks for Sessions before it is placed: when one of its `tickets` can take two at
- * the same time, or has `picks` already, which its automatic ones must not replace.
+ * Whether an Order asks for Sessions before it is placed: when one of its `tickets` is for a number
+ * of them, can take two at the same time, or has `picks` already, which its automatic ones must not
+ * replace.
  */
 export function asksForSessions(
-  tickets: { sessions: OfferedSession[]; picks?: string[] | undefined }[],
+  tickets: { admits: Admission; sessions: OfferedSession[]; picks?: string[] | undefined }[],
 ) {
-  return tickets.some(({ sessions, picks }) => {
+  return tickets.some(({ admits, sessions, picks }) => {
+    if (admits.kind === 'sessions') return true
     if (picks && hasSessionsToChoose(sessions)) return true
     const free = sessions.filter(({ refusal }) => refusal === null)
     return withoutRivals(free).length < free.length
@@ -77,21 +80,24 @@ export function choicesInOrder(sessions: OfferedSession[], others: string[][]): 
 
 /**
  * What each of an Order's `tickets` has picked, by its key: its `picks` so far, or for a new ticket
- * its automatic ones, given in turn so two tickets never share the last place.
+ * its automatic ones, given in turn so two tickets never share the last place. One for a number of
+ * Sessions starts with none, or with all it can pick when those are exactly its number.
  */
 export function startingPicks(
-  tickets: { key: string; sessions: OfferedSession[] }[],
+  tickets: { key: string; admits: Admission; sessions: OfferedSession[] }[],
   picks: Record<string, string[]>,
 ): Record<string, string[]> {
   const started = Object.fromEntries(
     tickets.flatMap(({ key }) => (picks[key] ? [[key, picks[key]]] : [])),
   )
-  for (const { key, sessions } of tickets) {
+  for (const { key, admits, sessions } of tickets) {
     if (started[key]) continue
     const free = choicesInOrder(sessions, Object.values(started)).filter(
       ({ refusal }) => refusal === null,
     )
-    started[key] = withoutRivals(free).map(({ id }) => id)
+    const first =
+      admits.kind !== 'sessions' ? withoutRivals(free) : free.length === admits.count ? free : []
+    started[key] = first.map(({ id }) => id)
   }
   return started
 }

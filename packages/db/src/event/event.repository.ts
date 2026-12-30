@@ -161,6 +161,7 @@ const publishedFields = {
   currency: event.currency,
   namedTickets: event.namedTickets,
   detailsCloseDaysBefore: event.detailsCloseDaysBefore,
+  agendaPublishedAt: event.agendaPublishedAt,
   organizationId: event.organizationId,
 } as const
 
