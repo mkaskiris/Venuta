@@ -282,9 +282,12 @@ function SessionsForm({
   const [picked, setPicked] = useState(() => choices.flatMap(({ id, held }) => (held ? [id] : [])))
   const conflict = isCode(error, 'REGISTRATION_CONFLICT')
   const message = conflict ? null : errorMessage(error)
-  // One deleted or opened to everyone since it was picked can't be sent.
+  // One deleted or opened to everyone since it was picked can't be sent, nor one given up that started.
   const sessionIds = choices
-    .filter((choice) => picked.includes(choice.id) && !isIncluded(choice))
+    .filter(
+      (choice) =>
+        (choice.held && choice.started) || (picked.includes(choice.id) && !isIncluded(choice)),
+    )
     .map(({ id }) => id)
   if (!choices.length)
     return <p className="px-6 pb-6 text-sm text-muted-foreground">{m.sessions_nothing()}</p>
