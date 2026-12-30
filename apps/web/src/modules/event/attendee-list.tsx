@@ -621,6 +621,8 @@ function SeatActions({
   const checkedInAt = sessionId ? attendee.checkedInAtSession : attendee.checkedInAt
   const locked = attendee.checkedInAt !== null || sessionCheckIns.length > 0
   const active = status === 'active'
+  const wasInSessions = !sessionId && sessionCheckIns.length > 0
+  const cantChange = canChange && active && locked
   const pending = checkIn.isPending || undo.isPending
   const failed = errorMessage(checkIn.error ?? undo.error)
 
@@ -637,12 +639,12 @@ function SeatActions({
           ) : null}
         </div>
       ) : null}
-      {(sessionCheckIns.length && !sessionId) || (canChange && active && locked) ? (
+      {wasInSessions || cantChange ? (
         <div className="text-right wrap-anywhere text-muted-foreground">
-          {sessionCheckIns.length && !sessionId ? (
+          {wasInSessions ? (
             <p>{m.attendees_checked_in_at_sessions({ titles: sessionCheckIns.join(', ') })}</p>
           ) : null}
-          {canChange && active && locked ? <p>{m.attendees_checked_in()}</p> : null}
+          {cantChange ? <p>{m.attendees_checked_in()}</p> : null}
         </div>
       ) : null}
       <div className="flex items-center gap-1">

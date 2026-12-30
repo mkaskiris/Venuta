@@ -86,7 +86,7 @@ function Door({
   const [picked, setPicked] = useState(startAt)
   const { data: sessions } = useQuery({
     ...sessionsQuery(orgSlug, event.shortCode),
-    ...livePolling,
+    ...(picked ? livePolling : {}),
   })
   const session = sessions?.find(({ id }) => id === picked?.id) ?? picked
   return (

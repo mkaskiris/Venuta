@@ -16,7 +16,7 @@ import {
   ticketType,
 } from './event.schema.ts'
 import { heldBy, joinItsEvent, joinItsOrder, joinItsTicketType } from './registration.repository.ts'
-import { placeFields, toMinute } from './session.repository.ts'
+import { placeFields, theSession, toMinute } from './session.repository.ts'
 import { admittedDays } from './ticket-type.repository.ts'
 
 type Place = Pick<typeof sessionPlace.$inferSelect, 'registrationId' | 'sessionId'>
@@ -41,15 +41,18 @@ export function listSessions(db: Db | EventTx, of: EventKey): Promise<RowOf<type
   return db.select(roomFields).from(agendaSession).where(underEvent(of, agendaSession))
 }
 
+const doorFields = {
+  ...timeFields,
+  entry: agendaSession.entry,
+  places: agendaSession.places,
+} as const
+
 export async function findSession(
   tx: EventTx,
   of: LockedEvent,
   id: string,
-): Promise<RowOf<typeof roomFields> | undefined> {
-  const [found] = await tx
-    .select(roomFields)
-    .from(agendaSession)
-    .where(and(underEvent(of, agendaSession), eq(agendaSession.id, id)))
+): Promise<RowOf<typeof doorFields> | undefined> {
+  const [found] = await tx.select(doorFields).from(agendaSession).where(theSession(of, id))
   return found
 }
 

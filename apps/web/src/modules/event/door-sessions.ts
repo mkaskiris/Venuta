@@ -23,15 +23,11 @@ export function listedSessions(
   sessions: Session[] | undefined,
   picked: Session | undefined,
 ) {
-  const kept = sessions?.filter(
+  const listed = sessions?.filter(
     ({ entry, checkedInCount, id }) =>
-      entry === 'open' && (checkedInCount > 0 || id === picked?.id),
+      entry === 'chosen' || checkedInCount > 0 || id === picked?.id,
   )
-  return doorOrder(
-    [...doorSessions(event, sessions, undefined), ...(kept ?? [])],
-    event,
-    new Date(),
-  )
+  return doorOrder(listed ?? [], event, new Date())
 }
 
 export function sessionWhen(event: Event, session: Session) {

@@ -28,7 +28,7 @@ export const toMinute = (
   column: typeof agendaSession.startsAt | typeof agendaSession.endsAt,
 ): SQL<string> => sql<string>`to_char(${column}, 'HH24:MI')`
 
-const sessionColumn = (column: Column): SQL => qualified(agendaSession, column)
+export const sessionColumn = (column: Column): SQL => qualified(agendaSession, column)
 const performerColumn = (column: Column): SQL => qualified(eventPerformer, column)
 const pickColumn = (column: Column): SQL => qualified(sessionPerformer, column)
 
@@ -54,7 +54,7 @@ const publicFields = {
 
 export type PublicSessionRow = RowOf<typeof publicFields>
 
-const placeColumn = (column: Column): SQL => qualified(sessionPlace, column)
+export const placeColumn = (column: Column): SQL => qualified(sessionPlace, column)
 const registrationColumn = (column: Column): SQL => qualified(registration, column)
 
 /** How many of the Session's places, each with its Registration, meet `condition`. */
@@ -136,7 +136,7 @@ export function listOfDraft(db: Db, orgId: string, shortCode: string): Promise<P
   )
 }
 
-const theSession = (of: LockedEvent, id: string): SQL | undefined =>
+export const theSession = (of: LockedEvent, id: string): SQL | undefined =>
   and(underEvent(of, agendaSession), eq(agendaSession.id, id))
 
 const stateFields = {

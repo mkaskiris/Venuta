@@ -19,7 +19,6 @@ import {
   sql,
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { qualified } from '../columns.ts'
 import type { Db } from '../index.ts'
 import { type Page, type PageRequest, pageOrder, toPage } from '../paging.ts'
 import { contains } from '../search.ts'
@@ -36,6 +35,7 @@ import {
   sessionPlace,
   ticketType,
 } from './event.schema.ts'
+import { placeColumn, sessionColumn } from './session.repository.ts'
 import { admittedDays } from './ticket-type.repository.ts'
 
 /** Joins a Registration to its Event, within its Org. */
@@ -1008,16 +1008,16 @@ const attendeeFields = {
   createdAt: registration.createdAt,
   checkedInAt: registration.checkedInAt,
   /** The titles of the Sessions it was checked in at, in agenda order. */
-  sessionCheckIns: sql<string[]>`array(select ${qualified(agendaSession, agendaSession.title)}
+  sessionCheckIns: sql<string[]>`array(select ${sessionColumn(agendaSession.title)}
     from ${sessionPlace} inner join ${agendaSession}
-      on ${qualified(agendaSession, agendaSession.organizationId)} = ${qualified(sessionPlace, sessionPlace.organizationId)}
-      and ${qualified(agendaSession, agendaSession.eventId)} = ${qualified(sessionPlace, sessionPlace.eventId)}
-      and ${qualified(agendaSession, agendaSession.id)} = ${qualified(sessionPlace, sessionPlace.sessionId)}
-    where ${qualified(sessionPlace, sessionPlace.organizationId)} = ${registration.organizationId}
-      and ${qualified(sessionPlace, sessionPlace.eventId)} = ${registration.eventId}
-      and ${qualified(sessionPlace, sessionPlace.registrationId)} = ${registration.id}
-      and ${qualified(sessionPlace, sessionPlace.checkedInAt)} is not null
-    order by ${qualified(agendaSession, agendaSession.day)}, ${qualified(agendaSession, agendaSession.startsAt)}, ${qualified(agendaSession, agendaSession.title)})`,
+      on ${sessionColumn(agendaSession.organizationId)} = ${placeColumn(sessionPlace.organizationId)}
+      and ${sessionColumn(agendaSession.eventId)} = ${placeColumn(sessionPlace.eventId)}
+      and ${sessionColumn(agendaSession.id)} = ${placeColumn(sessionPlace.sessionId)}
+    where ${placeColumn(sessionPlace.organizationId)} = ${registration.organizationId}
+      and ${placeColumn(sessionPlace.eventId)} = ${registration.eventId}
+      and ${placeColumn(sessionPlace.registrationId)} = ${registration.id}
+      and ${placeColumn(sessionPlace.checkedInAt)} is not null
+    order by ${sessionColumn(agendaSession.day)}, ${sessionColumn(agendaSession.startsAt)}, ${sessionColumn(agendaSession.title)})`,
   version: registration.version,
 } as const
 

@@ -55,6 +55,8 @@ export function refusalAtDoor(
   return session.places === null ? null : 'NO_PLACE_IN_SESSION'
 }
 
+const endDay = (session: SessionTimes) => (endsNextDay(session) ? session.day + 1 : session.day)
+
 /** Sessions for a door to pick from, each half in agenda order: those on now or still to come, then the ended ones. */
 export function doorOrder<T extends SessionTimes & { id: string; title: string }>(
   sessions: T[],
@@ -62,10 +64,7 @@ export function doorOrder<T extends SessionTimes & { id: string; title: string }
   now: Date,
 ): T[] {
   const inOrder = [...sessions].sort(byAgendaOrder)
-  const hasEnded = (session: T) => {
-    const day = endsNextDay(session) ? session.day + 1 : session.day
-    return instantOn(event, day, session.endsAt) <= now
-  }
+  const hasEnded = (session: T) => instantOn(event, endDay(session), session.endsAt) <= now
   return [
     ...inOrder.filter((session) => !hasEnded(session)),
     ...inOrder.filter((session) => hasEnded(session)),
@@ -76,7 +75,7 @@ function minutesOf(session: SessionTimes) {
   const at = (day: number, time: string) =>
     day * 1440 + Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
   const { day, startsAt, endsAt } = session
-  return { start: at(day, startsAt), end: at(endsNextDay(session) ? day + 1 : day, endsAt) }
+  return { start: at(day, startsAt), end: at(endDay(session), endsAt) }
 }
 
 /** Whether the Sessions run at the same time. One that starts as the other ends doesn't. */
