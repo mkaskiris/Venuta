@@ -57,10 +57,8 @@ export type PublicSessionRow = RowOf<typeof publicFields>
 const placeColumn = (column: Column): SQL => qualified(sessionPlace, column)
 const registrationColumn = (column: Column): SQL => qualified(registration, column)
 
-/** What decides whether a ticket can get a place in the Session. */
 export const placeFields = {
   entry: agendaSession.entry,
-  /** Its limit; null for none. */
   places: agendaSession.places,
   /** The pending and active Registrations with a place in it. A cancelled one keeps its row. */
   chosenCount: sql<number>`(select count(*)::int

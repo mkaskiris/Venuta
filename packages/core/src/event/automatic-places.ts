@@ -23,7 +23,6 @@ function coversSession(
   return !days || daysLeft(days, event).includes(day)
 }
 
-/** Its start and end in minutes on the Event's clock, counted from Day 0. */
 function minutesOf(session: SessionTimes) {
   const at = (day: number, time: string) =>
     day * 1440 + Number(time.slice(0, 2)) * 60 + Number(time.slice(3))

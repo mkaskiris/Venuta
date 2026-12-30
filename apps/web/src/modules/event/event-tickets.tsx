@@ -188,7 +188,6 @@ export function EventTickets({
   )
 }
 
-/** The Sessions the ticket has a place in, by day. */
 function TicketSessions({
   event,
   ticket: { sessions },

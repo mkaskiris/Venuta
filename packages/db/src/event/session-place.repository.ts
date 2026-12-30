@@ -5,7 +5,6 @@ import { agendaSession, event, order, registration, sessionPlace } from './event
 import { joinItsEvent, joinItsOrder } from './registration.repository.ts'
 import { placeFields, toMinute } from './session.repository.ts'
 
-/** A place: the Registration that has it, and the Session it is in. */
 type Place = Pick<typeof sessionPlace.$inferSelect, 'registrationId' | 'sessionId'>
 
 const timeFields = {
@@ -35,7 +34,6 @@ export async function listOf(
     .where(and(underEvent(of, sessionPlace), inArray(sessionPlace.registrationId, registrationIds)))
 }
 
-/** Stores `places`, whose room was checked under the Event lock. */
 export async function insert(tx: EventTx, of: LockedEvent, places: Place[]): Promise<void> {
   if (!places.length) return
   const { organizationId, id: eventId } = of
