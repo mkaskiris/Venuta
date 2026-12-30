@@ -34,6 +34,11 @@ function coversSession(
   }
 }
 
+/** Whether the ticket covers the Session as far as its list goes, which only says something of a chosen one. */
+function isListed({ listed }: Admission, { id }: Pick<SessionToChoose, 'id'>) {
+  return listed === undefined || listed.includes(id)
+}
+
 export function hasStarted(session: SessionTimes, event: EventDates, now: Date) {
   return instantOn(event, session.day, session.startsAt) <= now
 }
@@ -49,6 +54,7 @@ export function refusalToTake(
     admits.kind === 'sessions' ? session.entry === 'chosen' : coversSession(admits, session, event)
   if (!offered) return 'uncovered'
   if (session.entry === 'open') return 'open'
+  if (!isListed(admits, session)) return 'uncovered'
   if (hasStarted(session, event, now)) return 'started'
   return hasRoom(session) ? null : 'full'
 }
@@ -59,10 +65,11 @@ export function refusalToTake(
  */
 export function refusalAtDoor(
   { admits }: { admits: Admission },
-  session: Pick<SessionToChoose, 'places'> & SessionTimes,
+  session: Pick<SessionToChoose, 'id' | 'places'> & SessionTimes,
   event: EventDates,
 ): 'TICKET_NOT_FOR_SESSION' | 'NO_PLACE_IN_SESSION' | null {
-  if (!coversSession(admits, session, event)) return 'TICKET_NOT_FOR_SESSION'
+  if (!coversSession(admits, session, event) || !isListed(admits, session))
+    return 'TICKET_NOT_FOR_SESSION'
   return session.places === null ? null : 'NO_PLACE_IN_SESSION'
 }
 

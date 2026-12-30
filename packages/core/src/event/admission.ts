@@ -3,12 +3,14 @@ import { sessionLimits } from './session-input.ts'
 
 /**
  * What a ticket admits to: the whole Event, some of its days, or a number of Sessions its Buyer
- * picks. Days are the Event's day numbers, or dates where people see them.
+ * picks. Days are the Event's day numbers, or dates where people see them. `listed` are the ids of
+ * the only chosen Sessions it covers: absent for any, and empty for none.
  */
-export type Admission<Day extends number | string = number> =
+export type Admission<Day extends number | string = number> = (
   | { kind: 'event' }
   | { kind: 'days'; days: Day[] }
   | { kind: 'sessions'; count: number }
+) & { listed?: string[] }
 
 export const maxSessionsOfTicket = 20
 

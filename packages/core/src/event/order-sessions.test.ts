@@ -59,6 +59,12 @@ describe('an Order asks for Sessions', () => {
       { kind: 'days', days: [2] },
       false,
     ],
+    [
+      'not for one that is not on its list',
+      [pricing, interviews],
+      { kind: 'event', listed: ['pricing'] },
+      false,
+    ],
     ['not without an agenda', [], whole, false],
     ['always for a number of Sessions', [pricing], { kind: 'sessions', count: 1 }, true],
   ])('%s', (_, sessions, admits, asks) => {

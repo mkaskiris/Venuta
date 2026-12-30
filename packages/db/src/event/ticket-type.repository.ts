@@ -11,7 +11,13 @@ import {
   type TicketTypeValues,
   underEvent,
 } from './event.repository.ts'
-import { event, registration, ticketType, ticketTypeDay } from './event.schema.ts'
+import {
+  event,
+  registration,
+  ticketType,
+  ticketTypeDay,
+  ticketTypeSession,
+} from './event.schema.ts'
 
 const own: Record<'orgId' | 'eventId' | 'id', SQL> = {
   orgId: qualified(ticketType, ticketType.organizationId),
@@ -25,13 +31,17 @@ const hasRegistrations: SQL<boolean> = sql<boolean>`exists (select 1 from ${regi
     and ${registration.eventId} = ${own.eventId}
     and ${registration.ticketTypeId} = ${own.id})`
 
-/** What a ticket admits to. `days` are the Event's day numbers, in order. */
-export type Admission =
+/**
+ * What a ticket admits to. `days` are the Event's day numbers, in order, and `listed` the ids of the
+ * only chosen Sessions it covers: absent for any, and empty for none.
+ */
+export type Admission = (
   | { kind: 'event' }
   | { kind: 'days'; days: number[] }
   | { kind: 'sessions'; count: number }
+) & { listed?: string[] }
 
-export const admission: SQL<Admission> = sql<Admission>`case ${qualified(ticketType, ticketType.admits)}
+export const admission: SQL<Admission> = sql<Admission>`(case ${qualified(ticketType, ticketType.admits)}
   when 'days' then jsonb_build_object('kind', 'days', 'days', array(
     select ${ticketTypeDay.day} from ${ticketTypeDay}
     where ${ticketTypeDay.organizationId} = ${own.orgId}
@@ -40,7 +50,14 @@ export const admission: SQL<Admission> = sql<Admission>`case ${qualified(ticketT
     order by ${ticketTypeDay.day}))
   when 'sessions' then jsonb_build_object('kind', 'sessions',
     'count', ${qualified(ticketType, ticketType.sessionCount)})
-  else jsonb_build_object('kind', 'event') end`
+  else jsonb_build_object('kind', 'event') end
+  || case ${qualified(ticketType, ticketType.sessionScope)}
+  when 'listed' then jsonb_build_object('listed', array(
+    select ${ticketTypeSession.sessionId} from ${ticketTypeSession}
+    where ${ticketTypeSession.organizationId} = ${own.orgId}
+      and ${ticketTypeSession.eventId} = ${own.eventId}
+      and ${ticketTypeSession.ticketTypeId} = ${own.id}))
+  else '{}'::jsonb end)`
 
 const ticketTypeFields = {
   id: ticketType.id,
