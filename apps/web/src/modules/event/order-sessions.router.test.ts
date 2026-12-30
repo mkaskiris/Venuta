@@ -1,4 +1,5 @@
 import { call } from '@orpc/server'
+import type { SeenSession } from '@venuta/core/rules'
 import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -8,6 +9,7 @@ import {
   addSession,
   chosenCounts,
   moveToDay,
+  onDays,
   orgWithDayTicket,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
@@ -16,6 +18,7 @@ import {
   register,
   sessionsOnTickets,
   showAgenda,
+  wholeEvent,
 } from '#/testing/event'
 import { event } from './event.router'
 
@@ -32,13 +35,13 @@ async function addWorkshops(org: PublishedOrg) {
 function order(
   context: ORPCContext,
   org: PublishedOrg & { paidTicketTypeId?: string },
-  sessionIds?: string[][],
+  sessions?: SeenSession[][],
 ) {
-  const quantity = sessionIds?.length ?? 1
+  const quantity = sessions?.length ?? 1
   const ticketTypeId = org.paidTicketTypeId ?? org.ticketTypeId
   return placeOrder(context, {
     code: org.code,
-    tickets: [{ ticketTypeId, dates: null, quantity, sessionIds }],
+    tickets: [{ ticketTypeId, admits: wholeEvent, quantity, sessions }],
   })
 }
 
@@ -56,7 +59,7 @@ describe('the Sessions an Order is placed with', () => {
     const { pricing, interviews, talk } = await addWorkshops(org)
     const ada = await signedInPerson('Ada')
 
-    await order(ada, org, [[pricing.id], [], [talk.id, interviews.id]])
+    await order(ada, org, [[pricing], [], [talk, interviews]])
 
     expect((await sessionsOnTickets(ada, org)).sort()).toEqual([
       [],
@@ -80,7 +83,7 @@ describe('the Sessions an Order is placed with', () => {
     const { pricing } = await addWorkshops(org)
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
 
-    await order(buyer, org, [[pricing.id]])
+    await order(buyer, org, [[pricing]])
     expect(await chosenCounts(org)).toEqual({ Pricing: 1, Interviews: 0, Talk: 0 })
 
     await call(event.startCheckoutAgain, { code: org.code }, { context: buyer })
@@ -91,7 +94,7 @@ describe('the Sessions an Order is placed with', () => {
     const org = await orgWithPublishedEvent()
     const { talk } = await addWorkshops(org)
     const tickets = [
-      { ticketTypeId: org.ticketTypeId, dates: null, quantity: 2, sessionIds: [[talk.id]] },
+      { ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 2, sessions: [[talk]] },
     ]
 
     await expect(
@@ -105,11 +108,11 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     const org = await orgWithPaidTicketType()
     const { pricing, talk } = await addWorkshops(org)
     const other = { ...(await signedInPerson('Other')), payments: org.payments }
-    await order(other, org, [[pricing.id]])
+    await order(other, org, [[pricing]])
     const [checkouts, held] = [org.payments.checkouts.length, await registrationsOf(org)]
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
 
-    await expect(order(buyer, org, [[talk.id], [pricing.id]])).rejects.toMatchObject({
+    await expect(order(buyer, org, [[talk], [pricing]])).rejects.toMatchObject({
       code: 'SESSION_FULL',
       defined: true,
       message: expect.stringContaining('Pricing'),
@@ -126,7 +129,7 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     const { pricing } = await addWorkshops(org)
     const ada = await signedInPerson('Ada')
 
-    await expect(order(ada, org, [[pricing.id], [pricing.id]])).rejects.toMatchObject({
+    await expect(order(ada, org, [[pricing], [pricing]])).rejects.toMatchObject({
       code: 'SESSION_FULL',
       data: { ticket: 2 },
     })
@@ -139,8 +142,8 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     const [ada, bob] = await Promise.all([signedInPerson('Ada'), signedInPerson('Bob')])
 
     const results = await Promise.allSettled([
-      order(ada, org, [[pricing.id]]),
-      order(onOwnConnection(bob), org, [[pricing.id]]),
+      order(ada, org, [[pricing]]),
+      order(onOwnConnection(bob), org, [[pricing]]),
     ])
 
     expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
@@ -152,7 +155,7 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     const { interviews } = await addWorkshops(org)
     await moveToDay(org, 2)
 
-    await expect(order(await signedInPerson('Ada'), org, [[interviews.id]])).rejects.toMatchObject({
+    await expect(order(await signedInPerson('Ada'), org, [[interviews]])).rejects.toMatchObject({
       code: 'SESSION_STARTED',
       message: expect.stringContaining('Interviews'),
     })
@@ -168,8 +171,15 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     const foreign = await addSession(elsewhere, 'Foreign')
     const ada = await signedInPerson('Ada')
 
-    for (const id of [friday.id, lunch.id, foreign.id, 'gone']) {
-      const tickets = [{ ticketTypeId: org.dayTicket.id, dates, quantity: 1, sessionIds: [[id]] }]
+    for (const session of [friday, lunch, foreign, { ...friday, id: 'gone' }]) {
+      const tickets = [
+        {
+          ticketTypeId: org.dayTicket.id,
+          admits: onDays(...dates),
+          quantity: 1,
+          sessions: [[session]],
+        },
+      ]
       await expect(placeOrder(ada, { code: org.code, tickets })).rejects.toMatchObject({
         code: 'SESSION_NOT_OFFERED',
         data: { ticket: 1 },
@@ -184,7 +194,7 @@ describe('an Order is refused, with nothing reserved or charged,', () => {
     await showAgenda(org, false)
     const ada = await signedInPerson('Ada')
 
-    for (const chosen of [[pricing.id], []]) {
+    for (const chosen of [[pricing], []]) {
       await expect(order(ada, org, [chosen])).rejects.toMatchObject({ code: 'AGENDA_HIDDEN' })
     }
 

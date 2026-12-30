@@ -28,9 +28,11 @@ import {
 } from '#/modules/event/event.queries'
 import { useQrCamera } from '#/modules/event/qr-camera'
 import { dateList } from '#/modules/event/ticket-date'
-import { formatInZone } from '#/modules/event/wall-clock'
-import { orpc } from '#/orpc/client'
+import { formatClockTime, formatInZone } from '#/modules/event/wall-clock'
+import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
+
+type Scanned = Awaited<ReturnType<typeof client.event.checkInByCode>>
 
 type DoorProps = {
   orgSlug: string
@@ -218,11 +220,7 @@ function Camera({
             <p className="font-medium">{name}</p>
             {admitted.buyer ? <p>{m.attendees_buyer(admitted.buyer)}</p> : null}
             <p>{admitted.ticketType}</p>
-            {!session && (admitted.dates || lastDayOf(event) > 1) ? (
-              <p className="font-medium">
-                {admitted.dates ? dateList(admitted.dates) : m.ticket_types_admits_event()}
-              </p>
-            ) : null}
+            {admitted.admits ? <Admits admits={admitted.admits} event={event} /> : null}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -264,4 +262,34 @@ function Camera({
       ) : null}
     </div>
   )
+}
+
+function Admits({
+  admits,
+  event,
+}: {
+  admits: NonNullable<Scanned['admits']>
+  event: Parameters<typeof lastDayOf>[0]
+}) {
+  switch (admits.kind) {
+    case 'event':
+      return lastDayOf(event) > 1 ? (
+        <p className="font-medium">{m.ticket_types_admits_event()}</p>
+      ) : null
+    case 'days':
+      return <p className="font-medium">{dateList(admits.days)}</p>
+    case 'sessions':
+      return (
+        <>
+          <p>{m.scan_sessions_today()}</p>
+          <ul className="font-medium">
+            {admits.today.map(({ id, title, startsAt }) => (
+              <li key={id}>
+                {formatClockTime(startsAt)} · {title}
+              </li>
+            ))}
+          </ul>
+        </>
+      )
+  }
 }

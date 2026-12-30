@@ -1,6 +1,6 @@
 import { isDefinedError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { admittedDates, type TicketAttendee } from '@venuta/core/rules'
+import { type Admission, datedAdmission, type TicketAttendee } from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
@@ -10,6 +10,7 @@ import { useOrderSessions } from '#/modules/event/order-sessions'
 import { priceLabel } from '#/modules/event/price'
 import { workingCodeOf } from '#/modules/event/shown-promo-code'
 import { companyOf, useTicketAttendees } from '#/modules/event/ticket-attendees'
+import { salesText } from '#/modules/event/ticket-sales'
 import type { Stack } from '#/modules/event/ticket-stack'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -60,7 +61,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   // A refetch after leaving the ticket step must not replace what the Buyer saw.
   const [chosen, setChosen] = useState<{
     times: { startsAt: string; endsAt: string }
-    dates: Record<string, string[] | null>
+    admits: Record<string, Admission<string>>
   } | null>(null)
   const termsBox = useRef<HTMLInputElement>(null)
   const { data: buyer } = useQuery({
@@ -114,17 +115,20 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const paid = totalCents > 0
 
   const ordered = lines
-    .flatMap(({ type: { id, name, look, sessions }, quantity }) =>
+    .flatMap(({ type: { id, name, look, admits, sessions }, quantity }) =>
       Array.from({ length: quantity }, (_, index) => ({
         key: `${id}-${index}`,
         ticketTypeId: id,
         type: name,
         look,
+        admits,
         sessions,
       })),
     )
     .map((seat, index) => ({ ...seat, number: index + 1 }))
-  const sessions = useOrderSessions(ordered, ({ ticketTypeId }) => stack.choose(ticketTypeId))
+  const sessions = useOrderSessions(ordered, event.sessions.length > 0, ({ ticketTypeId }) =>
+    stack.choose(ticketTypeId),
+  )
   const seats = viewer ? ordered : []
   const untouched = (!viewer?.registered || asFirst) && seats.every(({ key }) => !details[key])
   // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
@@ -202,7 +206,13 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     ].some((code) => isCode(register.error, code))
   // Signing in can show that they already have a ticket or an unfinished payment.
   const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
-  const beyondTickets = continued && count > 0 && !refusedChoice && !learnedHistory
+  // Going on without a ticket the Buyer chose would sell them only part of their Order.
+  const dropped =
+    continued && canChoose
+      ? Object.keys(selected).filter((id) => (selected[id] ?? 0) > (quantities[id] ?? 0))
+      : []
+  const beyondTickets =
+    continued && count > 0 && !dropped.length && !refusedChoice && !learnedHistory
   const step =
     continued && signIn.signingUp
       ? 'signIn'
@@ -217,13 +227,14 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     step === 'tickets' || !chosen
       ? {
           times: { startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() },
-          dates: Object.fromEntries(
-            lines.map(({ type: { id, days } }) => [id, days && admittedDates(days, event)]),
+          admits: Object.fromEntries(
+            lines.map(({ type }) => [type.id, datedAdmission(type.admits, event)]),
           ),
         }
       : chosen
   const sessionsLeft =
     step === 'tickets' ? sessions.asks : step === 'sessions' && sessions.following !== undefined
+  const missing = step === 'sessions' ? sessions.missing : 0
   const isLast =
     step === 'details' ||
     (step !== 'signIn' && !sessionsLeft && !!viewer && !toFill.length && !signIn.signingUp)
@@ -243,7 +254,23 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           }),
         )
         .join(' ')
-    : ((attendees.refusedTicket ? null : registerError) ?? errorMessage(startAgain.error))
+    : ((attendees.refusedTicket ? null : registerError) ??
+      errorMessage(startAgain.error) ??
+      (dropped.length ? dropped.map(droppedText).join(' ') : null))
+
+  function droppedText(id: string) {
+    const type = event.ticketTypes.find((type) => type.id === id)
+    if (!type) return m.registration_ticket_gone()
+    const { name: ticketType, sales, maxQuantity: remaining } = type
+    const reason = salesText(sales, event.timeZone)
+    if (!reason) return m.registration_places_left({ ticketType, remaining })
+    const full = type.sessions.find(
+      (session) => session.refusal === 'full' && sessions.hasPicked(id, session.id),
+    )
+    return full
+      ? m.registration_ticket_dropped_full({ ticketType, session: full.title })
+      : m.registration_ticket_dropped({ ticketType, reason })
+  }
 
   function clearProblems() {
     register.reset()
@@ -275,18 +302,18 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       return
     }
     const order = lines.flatMap(({ type: { id }, quantity }) => {
-      const dates = shown.dates[id]
-      if (dates === undefined) return []
+      const admits = shown.admits[id]
+      if (!admits) return []
       const ofType = tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
       return {
         ticketTypeId: id,
-        dates,
+        admits,
         quantity,
         attendees: event.namedTickets
           ? ofType.flatMap(({ attendee }) => attendee ?? [])
           : undefined,
         answers: ofType.map((ticket) => toAnswers(ticket.questions, ticket.drafts)),
-        sessionIds: step === 'tickets' ? undefined : sessions.sent(ofType.map(({ key }) => key)),
+        sessions: step === 'tickets' ? undefined : sessions.sent(ofType.map(({ key }) => key)),
       }
     })
     // A refetch can bring in a Ticket Type the Buyer never chose, so they choose again.
@@ -313,9 +340,11 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           if (
             refused.code === 'SESSION_FULL' ||
             refused.code === 'SESSION_STARTED' ||
-            refused.code === 'SESSION_NOT_OFFERED'
+            refused.code === 'SESSION_NOT_OFFERED' ||
+            refused.code === 'SESSION_MOVED' ||
+            refused.code === 'SESSION_COUNT_WRONG'
           )
-            return sessions.reopen(ordered[refused.data.ticket - 1])
+            return sessions.refuse(ordered[refused.data.ticket - 1])
           if (
             refused.code !== 'ATTENDEE_REQUIRED' &&
             refused.code !== 'GUEST_EMAIL_LIMIT' &&
@@ -340,6 +369,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     step,
     signIn,
     sessions,
+    /** How many Sessions the open ticket still needs before going on. */
+    missing,
     isLast,
     canChoose,
     available,
@@ -367,17 +398,17 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     },
     /** Goes to the next step, or from the last one registers or opens Checkout. */
     next() {
-      if (pending || !count) return
+      if (pending || !count || missing) return
       setChosen(shown)
       if (step === 'tickets' && !sessions.asks) sessions.skip()
+      // The quantities on screen, so signing in or a refetch can't change them unseen.
+      if (step === 'tickets') setSelected(quantities)
       if (isLast) return send()
       clearProblems()
       if (step === 'sessions') {
         if (sessions.following) return sessions.open(sessions.following)
         sessions.finish()
       } else {
-        // Signing in can change the default quantity, so it becomes a choice.
-        setSelected(quantities)
         setAsFirst(!!viewer && !repeat)
         setContinued(viewer ? 'signedIn' : 'signedOut')
         if (sessions.asks) return sessions.start()
@@ -410,6 +441,13 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
             name: attendees.openTicket.attendee?.name.trim() ?? '',
           }
         : null,
+    /** The Sessions picked for the shown ticket of the Ticket Type `id`: the open one, or its first. */
+    pickedFor(id: string) {
+      const openKey = (step === 'details' ? attendees.openTicket : sessions.openTicket)?.key
+      const ofType = sessions.tickets.filter(({ ticketTypeId }) => ticketTypeId === id)
+      const ticket = ofType.find(({ key }) => key === openKey) ?? ofType[0]
+      return ticket?.choices.filter((choice) => ticket.picked.includes(choice.id)) ?? []
+    },
     changeAttendee(key: string, attendee: TicketAttendee) {
       keepAttendees({ [key]: attendee })
       settleRefusal()

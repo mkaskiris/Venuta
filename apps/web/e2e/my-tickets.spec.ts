@@ -678,7 +678,7 @@ test('an Order lists each ticket, and pressing one shows its own QR code', async
     code,
     tickets: event.ticketTypes.map(({ id }, index) => ({
       ticketTypeId: id,
-      dates: null,
+      admits: { kind: 'event' },
       quantity: order[index]?.length,
       attendees: order[index],
     })),

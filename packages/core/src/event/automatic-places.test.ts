@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Admission } from './admission.ts'
 import { automaticPlaces } from './automatic-places.ts'
 
 // Friday 12 to Sunday 14 March 2027, two hours ahead of UTC.
@@ -24,12 +25,12 @@ const session = (id: string, startsAt: string, endsAt: string, change: Change = 
 
 const placesIn = (
   sessions: Parameters<typeof automaticPlaces>[1],
-  days: number[] | null = null,
+  admits: Admission = { kind: 'event' },
   now = before,
-) => automaticPlaces(days, sessions, craftDays, now).map(({ id }) => id)
+) => automaticPlaces(admits, sessions, craftDays, now).map(({ id }) => id)
 
 describe('automaticPlaces', () => {
-  it('are in every chosen Session the ticket covers, with or without a limit', () => {
+  it('are in every chosen Session the ticket covers, with or without a limit, and none of a ticket whose Buyer picks', () => {
     const agenda = [
       session('friday', '09:00', '10:00'),
       session('lunch', '12:00', '13:00', { entry: 'open' }),
@@ -38,7 +39,8 @@ describe('automaticPlaces', () => {
     ]
 
     expect(placesIn(agenda)).toEqual(['friday', 'saturday', 'sunday'])
-    expect(placesIn(agenda, [2, 3])).toEqual(['saturday', 'sunday'])
+    expect(placesIn(agenda, { kind: 'days', days: [2, 3] })).toEqual(['saturday', 'sunday'])
+    expect(placesIn(agenda, { kind: 'sessions', count: 3 })).toEqual([])
   })
 
   it('are in none on a day the Event no longer has', () => {
@@ -47,7 +49,7 @@ describe('automaticPlaces', () => {
       session('lost', '09:00', '10:00', { day: 4 }),
     ]
 
-    expect(placesIn(agenda, [3, 4])).toEqual(['sunday'])
+    expect(placesIn(agenda, { kind: 'days', days: [3, 4] })).toEqual(['sunday'])
   })
 
   it.each([
@@ -79,14 +81,14 @@ describe('automaticPlaces', () => {
   ])('are in none that %s, which then rivals no other', (_, change) => {
     const agenda = [session('rival', '09:00', '11:00', change), session('talk', '10:00', '11:00')]
 
-    expect(placesIn(agenda, [1])).toEqual(['talk'])
+    expect(placesIn(agenda, { kind: 'days', days: [1] })).toEqual(['talk'])
   })
 
   it('are in none that has started by its clock time at the Event', () => {
     const agenda = [session('nine', '09:00', '12:00'), session('ten', '10:00', '11:00')]
 
-    expect(placesIn(agenda, null, new Date('2027-03-12T06:59:59Z'))).toEqual([])
-    expect(placesIn(agenda, null, new Date('2027-03-12T07:00:00Z'))).toEqual(['ten'])
-    expect(placesIn(agenda, null, new Date('2027-03-12T08:00:00Z'))).toEqual([])
+    expect(placesIn(agenda, undefined, new Date('2027-03-12T06:59:59Z'))).toEqual([])
+    expect(placesIn(agenda, undefined, new Date('2027-03-12T07:00:00Z'))).toEqual(['ten'])
+    expect(placesIn(agenda, undefined, new Date('2027-03-12T08:00:00Z'))).toEqual([])
   })
 })

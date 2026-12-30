@@ -17,6 +17,7 @@ import {
   register,
   updatePromoCode,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { setTermsUrl } from '#/testing/organization'
 import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
@@ -38,13 +39,13 @@ async function buyerOf(org: PaidOrg, name = 'Buyer') {
 /** One ticket of each of the Event's two Ticket Types, or as many paid ones as `paid`. */
 function mixed(org: PaidOrg, paid = 1) {
   return [
-    { ticketTypeId: org.ticketTypeId, dates: null, quantity: 1 },
-    { ticketTypeId: org.paidTicketTypeId, dates: null, quantity: paid },
+    { ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 1 },
+    { ticketTypeId: org.paidTicketTypeId, admits: wholeEvent, quantity: paid },
   ]
 }
 
 const vips = (org: PaidOrg, quantity: number) => [
-  { ticketTypeId: org.paidTicketTypeId, dates: null, quantity },
+  { ticketTypeId: org.paidTicketTypeId, admits: wholeEvent, quantity },
 ]
 
 function registrationsOf(org: PaidOrg) {
@@ -142,7 +143,7 @@ describe('an Order with a promo code', () => {
       ticketTypeIds: [org.paidTicketTypeId],
       maxTickets: 1,
     })
-    const tickets = [...vips(org, 1), { ticketTypeId: other.id, dates: null, quantity: 2 }]
+    const tickets = [...vips(org, 1), { ticketTypeId: other.id, admits: wholeEvent, quantity: 2 }]
 
     const checkout = await buy(await buyerOf(org), org, { tickets, promoCode: 'SPEAKER' })
 

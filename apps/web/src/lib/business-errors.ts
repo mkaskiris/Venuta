@@ -74,6 +74,8 @@ export const businessErrors = {
   SESSION_FULL: { status: 409, message: m.sessions_full_error() },
   SESSION_STARTED: { status: 409, message: m.sessions_started_error() },
   SESSION_NOT_OFFERED: { status: 409, message: m.sessions_not_offered() },
+  SESSION_MOVED: { status: 409, message: m.sessions_moved_error() },
+  SESSION_COUNT_WRONG: { status: 409, message: m.sessions_count_wrong_error() },
   SESSION_CHECKED_IN: { status: 409, message: m.sessions_checked_in_error() },
   NO_PLACE_IN_SESSION: { status: 409, message: m.scan_no_place_error() },
   TICKET_NOT_FOR_SESSION: { status: 409, message: m.scan_not_for_session_error() },

@@ -19,14 +19,19 @@ export function salesText(sales: TicketSales, timeZone: string) {
       return m.registration_sales_ended()
     case 'scheduled':
       return m.registration_on_sale_from(startOf(sales.startsAt, timeZone))
+    case 'agenda_hidden':
+      return m.registration_agenda_to_come()
+    case 'too_few_sessions':
+      return m.registration_too_few_sessions()
   }
 }
 
 /** `salesText`, short enough to stamp on a ticket. */
 export function salesStamp(sales: TicketSales, timeZone: string) {
-  return sales.state === 'scheduled'
-    ? m.registration_on_sale_stamp({ day: startOf(sales.startsAt, timeZone, 'short').day })
-    : salesText(sales, timeZone)
+  if (sales.state === 'scheduled')
+    return m.registration_on_sale_stamp({ day: startOf(sales.startsAt, timeZone, 'short').day })
+  if (sales.state === 'agenda_hidden') return m.registration_agenda_to_come_stamp()
+  return salesText(sales, timeZone)
 }
 
 export function salesNotStartedText({

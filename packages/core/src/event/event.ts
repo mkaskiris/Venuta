@@ -462,7 +462,8 @@ async function toPublicPage(
   questions: answers.AskedQuestionRow[],
   promo?: Partial<Awaited<ReturnType<typeof findShownPromoCode>>> & { offersPromoCode: boolean },
 ) {
-  const { id, venueName, venueAddress, organizationId, detailsCloseDaysBefore: _, ...event } = row
+  const { id, venueName, venueAddress, organizationId, ...shown } = row
+  const { detailsCloseDaysBefore: _, agendaPublishedAt: __, ...event } = shown
   const [org, toChoose] = await Promise.all([
     orgOfEvent(db, organizationId),
     // A hidden agenda lists none, and offers none.
@@ -471,7 +472,12 @@ async function toPublicPage(
   const now = new Date()
   const offered = ticketTypes.map(({ salesStartAt, salesEndAt, ...ticket }) => {
     const limit = quantityLimit(ticket)
-    const sales = ticketSales({ salesStartAt, salesEndAt, days: ticket.days }, row, limit > 0, now)
+    const sales = ticketSales(
+      { salesStartAt, salesEndAt, admits: ticket.admits, hasRoom: limit > 0 },
+      row,
+      toChoose,
+      now,
+    )
     return { ticket, limit, sales }
   })
   // The schema's CHECK guarantees a venue or a join link; no venue means online.
@@ -503,7 +509,7 @@ async function toPublicPage(
           fullPriceCents: ticket.priceCents,
           sales,
           maxQuantity: limit,
-          sessions: offeredSessions(ticket.days, toChoose, row, now),
+          sessions: offeredSessions(ticket.admits, toChoose, row, now),
         }
       },
     ),

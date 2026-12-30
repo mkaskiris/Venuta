@@ -17,7 +17,7 @@ import {
 } from './event.schema.ts'
 import { heldBy, joinItsEvent, joinItsOrder, joinItsTicketType } from './registration.repository.ts'
 import { placeFields, theSession, toMinute } from './session.repository.ts'
-import { admittedDays } from './ticket-type.repository.ts'
+import { admission } from './ticket-type.repository.ts'
 
 type Place = Pick<typeof sessionPlace.$inferSelect, 'registrationId' | 'sessionId'>
 
@@ -33,6 +33,8 @@ const listedFields = {
   title: agendaSession.title,
   room: agendaSession.room,
 } as const
+
+export type ListedSession = RowOf<typeof listedFields>
 
 const roomFields = { ...listedFields, ...placeFields } as const
 
@@ -136,7 +138,7 @@ export async function undoCheckIn(
 const choosingFields = {
   id: registration.id,
   version: registration.version,
-  days: admittedDays,
+  admits: admission,
   organizationId: event.organizationId,
   eventId: event.id,
   status: event.status,
@@ -184,14 +186,16 @@ export async function findChoosingOfOrg(
 }
 
 /**
- * The Sessions, in no order, that the active tickets `personId` bought or claimed for the Event with
- * `shortCode` have a place in, by Registration. Empty while its agenda is hidden.
+ * The Sessions, in no order, that tickets `personId` bought or claimed have a place in, by
+ * Registration: the active ones for the Event with `shortCode`, or `registrationIds`, active or not.
+ * None of an Event whose agenda is hidden.
  */
 export async function listOfPerson(
   db: Db,
-  shortCode: string,
+  of: { shortCode: string } | { registrationIds: string[] },
   personId: string,
-): Promise<Map<string, RowOf<typeof listedFields>[]>> {
+): Promise<Map<string, ListedSession[]>> {
+  if ('registrationIds' in of && !of.registrationIds.length) return new Map()
   const rows = await db
     .select({ registrationId: sessionPlace.registrationId, session: listedFields })
     .from(sessionPlace)
@@ -215,13 +219,14 @@ export async function listOfPerson(
     )
     .where(
       and(
-        eq(event.shortCode, shortCode),
+        'shortCode' in of
+          ? and(eq(event.shortCode, of.shortCode), eq(registration.status, 'active'))
+          : inArray(registration.id, of.registrationIds),
         isNotNull(event.agendaPublishedAt),
-        eq(registration.status, 'active'),
         or(eq(order.personId, personId), eq(registration.personId, personId)),
       ),
     )
-  const byTicket = new Map<string, RowOf<typeof listedFields>[]>()
+  const byTicket = new Map<string, ListedSession[]>()
   for (const { registrationId, session } of rows) {
     byTicket.set(registrationId, [...(byTicket.get(registrationId) ?? []), session])
   }

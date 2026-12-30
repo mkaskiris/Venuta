@@ -181,6 +181,11 @@ const festivalTicket = {
   startsAt: new Date('2027-01-29T07:00:00Z'),
   endsAt: new Date('2027-01-31T16:00:00Z'),
 }
+const sampleSessions = [
+  { id: 'interviews', title: 'Customer Interviews That Work', day: 1, startsAt: '10:00' },
+  { id: 'pricing', title: 'Pricing Teardown', day: 2, startsAt: '09:30' },
+  { id: 'roadmaps', title: 'Roadmaps', day: 3, startsAt: '14:00' },
+]
 const nextMonth = new Date('2027-02-02T16:00:00Z')
 
 const banner = `data:image/svg+xml,${encodeURIComponent(
@@ -505,7 +510,7 @@ export default function DesignSystem() {
 
       <PageSection
         title="Ticket"
-        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. A start that isn't known yet leaves its places marked. A ticket for several days shows the first and last. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
+        description="The ticket of a Ticket Type in each of the five looks. It scales with its container, and shares the top line between a long Org and Ticket Type name. A banner takes the place of the large date, and either shrinks on a small ticket. A start that isn't known yet leaves its places marked. A ticket for several days shows the first and last. One for a number of Sessions has a slot for each, filled by those picked. TicketSwatch and SmallTicket are a look without the text, and DateTile is the Event's date alone."
       >
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-8">
           {ticketLooks.map((look) => (
@@ -527,9 +532,30 @@ export default function DesignSystem() {
         </div>
         <div className="grid items-start gap-8 sm:grid-cols-[22rem_10rem_8.75rem_7rem]">
           <Ticket {...festivalTicket} look="frost" />
-          <Ticket {...festivalTicket} look="violet" days={[2]} />
+          <Ticket {...festivalTicket} look="violet" admits={{ kind: 'days', days: [2] }} />
           <Ticket {...festivalTicket} look="aurora" endsAt={nextMonth} />
           <Ticket {...festivalTicket} look="gold" endsAt={nextMonth} bannerUrl={banner} />
+        </div>
+        <div className="grid items-start gap-8 sm:grid-cols-[22rem_10rem_8.75rem_7rem]">
+          <Ticket
+            {...festivalTicket}
+            look="ember"
+            admits={{ kind: 'sessions', count: 3 }}
+            sessions={sampleSessions.slice(0, 2)}
+          />
+          <Ticket {...festivalTicket} look="aurora" admits={{ kind: 'sessions', count: 1 }} />
+          <Ticket
+            {...festivalTicket}
+            look="gold"
+            admits={{ kind: 'sessions', count: 5 }}
+            sessions={sampleSessions}
+          />
+          <Ticket
+            {...festivalTicket}
+            look="frost"
+            admits={{ kind: 'sessions', count: 8 }}
+            sessions={sampleSessions}
+          />
         </div>
         <div className="flex flex-wrap gap-3">
           {ticketLooks.map((look) => (

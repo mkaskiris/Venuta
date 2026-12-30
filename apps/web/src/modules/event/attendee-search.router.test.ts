@@ -9,6 +9,7 @@ import {
   publish,
   summit,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { guestEmail } from '#/testing/guests'
 import { event } from './event.router'
@@ -59,7 +60,7 @@ async function doorList() {
   const kostas = await signedInPerson('ΚΩΣΤΑΣ')
   await placeOrder(kostas, {
     code: org.code,
-    tickets: [{ ticketTypeId: org.ticketTypeId, dates: null, quantity: 3 }],
+    tickets: [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 3 }],
   })
 
   const created = await call(
@@ -80,7 +81,7 @@ async function doorList() {
   const attendees = [{ name: 'ΚΩΣΤΑΣ', email: await emailOf(kostas) }, grace]
   await placeOrder(kostas, {
     code: other.code,
-    tickets: [{ ticketTypeId: other.ticketTypeId, dates: null, quantity: 2, attendees }],
+    tickets: [{ ticketTypeId: other.ticketTypeId, admits: wholeEvent, quantity: 2, attendees }],
   })
 
   return org

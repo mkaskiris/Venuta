@@ -1,4 +1,5 @@
 import type { Event } from '@venuta/core'
+import type { Admission } from '@venuta/core/rules'
 import { EmailLink, EmailRow, EmailRowDetail } from '#/lib/email.server'
 import { cityOf, offsetAt } from '#/lib/time-zones'
 import { addressLine, directionsUrl } from '#/modules/event/directions'
@@ -20,9 +21,9 @@ export function startOf({ startsAt, timeZone }: Times) {
   return dayAndTime(startsAt, timeZone)
 }
 
-/** The large "7 May" or "7–9 May" on a ticket for `days`, and the small "Fri · 19:00" or, for several days, "19:00". */
-export function ticketDay(days: number[] | null, event: Times) {
-  const { span, lines, weekday, fromStart } = ticketDate(days, event)
+/** The large "7 May" or "7–9 May" on a ticket, and the small "Fri · 19:00" or, for several days, "19:00". */
+export function ticketDay(admits: Admission, event: Times) {
+  const { span, lines, weekday, fromStart } = ticketDate(admits, event)
   const time = fromStart ? clockOf(event.startsAt, event.timeZone) : null
   return {
     span,

@@ -278,7 +278,13 @@ function FrontEvent({
   /** The front Event's item with the ticket that was turned to. */
   const inView = (item: PersonalEvent) =>
     item.shortCode === code && viewed && shown
-      ? { ...item, look: shown.look, ticketType: shown.ticketType, days: shown.days }
+      ? {
+          ...item,
+          look: shown.look,
+          ticketType: shown.ticketType,
+          admits: shown.admits,
+          sessions: shown.sessions,
+        }
       : item
 
   const place = shown ? withCode.indexOf(shown) : 0

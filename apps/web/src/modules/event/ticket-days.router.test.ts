@@ -11,12 +11,14 @@ import {
   cancelOwnTicket,
   moveEvent,
   moveToDay,
+  onDays,
   orgWithDayTicket,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
   placeOrder,
   register,
   summit,
+  wholeEvent,
 } from '#/testing/event'
 import { event } from './event.router'
 import { formatDay } from './wall-clock'
@@ -26,7 +28,8 @@ type Org = Awaited<ReturnType<typeof orgWithDayTicket>>
 const [first, second, third] = ['2099-05-20', '2099-05-21', '2099-05-22'] as const
 
 function save(context: ORPCContext, org: Org, dates: string[] | null, { version } = org.dayTicket) {
-  const ticketType = { ...org.dayTicket, ...alwaysOnSale, dates }
+  const admits = dates ? onDays(...dates) : wholeEvent
+  const ticketType = { ...org.dayTicket, ...alwaysOnSale, admits }
   return call(
     event.updateTicketType,
     { orgSlug: org.slug, code: org.code, ticketTypeId: org.dayTicket.id, version, ticketType },
@@ -36,14 +39,15 @@ function save(context: ORPCContext, org: Org, dates: string[] | null, { version 
 
 async function daysOf(context: ORPCContext, org: Org) {
   const listed = await call(event.ticketTypes, { orgSlug: org.slug, code: org.code }, { context })
-  return listed.find(({ id }) => id === org.dayTicket.id)?.days
+  const admits = listed.find(({ id }) => id === org.dayTicket.id)?.admits
+  return admits?.kind === 'days' ? admits.days : admits
 }
 
 /** A day ticket for `dates`, held by Ada. */
 async function held(dates: string[]) {
   const org = await orgWithDayTicket(dates)
   const ada = await signedInPerson('Ada')
-  await register(ada, org.code, org.dayTicket.id, { dates })
+  await register(ada, org.code, org.dayTicket.id, { admits: onDays(...dates) })
   return { org, ada, seat: await seatOf(org) }
 }
 
@@ -63,11 +67,11 @@ describe('the days a Ticket Type admits to', () => {
     expect(await daysOf(org.owner, org)).toEqual([1, 3])
 
     const changed = await save(org.owner, org, [second])
-    expect(changed).toMatchObject({ days: [2], hasRegistrations: false })
+    expect(changed).toMatchObject({ admits: { kind: 'days', days: [2] }, hasRegistrations: false })
     const cleared = await save(org.owner, org, null, changed)
 
-    expect(cleared.days).toBeNull()
-    expect(await daysOf(org.owner, org)).toBeNull()
+    expect(cleared.admits).toEqual(wholeEvent)
+    expect(await daysOf(org.owner, org)).toEqual(wholeEvent)
   })
 
   it.each(refusals('FORBIDDEN'))('as %s: a change is refused with %s', async (caller, refusal) => {
@@ -77,7 +81,7 @@ describe('the days a Ticket Type admits to', () => {
     const saved = save(context, org, [second])
 
     if (refusal) await expect(saved).rejects.toMatchObject({ code: refusal })
-    else await expect(saved).resolves.toMatchObject({ days: [2] })
+    else await expect(saved).resolves.toMatchObject({ admits: { kind: 'days', days: [2] } })
     expect(await daysOf(org.owner, org)).toEqual([refusal ? 1 : 2])
   })
 
@@ -113,7 +117,7 @@ describe('the days a Ticket Type admits to', () => {
     expect(await daysOf(org.owner, org)).toEqual([2])
 
     await expect(save(org.owner, org, [second, third])).resolves.toMatchObject({
-      days: [2, 3],
+      admits: { kind: 'days', days: [2, 3] },
       hasRegistrations: true,
     })
   })
@@ -135,7 +139,9 @@ describe('the days a Ticket Type admits to', () => {
       endsAt: new Date('2099-05-21T17:00Z'),
     })
 
-    await expect(save(org.owner, org, [second, third])).resolves.toMatchObject({ days: [2, 3] })
+    await expect(save(org.owner, org, [second, third])).resolves.toMatchObject({
+      admits: { kind: 'days', days: [2, 3] },
+    })
   })
 })
 
@@ -147,7 +153,7 @@ describe('an Order for the whole Event', () => {
     const org = await orgWithPaidTicketType()
     const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
     const ticketTypeId = kind === 'free' ? org.ticketTypeId : org.paidTicketTypeId
-    const tickets = [{ ticketTypeId, quantity: 1, dates: null }]
+    const tickets = [{ ticketTypeId, quantity: 1, admits: wholeEvent }]
     const times = { startsAt: '2099-05-20T06:00:00.000Z', endsAt: '2099-05-20T14:00:00.000Z' }
 
     for (const changed of [
@@ -193,7 +199,13 @@ describe('a day ticket’s sales', () => {
   const order = async (org: Org, dates: string[] | null) =>
     placeOrder(await signedInPerson('Ada'), {
       code: org.code,
-      tickets: [{ ticketTypeId: org.dayTicket.id, dates, quantity: 1 }],
+      tickets: [
+        {
+          ticketTypeId: org.dayTicket.id,
+          admits: dates ? onDays(...dates) : wholeEvent,
+          quantity: 1,
+        },
+      ],
     })
 
   const lost: Record<string, (org: Org) => Promise<unknown>> = {
@@ -228,7 +240,7 @@ describe('a day ticket’s sales', () => {
     await expect(order(org, [second])).resolves.toBeDefined()
   })
 
-  it('refuse an Order that doesn’t say which dates its Buyer saw', async () => {
+  it('refuse an Order that doesn’t say what its Buyer saw it admit to', async () => {
     const org = await orgWithDayTicket([first])
     const tickets = [{ ticketTypeId: org.dayTicket.id, quantity: 1 }] as unknown as OrderTickets
 
@@ -249,7 +261,7 @@ describe('a day ticket’s sales', () => {
     if (!paid) throw new Error('No paid Ticket Type')
     await save(org.owner, { ...org, dayTicket: paid }, [third])
     const checkout = await buy(buyer, org, {
-      tickets: [{ ticketTypeId: paid.id, dates: [third], quantity: 1 }],
+      tickets: [{ ticketTypeId: paid.id, admits: onDays(third), quantity: 1 }],
     })
 
     await call(
@@ -279,7 +291,7 @@ describe('a day ticket’s sales', () => {
     if (!paid) throw new Error('No paid Ticket Type')
     await save(org.owner, { ...org, dayTicket: paid }, [first])
     await buy(buyer, org, {
-      tickets: [{ ticketTypeId: paid.id, dates: [first], quantity: 1 }],
+      tickets: [{ ticketTypeId: paid.id, admits: onDays(first), quantity: 1 }],
     })
     await moveToDay(org, 3)
 
@@ -343,7 +355,7 @@ describe('Check-in with a day ticket', () => {
     const tomorrow = new Date(today.getTime() + 86_400_000)
 
     expect(await ways['by its code'](org, seat)).toMatchObject({
-      dates: [today, tomorrow].map((at) => at.toISOString().slice(0, 10)),
+      admits: onDays(...[today, tomorrow].map((at) => at.toISOString().slice(0, 10))),
     })
   })
 
@@ -360,7 +372,7 @@ describe('Check-in with a day ticket', () => {
           context: org.owner,
         },
       ),
-    ).resolves.toMatchObject({ dates: null, alreadyCheckedIn: false })
+    ).resolves.toMatchObject({ admits: wholeEvent, alreadyCheckedIn: false })
   })
 
   it('tells another Org nothing about its days', async () => {

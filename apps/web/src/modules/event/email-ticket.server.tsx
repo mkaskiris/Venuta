@@ -22,7 +22,10 @@ const maxOnOneLine = 26
 const daySizes = { day: [44, 26], days: [34, 26], months: [18, 18] } as const
 
 /** What an email shows of a ticket. */
-export type ShownTicket = Pick<OrderTicket, 'ticketType' | 'look' | 'days' | 'own' | 'attendeeName'>
+export type ShownTicket = Pick<
+  OrderTicket,
+  'ticketType' | 'look' | 'admits' | 'own' | 'attendeeName'
+>
 
 /** The ticket in its Ticket Type's look, with its QR code or, without a `code`, a larger date. */
 export function EmailTicket({
@@ -35,7 +38,7 @@ export function EmailTicket({
   code: { src: string; label: string } | undefined
 }) {
   const { org } = event
-  const { day, start, span } = ticketDay(ticket.days, event)
+  const { day, start, span } = ticketDay(ticket.admits, event)
   const oneLine = org.name.length + ticket.ticketType.length <= maxOnOneLine
   return (
     <EmailTable

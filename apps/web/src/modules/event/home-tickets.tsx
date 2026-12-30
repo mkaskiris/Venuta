@@ -6,7 +6,7 @@ import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
 import { badge, type PersonalEvent, PersonalTicket, ticketLabel } from './personal-events'
 import { TicketSwatch } from './ticket'
-import { dayList } from './ticket-date'
+import { ownDates } from './ticket-date'
 import { type Stack, StackDots, TicketStack } from './ticket-stack'
 import { countdown, formatInZone, formatLongDate } from './wall-clock'
 
@@ -104,7 +104,7 @@ export function MoreTickets({
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{item.title}</p>
                     <p className="text-sm text-muted-foreground">
-                      {dayList(item.days, item) ?? formatLongDate(item.startsAt, item.timeZone)}
+                      {ownDates(item, item) ?? formatLongDate(item.startsAt, item.timeZone)}
                     </p>
                   </div>
                   {item.status === 'pending' ? <StatusText variant="paymentPending" /> : null}

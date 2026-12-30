@@ -14,8 +14,8 @@ const productNight: SharedEvent = {
   bannerKey: null,
   org: { name: 'Northwind Events' },
   ticketTypes: [
-    { name: 'General', look: 'aurora', days: null },
-    { name: 'VIP', look: 'gold', days: null },
+    { name: 'General', look: 'aurora', admits: { kind: 'event' } },
+    { name: 'VIP', look: 'gold', admits: { kind: 'event' } },
   ],
 }
 
@@ -33,10 +33,13 @@ describe("the address of an Event's picture", () => {
     ['banner', { bannerKey: 'org/banner/1' }],
     ['status', { status: 'cancelled' }],
     ['Org’s name', { org: { name: 'Southwind Events' } }],
-    ['first Ticket Type’s look', { ticketTypes: [{ name: 'General', look: 'gold', days: null }] }],
+    [
+      'first Ticket Type’s look',
+      { ticketTypes: [{ name: 'General', look: 'gold', admits: { kind: 'event' } }] },
+    ],
     [
       'first Ticket Type’s name',
-      { ticketTypes: [{ name: 'Standard', look: 'aurora', days: null }] },
+      { ticketTypes: [{ name: 'Standard', look: 'aurora', admits: { kind: 'event' } }] },
     ],
   ])('changes with the %s', (_, change) => {
     expect(pictureUrlOf({ ...productNight, ...change })).not.toBe(pictureUrlOf(productNight))
@@ -46,7 +49,7 @@ describe("the address of an Event's picture", () => {
     const forDay = (day: number): SharedEvent => ({
       ...productNight,
       endsAt: new Date('2027-05-08T20:00Z'),
-      ticketTypes: [{ name: 'General', look: 'aurora', days: [day] }],
+      ticketTypes: [{ name: 'General', look: 'aurora', admits: { kind: 'days', days: [day] } }],
     })
 
     expect(pictureUrlOf(forDay(2))).not.toBe(pictureUrlOf(forDay(1)))

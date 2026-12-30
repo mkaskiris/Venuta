@@ -13,6 +13,7 @@ import {
   setSales,
   ticketTypesOf,
   versionOf,
+  wholeEvent,
 } from '#/testing/event'
 import { connectStripe } from '#/testing/organization'
 import { event } from './event.router'
@@ -85,7 +86,7 @@ describe('event.ticketTypes', () => {
         capacity: null,
         registeredCount: 0,
         look: 'aurora',
-        days: null,
+        admits: wholeEvent,
         hasRegistrations: false,
         salesStartAt: null,
         salesEndAt: null,
@@ -118,7 +119,7 @@ describe('event.addTicketType', () => {
       priceCents: 0,
       vatRateBp: 2100,
       capacity: 20,
-      days: null,
+      admits: wholeEvent,
       hasRegistrations: false,
       salesStartAt: null,
       salesEndAt: null,
@@ -257,7 +258,7 @@ describe('event.updateTicketType', () => {
       capacity: null,
       registeredCount: 0,
       look: 'gold',
-      days: null,
+      admits: wholeEvent,
       hasRegistrations: false,
       salesStartAt: null,
       salesEndAt: null,

@@ -1,4 +1,4 @@
-import { overlaps, rivalsOf, type SessionChoice } from '@venuta/core/rules'
+import { overlaps, rivalsOf, type SessionChoice, type SessionNumber } from '@venuta/core/rules'
 import { Check } from 'lucide-react'
 import { byHeadedDay, sessionTimes } from '#/modules/event/agenda-days'
 import type { Event } from '#/modules/event/event.queries'
@@ -21,6 +21,7 @@ export function SessionPicker({
   event,
   choices,
   picked,
+  number = null,
   asksToChoose = false,
   readOnly = false,
   pending = false,
@@ -29,12 +30,17 @@ export function SessionPicker({
   event: Pick<Event, 'startsAt' | 'endsAt' | 'timeZone'>
   choices: SessionChoice[]
   picked: string[]
+  /** With all of its Sessions picked, a ticket takes no other. A single one is replaced instead. */
+  number?: SessionNumber | null
   /** Whether an unpicked one says which others at the same time it is a choice between. */
   asksToChoose?: boolean
   readOnly?: boolean
   pending?: boolean
   onPick: (picked: string[]) => void
 }) {
+  const swaps =
+    number?.most === 1 && !choices.some((choice) => picked.includes(choice.id) && isFixed(choice))
+  const isFull = !!number && !swaps && picked.length >= number.most
   return byHeadedDay(event, choices).map(({ day, heading, sessions }) => (
     <section key={day}>
       {heading ? <h3 className="border-t px-6 pt-4 pb-2 text-sm font-bold">{heading}</h3> : null}
@@ -44,6 +50,7 @@ export function SessionPicker({
             <Row
               choice={choice}
               picked={picked.includes(choice.id)}
+              locked={isFull && !picked.includes(choice.id)}
               rivals={choices.filter(
                 (other) =>
                   other.id !== choice.id && picked.includes(other.id) && overlaps(choice, other),
@@ -55,7 +62,9 @@ export function SessionPicker({
                 onPick(
                   picked.includes(choice.id)
                     ? picked.filter((id) => id !== choice.id)
-                    : [...picked, choice.id],
+                    : swaps
+                      ? [choice.id]
+                      : [...picked, choice.id],
                 )
               }
             />
@@ -71,6 +80,7 @@ const titlesOf = (sessions: SessionChoice[]) => sessions.map(({ title }) => titl
 function Row({
   choice,
   picked,
+  locked,
   rivals,
   options,
   readOnly,
@@ -79,6 +89,7 @@ function Row({
 }: {
   choice: SessionChoice
   picked: boolean
+  locked: boolean
   /** The other picked Sessions that run at the same time. */
   rivals: SessionChoice[]
   /** Named as the choice it is one of, when none is picked. */
@@ -102,12 +113,12 @@ function Row({
   const Frame = tickable ? 'label' : 'div'
   return (
     <Frame
-      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-6 py-3 text-sm wrap-anywhere has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:grid-cols-[9rem_minmax(0,1fr)_auto] ${tickable && !fixed && !readOnly ? 'cursor-pointer' : ''}`}
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-6 py-3 text-sm wrap-anywhere has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:grid-cols-[9rem_minmax(0,1fr)_auto] ${tickable && !fixed && !readOnly && !locked ? 'cursor-pointer' : ''}`}
     >
       <span className="text-muted-foreground max-sm:col-span-full">{sessionTimes(choice)}</span>{' '}
       <span className="min-w-0">
         <span
-          className={`block text-[15px] font-semibold ${tickable ? '' : 'text-muted-foreground'}`}
+          className={`block text-[15px] font-semibold ${tickable && !locked ? '' : 'text-muted-foreground'}`}
         >
           {title}
         </span>{' '}
@@ -138,12 +149,12 @@ function Row({
           <input
             type="checkbox"
             checked={picked}
-            disabled={readOnly || fixed}
+            disabled={readOnly || fixed || locked}
             aria-disabled={pending || undefined}
             onChange={() => {
               if (!pending) onToggle()
             }}
-            className="peer size-6 cursor-[inherit] appearance-none rounded-full border-[1.5px] border-input outline-none checked:border-primary checked:bg-primary"
+            className="peer size-6 cursor-[inherit] appearance-none rounded-full border-[1.5px] border-input outline-none disabled:not-checked:opacity-40 checked:border-primary checked:bg-primary"
           />
           <Check
             aria-hidden

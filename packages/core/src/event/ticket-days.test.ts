@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Admission } from './admission.ts'
 import { admittedDates, coversNow, daysOfEvent, ticketDates } from './ticket-days.ts'
 
 const inAthens = (startsAt: string, endsAt: string) => ({
@@ -42,10 +43,6 @@ describe('coversNow', () => {
     expect(coversNow([1], event, new Date(before))).toBe(true)
     expect(coversNow([1], event, new Date(at))).toBe(false)
   })
-
-  it('covers every day with a ticket for the whole Event, also before it starts', () => {
-    expect(coversNow(null, craftDays, new Date('2027-03-01T00:00:00Z'))).toBe(true)
-  })
 })
 
 it('offers the days from the date an Event starts to the date it ends', () => {
@@ -59,25 +56,42 @@ it.each([
   const shortened = { ...craftDays, endsAt: new Date('2027-03-13T16:00:00Z') }
 
   expect(admittedDates(days, shortened)).toEqual(dates)
-  expect(ticketDates(days, shortened)).toEqual({ first: dates[0], last: dates.at(-1) })
+  expect(ticketDates({ kind: 'days', days }, shortened)).toEqual({
+    first: dates[0],
+    last: dates.at(-1),
+  })
 })
 
 describe('ticketDates', () => {
+  const whole: Admission = { kind: 'event' }
   const night = inAthens('2027-03-12T20:00:00Z', '2027-03-13T02:00:00Z')
 
-  it.each([
-    ['one day', [2], craftDays, '2027-03-13', '2027-03-13'],
-    ['the first and last of several', [1, 3], craftDays, '2027-03-12', '2027-03-14'],
-    ['the whole Event', null, craftDays, '2027-03-12', '2027-03-14'],
-    ['one night, not the morning it ends on', null, night, '2027-03-12', '2027-03-12'],
+  it.each<[string, Admission, typeof craftDays, string, string]>([
+    ['one day', { kind: 'days', days: [2] }, craftDays, '2027-03-13', '2027-03-13'],
+    [
+      'the first and last of several',
+      { kind: 'days', days: [1, 3] },
+      craftDays,
+      '2027-03-12',
+      '2027-03-14',
+    ],
+    ['the whole Event', whole, craftDays, '2027-03-12', '2027-03-14'],
+    [
+      'a number of its Sessions',
+      { kind: 'sessions', count: 2 },
+      craftDays,
+      '2027-03-12',
+      '2027-03-14',
+    ],
+    ['one night, not the morning it ends on', whole, night, '2027-03-12', '2027-03-12'],
     [
       'a night that starts after midnight',
-      null,
+      whole,
       inAthens('2027-03-12T23:00:00Z', '2027-03-13T02:00:00Z'),
       '2027-03-13',
       '2027-03-13',
     ],
-  ])('%s', (_, days, event, first, last) => {
-    expect(ticketDates(days, event)).toEqual({ first, last })
+  ])('%s', (_, admits, event, first, last) => {
+    expect(ticketDates(admits, event)).toEqual({ first, last })
   })
 })

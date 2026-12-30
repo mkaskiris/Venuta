@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { admissionInput } from './admission.ts'
 import { ticketAnswers } from './answer-input.ts'
 
 const shownTime = z.iso.datetime().pipe(z.coerce.date())
@@ -6,6 +7,15 @@ export const orderTimes = z.object({ startsAt: shownTime, endsAt: shownTime })
 export type OrderTimes = z.infer<typeof orderTimes>
 
 export const maxTicketsPerOrder = 10
+
+/** A Session as the Buyer saw it when they chose it. */
+const seenSession = z.object({
+  id: z.string(),
+  day: z.number(),
+  startsAt: z.string(),
+  endsAt: z.string(),
+})
+export type SeenSession = z.infer<typeof seenSession>
 
 /** A named ticket's Attendee, as the Buyer types them. */
 export const ticketAttendee = z.object({
@@ -23,15 +33,15 @@ export const orderTickets = z
         ticketTypeId: z.string(),
         /**
          * The Sessions the Buyer chose for each ticket, none for an empty list. Left out, its tickets
-         * get their automatic ones.
+         * get their automatic ones. The Order is refused if one has another day or time by now.
          */
-        sessionIds: z.array(z.array(z.string())).optional(),
-        /** The dates the Buyer saw it admit on, null for the whole Event. The Order is refused if it lost one. */
-        dates: z.array(z.iso.date()).nullable(),
+        sessions: z.array(z.array(seenSession)).optional(),
+        /** What the Buyer saw it admit to. The Order is refused if it no longer does. */
+        admits: admissionInput,
         quantity: z.int().positive().max(maxTicketsPerOrder),
       })
       .refine(({ answers = [], quantity }) => answers.length <= quantity)
-      .refine(({ sessionIds, quantity }) => !sessionIds || sessionIds.length === quantity),
+      .refine(({ sessions, quantity }) => !sessions || sessions.length === quantity),
   )
   .min(1)
   .max(maxTicketsPerOrder)

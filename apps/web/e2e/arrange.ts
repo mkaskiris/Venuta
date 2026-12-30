@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { type APIRequestContext, type Page, test } from '@playwright/test'
 import { type OrderTickets, shortCodeOf } from '@venuta/core'
 import {
-  admittedDates,
+  type Admission,
+  datedAdmission,
   type PerformerKind,
   type QuestionInput,
   type QuestionPreset,
+  type SeenSession,
+  type SessionInput,
   type TicketAnswer,
   type TicketLook,
 } from '@venuta/core/rules'
@@ -165,7 +168,7 @@ type EventLocation =
 /**
  * `manager` (an owner or admin) creates a Draft Event in the Org, its free
  * Ticket Type holding `capacity`, no limit by default, and described as
- * `ticketDescription` in its `look`, for the whole Event or some `dates`; returns its URL segment.
+ * `ticketDescription` in its `look`, for the whole Event or what it `admits` to; returns its URL segment.
  */
 export async function createEvent(
   manager: ApiPerson,
@@ -174,7 +177,7 @@ export async function createEvent(
     capacity = null,
     ticketDescription = '',
     look,
-    dates = null,
+    admits,
     ...event
   }: {
     title: string
@@ -183,7 +186,7 @@ export async function createEvent(
     capacity?: number | null
     ticketDescription?: string
     look?: TicketLook
-    dates?: string[] | null
+    admits?: Admission<string>
     namedTickets?: boolean
     startsAt?: string
     endsAt?: string
@@ -195,7 +198,7 @@ export async function createEvent(
     orgSlug: org.slug,
     event: { ...defaultEvent, ...event },
   })
-  if (capacity !== null || ticketDescription || look || dates) {
+  if (capacity !== null || ticketDescription || look || admits) {
     const code = created.shortCode
     const [ticket] = await manager.rpc<TicketType[]>('event/ticketTypes', {
       orgSlug: org.slug,
@@ -215,7 +218,7 @@ export async function createEvent(
         capacity,
         look,
         ...alwaysOnSale,
-        dates,
+        ...(admits ? { admits } : {}),
       },
     })
   }
@@ -310,7 +313,7 @@ export async function register(
       startsAt: string
       endsAt: string
       timeZone: string
-      ticketTypes: (TicketType & { days: number[] | null })[]
+      ticketTypes: (TicketType & { admits: Admission; sessions: SeenSession[] })[]
     }
   }>('event/getPublished', { code })
   const [ticket] = event.ticketTypes
@@ -324,14 +327,17 @@ export async function register(
     typeof tickets === 'number'
       ? { quantity: tickets }
       : { quantity: tickets.length, attendees: tickets }
+  const { admits } = ticket
+  const picked = admits.kind === 'sessions' ? ticket.sessions.slice(0, admits.count) : undefined
   await person.rpc('event/register', {
     code,
     times: { startsAt: event.startsAt, endsAt: event.endsAt },
     tickets: [
       {
         ticketTypeId: ticket.id,
-        dates: ticket.days && admittedDates(ticket.days, times),
+        admits: datedAdmission(admits, times),
         ...line,
+        sessions: picked && Array(line.quantity).fill(picked),
         answers: Array(line.quantity).fill(answers),
       },
     ],
@@ -816,7 +822,7 @@ export async function recordRefund(buyer: ApiPerson, slug: string, amountCents: 
 
 /** What the Ticket Type form sends for one without a start or an end of sales. */
 export const alwaysOnSale = {
-  dates: null,
+  admits: { kind: 'event' },
   salesStartAt: null,
   salesEndAt: null,
   timeZone: defaultEvent.timeZone,
@@ -832,7 +838,7 @@ export async function addTicketType(
     priceCents: number
     vatRateBp: number
     capacity?: number
-    dates?: string[]
+    admits?: Admission<string>
   },
 ) {
   await manager.rpc('event/addTicketType', {
@@ -878,10 +884,28 @@ export function addSession(
     performerIds?: string[]
   },
 ) {
-  return manager.rpc<{ id: string; version: number }>('event/addSession', {
+  return manager.rpc<SessionInput & { id: string; version: number }>('event/addSession', {
     orgSlug: org.slug,
     code: shortCodeOf(slug),
     session,
+  })
+}
+
+/** `manager` changes the Session as `addSession` returned it. */
+export async function editSession(
+  manager: ApiPerson,
+  org: ApiOrg,
+  slug: string,
+  session: Awaited<ReturnType<typeof addSession>>,
+  change: Partial<SessionInput>,
+) {
+  const { id: sessionId, version, ...before } = session
+  await manager.rpc('event/updateSession', {
+    orgSlug: org.slug,
+    code: shortCodeOf(slug),
+    sessionId,
+    version,
+    session: { ...before, ...change },
   })
 }
 
@@ -932,7 +956,7 @@ export function addQuestion(
 export async function ticketsAtDoor(
   page: Page,
   request: APIRequestContext,
-  event: { endsAt?: string; dates?: string[] } = {},
+  event: { endsAt?: string; admits?: Admission<string> } = {},
   sessions: Parameters<typeof addSession>[3][] = [],
 ) {
   const staff = await signInPage(page, 'Sam Staff')
@@ -945,6 +969,8 @@ export async function ticketsAtDoor(
   })
   await publishEvent(owner, org, slug)
   for (const session of sessions) await addSession(owner, org, slug, session)
+  // Only then can its Buyer pick Sessions.
+  if (event.admits?.kind === 'sessions') await showAgenda(owner, org, slug)
   await addMember(owner, org, staff, 'staff')
   const buyer = await signedInPerson(request, 'Ada Buyer')
   await register(buyer, slug, 2)

@@ -152,6 +152,8 @@ const registeringErrors = {
   SESSION_FULL: { ...businessErrors.SESSION_FULL, data: refusedTicket },
   SESSION_STARTED: { ...businessErrors.SESSION_STARTED, data: refusedTicket },
   SESSION_NOT_OFFERED: { ...businessErrors.SESSION_NOT_OFFERED, data: refusedTicket },
+  SESSION_MOVED: { ...businessErrors.SESSION_MOVED, data: refusedTicket },
+  SESSION_COUNT_WRONG: { ...businessErrors.SESSION_COUNT_WRONG, data: refusedTicket },
 }
 
 const changingSessionsErrors = [
@@ -164,6 +166,7 @@ const changingSessionsErrors = [
   'SESSION_STARTED',
   'SESSION_CHECKED_IN',
   'SESSION_NOT_OFFERED',
+  'SESSION_COUNT_WRONG',
 ] as const
 
 const checkInErrors = [
@@ -1387,18 +1390,32 @@ const sessionRefusals = {
   SESSION_CHECKED_IN: m.sessions_checked_in_named,
 }
 
-/** Throws the refusal of one Session with its name, if `result` is one. */
+/** Throws the refusal that names a Session or says how many to pick, if `result` is one. */
 function refuseSession(
   result: NonNullable<Awaited<ReturnType<typeof changeSessions>>>,
-  errors: Record<keyof typeof sessionRefusals, (options: { message: string }) => Error>,
+  errors: Record<
+    keyof typeof sessionRefusals | 'SESSION_COUNT_WRONG',
+    (options: { message: string }) => Error
+  >,
 ) {
-  if (result.ok || !('session' in result)) return
+  if (result.ok) return
+  if (result.reason === 'SESSION_COUNT_WRONG')
+    throw errors.SESSION_COUNT_WRONG({ message: m.sessions_count_wrong(result) })
+  if (!('session' in result)) return
   const { reason, session } = result
   throw errors[reason]({ message: sessionRefusals[reason]({ session }) })
 }
 
 function notForTodayText({ dates }: { dates: string[] }) {
-  return m.attendees_not_for_today({ dates: dateList(dates) })
+  return dates.length
+    ? m.attendees_not_for_today({ dates: dateList(dates) })
+    : m.attendees_not_for_today_no_sessions()
+}
+
+const orderedSessionRefusals = {
+  SESSION_FULL: m.sessions_full_named,
+  SESSION_STARTED: m.registration_session_started,
+  SESSION_MOVED: m.registration_session_moved,
 }
 
 const ticketRefusals = {
@@ -1450,11 +1467,17 @@ async function answerRegistration(
   }
   if (!result.ok && 'session' in result) {
     const { reason, session, ticket } = result
-    const message =
-      reason === 'SESSION_FULL'
-        ? m.sessions_full_named({ session })
-        : m.registration_session_started({ session })
-    throw errors[reason]({ message, data: { ticket } })
+    throw errors[reason]({
+      message: orderedSessionRefusals[reason]({ session }),
+      data: { ticket },
+    })
+  }
+  if (!result.ok && result.reason === 'SESSION_COUNT_WRONG') {
+    const { count, ticket } = result
+    throw errors.SESSION_COUNT_WRONG({
+      message: m.registration_session_count({ count, ticket }),
+      data: { ticket },
+    })
   }
   if (!result.ok && 'ticket' in result) {
     const { reason, ticket } = result

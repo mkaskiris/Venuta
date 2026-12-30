@@ -20,7 +20,7 @@ export type SharedEvent = Pick<
   | 'bannerKey'
 > & {
   org: Pick<PublishedEvent['org'], 'name'>
-  ticketTypes: Pick<PublishedEvent['ticketTypes'][number], 'name' | 'look' | 'days'>[]
+  ticketTypes: Pick<PublishedEvent['ticketTypes'][number], 'name' | 'look' | 'admits'>[]
 }
 
 /** Everything the Event's picture shows. Its version is a hash of this, so whatever is drawn must come from here. */
@@ -35,7 +35,7 @@ export function eventPicture(context: { imageUrl: ImageUrl }, event: SharedEvent
     when: rangeInZone(event),
     place: location.kind === 'online' ? m.events_location_online() : location.venueName,
     ticket: {
-      ...ticketDay(ticketType?.days ?? null, event),
+      ...ticketDay(ticketType?.admits ?? { kind: 'event' }, event),
       orgName: org.name,
       ticketType: ticketType?.name ?? '',
       look: ticketType?.look ?? 'aurora',

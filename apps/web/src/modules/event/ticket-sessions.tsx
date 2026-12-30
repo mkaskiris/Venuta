@@ -261,7 +261,7 @@ function LoadedForm({
 
 function SessionsForm({
   event,
-  loaded: { version: latest, choices },
+  loaded: { version: latest, number, choices },
   readOnly,
   error,
   pending,
@@ -286,6 +286,8 @@ function SessionsForm({
   const sessionIds = choices
     .filter((choice) => isFixed(choice) || (picked.includes(choice.id) && !isIncluded(choice)))
     .map(({ id }) => id)
+  const missing = number ? Math.max(0, number.least - sessionIds.length) : 0
+  const spare = number ? number.most - sessionIds.length : 0
   if (!choices.length)
     return <p className="px-6 pb-6 text-sm text-muted-foreground">{m.sessions_nothing()}</p>
   return (
@@ -301,6 +303,7 @@ function SessionsForm({
           event={event}
           choices={choices}
           picked={sessionIds}
+          number={number}
           readOnly={readOnly}
           // A Reload would drop what is picked after the conflict.
           pending={pending || conflict}
@@ -319,8 +322,23 @@ function SessionsForm({
           {conflict ? (
             <ReloadAlert message={m.registration_conflict()} onReload={onReload} />
           ) : null}
-          <Button type="submit" size="lg" pending={conflict} working={pending}>
-            {pending ? m.registration_ticket_saving() : m.sessions_save()}
+          {!missing && spare > 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {m.sessions_can_have_more({ count: spare })}
+            </p>
+          ) : null}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={missing > 0}
+            pending={conflict}
+            working={pending}
+          >
+            {pending
+              ? m.registration_ticket_saving()
+              : missing
+                ? m.sessions_pick_more({ count: missing })
+                : m.sessions_save()}
           </Button>
         </div>
       )}

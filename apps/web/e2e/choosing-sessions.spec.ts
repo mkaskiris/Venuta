@@ -6,6 +6,7 @@ import {
   chooseSessions,
   createEvent,
   createOrg,
+  editSession,
   newEmail,
   password,
   personWithPassword,
@@ -18,7 +19,7 @@ import {
 import { chooseTickets, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { gotoHydrated, refocus, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 import { inStack } from './stack'
 
@@ -45,7 +46,7 @@ async function craftDaysEvent(
     name: 'Thursday',
     priceCents: 0,
     vatRateBp: 0,
-    dates: [thursday],
+    admits: { kind: 'days', days: [thursday] },
   })
   await publishEvent(owner, org, slug)
   const add = (title: string, startsAt: string, endsAt: string, change = {}) =>
@@ -54,10 +55,12 @@ async function craftDaysEvent(
     room: 'Studio 1',
     places,
   })
-  await add('Interviews that change your roadmap', '10:45', '12:45', { room: 'Studio 2' })
+  const interviews = await add('Interviews that change your roadmap', '10:45', '12:45', {
+    room: 'Studio 2',
+  })
   await add('Lunch', '13:00', '14:00', { room: 'Foyer', entry: 'open' })
   const closing = await add('Closing talk', '16:00', '17:00', { room: 'Main hall' })
-  return { owner, org, slug, pricing, closing }
+  return { owner, org, slug, pricing, interviews, closing }
 }
 
 /** After its end time, so that another's "same time as" doesn't match. */
@@ -241,6 +244,76 @@ test('a Session that filled up is refused by name, and the Buyer picks another',
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })
 
+test('a Session that moved on a ticket the Buyer isn’t looking at refuses the Order', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, pricing, closing } = await craftDaysEvent(request)
+  await showAgenda(owner, org, slug)
+  await page.clock.install()
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 3)
+  await button(page, 'Continue · Free').click()
+  await tick(page, 'Pricing').click()
+  await tick(page, 'Closing talk').click()
+  await button(page, 'Next: ticket 2').click()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Next: ticket 3').click()
+  await tick(page, 'Closing talk').click()
+
+  // Off the ticket's day, so ticket 1 has nothing left of what was picked for it.
+  await editSession(owner, org, slug, pricing, { day: 1 })
+  await editSession(owner, org, slug, closing, { startsAt: '15:00', endsAt: '16:00' })
+  await refocus(page, 'event/getPublished')
+  await expect(row(page, 'Pricing')).toHaveCount(0)
+  await button(page, 'Register').click()
+  await expect(panel(page).getByRole('alert')).toContainText("can't be")
+  await expect(button(page, 'Ticket 1')).toHaveAttribute('aria-pressed', 'true')
+  await shot('gone')
+
+  // Going back to the tickets and on again shows ticket 1 only.
+  await button(page, 'Back').click()
+  await button(page, 'Continue · Free').click()
+  await button(page, 'Ticket 3').click()
+  await button(page, 'Register').click()
+  await expect(panel(page).getByRole('alert')).toContainText('Closing talk has moved')
+  await expect(button(page, 'Ticket 2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'Closing talk')).toContainText('3:00')
+  await shot('moved')
+  await button(page, 'Next: ticket 3').click()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('two tickets that lose their last Session at once are each refused only once', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, pricing, interviews, closing } = await craftDaysEvent(request)
+  await showAgenda(owner, org, slug)
+  await page.clock.install()
+  await signInPage(page, 'Ada King')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'General admission', 1)
+  await chooseTickets(panel(page), 'Thursday', 2)
+  await button(page, 'Continue · Free').click()
+  await expect(panel(page)).toContainText('General admission · We picked')
+  for (const session of [pricing, interviews, closing])
+    await editSession(owner, org, slug, session, { day: 1 })
+  await refocus(page, 'event/getPublished')
+
+  for (const ticket of [2, 3]) {
+    await button(page, 'Register').click()
+    await expect(panel(page).getByRole('alert')).toContainText(`for ticket ${ticket} can't be`)
+  }
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
 test('an agenda hidden while the Buyer chooses doesn’t stop them from buying', async ({
   page,
   request,
@@ -277,7 +350,7 @@ test('a ticket keeps the choices made for it when the one whose Sessions overlap
     name: 'Wednesday',
     priceCents: 0,
     vatRateBp: 0,
-    dates: ['2099-05-20'],
+    admits: { kind: 'days', days: ['2099-05-20'] },
   })
   const opening = { title: 'Opening talk', day: 1, startsAt: '10:00', endsAt: '11:00' }
   await addSession(owner, org, slug, opening)
@@ -320,7 +393,7 @@ test('nothing is asked while the agenda is hidden, or when no Sessions of the ti
     name: 'Wednesday',
     priceCents: 0,
     vatRateBp: 0,
-    dates: ['2099-05-20'],
+    admits: { kind: 'days', days: ['2099-05-20'] },
   })
   await signInPage(page, 'Ada King')
   const shot = screenshots(page)
