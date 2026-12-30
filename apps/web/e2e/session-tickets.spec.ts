@@ -3,6 +3,7 @@ import {
   addMember,
   addSession,
   addTicketType,
+  chooseSessions,
   createEvent,
   createOrg,
   editSession,
@@ -18,7 +19,7 @@ import { chooseTickets, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
 import { openScanner, showCode } from './scan'
-import { gotoHydrated } from './session'
+import { gotoHydrated, refocus } from './session'
 import { screenshots } from './shots'
 import { slotOf } from './stack'
 
@@ -170,6 +171,7 @@ test('a person buys a ticket for 3 Sessions, picks them and sees them on the tic
 
   await tick(page, 'Closing talk').click()
   await expect(button(page, 'Pick 2 more')).toBeDisabled()
+  await shot('one-picked')
   await tick(page, 'Pricing').click()
   await expect(filledOn(page, 'Pick')).toHaveText([/Wed 20 May.*Pricing/, /Fri 22 May.*Closing/])
   await expect(row(page, 'Interviews')).toContainText('Same time as Pricing')
@@ -261,6 +263,49 @@ test('after a picked Session moved, the page shows the new time and the Buyer ca
   await expect(filledOn(page, 'Pick').last()).toContainText('2:30')
   await tick(page, 'Closing talk').scrollIntoViewIfNeeded()
   await shot('moved')
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('a ticket that can no longer be bought is never left out of an Order unseen', async ({
+  page,
+  request,
+}) => {
+  const { slug, sessions } = await eventWithPicks(request, 4)
+  await page.clock.install()
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Pick', 1)
+  await chooseTickets(panel(page), 'General admission', 1)
+  await button(page, 'Continue · Free').click()
+  const next = panel(page).getByRole('button', { name: /^(Next: ticket 2|Register)$/ })
+  // All four are picked already, as there are no others.
+  await panel(page)
+    .getByRole('button', { name: /^Ticket \d$/ })
+    .first()
+    .click()
+  await expect(next).toBeEnabled()
+  const [pricing] = sessions
+  if (!pricing) throw new Error('No Session')
+  for (const name of ['One', 'Two', 'Three']) {
+    const person = await signedInPerson(request, name)
+    await register(person, slug)
+    await chooseSessions(person, slug, [pricing])
+  }
+  await refocus(page, 'event/getPublished')
+
+  await expect(panel(page).getByRole('heading', { name: 'Tickets' })).toBeFocused()
+  await expect(panel(page).getByRole('alert')).toContainText(
+    'Pricing your first product is full now, and Pick has too few other Sessions left',
+  )
+  await expect(panel(page)).toContainText('Too few Sessions left')
+  await expect(quantityOf(panel(page), 'General admission')).toHaveText('1')
+  await shot('dropped')
+  // The Buyer has seen what is left of it, so they can go on.
+  await button(page, 'Continue · Free').click()
+  await expect(panel(page).getByRole('alert')).toHaveCount(0)
   await button(page, 'Register').click()
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })

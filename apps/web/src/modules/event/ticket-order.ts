@@ -10,6 +10,7 @@ import { useOrderSessions } from '#/modules/event/order-sessions'
 import { priceLabel } from '#/modules/event/price'
 import { workingCodeOf } from '#/modules/event/shown-promo-code'
 import { companyOf, useTicketAttendees } from '#/modules/event/ticket-attendees'
+import { salesText } from '#/modules/event/ticket-sales'
 import type { Stack } from '#/modules/event/ticket-stack'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -125,7 +126,9 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       })),
     )
     .map((seat, index) => ({ ...seat, number: index + 1 }))
-  const sessions = useOrderSessions(ordered, ({ ticketTypeId }) => stack.choose(ticketTypeId))
+  const sessions = useOrderSessions(ordered, event.sessions.length > 0, ({ ticketTypeId }) =>
+    stack.choose(ticketTypeId),
+  )
   const seats = viewer ? ordered : []
   const untouched = (!viewer?.registered || asFirst) && seats.every(({ key }) => !details[key])
   // An own draft, even a blank one, is the Buyer's answer: it is never filled in again.
@@ -203,7 +206,13 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     ].some((code) => isCode(register.error, code))
   // Signing in can show that they already have a ticket or an unfinished payment.
   const learnedHistory = continued === 'signedOut' && !!viewer && hasHistory(viewer)
-  const beyondTickets = continued && count > 0 && !refusedChoice && !learnedHistory
+  // Going on without a ticket the Buyer chose would sell them only part of their Order.
+  const dropped =
+    continued && canChoose
+      ? Object.keys(selected).filter((id) => (selected[id] ?? 0) > (quantities[id] ?? 0))
+      : []
+  const beyondTickets =
+    continued && count > 0 && !dropped.length && !refusedChoice && !learnedHistory
   const step =
     continued && signIn.signingUp
       ? 'signIn'
@@ -244,7 +253,23 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           }),
         )
         .join(' ')
-    : ((attendees.refusedTicket ? null : registerError) ?? errorMessage(startAgain.error))
+    : ((attendees.refusedTicket ? null : registerError) ??
+      errorMessage(startAgain.error) ??
+      (dropped.length ? dropped.map(droppedText).join(' ') : null))
+
+  function droppedText(id: string) {
+    const type = event.ticketTypes.find((type) => type.id === id)
+    if (!type) return m.registration_ticket_gone()
+    const { name: ticketType, sales, maxQuantity: remaining } = type
+    const reason = salesText(sales, event.timeZone)
+    if (!reason) return m.registration_places_left({ ticketType, remaining })
+    const full = type.sessions.find(
+      (session) => session.refusal === 'full' && sessions.hasPicked(id, session.id),
+    )
+    return full
+      ? m.registration_ticket_dropped_full({ ticketType, session: full.title })
+      : m.registration_ticket_dropped({ ticketType, reason })
+  }
 
   function clearProblems() {
     register.reset()
@@ -318,7 +343,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
             refused.code === 'SESSION_MOVED' ||
             refused.code === 'SESSION_COUNT_WRONG'
           )
-            return sessions.reopen(ordered[refused.data.ticket - 1])
+            return sessions.refuse(ordered[refused.data.ticket - 1])
           if (
             refused.code !== 'ATTENDEE_REQUIRED' &&
             refused.code !== 'GUEST_EMAIL_LIMIT' &&
@@ -373,14 +398,14 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       if (pending || !count || (step === 'sessions' && sessions.missing)) return
       setChosen(shown)
       if (step === 'tickets' && !sessions.asks) sessions.skip()
+      // The quantities on screen, so signing in or a refetch can't change them unseen.
+      if (step === 'tickets') setSelected(quantities)
       if (isLast) return send()
       clearProblems()
       if (step === 'sessions') {
         if (sessions.following) return sessions.open(sessions.following)
         sessions.finish()
       } else {
-        // Signing in can change the default quantity, so it becomes a choice.
-        setSelected(quantities)
         setAsFirst(!!viewer && !repeat)
         setContinued(viewer ? 'signedIn' : 'signedOut')
         if (sessions.asks) return sessions.start()

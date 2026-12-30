@@ -41,11 +41,16 @@ function missingOf({ admits, picked }: ChoosingTicket) {
  * The Sessions the Buyer chooses for each ticket before the Order is placed. Its `tickets` are all
  * those with any to choose, so the places left count the whole Order.
  */
-export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) {
+export function useOrderSessions(
+  seats: Seat[],
+  agendaShown: boolean,
+  onOpen: (ticket: Seat) => void,
+) {
   const [stage, setStage] = useState<'choosing' | 'chosen' | null>(null)
-  // As the Buyer last saw them: a refetch mustn't move one on a ticket that isn't shown.
+  // As the Buyer last saw them. A refetch mustn't move or drop one on a ticket that isn't shown.
   const [picks, setPicks] = useState<Record<string, SeenSession[]>>({})
   const [openKey, setOpenKey] = useState<string | null>(null)
+  const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const offered = seats.filter(({ sessions }) => hasSessionsToChoose(sessions))
   // One deleted, moved to another day or opened to everyone since it was picked can't be unticked.
   const kept = Object.fromEntries(
@@ -75,18 +80,15 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
 
   /** What each ticket showed as picked: the open one as it is now, the others when they were left. */
   function shownPicks() {
-    return Object.fromEntries(
-      tickets.map((ticket) => [
-        ticket.key,
-        ticket === openTicket
-          ? seen(ticket.sessions, ticket.picked)
-          : (picks[ticket.key]?.filter(({ id }) => ticket.picked.includes(id)) ?? []),
-      ]),
-    )
+    const shown = { ...picks }
+    // Its Buyer was told, and it has nothing left to show.
+    if (refusedKey && !offered.some(({ key }) => key === refusedKey)) delete shown[refusedKey]
+    if (openTicket) shown[openTicket.key] = seen(openTicket.sessions, openTicket.picked)
+    return shown
   }
 
   function open(ticket: Seat) {
-    setPicks({ ...picks, ...shownPicks() })
+    setPicks(shownPicks())
     show(ticket)
   }
 
@@ -115,7 +117,7 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
     start() {
       const started = startingPicks(offered, kept)
       const shown = offered.map(({ key, sessions }) => [key, seen(sessions, started[key] ?? [])])
-      setPicks({ ...picks, ...Object.fromEntries(shown) })
+      setPicks({ ...Object.fromEntries(shown), ...picks })
       setStage('choosing')
       if (offered[0]) show(offered[0])
     },
@@ -123,6 +125,18 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
       setStage('choosing')
       if (ticket) show(ticket)
     },
+    /** Shows the refused `ticket` again, as its Sessions are now. */
+    refuse(ticket: Seat | undefined) {
+      setStage('choosing')
+      if (!ticket) return
+      setRefusedKey(ticket.key)
+      show(ticket)
+    },
+    /** Whether the Buyer picked the Session `id` for a ticket of the Ticket Type `typeId`. */
+    hasPicked: (typeId: string, id: string) =>
+      Object.entries(picks).some(
+        ([key, list]) => key.startsWith(`${typeId}-`) && list.some((pick) => pick.id === id),
+      ),
     /** Leaves the step for the next, keeping exactly what each ticket showed as picked. */
     finish() {
       setPicks(shownPicks())
@@ -135,7 +149,7 @@ export function useOrderSessions(seats: Seat[], onOpen: (ticket: Seat) => void) 
     },
     /** What to send for each of the tickets `keys`, or undefined for their automatic ones. */
     sent(keys: string[]) {
-      if (!stage) return undefined
+      if (!stage || (stage === 'choosing' && !agendaShown)) return undefined
       const shown = stage === 'chosen' ? picks : shownPicks()
       return keys.some((key) => shown[key]) ? keys.map((key) => shown[key] ?? []) : undefined
     },

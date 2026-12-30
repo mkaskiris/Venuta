@@ -6,6 +6,7 @@ import {
   chooseSessions,
   createEvent,
   createOrg,
+  editSession,
   newEmail,
   password,
   personWithPassword,
@@ -18,7 +19,7 @@ import {
 import { chooseTickets, panel, quantityOf } from './buying'
 import { expect, test } from './fixtures'
 import { fitsViewport } from './layout'
-import { gotoHydrated, setOwnClientIp } from './session'
+import { gotoHydrated, refocus, setOwnClientIp } from './session'
 import { screenshots } from './shots'
 import { inStack } from './stack'
 
@@ -237,6 +238,50 @@ test('a Session that filled up is refused by name, and the Buyer picks another',
   await tick(page, 'Interviews').click()
   await shot('another')
   await button(page, 'Continue · Free').click()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('a Session that moved on a ticket the Buyer isn’t looking at refuses the Order', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, pricing, closing } = await craftDaysEvent(request)
+  await showAgenda(owner, org, slug)
+  await page.clock.install()
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 3)
+  await button(page, 'Continue · Free').click()
+  await tick(page, 'Pricing').click()
+  await tick(page, 'Closing talk').click()
+  await button(page, 'Next: ticket 2').click()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Next: ticket 3').click()
+  await tick(page, 'Closing talk').click()
+
+  // Off the ticket's day, so ticket 1 has nothing left of what was picked for it.
+  await editSession(owner, org, slug, pricing, { day: 1 })
+  await editSession(owner, org, slug, closing, { startsAt: '15:00', endsAt: '16:00' })
+  await refocus(page, 'event/getPublished')
+  await expect(row(page, 'Pricing')).toHaveCount(0)
+  await button(page, 'Register').click()
+  await expect(panel(page).getByRole('alert')).toContainText("can't be")
+  await expect(button(page, 'Ticket 1')).toHaveAttribute('aria-pressed', 'true')
+  await shot('gone')
+
+  // Going back to the tickets and on again shows ticket 1 only.
+  await button(page, 'Back').click()
+  await button(page, 'Continue · Free').click()
+  await button(page, 'Ticket 3').click()
+  await button(page, 'Register').click()
+  await expect(panel(page).getByRole('alert')).toContainText('Closing talk has moved')
+  await expect(button(page, 'Ticket 2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'Closing talk')).toContainText('3:00')
+  await shot('moved')
+  await button(page, 'Next: ticket 3').click()
   await button(page, 'Register').click()
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })
