@@ -55,10 +55,12 @@ async function craftDaysEvent(
     room: 'Studio 1',
     places,
   })
-  await add('Interviews that change your roadmap', '10:45', '12:45', { room: 'Studio 2' })
+  const interviews = await add('Interviews that change your roadmap', '10:45', '12:45', {
+    room: 'Studio 2',
+  })
   await add('Lunch', '13:00', '14:00', { room: 'Foyer', entry: 'open' })
   const closing = await add('Closing talk', '16:00', '17:00', { room: 'Main hall' })
-  return { owner, org, slug, pricing, closing }
+  return { owner, org, slug, pricing, interviews, closing }
 }
 
 /** After its end time, so that another's "same time as" doesn't match. */
@@ -282,6 +284,32 @@ test('a Session that moved on a ticket the Buyer isn’t looking at refuses the 
   await expect(row(page, 'Closing talk')).toContainText('3:00')
   await shot('moved')
   await button(page, 'Next: ticket 3').click()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('two tickets that lose their last Session at once are each refused only once', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, pricing, interviews, closing } = await craftDaysEvent(request)
+  await showAgenda(owner, org, slug)
+  await page.clock.install()
+  await signInPage(page, 'Ada King')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'General admission', 1)
+  await chooseTickets(panel(page), 'Thursday', 2)
+  await button(page, 'Continue · Free').click()
+  await expect(panel(page)).toContainText('General admission · We picked')
+  for (const session of [pricing, interviews, closing])
+    await editSession(owner, org, slug, session, { day: 1 })
+  await refocus(page, 'event/getPublished')
+
+  for (const ticket of [2, 3]) {
+    await button(page, 'Register').click()
+    await expect(panel(page).getByRole('alert')).toContainText(`for ticket ${ticket} can't be`)
+  }
   await button(page, 'Register').click()
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })

@@ -87,6 +87,9 @@ export function useOrderSessions(
     return shown
   }
 
+  /** What an Order sent now has for each ticket. */
+  const current = () => (stage === 'chosen' ? picks : shownPicks())
+
   function open(ticket: Seat) {
     setPicks(shownPicks())
     show(ticket)
@@ -121,12 +124,13 @@ export function useOrderSessions(
       setStage('choosing')
       if (offered[0]) show(offered[0])
     },
-    reopen(ticket: Seat | undefined = openTicket) {
+    reopen() {
       setStage('choosing')
-      if (ticket) show(ticket)
+      if (openTicket) show(openTicket)
     },
     /** Shows the refused `ticket` again, as its Sessions are now. */
     refuse(ticket: Seat | undefined) {
+      setPicks(current())
       setStage('choosing')
       if (!ticket) return
       setRefusedKey(ticket.key)
@@ -150,7 +154,7 @@ export function useOrderSessions(
     /** What to send for each of the tickets `keys`, or undefined for their automatic ones. */
     sent(keys: string[]) {
       if (!stage || (stage === 'choosing' && !agendaShown)) return undefined
-      const shown = stage === 'chosen' ? picks : shownPicks()
+      const shown = current()
       return keys.some((key) => shown[key]) ? keys.map((key) => shown[key] ?? []) : undefined
     },
   }
