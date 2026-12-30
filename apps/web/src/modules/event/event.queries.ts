@@ -224,16 +224,23 @@ export function eventAttendanceQuery(orgSlug: string, code: string) {
   return orpc.event.attendance.queryOptions({ input: { orgSlug, code } })
 }
 
-/** Marks what shows the Event's seats stale, under every search and filter: its attendee list, attendance, answer counts, how many chose each Session and what its promo codes sold. */
+/** Marks what the Event's workspace counts from its Registrations stale: answers, who chose each Session and what its promo codes sold. */
+function invalidateSeatCounts(queryClient: QueryClient, code: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: orpc.event.answerCounts.key({ input: { code } }) }),
+    queryClient.invalidateQueries({ queryKey: orpc.event.sessions.key({ input: { code } }) }),
+    queryClient.invalidateQueries({ queryKey: orpc.event.promoCodes.key({ input: { code } }) }),
+  ])
+}
+
+/** Marks what shows the Event's seats stale, under every search and filter: its attendee list, attendance and seat counts. */
 export function invalidateEventSeats(queryClient: QueryClient, orgSlug: string, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({
       queryKey: orpc.event.listRegistrations.key({ input: { orgSlug, code } }),
     }),
     queryClient.invalidateQueries({ queryKey: eventAttendanceQuery(orgSlug, code).queryKey }),
-    queryClient.invalidateQueries({ queryKey: answerCountsQuery(orgSlug, code).queryKey }),
-    queryClient.invalidateQueries({ queryKey: sessionsQuery(orgSlug, code).queryKey }),
-    queryClient.invalidateQueries({ queryKey: promoCodesQuery(orgSlug, code).queryKey }),
+    invalidateSeatCounts(queryClient, code),
   ])
 }
 
@@ -294,16 +301,14 @@ export function ticketCodesQuery(code: string) {
 
 /**
  * Marks what a Registration change shows stale: the Event's public page, its tickets, codes for the
- * door, its answer counts, how many chose each Session, what its promo codes sold, My tickets and home.
+ * door, its seat counts, My tickets and home.
  */
 export function invalidateRegistration(queryClient: QueryClient, code: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: publishedEventQuery(code).queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.getTickets.key({ input: { code } }) }),
     queryClient.invalidateQueries({ queryKey: ticketCodesQuery(code).queryKey }),
-    queryClient.invalidateQueries({ queryKey: orpc.event.answerCounts.key({ input: { code } }) }),
-    queryClient.invalidateQueries({ queryKey: orpc.event.sessions.key({ input: { code } }) }),
-    queryClient.invalidateQueries({ queryKey: orpc.event.promoCodes.key({ input: { code } }) }),
+    invalidateSeatCounts(queryClient, code),
     queryClient.invalidateQueries({ queryKey: eventsYouRunQuery().queryKey }),
     queryClient.invalidateQueries({ queryKey: orpc.event.listPersonal.key() }),
   ])

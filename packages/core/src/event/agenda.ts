@@ -18,6 +18,15 @@ export function sessionDate({ startsAt, timeZone }: Omit<EventDates, 'endsAt'>, 
     .toString()
 }
 
+/** The instant the Event's clock shows `time` (`HH:mm`) on its day `day`. */
+export function instantOn(event: Omit<EventDates, 'endsAt'>, day: number, time: string) {
+  const { epochMilliseconds } = Temporal.PlainDate.from(sessionDate(event, day)).toZonedDateTime({
+    timeZone: event.timeZone,
+    plainTime: time,
+  })
+  return new Date(epochMilliseconds)
+}
+
 /** The number of an Event's day on `date` (`YYYY-MM-DD`): what `sessionDate` turns into that date. */
 export function dayOfDate({ startsAt, timeZone }: Omit<EventDates, 'endsAt'>, date: string) {
   return dateIn(timeZone, startsAt.getTime()).until(date).days + 1

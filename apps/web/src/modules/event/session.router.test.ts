@@ -1,5 +1,6 @@
 import { call } from '@orpc/server'
 import { sessionDate } from '@venuta/core'
+import type { SessionInput } from '@venuta/core/rules'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
 import {
@@ -23,13 +24,7 @@ import {
 import { event } from './event.router'
 
 type Org = Awaited<ReturnType<typeof orgWithPublishedEvent>>
-type SessionFields = typeof lunch & {
-  description?: string
-  room?: string
-  entry?: 'chosen' | 'open'
-  places?: number | null
-  performerIds?: string[]
-}
+type SessionFields = typeof lunch & Partial<SessionInput>
 
 const keynote = {
   title: 'Keynote',

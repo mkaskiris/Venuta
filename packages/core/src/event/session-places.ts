@@ -1,7 +1,6 @@
 import type { EventTx, LockedEvent } from '@venuta/db/event/event.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
 import { automaticPlaces, hasRoom } from './automatic-places.ts'
-import { daysLeft } from './ticket-days.ts'
 
 /**
  * Gives the new `tickets` their places, one after the other, so two of them never share the last one.
@@ -22,20 +21,16 @@ export async function takePlaces(
   )
   const taken = []
   for (const { id: registrationId, days, replaces } of tickets) {
-    const sessionIds = replaces
-      ? sessions
-          .filter(
-            (session) =>
-              hasRoom(session) &&
-              held.some((p) => p.registrationId === replaces && p.sessionId === session.id),
-          )
-          .map(({ id }) => id)
-      : automaticPlaces(days && daysLeft(days, event), sessions, event, now)
-    taken.push(...sessionIds.map((sessionId) => ({ registrationId, sessionId })))
+    const chosen = replaces
+      ? sessions.filter(
+          (session) =>
+            hasRoom(session) &&
+            held.some((p) => p.registrationId === replaces && p.sessionId === session.id),
+        )
+      : automaticPlaces(days, sessions, event, now)
+    taken.push(...chosen.map(({ id: sessionId }) => ({ registrationId, sessionId })))
     sessions = sessions.map((session) =>
-      sessionIds.includes(session.id)
-        ? { ...session, chosenCount: session.chosenCount + 1 }
-        : session,
+      chosen.includes(session) ? { ...session, chosenCount: session.chosenCount + 1 } : session,
     )
   }
   await sessionPlaces.insert(tx, event, taken)

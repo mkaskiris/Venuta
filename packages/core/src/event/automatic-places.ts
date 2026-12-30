@@ -1,8 +1,6 @@
-import { Temporal } from 'temporal-polyfill'
-import { type EventDates, sessionDate } from './agenda.ts'
-import { endsNextDay } from './agenda-order.ts'
-
-type SessionTimes = { day: number; startsAt: string; endsAt: string }
+import { type EventDates, instantOn } from './agenda.ts'
+import { endsNextDay, type SessionTimes } from './agenda-order.ts'
+import { daysLeft } from './ticket-days.ts'
 
 /** `places` is its limit, null for none, and `chosenCount` how many pending and active tickets have a place. */
 type SessionToChoose = SessionTimes & {
@@ -16,9 +14,13 @@ export function hasRoom({ places, chosenCount }: Pick<SessionToChoose, 'places' 
   return places === null || chosenCount < places
 }
 
-/** Whether a ticket for `days`, null for the whole Event, covers the Session. */
-function coversSession(days: number[] | null, { day }: Pick<SessionTimes, 'day'>) {
-  return !days || days.includes(day)
+/** Whether a ticket for `days`, null for the whole Event, covers the Session. A day the Event lost covers none. */
+function coversSession(
+  days: number[] | null,
+  { day }: Pick<SessionTimes, 'day'>,
+  event: EventDates,
+) {
+  return !days || daysLeft(days, event).includes(day)
 }
 
 /** Its start and end in minutes on the Event's clock, counted from Day 0. */
@@ -35,31 +37,24 @@ function overlaps(one: SessionTimes, other: SessionTimes) {
   return a.start < b.end && b.start < a.end
 }
 
-function hasStarted(session: SessionTimes, event: Omit<EventDates, 'endsAt'>, now: Date) {
-  const { epochMilliseconds } = Temporal.PlainDate.from(
-    sessionDate(event, session.day),
-  ).toZonedDateTime({ timeZone: event.timeZone, plainTime: session.startsAt })
-  return epochMilliseconds <= now.getTime()
-}
-
 /**
- * The ids of the `sessions` a new ticket for `days` gets a place in without choosing: each chosen
+ * Those of `sessions` a new ticket for `days` gets a place in without choosing: each chosen
  * one it covers that has room and hasn't started, unless two of those overlap.
  */
-export function automaticPlaces(
+export function automaticPlaces<T extends SessionToChoose>(
   days: number[] | null,
-  sessions: SessionToChoose[],
-  event: Omit<EventDates, 'endsAt'>,
+  sessions: T[],
+  event: EventDates,
   now: Date,
-): string[] {
+): T[] {
   const offered = sessions.filter(
     (session) =>
       session.entry === 'chosen' &&
-      coversSession(days, session) &&
+      coversSession(days, session, event) &&
       hasRoom(session) &&
-      !hasStarted(session, event, now),
+      instantOn(event, session.day, session.startsAt) > now,
   )
-  return offered
-    .filter((session) => !offered.some((other) => other !== session && overlaps(session, other)))
-    .map(({ id }) => id)
+  return offered.filter(
+    (session) => !offered.some((other) => other !== session && overlaps(session, other)),
+  )
 }

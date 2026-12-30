@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { automaticPlaces } from './automatic-places.ts'
 
 // Friday 12 to Sunday 14 March 2027, two hours ahead of UTC.
-const craftDays = { startsAt: new Date('2027-03-12T07:00:00Z'), timeZone: 'Europe/Athens' }
+const craftDays = {
+  startsAt: new Date('2027-03-12T07:00:00Z'),
+  endsAt: new Date('2027-03-14T16:00:00Z'),
+  timeZone: 'Europe/Athens',
+}
 const before = new Date('2027-03-01T00:00:00Z')
 
 type Change = Partial<Parameters<typeof automaticPlaces>[1][number]>
@@ -22,7 +26,7 @@ const placesIn = (
   sessions: Parameters<typeof automaticPlaces>[1],
   days: number[] | null = null,
   now = before,
-) => automaticPlaces(days, sessions, craftDays, now)
+) => automaticPlaces(days, sessions, craftDays, now).map(({ id }) => id)
 
 describe('automaticPlaces', () => {
   it('are in every chosen Session the ticket covers, with or without a limit', () => {
@@ -35,6 +39,15 @@ describe('automaticPlaces', () => {
 
     expect(placesIn(agenda)).toEqual(['friday', 'saturday', 'sunday'])
     expect(placesIn(agenda, [2, 3])).toEqual(['saturday', 'sunday'])
+  })
+
+  it('are in none on a day the Event no longer has', () => {
+    const agenda = [
+      session('sunday', '09:00', '10:00', { day: 3 }),
+      session('lost', '09:00', '10:00', { day: 4 }),
+    ]
+
+    expect(placesIn(agenda, [3, 4])).toEqual(['sunday'])
   })
 
   it.each([
