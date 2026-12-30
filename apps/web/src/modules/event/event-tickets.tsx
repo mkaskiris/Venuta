@@ -13,6 +13,7 @@ import { invalidateRegistration, ticketsQuery } from '#/modules/event/event.quer
 import { TicketSwatch } from '#/modules/event/ticket'
 import { invalidAttendeeFields, TicketFields } from '#/modules/event/ticket-attendees'
 import { dayList } from '#/modules/event/ticket-date'
+import { ChangeSessions } from '#/modules/event/ticket-sessions'
 import { formatDay } from '#/modules/event/wall-clock'
 import { type client, orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -53,6 +54,7 @@ export function EventTickets({
   onShow: (ticket: YourTicket) => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
+  const [resaved, setResaved] = useState<string | null>(null)
   // A Reload remounts the form with the refetched ticket and its version.
   const [loads, setLoads] = useState(0)
   const questions = event?.questions ?? []
@@ -159,8 +161,30 @@ export function EventTickets({
                     </div>
                   )}
                 </div>
-                {event && ticket.sessions.length ? (
-                  <TicketSessions event={event} ticket={ticket} open={tickets.length === 1} />
+                {event && (ticket.sessions.length || (canEdit && ticket.changesSessions)) ? (
+                  <div className="flex items-start justify-between gap-3 border-t px-3 py-2.5">
+                    {ticket.sessions.length ? (
+                      <TicketSessions
+                        event={event}
+                        ticket={ticket}
+                        open={tickets.length === 1 || resaved === ticket.id}
+                      />
+                    ) : (
+                      <p className="self-center text-muted-foreground">
+                        {m.sessions_none_chosen()}
+                      </p>
+                    )}
+                    {/* A save raises the version the open details form would send. */}
+                    {canEdit && ticket.changesSessions && !isEditing ? (
+                      <ChangeSessions
+                        code={code}
+                        event={event}
+                        ticket={ticket}
+                        holder={holderOf(ticket, tickets)}
+                        onSaved={() => setResaved(ticket.id)}
+                      />
+                    ) : null}
+                  </div>
                 ) : null}
                 {ticket.closed ? (
                   <ClosedDetails questions={questions} ticket={ticket} closed={ticket.closed} />
@@ -198,7 +222,7 @@ function TicketSessions({
   open: boolean
 }) {
   return (
-    <details open={open} className="border-t px-3 py-2.5 wrap-anywhere">
+    <details open={open} className="min-w-0 flex-1 wrap-anywhere">
       <summary className="w-fit cursor-pointer font-semibold">
         {m.my_tickets_sessions({ count: sessions.length })}
       </summary>

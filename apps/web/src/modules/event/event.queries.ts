@@ -216,6 +216,24 @@ export function ticketDetailsQuery(orgSlug: string, code: string, registrationId
   })
 }
 
+/** The Sessions a holder can choose for their ticket. Not cached past their use: places go quickly. */
+export function sessionChoicesQuery(code: string, registrationId: string) {
+  return orpc.event.sessionChoices.queryOptions({
+    input: { code, registrationId },
+    gcTime: 0,
+    staleTime: 0,
+  })
+}
+
+/** The same for a Member, of any active ticket of the Org's Event. */
+export function attendeeSessionsQuery(orgSlug: string, code: string, registrationId: string) {
+  return orpc.event.attendeeSessions.queryOptions({
+    input: { orgSlug, code, registrationId },
+    gcTime: 0,
+    staleTime: 0,
+  })
+}
+
 /** How often a page showing seats rechecks those another Member changed; TanStack Query skips hidden tabs. */
 export const livePolling = { refetchInterval: 5_000 }
 

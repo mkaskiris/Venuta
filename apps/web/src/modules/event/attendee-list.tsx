@@ -51,6 +51,7 @@ import {
   publishedEventQuery,
   questionsQuery,
   refreshSeats,
+  sessionsQuery,
   ticketTypesQuery,
 } from '#/modules/event/event.queries'
 import { sections } from '#/modules/event/event-sections'
@@ -58,6 +59,7 @@ import { checkInOpen, closedNotice } from '#/modules/event/event-writer'
 import { priceLabel } from '#/modules/event/price'
 import { TicketSwatch } from '#/modules/event/ticket'
 import { TicketScanner } from '#/modules/event/ticket-scanner'
+import { AttendeeSessions } from '#/modules/event/ticket-sessions'
 import { formatInZone } from '#/modules/event/wall-clock'
 import { orpc } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
@@ -84,7 +86,12 @@ const attendanceLabels = {
   not_checked_in: () => m.attendees_attendance_not_checked_in(),
 } satisfies Record<AttendanceFilter, () => string>
 
-type OpenedTicket = { attendee: Attendee; editing: boolean; open: boolean; opening: number }
+type OpenedTicket = {
+  attendee: Attendee
+  view: 'details' | 'edit' | 'sessions'
+  open: boolean
+  opening: number
+}
 
 /**
  * The Event's Registrations, newest first, each with its Ticket Type, its Buyer unless they
@@ -142,31 +149,36 @@ export function AttendeeList({
   const canChange = canManage && !closedNotice(event)
   const { data: questions } = useQuery(questionsQuery(orgSlug, shortCode))
   const asks = Boolean(questions?.length)
+  const { data: sessions } = useQuery(sessionsQuery(orgSlug, shortCode))
+  const chooses = Boolean(sessions?.some((each) => each.entry === 'chosen' || each.chosenCount))
   // Outside the table: a refresh can drop the row while its dialog holds what was typed.
   const [ticket, setTicket] = useState<OpenedTicket>()
   const columns = useMemo(() => {
-    const openTicket = (attendee: Attendee, editing: boolean) =>
-      setTicket((last) => ({ attendee, editing, open: true, opening: (last?.opening ?? 0) + 1 }))
+    const openTicket = (attendee: Attendee, view: OpenedTicket['view']) =>
+      setTicket((last) => ({ attendee, view, open: true, opening: (last?.opening ?? 0) + 1 }))
     return column.columns([
       column.accessor('name', {
         header: () => m.attendees_attendee(),
         cell: ({ row: { original } }) => (
           <Who attendee={original}>
-            {asks ? (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-label={m.attendees_answers_label({ name: attendeeName(original) })}
-                className="text-foreground underline"
-                onClick={(click) => {
-                  // Safari doesn't focus a pressed button, and the dialog returns the focus here.
-                  click.currentTarget.focus()
-                  openTicket(original, false)
-                }}
-              >
-                {m.attendees_answers()}
-              </button>
-            ) : null}
+            <div className="flex flex-wrap gap-x-4">
+              {asks ? (
+                <OpenLink
+                  label={m.attendees_answers_label({ name: attendeeName(original) })}
+                  onOpen={() => openTicket(original, 'details')}
+                >
+                  {m.attendees_answers()}
+                </OpenLink>
+              ) : null}
+              {chooses && original.status === 'active' ? (
+                <OpenLink
+                  label={m.attendees_sessions_label({ name: attendeeName(original) })}
+                  onOpen={() => openTicket(original, 'sessions')}
+                >
+                  {m.attendees_sessions()}
+                </OpenLink>
+              ) : null}
+            </div>
           </Who>
         ),
       }),
@@ -211,19 +223,26 @@ export function AttendeeList({
             checkInOpen={canCheckIn}
             canChange={canChange}
             onEdit={
-              asks || row.original.name !== null ? () => openTicket(row.original, true) : null
+              asks || row.original.name !== null ? () => openTicket(row.original, 'edit') : null
             }
           />
         ),
       }),
     ])
-  }, [orgSlug, shortCode, timeZone, currency, canChange, canCheckIn, asks])
+  }, [orgSlug, shortCode, timeZone, currency, canChange, canCheckIn, asks, chooses])
   const table = useTable({ features, columns, data, getRowId: (row) => row.id })
 
   /** A revisited list would otherwise restore every page previously loaded. */
   function startAfresh(...filters: [string, AttendanceFilter | undefined, string | undefined]) {
     const { queryKey } = eventRegistrationsQuery(orgSlug, shortCode, ...filters)
     void queryClient.resetQueries({ queryKey, exact: true })
+  }
+
+  function returnFocus(close: globalThis.Event) {
+    if (data.some(({ id }) => id === ticket?.attendee.id)) return
+    // The row that opened it is gone, such as after correcting the name searched for.
+    close.preventDefault()
+    searchField.current?.focus()
   }
 
   function show(next: { search: string; attendance: AttendanceFilter | undefined }) {
@@ -374,25 +393,58 @@ export function AttendeeList({
         ) : null}
       </div>
       <CardLoadMore query={registrations} />
-      {ticket ? (
+      {ticket?.view === 'sessions' ? (
+        <AttendeeSessions
+          key={ticket.opening}
+          orgSlug={orgSlug}
+          event={event}
+          attendee={ticket.attendee}
+          canChange={canChange}
+          open={ticket.open}
+          onClose={() => setTicket({ ...ticket, open: false })}
+          onCloseAutoFocus={returnFocus}
+        />
+      ) : ticket ? (
         <AttendeeTicket
           key={ticket.opening}
           orgSlug={orgSlug}
           code={shortCode}
           attendee={ticket.attendee}
           canEdit={canChange}
-          editing={ticket.editing}
+          editing={ticket.view === 'edit'}
           open={ticket.open}
           onClose={() => setTicket({ ...ticket, open: false })}
-          onCloseAutoFocus={(close) => {
-            if (data.some(({ id }) => id === ticket.attendee.id)) return
-            // The row that opened it is gone, such as after correcting the name searched for.
-            close.preventDefault()
-            searchField.current?.focus()
-          }}
+          onCloseAutoFocus={returnFocus}
         />
       ) : null}
     </Card>
+  )
+}
+
+/** Opens a dialog about an attendee's ticket. */
+function OpenLink({
+  label,
+  onOpen,
+  children,
+}: {
+  label: string
+  onOpen: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={label}
+      className="text-foreground underline"
+      onClick={(click) => {
+        // Safari doesn't focus a pressed button, and the dialog returns the focus here.
+        click.currentTarget.focus()
+        onOpen()
+      }}
+    >
+      {children}
+    </button>
   )
 }
 
