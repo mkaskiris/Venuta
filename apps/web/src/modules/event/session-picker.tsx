@@ -101,13 +101,15 @@ function Row({
   const { title, room, held, started, refusal, placesLeft } = choice
   const state = isIncluded(choice)
     ? m.sessions_included()
-    : choice.checkedIn
-      ? m.sessions_checked_in()
-      : started
-        ? m.sessions_started()
-        : refusal === 'full' && !held
-          ? m.sessions_full()
-          : null
+    : refusal === 'separate' && !held
+      ? m.sessions_separate_ticket()
+      : choice.checkedIn
+        ? m.sessions_checked_in()
+        : started
+          ? m.sessions_started()
+          : refusal === 'full' && !held
+            ? m.sessions_full()
+            : null
   const tickable = picked || held || refusal === null
   const fixed = isFixed(choice)
   const Frame = tickable ? 'label' : 'div'

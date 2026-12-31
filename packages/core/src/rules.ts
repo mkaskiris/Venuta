@@ -78,6 +78,7 @@ export {
   questionPresets,
 } from './event/question-input.ts'
 export {
+  coversFewer,
   doorOrder,
   overlaps,
   type SessionChoice,

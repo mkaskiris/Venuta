@@ -12,6 +12,7 @@ import {
   limitToSessions,
   moveToDay,
   onDays,
+  orgWithPaidTicketType,
   orgWithPublishedEvent,
   type PublishedOrg,
   register,
@@ -32,27 +33,24 @@ type Listed = 'talk' | 'interviews' | 'lunch'
 
 /**
  * A shown three-day agenda and a free ticket for `kind`, limited to the Sessions `listed`. The
- * masterclass runs at the same time as the talk.
+ * masterclass, with `places`, runs at the same time as the talk. `buy` sends the list as it was then.
  */
-async function orgWithListedTicket(kind: Kind, listed: Listed[] | 'any') {
+async function orgWithListedTicket(kind: Kind, listed: Listed[] | 'any', places?: number) {
   const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
   const sessions = {
-    masterclass: await addSession(org, 'Masterclass'),
+    masterclass: await addSession(org, 'Masterclass', { places: places ?? null }),
     talk: await addSession(org, 'Talk'),
     interviews: await addSession(org, 'Interviews', { day: 2 }),
     lunch: await addSession(org, 'Lunch', { startsAt: '12:00', endsAt: '13:00', entry: 'open' }),
   }
   await showAgenda(org)
   const type = await addFreeTicketType(org, null, { admits: kinds[kind] })
-  if (listed !== 'any')
-    await limitToSessions(
-      org,
-      type.id,
-      listed.map((name) => sessions[name]),
-    )
+  const list = listed === 'any' ? undefined : listed.map((name) => sessions[name])
+  if (list) await limitToSessions(org, type.id, list)
+  const admits = { ...kinds[kind], ...(list && { listed: list.map(({ id }) => id) }) }
   const buy = (context: ORPCContext, chosen?: Session[]) =>
     register(context, org.code, type.id, {
-      admits: kinds[kind],
+      admits,
       ...(chosen && { sessions: chosen }),
     })
   return { ...org, ...sessions, type, buy }
@@ -69,12 +67,16 @@ async function offerOf(org: PublishedOrg, id: string) {
   }
 }
 
-async function onlySeat(org: PublishedOrg) {
-  const [seat] = await org.owner
+function seatsOf(org: PublishedOrg) {
+  return org.owner
     .getDb()
     .select()
     .from(schema.registration)
     .where(eq(schema.registration.eventId, org.id))
+}
+
+async function onlySeat(org: PublishedOrg) {
+  const [seat] = await seatsOf(org)
   if (!seat) throw new Error('No seat')
   return seat
 }
@@ -89,6 +91,14 @@ async function change(context: ORPCContext, org: PublishedOrg, sessions: Session
   )
 }
 
+function deleteSession(org: PublishedOrg, { id: sessionId, version }: Session) {
+  return call(
+    event.deleteSession,
+    { orgSlug: org.slug, code: org.code, sessionId, version },
+    { context: org.owner },
+  )
+}
+
 describe.each(['the whole Event', 'some days'] as const)('a ticket for %s with a list', (kind) => {
   it('gets the listed Sessions by itself, the unlisted one at the same time being no overlap', async () => {
     const org = await orgWithListedTicket(kind, ['talk', 'interviews'])
@@ -98,16 +108,39 @@ describe.each(['the whole Event', 'some days'] as const)('a ticket for %s with a
 
     expect(await sessionsOnTickets(ada, org)).toEqual([['Talk', 'Interviews']])
     expect((await offerOf(org, org.type.id)).sessions).toEqual([
+      ['Masterclass', 'separate'],
       ['Talk', null],
       ['Lunch', 'open'],
       ['Interviews', null],
     ])
   })
+
+  it('shows its holder the unlisted Session as one that needs a separate ticket', async () => {
+    const org = await orgWithListedTicket(kind, ['talk'])
+    const ada = await signedInPerson('Ada')
+    await org.buy(ada)
+
+    const { id: registrationId } = await onlySeat(org)
+    const { choices } = await call(
+      event.sessionChoices,
+      { code: org.code, registrationId },
+      { context: ada },
+    )
+    expect(choices.map(({ title, held, refusal }) => [title, held, refusal])).toEqual([
+      ['Masterclass', false, 'separate'],
+      ['Talk', true, null],
+      ['Lunch', false, 'open'],
+      ['Interviews', false, 'separate'],
+    ])
+  })
 })
 
 describe.each(Object.keys(kinds) as Kind[])('a ticket for %s with a list', (kind) => {
-  it('is refused an unlisted Session while buying and when changing', async () => {
-    const org = await orgWithListedTicket(kind, ['talk', 'interviews'])
+  it.each([
+    undefined,
+    5,
+  ])('is refused an unlisted Session while buying and when changing, with a limit of %s', async (places) => {
+    const org = await orgWithListedTicket(kind, ['talk', 'interviews'], places)
     const ada = await signedInPerson('Ada')
     const refused = { code: 'SESSION_NOT_OFFERED', defined: true }
 
@@ -121,11 +154,7 @@ describe.each(Object.keys(kinds) as Kind[])('a ticket for %s with a list', (kind
 
   it('covers no Session people choose once its last listed one is deleted', async () => {
     const org = await orgWithListedTicket(kind, ['talk'])
-    await call(
-      event.deleteSession,
-      { orgSlug: org.slug, code: org.code, sessionId: org.talk.id, version: org.talk.version },
-      { context: org.owner },
-    )
+    await deleteSession(org, org.talk)
     const ada = await signedInPerson('Ada')
 
     await expect(org.buy(ada, [org.masterclass])).rejects.toMatchObject({
@@ -134,7 +163,14 @@ describe.each(Object.keys(kinds) as Kind[])('a ticket for %s with a list', (kind
     expect(await offerOf(org, org.type.id)).toEqual(
       kind === '1 Session'
         ? { sales: 'too_few_sessions', sessions: [] }
-        : { sales: 'on_sale', sessions: [['Lunch', 'open']] },
+        : {
+            sales: 'on_sale',
+            sessions: [
+              ['Masterclass', 'separate'],
+              ['Lunch', 'open'],
+              ['Interviews', 'separate'],
+            ],
+          },
     )
   })
 
@@ -168,6 +204,65 @@ it.each([
   )
 
   expect((await offerOf(org, type.id)).sales).toBe(state)
+})
+
+describe('an Order sent after the list changed', () => {
+  /** A paid whole-Event ticket whose Buyer saw it cover the Sessions `seen`, any for null, before the list became `now`. */
+  async function orderAfter(seen: Listed[] | null, now: Listed[] | 'any', picked?: Listed[]) {
+    const org = await orgWithPaidTicketType({ endsAt: '2099-05-22T17:00', timeZone: 'UTC' })
+    const sessions = {
+      talk: await addSession(org, 'Talk'),
+      interviews: await addSession(org, 'Interviews', { day: 2 }),
+      lunch: await addSession(org, 'Lunch', { startsAt: '12:00', endsAt: '13:00', entry: 'open' }),
+    }
+    await showAgenda(org)
+    const idsOf = (names: Listed[]) => names.map((name) => sessions[name])
+    if (now !== 'any') await limitToSessions(org, org.paidTicketTypeId, idsOf(now))
+    const buyer = { ...(await signedInPerson('Buyer')), payments: org.payments }
+    const listed = seen && { listed: idsOf(seen).map(({ id }) => id) }
+    const send = () =>
+      register(buyer, org.code, org.paidTicketTypeId, {
+        admits: { ...wholeEvent, ...listed },
+        ...(picked && { sessions: idsOf(picked) }),
+      })
+    return { ...org, ...sessions, send }
+  }
+
+  it.each<[string, Listed[] | null, Listed[]]>([
+    ['was set', null, ['talk', 'interviews']],
+    ['lost a Session', ['talk', 'interviews'], ['talk']],
+    ['swapped one', ['talk'], ['interviews']],
+  ])('is refused when it %s, with nothing reserved or charged', async (_, seen, now) => {
+    const org = await orderAfter(seen, now)
+
+    await expect(org.send()).rejects.toMatchObject({ code: 'EVENT_CONFLICT', defined: true })
+    expect(org.payments.checkouts).toEqual([])
+    expect(await seatsOf(org)).toEqual([])
+  })
+
+  it.each<[string, Listed[], Listed[] | 'any']>([
+    ['grew', ['talk'], ['talk', 'interviews']],
+    ['became any', ['talk'], 'any'],
+    ['stayed as it was', ['talk'], ['talk']],
+  ])('goes through when it %s', async (_, seen, now) => {
+    const org = await orderAfter(seen, now)
+
+    await org.send()
+    expect(org.payments.checkouts).toHaveLength(1)
+  })
+
+  it('is refused for a deleted Session only when the Buyer picked it', async () => {
+    const both: Listed[] = ['talk', 'interviews']
+    const picking = await orderAfter(both, both, both)
+    await deleteSession(picking, picking.interviews)
+    await expect(picking.send()).rejects.toMatchObject({ code: 'SESSION_NOT_OFFERED' })
+    expect(picking.payments.checkouts).toEqual([])
+
+    const other = await orderAfter(both, both, ['talk'])
+    await deleteSession(other, other.interviews)
+    await other.send()
+    expect(other.payments.checkouts).toHaveLength(1)
+  })
 })
 
 describe('the door of a Session', () => {

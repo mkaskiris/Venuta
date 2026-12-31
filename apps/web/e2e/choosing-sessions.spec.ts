@@ -7,6 +7,7 @@ import {
   createEvent,
   createOrg,
   editSession,
+  limitToSessions,
   newEmail,
   password,
   personWithPassword,
@@ -382,6 +383,98 @@ test('a ticket keeps the choices made for it when the one whose Sessions overlap
     code: shortCodeOf(slug),
   })
   expect(tickets.map(({ sessions }) => sessions)).toEqual([[]])
+})
+
+test('a Session kept out of a day ticket shows it needs a separate one, while buying and in My tickets', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, pricing, interviews, closing } = await craftDaysEvent(request)
+  const at = { day: 2, startsAt: '10:45', endsAt: '12:45' }
+  await addSession(owner, org, slug, { title: 'Masterclass', ...at, room: 'Studio 3' })
+  await limitToSessions(slug, 'Thursday', [pricing, interviews, closing])
+  await showAgenda(owner, org, slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await button(page, 'Continue · Free').click()
+  await expect(row(page, 'Masterclass')).toContainText('Separate ticket')
+  await expect(tick(page, 'Masterclass')).toHaveCount(0)
+  await tick(page, 'Pricing').click()
+  await expect(row(page, 'Masterclass')).not.toContainText('ame time as')
+  await expect(row(page, 'Interviews')).toContainText('Same time as Pricing your first product')
+  await expect(row(page, 'Interviews')).not.toContainText('Masterclass')
+  await shot('separate')
+
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await page.getByRole('button', { name: /^Change Sessions/ }).click()
+  const mine = page
+    .getByRole('dialog')
+    .getByRole('listitem')
+    .filter({ hasText: starting('Masterclass') })
+  await expect(mine).toContainText('Separate ticket')
+  await expect(mine).not.toContainText('ame time as')
+  await shot('separate-in-my-tickets')
+})
+
+test('a ticket limited to fewer Sessions since the page loaded is refused, and the Buyer sees which are left', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, closing } = await craftDaysEvent(request)
+  await showAgenda(owner, org, slug)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await button(page, 'Continue · Free').click()
+  await tick(page, 'Pricing').click()
+  await limitToSessions(slug, 'Thursday', [closing])
+  await button(page, 'Register').click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('Thursday covers fewer Sessions now')
+  await shot('refused')
+  await button(page, 'Continue · Free').click()
+  await expect(row(page, 'Pricing')).toContainText('Separate ticket')
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await shot('new-list')
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await expect(onTicket(page)).toHaveText([/Closing talk/])
+})
+
+test('a list set while the Buyer never had to choose shows them the Sessions before they buy', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug, closing } = await craftDaysEvent(request)
+  const late = await addSession(owner, org, slug, {
+    title: 'Drinks',
+    day: 2,
+    startsAt: '18:00',
+    endsAt: '19:00',
+  })
+  await limitToSessions(slug, 'Thursday', [closing, late])
+  await showAgenda(owner, org, slug)
+  await signInPage(page, 'Ada King')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Thursday', 1)
+  await limitToSessions(slug, 'Thursday', [closing])
+  await button(page, 'Register').click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('Thursday covers fewer Sessions now')
+  await button(page, 'Continue · Free').click()
+  await expect(row(page, 'Drinks')).toContainText('Separate ticket')
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
 })
 
 test('nothing is asked while the agenda is hidden, or when no Sessions of the ticket overlap', async ({

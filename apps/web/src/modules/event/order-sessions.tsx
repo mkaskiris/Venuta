@@ -52,12 +52,14 @@ export function useOrderSessions(
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const offered = seats.filter(({ sessions }) => hasSessionsToChoose(sessions))
-  // One deleted, moved to another day or opened to everyone since it was picked can't be unticked.
+  // One deleted, moved to another day, opened to everyone or taken off the list since it was picked can't be unticked.
   const kept = Object.fromEntries(
     offered.flatMap(({ key, admits, sessions }) => {
       const ids = picks[key]?.map(({ id }) => id)
       if (!ids) return []
-      const left = sessions.filter(({ id, refusal }) => ids.includes(id) && refusal !== 'open')
+      const left = sessions.filter(
+        ({ id, refusal }) => ids.includes(id) && refusal !== 'open' && refusal !== 'separate',
+      )
       const most = admits.kind === 'sessions' ? admits.count : left.length
       return [[key, left.slice(0, most).map(({ id }) => id)]]
     }),

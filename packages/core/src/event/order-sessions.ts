@@ -21,7 +21,7 @@ export type OfferedSession = Omit<SessionChoice, 'held' | 'checkedIn' | 'placesL
 
 const mostLeft = maxTicketsPerOrder + fewLeft
 
-/** The Sessions a new ticket covers or can pick, in agenda order. */
+/** The Sessions a new ticket covers or can pick, and those that need a separate one, in agenda order. */
 export function offeredSessions(
   admits: Admission,
   sessions: (SessionToChoose & Pick<SessionChoice, 'title' | 'room'>)[],

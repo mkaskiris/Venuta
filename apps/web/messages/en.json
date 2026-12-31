@@ -353,6 +353,7 @@
     }
   ],
   "registration_time_changed": "This Event changed. Check the new dates and times before you try again.",
+  "registration_sessions_changed": "{ticketType} covers fewer Sessions now. Check them before you try again.",
   "registration_price_changed": "The price of {ticketType} changed to {price}.",
   "registration_named_hint": "We'll email each attendee their ticket when your order is complete.",
   "registration_ticket_heading": "Ticket {ticket} · {type}",
@@ -1134,6 +1135,7 @@
   "sessions_included": "Included",
   "sessions_full": "Full",
   "sessions_started": "Already started",
+  "sessions_separate_ticket": "Separate ticket",
   "sessions_places_left": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

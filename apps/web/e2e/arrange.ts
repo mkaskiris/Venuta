@@ -547,6 +547,25 @@ export async function setSales(
   )
 }
 
+/** Limits the Ticket Type `name` of the Event at URL segment `slug` to exactly `sessions`, straight in the app's database. */
+export async function limitToSessions(slug: string, name: string, sessions: { id: string }[]) {
+  await onEventInAppDb(slug, async (db, eventId) => {
+    const [type] = await db
+      .update(schema.ticketType)
+      .set({ sessionScope: 'listed' })
+      .where(and(eq(schema.ticketType.eventId, eventId), eq(schema.ticketType.name, name)))
+      .returning()
+    if (!type) throw new Error(`No Ticket Type ${name}`)
+    const { id: ticketTypeId, organizationId } = type
+    await db
+      .delete(schema.ticketTypeSession)
+      .where(eq(schema.ticketTypeSession.ticketTypeId, ticketTypeId))
+    await db
+      .insert(schema.ticketTypeSession)
+      .values(sessions.map(({ id }) => ({ organizationId, eventId, ticketTypeId, sessionId: id })))
+  })
+}
+
 /**
  * Marks the live ticket naming `attendeeEmail` checked in, straight in the app's database:
  * no procedure checks a ticket in yet.

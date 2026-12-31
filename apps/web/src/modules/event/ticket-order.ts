@@ -1,6 +1,11 @@
 import { isDefinedError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type Admission, datedAdmission, type TicketAttendee } from '@venuta/core/rules'
+import {
+  type Admission,
+  coversFewer,
+  datedAdmission,
+  type TicketAttendee,
+} from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
@@ -186,6 +191,13 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
           ({ id, priceCents }) => (sentPrices[id] ?? priceCents) !== priceCents,
         )
       : []
+  const relisted = isCode(register.error, 'EVENT_CONFLICT')
+    ? lines.filter(({ type }) => {
+        const seen = chosen?.admits[type.id]
+        return seen && coversFewer(seen, type.admits, event.sessions)
+      })
+    : []
+  const asksSessions = sessions.asks || (relisted.length > 0 && sessions.tickets.length > 0)
   const promoCodeRefused = [
     'PROMO_CODE_INVALID',
     'PROMO_CODE_ENDED',
@@ -233,16 +245,20 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         }
       : chosen
   const sessionsLeft =
-    step === 'tickets' ? sessions.asks : step === 'sessions' && sessions.following !== undefined
+    step === 'tickets' ? asksSessions : step === 'sessions' && sessions.following !== undefined
   const missing = step === 'sessions' ? sessions.missing : 0
   const isLast =
     step === 'details' ||
     (step !== 'signIn' && !sessionsLeft && !!viewer && !toFill.length && !signIn.signingUp)
 
-  const registerError =
-    isCode(register.error, 'EVENT_CONFLICT') &&
-    chosen &&
-    (chosen.times.startsAt !== shown.times.startsAt || chosen.times.endsAt !== shown.times.endsAt)
+  const registerError = relisted.length
+    ? relisted
+        .map(({ type }) => m.registration_sessions_changed({ ticketType: type.name }))
+        .join(' ')
+    : isCode(register.error, 'EVENT_CONFLICT') &&
+        chosen &&
+        (chosen.times.startsAt !== shown.times.startsAt ||
+          chosen.times.endsAt !== shown.times.endsAt)
       ? m.registration_time_changed()
       : errorMessage(register.error)
   const error = repriced.length
@@ -400,7 +416,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     next() {
       if (pending || !count || missing) return
       setChosen(shown)
-      if (step === 'tickets' && !sessions.asks) sessions.skip()
+      if (step === 'tickets' && !asksSessions) sessions.skip()
       // The quantities on screen, so signing in or a refetch can't change them unseen.
       if (step === 'tickets') setSelected(quantities)
       if (isLast) return send()
@@ -411,7 +427,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
       } else {
         setAsFirst(!!viewer && !repeat)
         setContinued(viewer ? 'signedIn' : 'signedOut')
-        if (sessions.asks) return sessions.start()
+        if (asksSessions) return sessions.start()
       }
       if (attendees.openTicket) stack.choose(attendees.openTicket.ticketTypeId)
     },

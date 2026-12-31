@@ -38,22 +38,35 @@ function isListed({ listed }: Admission, { id }: Pick<SessionToChoose, 'id'>) {
   return listed === undefined || listed.includes(id)
 }
 
+/** Whether `live` leaves out one of the Event's `sessions` that a Buyer saw their ticket cover. A deleted one doesn't count. */
+export function coversFewer(
+  seen: Pick<Admission, 'listed'>,
+  live: Pick<Admission, 'listed'>,
+  sessions: { id: string }[],
+) {
+  const { listed } = live
+  if (!listed) return false
+  return (
+    !seen.listed || sessions.some(({ id }) => seen.listed?.includes(id) && !listed.includes(id))
+  )
+}
+
 export function hasStarted(session: SessionTimes, event: EventDates, now: Date) {
   return instantOn(event, session.day, session.startsAt) <= now
 }
 
-/** Why a ticket can't take a place in the Session, or null when it can. */
+/** Why a ticket can't take a place in the Session, or null when it can. A `separate` one is on its days, but not on its list. */
 export function refusalToTake(
   admits: Admission,
   session: SessionToChoose,
   event: EventDates,
   now: Date,
-): 'uncovered' | 'open' | 'started' | 'full' | null {
+): 'uncovered' | 'separate' | 'open' | 'started' | 'full' | null {
   const offered =
     admits.kind === 'sessions' ? session.entry === 'chosen' : coversSession(admits, session, event)
   if (!offered) return 'uncovered'
   if (session.entry === 'open') return 'open'
-  if (!isListed(admits, session)) return 'uncovered'
+  if (!isListed(admits, session)) return admits.kind === 'sessions' ? 'uncovered' : 'separate'
   if (hasStarted(session, event, now)) return 'started'
   return hasRoom(session) ? null : 'full'
 }
@@ -119,7 +132,7 @@ export type SessionChoice = SessionTimes & {
   placesLeft: number | null
 }
 
-/** The Sessions a ticket covers or can pick, and those of its `places` it can't, in agenda order. */
+/** The Sessions a ticket covers or can pick, those that need a separate one, and those of its `places` it can't, in agenda order. */
 export function choicesFor(
   ticket: { admits: Admission; places: { sessionId: string; checkedInAt: Date | null }[] },
   sessions: (SessionToChoose & Pick<SessionChoice, 'title' | 'room'>)[],
