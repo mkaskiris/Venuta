@@ -3,13 +3,14 @@ import type { Session } from '@venuta/core'
 import type { SessionInput } from '@venuta/core/rules'
 import { InMemoryMailer } from '@venuta/core/testing'
 import { describe, expect, it } from 'vitest'
-import { emailOf, signedInPerson } from '#/testing/auth'
+import { emailOf, onOwnConnection, signedInPerson } from '#/testing/auth'
 import {
   addFreeTicketType,
   addSession,
   buy,
   cancelOwnTicket,
   chosenCounts,
+  markCheckedIn,
   moveEvent,
   moveToDay,
   orderNamedTickets,
@@ -111,6 +112,22 @@ describe('moving a Session', () => {
     expect(org.mailer.sent).toEqual([])
   })
 
+  it('is not what a change of only the line-up is', async () => {
+    const org = await orgWithWorkshop()
+    await holderOf(org)
+    const { id } = await call(
+      event.addPerformer,
+      { orgSlug: org.slug, code: org.code, performer: { kind: 'speaker', name: 'Grace' } },
+      { context: org.owner },
+    )
+
+    await expect(org.change({ performerIds: [id] })).resolves.toMatchObject({
+      performers: [{ name: 'Grace' }],
+    })
+
+    expect(org.mailer.sent).toEqual([])
+  })
+
   it('with the whole Event sends none of these emails', async () => {
     const org = await orgWithWorkshop()
     await holderOf(org)
@@ -201,7 +218,7 @@ describe('deleting a Session', () => {
 describe.each([
   ['moving', (org: Workshop) => org.change(later)],
   ['deleting', (org: Workshop) => org.remove()],
-] as const)('%s a Session', (_, change) => {
+] as const)('%s a Session', (kind, change) => {
   it('emails someone with two tickets once', async () => {
     const org = await orgWithWorkshop()
     const ada = await signedInPerson('Ada')
@@ -237,6 +254,57 @@ describe.each([
     await change(org)
 
     expect(org.mailer.sent).toEqual([])
+  })
+
+  it('has no link for a guest who came in before claiming their ticket, and so can’t', async () => {
+    const org = await orgWithWorkshop(
+      await orgWithPublishedEvent({ timeZone: 'UTC', namedTickets: true }),
+    )
+    await addSession(org, 'Panel', later)
+    await addSession(org, 'Demo', later)
+    const [lin, mia] = [guestEmail('lin'), guestEmail('mia')]
+    await orderNamedTickets(org, [
+      { name: 'Lin', email: lin },
+      { name: 'Mia', email: mia },
+    ])
+    const { items } = await call(
+      event.listRegistrations,
+      { orgSlug: org.slug, code: org.code },
+      { context: org.owner },
+    )
+    const seat = items.find(({ name }) => name === 'Lin')
+    if (!seat) throw new Error('No seat')
+    await markCheckedIn(org.owner, seat.id)
+
+    await change(org)
+
+    const linked = org.mailer.sent.map(({ to, html }) => [
+      to[0]?.email,
+      html.includes('/my-tickets'),
+    ])
+    expect(new Map(linked as [string, boolean][])).toEqual(
+      new Map([
+        [lin, false],
+        [mia, true],
+      ]),
+    )
+  })
+
+  it('emails only once the change is saved', async () => {
+    const org = await orgWithWorkshop()
+    await holderOf(org)
+    const seen: string[][] = []
+    const send = org.mailer.send.bind(org.mailer)
+    org.mailer.send = async (message) => {
+      const context = onOwnConnection(org.owner)
+      const listed = await call(event.sessions, { orgSlug: org.slug, code: org.code }, { context })
+      seen.push(listed.map(({ startsAt }) => startsAt))
+      return send(message)
+    }
+
+    await change(org)
+
+    expect(seen).toEqual([kind === 'moving' ? [later.startsAt] : []])
   })
 
   it('emails nobody while the agenda is hidden', async () => {

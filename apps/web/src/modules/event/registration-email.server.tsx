@@ -9,6 +9,7 @@ import {
   type MovedSession,
   type OrderTicket,
   type RegisteredEvent,
+  type SessionLink,
 } from '@venuta/core'
 import { toBuffer } from 'qrcode'
 import type { ReactElement } from 'react'
@@ -472,15 +473,27 @@ export async function eventUpdatedEmail({
   return unpaid ? message : { ...message, attachments: [calendarFile(event, baseUrl)] }
 }
 
+type SessionEmail = { link: SessionLink; org: EmailOrg; baseUrl: string }
+
+function SessionButton({ link, href }: { link: SessionLink; href: string }) {
+  if (link === 'none') return null
+  return (
+    <EmailButton href={href}>
+      {link === 'choose' ? m.session_deleted_email_choose_button() : m.event_changed_email_view()}
+    </EmailButton>
+  )
+}
+
 /** Tells those who chose a Session that it has a new day or time. */
 export function sessionMovedEmail({
   event,
   session,
   times,
   timesBefore,
+  link,
   org,
   baseUrl,
-}: Omit<MovedSession, 'attendees'> & { org: EmailOrg; baseUrl: string }): Promise<MessageToEach> {
+}: Omit<MovedSession, 'audiences'> & SessionEmail): Promise<MessageToEach> {
   return eventMessage(
     org,
     m.session_moved_email_subject({ session, title: event.title }),
@@ -488,26 +501,21 @@ export function sessionMovedEmail({
       <EmailHeading>{m.session_moved_email_title({ session })}</EmailHeading>
       <EmailText>{m.session_moved_email_intro({ org: org.name, title: event.title })}</EmailText>
       <WhenRow times={times} before={timesBefore} />
-      <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
-        {m.event_changed_email_view()}
-      </EmailButton>
+      <SessionButton link={link} href={ticketsUrl(event.slug, baseUrl)} />
     </EmailFrame>,
   )
 }
 
-/** Tells those who chose a Session that it is off, and whether their ticket `canChoose` another. */
+/** Tells those who chose a Session that it is off, and whether their ticket can choose another. */
 export function sessionDeletedEmail({
   event,
   session,
   times,
-  canChoose,
+  link,
   org,
   baseUrl,
-}: Omit<DeletedSession, 'choosers' | 'others'> & {
-  canChoose: boolean
-  org: EmailOrg
-  baseUrl: string
-}): Promise<MessageToEach> {
+}: Omit<DeletedSession, 'audiences'> & SessionEmail): Promise<MessageToEach> {
+  const canChoose = link === 'choose'
   const intro = m.session_deleted_email_intro({
     org: org.name,
     title: event.title,
@@ -529,9 +537,7 @@ export function sessionDeletedEmail({
         {intro}
         {canChoose ? ` ${m.session_deleted_email_choose()}` : null}
       </EmailText>
-      <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
-        {canChoose ? m.session_deleted_email_choose_button() : m.event_changed_email_view()}
-      </EmailButton>
+      <SessionButton link={link} href={ticketsUrl(event.slug, baseUrl)} />
     </EmailFrame>,
   )
 }

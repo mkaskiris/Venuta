@@ -55,10 +55,14 @@ type SessionNews = {
   times: EventTimes
 }
 
-export type MovedSession = SessionNews & { timesBefore: EventTimes; attendees: Addressee[] }
+/** What someone can do in My tickets: `choose` another Session, `view` their ticket, or `none`. */
+export type SessionLink = 'choose' | 'view' | 'none'
 
-/** `choosers` have a ticket that can take a place in another Session, `others` don't. */
-export type DeletedSession = SessionNews & { choosers: Addressee[]; others: Addressee[] }
+type Told = { audiences: { link: SessionLink; recipients: Addressee[] }[] }
+
+export type MovedSession = SessionNews & { timesBefore: EventTimes } & Told
+
+export type DeletedSession = SessionNews & Told
 
 function newsOf(event: events.LockedEvent, session: SessionTimes & { title: string }): SessionNews {
   return { event: toEvent(event), session: session.title, times: timesOf(event, session) }
@@ -114,7 +118,7 @@ export async function updateSession(
   )
   if (!saved?.ok) return saved
   const { session, news, holders } = saved.value
-  const moved = news && { ...news, attendees: await ticketRecipients(db, holders) }
+  const moved = news && { ...news, audiences: await audiencesOf(db, holders, new Set()) }
   return ok({ session, moved })
 }
 
@@ -147,13 +151,32 @@ export async function deleteSession(
   )
   if (!deleted?.ok || !deleted.value) return deleted
   const { news, holders, canChoose } = deleted.value
-  const choosers = await ticketRecipients(
-    db,
-    holders.filter(({ id }) => canChoose.has(id)),
-  )
-  const told = new Set(choosers.map(({ email }) => email))
-  const everyone = await ticketRecipients(db, holders)
-  return ok({ ...news, choosers, others: everyone.filter(({ email }) => !told.has(email)) })
+  return ok({ ...news, audiences: await audiencesOf(db, holders, canChoose) })
+}
+
+/** The addresses of `holders`, each once, by the most that one of its tickets lets it do. */
+async function audiencesOf(
+  db: Db,
+  holders: sessionPlaces.SessionHolder[],
+  canChoose: ReadonlySet<string>,
+) {
+  const linkOf = (holder: sessionPlaces.SessionHolder): SessionLink => {
+    // A Check-in stops its Attendee claiming the ticket, so My tickets doesn't show it to them.
+    if (holder.attendeeEmail && !holder.personId && holder.checkedIn) return 'none'
+    return canChoose.has(holder.id) ? 'choose' : 'view'
+  }
+  const told = new Set<string>()
+  const audiences: Told['audiences'] = []
+  for (const link of ['choose', 'view', 'none'] as const) {
+    const listed = await ticketRecipients(
+      db,
+      holders.filter((holder) => linkOf(holder) === link),
+    )
+    const recipients = listed.filter(({ email }) => !told.has(email))
+    for (const { email } of recipients) told.add(email)
+    if (recipients.length) audiences.push({ link, recipients })
+  }
+  return audiences
 }
 
 /** Which of the tickets `holders` can take a place in a Session they have none in. */

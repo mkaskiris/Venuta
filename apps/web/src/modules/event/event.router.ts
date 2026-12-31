@@ -21,6 +21,7 @@ import {
   correctTicket,
   countAnswers,
   createEvent,
+  type DeletedSession,
   deletePromoCode,
   deleteSession,
   deleteTicketType,
@@ -51,6 +52,7 @@ import {
   listUpcomingEventsOfMember,
   listVisibleTickets,
   type Mailer,
+  type MovedSession,
   orderTickets,
   orderTimes,
   pageByDate,
@@ -1357,18 +1359,8 @@ export const event = {
         throw errors.SESSION_LIMIT_BELOW_CHOSEN({ message: m.agenda_limit_below_chosen({ count }) })
       }
       const { session, moved } = orThrow(result, errors)
-      if (moved?.attendees.length) {
-        const { attendees, ...news } = moved
-        const { baseUrl, org } = context
-        await sendAfterCommit(
-          `Session moved emails for Event ${input.code}`,
-          null,
-          async (emails) =>
-            context.mailer.sendToEach(
-              await emails.sessionMovedEmail({ ...news, org, baseUrl }),
-              attendees,
-            ),
-        )
+      if (moved) {
+        await sendSessionEmails(context, `Session moved emails for Event ${input.code}`, moved)
       }
       return session
     }),
@@ -1390,25 +1382,32 @@ export const event = {
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       const deleted = orThrow(result, errors)
-      if (!deleted) return
-      const { choosers, others, ...news } = deleted
-      const { baseUrl, org } = context
-      for (const [canChoose, recipients] of [
-        [true, choosers],
-        [false, others],
-      ] as const) {
-        if (!recipients.length) continue
-        await sendAfterCommit(
-          `Session deleted emails for Event ${input.code}`,
-          null,
-          async (emails) =>
-            context.mailer.sendToEach(
-              await emails.sessionDeletedEmail({ ...news, canChoose, org, baseUrl }),
-              recipients,
-            ),
-        )
+      if (deleted) {
+        await sendSessionEmails(context, `Session deleted emails for Event ${input.code}`, deleted)
       }
     }),
+}
+
+/** Tells those who chose a Session that it moved or, without `timesBefore`, that it is off. */
+async function sendSessionEmails(
+  {
+    mailer,
+    baseUrl,
+    org,
+  }: { mailer: Mailer; baseUrl: string; org: { name: string; supportEmail: string } },
+  what: string,
+  { audiences, ...news }: MovedSession | DeletedSession,
+) {
+  for (const { link, recipients } of audiences) {
+    await sendAfterCommit(what, null, async (emails) =>
+      mailer.sendToEach(
+        'timesBefore' in news
+          ? await emails.sessionMovedEmail({ ...news, link, org, baseUrl })
+          : await emails.sessionDeletedEmail({ ...news, link, org, baseUrl }),
+        recipients,
+      ),
+    )
+  }
 }
 
 /** Tells the holder of a cancelled ticket, when someone else cancelled it. */
