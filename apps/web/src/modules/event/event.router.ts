@@ -1320,8 +1320,17 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Changes the Session `sessionId` of the Org's Event with short code `code`, its Performers included. */
-  updateSession: orgScopedWith({ code, sessionId, version, session: sessionInput })
+  /**
+   * Changes the Session `sessionId` of the Org's Event with short code `code`, its Performers
+   * included. A new day or time is emailed to those who chose it, unless `emailHolders` is off.
+   */
+  updateSession: orgScopedWith({
+    code,
+    sessionId,
+    version,
+    session: sessionInput,
+    emailHolders: z.boolean().default(true),
+  })
     .errors(
       errorsFor(
         'SESSION_CONFLICT',
@@ -1340,16 +1349,34 @@ export const event = {
         input.sessionId,
         input.version,
         input.session,
+        input.emailHolders,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       if (!result.ok && result.reason === 'SESSION_LIMIT_BELOW_CHOSEN') {
         const { chosenCount: count } = result
         throw errors.SESSION_LIMIT_BELOW_CHOSEN({ message: m.agenda_limit_below_chosen({ count }) })
       }
-      return orThrow(result, errors)
+      const { session, moved } = orThrow(result, errors)
+      if (moved?.attendees.length) {
+        const { attendees, ...news } = moved
+        const { baseUrl, org } = context
+        await sendAfterCommit(
+          `Session moved emails for Event ${input.code}`,
+          null,
+          async (emails) =>
+            context.mailer.sendToEach(
+              await emails.sessionMovedEmail({ ...news, org, baseUrl }),
+              attendees,
+            ),
+        )
+      }
+      return session
     }),
 
-  /** Deletes the Session `sessionId` from the agenda of the Org's Event with short code `code`. */
+  /**
+   * Deletes the Session `sessionId` from the agenda of the Org's Event with short code `code`, with
+   * its places, and emails those who chose it.
+   */
   deleteSession: orgScopedWith({ code, sessionId, version })
     .errors(errorsFor('SESSION_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
@@ -1362,7 +1389,25 @@ export const event = {
         input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      orThrow(result, errors)
+      const deleted = orThrow(result, errors)
+      if (!deleted) return
+      const { choosers, others, ...news } = deleted
+      const { baseUrl, org } = context
+      for (const [canChoose, recipients] of [
+        [true, choosers],
+        [false, others],
+      ] as const) {
+        if (!recipients.length) continue
+        await sendAfterCommit(
+          `Session deleted emails for Event ${input.code}`,
+          null,
+          async (emails) =>
+            context.mailer.sendToEach(
+              await emails.sessionDeletedEmail({ ...news, canChoose, org, baseUrl }),
+              recipients,
+            ),
+        )
+      }
     }),
 }
 

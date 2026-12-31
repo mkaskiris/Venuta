@@ -1,10 +1,12 @@
 import {
   type CancelledRegistration,
+  type DeletedSession,
   detailsClosed,
   type EmailMessage,
   type Event,
   type EventChange,
   type MessageToEach,
+  type MovedSession,
   type OrderTicket,
   type RegisteredEvent,
 } from '@venuta/core'
@@ -468,6 +470,70 @@ export async function eventUpdatedEmail({
     </EmailFrame>,
   )
   return unpaid ? message : { ...message, attachments: [calendarFile(event, baseUrl)] }
+}
+
+/** Tells those who chose a Session that it has a new day or time. */
+export function sessionMovedEmail({
+  event,
+  session,
+  times,
+  timesBefore,
+  org,
+  baseUrl,
+}: Omit<MovedSession, 'attendees'> & { org: EmailOrg; baseUrl: string }): Promise<MessageToEach> {
+  return eventMessage(
+    org,
+    m.session_moved_email_subject({ session, title: event.title }),
+    <EmailFrame preview={m.session_moved_email_preview({ time: startOf(times) })} org={org}>
+      <EmailHeading>{m.session_moved_email_title({ session })}</EmailHeading>
+      <EmailText>{m.session_moved_email_intro({ org: org.name, title: event.title })}</EmailText>
+      <WhenRow times={times} before={timesBefore} />
+      <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
+        {m.event_changed_email_view()}
+      </EmailButton>
+    </EmailFrame>,
+  )
+}
+
+/** Tells those who chose a Session that it is off, and whether their ticket `canChoose` another. */
+export function sessionDeletedEmail({
+  event,
+  session,
+  times,
+  canChoose,
+  org,
+  baseUrl,
+}: Omit<DeletedSession, 'choosers' | 'others'> & {
+  canChoose: boolean
+  org: EmailOrg
+  baseUrl: string
+}): Promise<MessageToEach> {
+  const intro = m.session_deleted_email_intro({
+    org: org.name,
+    title: event.title,
+    time: startOf(times),
+  })
+  return eventMessage(
+    org,
+    m.session_deleted_email_subject({ session, title: event.title }),
+    <EmailFrame
+      preview={
+        canChoose
+          ? m.session_deleted_email_choose()
+          : m.session_deleted_email_preview({ time: startOf(times) })
+      }
+      org={org}
+    >
+      <EmailHeading>{m.session_deleted_email_title({ session })}</EmailHeading>
+      <EmailText>
+        {intro}
+        {canChoose ? ` ${m.session_deleted_email_choose()}` : null}
+      </EmailText>
+      <EmailButton href={ticketsUrl(event.slug, baseUrl)}>
+        {canChoose ? m.session_deleted_email_choose_button() : m.event_changed_email_view()}
+      </EmailButton>
+    </EmailFrame>,
+  )
 }
 
 /** A message about one of the Org's Events, which replies to the Org. */

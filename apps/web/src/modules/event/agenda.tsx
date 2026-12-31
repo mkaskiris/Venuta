@@ -2,7 +2,13 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Session } from '@venuta/core'
-import { type SessionInput, sessionInput, sessionLimits } from '@venuta/core/rules'
+import {
+  isSameTime,
+  type SessionInput,
+  sessionInput,
+  sessionLimits,
+  tellsHolders,
+} from '@venuta/core/rules'
 import { Plus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { CheckedForm } from '#/components/checked-form'
@@ -10,6 +16,16 @@ import { ConfirmCancel } from '#/components/confirm-cancel'
 import { ReloadAlert } from '#/components/reload-alert'
 import { Field, TextAreaField, TextField } from '#/components/text-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '#/components/ui/alert-dialog'
 import { Button } from '#/components/ui/button'
 import { CapacityBar } from '#/components/ui/capacity-bar'
 import {
@@ -262,6 +278,11 @@ function OutdatedAlert({
   )
 }
 
+/** Whether moving or deleting the Session first says how many chose it. */
+function asksFirst(session: Session, event: Event) {
+  return session.chosenCount > 0 && tellsHolders(session, event, new Date())
+}
+
 /** Adds a Session, or edits `session`, in a dialog. */
 function SessionDialog({
   orgSlug,
@@ -303,6 +324,10 @@ function SessionDialog({
     orpc.event.updateSession.mutationOptions({ onSuccess: onSaved, onError }),
   )
   const save = loaded ? update : add
+  // What the form saves once the organizer confirms its new day or time.
+  const [moving, setMoving] = useState<SessionInput | null>(null)
+  const saveLoaded = ({ id: sessionId, version }: Session, input: SessionInput, email?: boolean) =>
+    update.mutate({ orgSlug, code, sessionId, version, session: input, emailHolders: email })
   const outdated = loaded && isOutdated(update.error) ? loaded : null
 
   return (
@@ -333,12 +358,18 @@ function SessionDialog({
           pending={save.isPending}
           error={outdated ? null : errorMessage(save.error)}
           onSave={(input) => {
-            if (loaded) {
-              const { id: sessionId, version } = loaded
-              update.mutate({ orgSlug, code, sessionId, version, session: input })
-            } else add.mutate({ orgSlug, code, session: input })
+            if (!loaded) add.mutate({ orgSlug, code, session: input })
+            else if (asksFirst(loaded, event) && !isSameTime(loaded, input)) setMoving(input)
+            else saveLoaded(loaded, input)
           }}
         />
+        {loaded && moving ? (
+          <ConfirmMove
+            session={loaded}
+            onClose={() => setMoving(null)}
+            onConfirm={(emailHolders) => saveLoaded(loaded, moving, emailHolders)}
+          />
+        ) : null}
         <DialogMessage>
           {outdated ? (
             <OutdatedAlert
@@ -355,6 +386,43 @@ function SessionDialog({
         </DialogMessage>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Says how many chose the Session before it moves, and asks whether to email them. */
+function ConfirmMove({
+  session: { title, chosenCount: count },
+  onClose,
+  onConfirm,
+}: {
+  session: Session
+  onClose: () => void
+  onConfirm: (emailHolders: boolean) => void
+}) {
+  const [emailHolders, setEmailHolders] = useState(true)
+  return (
+    <AlertDialog open onOpenChange={onClose}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{m.agenda_move_title({ title })}</AlertDialogTitle>
+          <AlertDialogDescription>{m.agenda_move_chosen({ count })}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <Label>
+          <input
+            type="checkbox"
+            checked={emailHolders}
+            onChange={(e) => setEmailHolders(e.target.checked)}
+          />
+          {m.agenda_move_email()}
+        </Label>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{m.agenda_move_back()}</AlertDialogCancel>
+          <AlertDialogAction onClick={() => onConfirm(emailHolders)}>
+            {m.agenda_save()}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
@@ -645,7 +713,12 @@ function DeleteSession({ orgSlug, event, session }: AgendaProps & { session: Ses
         </Button>
       }
       title={m.agenda_delete_title({ title: loaded.title })}
-      description={[m.agenda_delete_description()]}
+      description={[
+        ...(asksFirst(loaded, event)
+          ? [m.agenda_delete_chosen({ count: loaded.chosenCount })]
+          : []),
+        m.agenda_delete_description(),
+      ]}
       keepLabel={m.agenda_delete_keep()}
       confirmLabel={m.agenda_delete()}
       pendingLabel={m.agenda_deleting()}
