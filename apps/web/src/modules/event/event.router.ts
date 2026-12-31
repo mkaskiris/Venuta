@@ -21,6 +21,7 @@ import {
   correctTicket,
   countAnswers,
   createEvent,
+  type DeletedSession,
   deletePromoCode,
   deleteSession,
   deleteTicketType,
@@ -51,6 +52,7 @@ import {
   listUpcomingEventsOfMember,
   listVisibleTickets,
   type Mailer,
+  type MovedSession,
   orderTickets,
   orderTimes,
   pageByDate,
@@ -1320,8 +1322,17 @@ export const event = {
       return orThrow(result, errors)
     }),
 
-  /** Changes the Session `sessionId` of the Org's Event with short code `code`, its Performers included. */
-  updateSession: orgScopedWith({ code, sessionId, version, session: sessionInput })
+  /**
+   * Changes the Session `sessionId` of the Org's Event with short code `code`, its Performers
+   * included. A new day or time is emailed to those who chose it, unless `emailHolders` is off.
+   */
+  updateSession: orgScopedWith({
+    code,
+    sessionId,
+    version,
+    session: sessionInput,
+    emailHolders: z.boolean().default(true),
+  })
     .errors(
       errorsFor(
         'SESSION_CONFLICT',
@@ -1340,16 +1351,24 @@ export const event = {
         input.sessionId,
         input.version,
         input.session,
+        input.emailHolders,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
       if (!result.ok && result.reason === 'SESSION_LIMIT_BELOW_CHOSEN') {
         const { chosenCount: count } = result
         throw errors.SESSION_LIMIT_BELOW_CHOSEN({ message: m.agenda_limit_below_chosen({ count }) })
       }
-      return orThrow(result, errors)
+      const { session, moved } = orThrow(result, errors)
+      if (moved) {
+        await sendSessionEmails(context, `Session moved emails for Event ${input.code}`, moved)
+      }
+      return session
     }),
 
-  /** Deletes the Session `sessionId` from the agenda of the Org's Event with short code `code`. */
+  /**
+   * Deletes the Session `sessionId` from the agenda of the Org's Event with short code `code`, with
+   * its places, and emails those who chose it.
+   */
   deleteSession: orgScopedWith({ code, sessionId, version })
     .errors(errorsFor('SESSION_CONFLICT', 'EVENT_CANCELLED', 'EVENT_ENDED'))
     .handler(async ({ context, input, errors }) => {
@@ -1362,8 +1381,33 @@ export const event = {
         input.version,
       )
       if (!result) throw new ORPCError('NOT_FOUND')
-      orThrow(result, errors)
+      const deleted = orThrow(result, errors)
+      if (deleted) {
+        await sendSessionEmails(context, `Session deleted emails for Event ${input.code}`, deleted)
+      }
     }),
+}
+
+/** Tells those who chose a Session that it moved or, without `timesBefore`, that it is off. */
+async function sendSessionEmails(
+  {
+    mailer,
+    baseUrl,
+    org,
+  }: { mailer: Mailer; baseUrl: string; org: { name: string; supportEmail: string } },
+  what: string,
+  { audiences, ...news }: MovedSession | DeletedSession,
+) {
+  for (const { link, recipients } of audiences) {
+    await sendAfterCommit(what, null, async (emails) =>
+      mailer.sendToEach(
+        'timesBefore' in news
+          ? await emails.sessionMovedEmail({ ...news, link, org, baseUrl })
+          : await emails.sessionDeletedEmail({ ...news, link, org, baseUrl }),
+        recipients,
+      ),
+    )
+  }
 }
 
 /** Tells the holder of a cancelled ticket, when someone else cancelled it. */

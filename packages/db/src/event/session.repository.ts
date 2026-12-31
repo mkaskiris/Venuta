@@ -141,6 +141,10 @@ export const theSession = (of: LockedEvent, id: string): SQL | undefined =>
 
 const stateFields = {
   version: agendaSession.version,
+  title: agendaSession.title,
+  day: agendaSession.day,
+  startsAt: toMinute(agendaSession.startsAt),
+  endsAt: toMinute(agendaSession.endsAt),
   chosenCount: placeFields.chosenCount,
 } as const
 
