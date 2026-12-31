@@ -22,6 +22,8 @@ type Seat = {
   type: string
   admits: Admission
   sessions: OfferedSession[]
+  /** Whether an Order was refused as it covers fewer Sessions now, which the step then shows. */
+  relisted: boolean
 }
 
 type ChoosingTicket = Seat & { choices: SessionChoice[]; picked: string[] }
@@ -51,7 +53,9 @@ export function useOrderSessions(
   const [picks, setPicks] = useState<Record<string, SeenSession[]>>({})
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [refusedKey, setRefusedKey] = useState<string | null>(null)
-  const offered = seats.filter(({ sessions }) => hasSessionsToChoose(sessions))
+  const offered = seats.filter(
+    ({ sessions, relisted }) => hasSessionsToChoose(sessions) || (relisted && sessions.length > 0),
+  )
   // One deleted, moved to another day, opened to everyone or taken off the list since it was picked can't be unticked.
   const kept = Object.fromEntries(
     offered.flatMap(({ key, admits, sessions }) => {
@@ -104,9 +108,11 @@ export function useOrderSessions(
     following:
       tickets[at + 1] ?? tickets.find((ticket) => ticket !== openTicket && missingOf(ticket) > 0),
     missing: openTicket ? missingOf(openTicket) : 0,
-    asks: asksForSessions(
-      seats.map((seat) => ({ ...seat, picks: picks[seat.key]?.map(({ id }) => id) })),
-    ),
+    asks:
+      offered.some(({ relisted }) => relisted) ||
+      asksForSessions(
+        seats.map((seat) => ({ ...seat, picks: picks[seat.key]?.map(({ id }) => id) })),
+      ),
     /** Whether the step shows. A hidden agenda leaves it with nothing to choose. */
     choosing: stage === 'choosing' && tickets.length > 0,
     chosen: stage === 'chosen',
@@ -121,8 +127,10 @@ export function useOrderSessions(
     },
     start() {
       const started = startingPicks(offered, kept)
-      const shown = offered.map(({ key, sessions }) => [key, seen(sessions, started[key] ?? [])])
-      setPicks({ ...Object.fromEntries(shown), ...picks })
+      const given = offered.flatMap(({ key, sessions }) =>
+        started[key] === kept[key] ? [] : [[key, seen(sessions, started[key] ?? [])]],
+      )
+      setPicks({ ...picks, ...Object.fromEntries(given) })
       setStage('choosing')
       if (offered[0]) show(offered[0])
     },

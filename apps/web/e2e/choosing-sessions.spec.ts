@@ -8,6 +8,7 @@ import {
   createOrg,
   editSession,
   limitToSessions,
+  moveToDay,
   newEmail,
   password,
   personWithPassword,
@@ -470,9 +471,37 @@ test('a list set while the Buyer never had to choose shows them the Sessions bef
   await button(page, 'Register').click()
 
   await expect(panel(page).getByRole('alert')).toContainText('Thursday covers fewer Sessions now')
+  await chooseTickets(panel(page), 'Thursday', 2)
   await button(page, 'Continue · Free').click()
   await expect(row(page, 'Drinks')).toContainText('Separate ticket')
   await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Next: ticket 2').click()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('a ticket left with only a Session that has started still shows the Buyer what it lost', async ({
+  page,
+  request,
+}) => {
+  const { owner, org, slug } = await craftDaysEvent(request)
+  const at = { startsAt: '09:00', endsAt: '10:00' }
+  const opening = await addSession(owner, org, slug, { title: 'Opening', day: 1, ...at })
+  const farewell = await addSession(owner, org, slug, { title: 'Farewell', day: 3, ...at })
+  await limitToSessions(slug, 'General admission', [opening, farewell])
+  await showAgenda(owner, org, slug)
+  await moveToDay(slug, 2)
+  await signInPage(page, 'Ada King')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'General admission', 1)
+  await limitToSessions(slug, 'General admission', [opening])
+  await button(page, 'Register').click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('covers fewer Sessions now')
+  await button(page, 'Continue · Free').click()
+  await expect(row(page, 'Farewell')).toContainText('Separate ticket')
+  await expect(row(page, 'Opening')).toContainText('Already started')
   await button(page, 'Register').click()
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })

@@ -140,5 +140,9 @@ describe('what each ticket starts with', () => {
     expect(startingPicks([ticket(1)], {})).toEqual({ a: [] })
     expect(startingPicks([ticket(2)], {})).toEqual({ a: ['pricing', 'interviews'] })
     expect(startingPicks([ticket(1, ['interviews'])], {})).toEqual({ a: ['interviews'] })
+    expect(startingPicks([ticket(2)], { a: ['interviews'] })).toEqual({
+      a: ['pricing', 'interviews'],
+    })
+    expect(startingPicks([ticket(1)], { a: [] })).toEqual({ a: [] })
   })
 })

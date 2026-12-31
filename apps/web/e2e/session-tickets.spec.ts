@@ -220,6 +220,31 @@ test('a ticket whose list has exactly its number of Sessions comes with them pic
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })
 
+test('a ticket whose list shrinks to exactly its number comes back with those picked', async ({
+  page,
+  request,
+}) => {
+  const { slug, sessions } = await eventWithPicks(request, 2)
+  const listed = (titles: RegExp) => sessions.filter(({ title }) => titles.test(title))
+  await limitToSessions(slug, 'Pick', listed(/^(Pricing|Prototyping|Closing)/))
+  await signInPage(page, 'Ada King')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Pick', 1)
+  await button(page, 'Continue · Free').click()
+  await tick(page, 'Pricing').click()
+  await tick(page, 'Closing talk').click()
+  await limitToSessions(slug, 'Pick', listed(/^(Prototyping|Closing)/))
+  await button(page, 'Register').click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('Pick covers fewer Sessions now')
+  await button(page, 'Continue · Free').click()
+  await expect(tick(page, 'Prototyping')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
 test('with a number of 1, picking another replaces the first, on a phone', async ({
   page,
   request,

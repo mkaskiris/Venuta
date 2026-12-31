@@ -81,7 +81,8 @@ export function choicesInOrder(sessions: OfferedSession[], others: string[][]): 
 /**
  * What each of an Order's `tickets` has picked, by its key: its `picks` so far, or for a new ticket
  * its automatic ones, given in turn so two tickets never share the last place. One for a number of
- * Sessions starts with none, or with all it can pick when those are exactly its number.
+ * Sessions starts with none, or with all it can pick when those are exactly its number, also when
+ * it has fewer picks.
  */
 export function startingPicks(
   tickets: { key: string; admits: Admission; sessions: OfferedSession[] }[],
@@ -91,12 +92,14 @@ export function startingPicks(
     tickets.flatMap(({ key }) => (picks[key] ? [[key, picks[key]]] : [])),
   )
   for (const { key, admits, sessions } of tickets) {
-    if (started[key]) continue
-    const free = choicesInOrder(sessions, Object.values(started)).filter(
+    const { [key]: had, ...others } = started
+    const count = admits.kind === 'sessions' ? admits.count : null
+    if (had && (count === null || had.length >= count)) continue
+    const free = choicesInOrder(sessions, Object.values(others)).filter(
       ({ refusal }) => refusal === null,
     )
-    const first =
-      admits.kind !== 'sessions' ? withoutRivals(free) : free.length === admits.count ? free : []
+    if (had && free.length !== count) continue
+    const first = count === null ? withoutRivals(free) : free.length === count ? free : []
     started[key] = first.map(({ id }) => id)
   }
   return started
