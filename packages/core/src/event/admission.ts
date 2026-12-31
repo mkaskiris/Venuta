@@ -14,15 +14,30 @@ export type Admission<Day extends number | string = number> = (
 
 export const maxSessionsOfTicket = 20
 
-/** What a ticket admits to, with dates, so an Event moved since they were read can't turn a Saturday ticket into a Friday one. */
-export const admissionInput = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('event') }),
-  z.object({
-    kind: z.literal('days'),
-    days: z.array(z.iso.date()).min(1).max(sessionLimits.day),
-  }),
-  z.object({
-    kind: z.literal('sessions'),
-    count: z.number().int().min(1).max(maxSessionsOfTicket),
-  }),
-]) satisfies z.ZodType<Admission<string>>
+/**
+ * What a ticket admits to as its Buyer saw it, with dates, so an Event moved since they were read
+ * can't turn a Saturday ticket into a Friday one. Deleting Sessions can have emptied its list.
+ */
+export const seenAdmission = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('event') }),
+    z.object({
+      kind: z.literal('days'),
+      days: z.array(z.iso.date()).min(1).max(sessionLimits.day),
+    }),
+    z.object({
+      kind: z.literal('sessions'),
+      count: z.number().int().min(1).max(maxSessionsOfTicket),
+    }),
+  ])
+  .and(z.object({ listed: z.array(z.string()).exactOptional() })) satisfies z.ZodType<
+  Admission<string>
+>
+
+/** The same as an organizer sets it: a list has at least one Session, and as many as the Buyer picks. */
+export const admissionInput = seenAdmission.refine(
+  (admits) =>
+    !admits.listed ||
+    new Set(admits.listed).size >= (admits.kind === 'sessions' ? admits.count : 1),
+  { path: ['listed'] },
+)

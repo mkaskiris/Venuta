@@ -174,9 +174,10 @@ type TicketTypeWrite = TicketTypeValues & { admits: Admission }
 
 const admissionColumns = (
   admits: Admission,
-): Pick<typeof ticketType.$inferInsert, 'admits' | 'sessionCount'> => ({
+): Pick<typeof ticketType.$inferInsert, 'admits' | 'sessionCount' | 'sessionScope'> => ({
   admits: admits.kind,
   sessionCount: admits.kind === 'sessions' ? admits.count : null,
+  sessionScope: admits.listed ? 'listed' : 'any',
 })
 
 export async function insert(
@@ -190,7 +191,7 @@ export async function insert(
     organizationId: of.organizationId,
     eventId: of.id,
   })
-  await insertDays(tx, of, values.id, admits)
+  await insertAdmitted(tx, of, values.id, admits)
   const inserted = await findState(tx, of, values.id)
   if (!inserted) throw new Error(`Ticket Type ${values.id} was not inserted`)
   return inserted
@@ -215,20 +216,27 @@ export async function update(
   await tx
     .delete(ticketTypeDay)
     .where(and(underEvent(of, ticketTypeDay), eq(ticketTypeDay.ticketTypeId, id)))
-  await insertDays(tx, of, id, admits)
+  await tx
+    .delete(ticketTypeSession)
+    .where(and(underEvent(of, ticketTypeSession), eq(ticketTypeSession.ticketTypeId, id)))
+  await insertAdmitted(tx, of, id, admits)
   return findState(tx, of, id)
 }
 
-async function insertDays(
+/** Its days, and the Sessions on its list. */
+async function insertAdmitted(
   tx: EventTx,
   { organizationId, id: eventId }: LockedEvent,
   ticketTypeId: string,
   admits: Admission,
 ): Promise<void> {
-  if (admits.kind !== 'days') return
-  await tx
-    .insert(ticketTypeDay)
-    .values(admits.days.map((day) => ({ organizationId, eventId, ticketTypeId, day })))
+  const key = { organizationId, eventId, ticketTypeId }
+  if (admits.kind === 'days')
+    await tx.insert(ticketTypeDay).values(admits.days.map((day) => ({ ...key, day })))
+  if (admits.listed?.length)
+    await tx
+      .insert(ticketTypeSession)
+      .values(admits.listed.map((sessionId) => ({ ...key, sessionId })))
 }
 
 export async function remove(tx: EventTx, of: LockedEvent, id: string): Promise<void> {

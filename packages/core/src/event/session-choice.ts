@@ -38,7 +38,19 @@ function isListed({ listed }: Admission, { id }: Pick<SessionToChoose, 'id'>) {
   return listed === undefined || listed.includes(id)
 }
 
-/** Whether `live` leaves out one of the Event's `sessions` that a Buyer saw their ticket cover. A deleted one doesn't count. */
+/** Whether an organizer can put the Session on the list of a ticket that `admits` to this, or take it off. */
+export function canList(
+  admits: Admission,
+  session: Pick<SessionToChoose, 'entry' | 'day'>,
+  event: EventDates,
+) {
+  return (
+    session.entry === 'chosen' &&
+    (admits.kind === 'sessions' || coversSession(admits, session, event))
+  )
+}
+
+/** Whether `live` leaves out one of the Event's `sessions` that `seen` covered. A deleted one doesn't count. */
 export function coversFewer(
   seen: Pick<Admission, 'listed'>,
   live: Pick<Admission, 'listed'>,

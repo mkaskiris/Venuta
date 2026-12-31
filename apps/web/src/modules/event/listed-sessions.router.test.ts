@@ -4,11 +4,12 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { signedInPerson } from '#/testing/auth'
+import { contextOf, refusals, signedInPerson } from '#/testing/auth'
 import {
   addFreeTicketType,
   addSession,
   alwaysOnSale,
+  cancelOwnTicket,
   limitToSessions,
   moveToDay,
   onDays,
@@ -18,6 +19,7 @@ import {
   register,
   sessionsOnTickets,
   showAgenda,
+  summit,
   wholeEvent,
 } from '#/testing/event'
 import { event } from './event.router'
@@ -173,21 +175,6 @@ describe.each(Object.keys(kinds) as Kind[])('a ticket for %s with a list', (kind
           },
     )
   })
-
-  it('keeps its list when an organizer edits the Ticket Type', async () => {
-    const org = await orgWithListedTicket(kind, ['talk'])
-    const { id: ticketTypeId, version } = org.type
-    const ticketType = { ...org.type, ...alwaysOnSale, name: 'Renamed', admits: kinds[kind] }
-    await call(
-      event.updateTicketType,
-      { orgSlug: org.slug, code: org.code, ticketTypeId, version, ticketType },
-      { context: org.owner },
-    )
-
-    await expect(org.buy(await signedInPerson('Ada'), [org.masterclass])).rejects.toMatchObject({
-      code: 'SESSION_NOT_OFFERED',
-    })
-  })
 })
 
 it.each([
@@ -204,6 +191,149 @@ it.each([
   )
 
   expect((await offerOf(org, type.id)).sales).toBe(state)
+})
+
+describe('the list an organizer sets', () => {
+  type Org = Awaited<ReturnType<typeof orgWithListedTicket>>
+
+  const typeOf = async (org: Org, context = org.owner) => {
+    const input = { orgSlug: org.slug, code: org.code }
+    const types = await call(event.ticketTypes, input, { context })
+    const type = types.find(({ id }) => id === org.type.id)
+    if (!type) throw new Error('No Ticket Type')
+    return type
+  }
+
+  /** Saves the Ticket Type for `kind` with `listed`, from its current version. */
+  async function save(
+    org: Org,
+    kind: Kind,
+    listed: { id: string }[] | 'any',
+    context: ORPCContext = org.owner,
+  ) {
+    const { version } = await typeOf(org)
+    const admits = {
+      ...kinds[kind],
+      ...(listed !== 'any' && { listed: listed.map(({ id }) => id) }),
+    }
+    const ticketType = { ...org.type, ...alwaysOnSale, admits }
+    return call(
+      event.updateTicketType,
+      { orgSlug: org.slug, code: org.code, ticketTypeId: org.type.id, version, ticketType },
+      { context },
+    )
+  }
+
+  const listOf = async (org: Org, context?: ORPCContext) =>
+    (await typeOf(org, context)).admits.listed?.sort()
+  const ids = (...sessions: Session[]) => sessions.map(({ id }) => id).sort()
+
+  const changeSession = (org: Org, { id: sessionId, ...session }: Session, change: object) =>
+    call(
+      event.updateSession,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        sessionId,
+        version: session.version,
+        session: { ...session, performerIds: [], ...change },
+      },
+      { context: org.owner },
+    )
+
+  it.each(refusals('FORBIDDEN'))('as %s: is refused with %s', async (caller, refusal) => {
+    const org = await orgWithListedTicket('the whole Event', 'any')
+    const context = await contextOf(caller, org)
+
+    const saved = save(org, 'the whole Event', [org.talk], context)
+
+    if (refusal) await expect(saved).rejects.toMatchObject({ code: refusal })
+    else await saved
+    expect(await listOf(org)).toEqual(refusal ? undefined : ids(org.talk))
+  })
+
+  it.each(
+    Object.keys(kinds) as Kind[],
+  )('can be added, changed and dropped on a ticket for %s until it is sold, and staff see it', async (kind) => {
+    const org = await orgWithListedTicket(kind, 'any')
+    const staff = await contextOf('staff', org)
+
+    await save(org, kind, [org.talk, org.talk, org.interviews])
+    expect(await listOf(org, staff)).toEqual(ids(org.talk, org.interviews))
+    await save(org, kind, [org.masterclass])
+    expect(await listOf(org, staff)).toEqual(ids(org.masterclass))
+    await save(org, kind, 'any')
+    expect(await listOf(org, staff)).toBeUndefined()
+  })
+
+  it('can be given to a new Ticket Type', async () => {
+    const org = await orgWithListedTicket('the whole Event', 'any')
+
+    const added = await addFreeTicketType(org, null, {
+      admits: { ...wholeEvent, listed: [org.talk.id] },
+    })
+
+    expect(added.admits).toEqual({ ...wholeEvent, listed: [org.talk.id] })
+  })
+
+  it.each(
+    Object.keys(kinds) as Kind[],
+  )('can only grow or be dropped once a ticket for %s has sold, also a cancelled one', async (kind) => {
+    const org = await orgWithListedTicket(kind, ['talk'])
+    const ada = await signedInPerson('Ada')
+    await org.buy(ada, [org.talk])
+    await cancelOwnTicket(ada, org.code)
+    const refused = { code: 'TICKET_TYPE_ADMISSION_FIXED', defined: true }
+
+    await expect(save(org, kind, [org.interviews])).rejects.toMatchObject(refused)
+    await save(org, kind, [org.talk, org.interviews])
+    await expect(save(org, kind, [org.talk])).rejects.toMatchObject(refused)
+    expect(await listOf(org)).toEqual(ids(org.talk, org.interviews))
+    await save(org, kind, 'any')
+    await expect(save(org, kind, [org.talk, org.interviews])).rejects.toMatchObject(refused)
+    expect(await listOf(org)).toBeUndefined()
+  })
+
+  it('refuses a Session open to everyone, of another Event or Org, or that is gone', async () => {
+    const org = await orgWithListedTicket('the whole Event', ['talk'])
+    const elsewhere = await orgWithListedTicket('the whole Event', 'any')
+    const { shortCode: code } = await call(
+      event.create,
+      { orgSlug: org.slug, event: summit },
+      { context: org.owner },
+    )
+    const siblings = await addSession({ ...org, code }, 'Sibling')
+
+    for (const session of [org.lunch, elsewhere.talk, siblings, { id: 'gone' }]) {
+      await expect(save(org, 'the whole Event', [org.talk, session])).rejects.toMatchObject({
+        code: 'EVENT_CONFLICT',
+      })
+    }
+    expect(await listOf(org)).toEqual(ids(org.talk))
+  })
+
+  it.each([
+    ['opened to everyone', { entry: 'open' }],
+    ['moved to a day the ticket isn’t for', { day: 3 }],
+  ])('keeps a Session that %s, also when the organizer saves without it', async (_, change) => {
+    const org = await orgWithListedTicket('some days', ['talk', 'interviews'])
+    await org.buy(await signedInPerson('Ada'))
+    await changeSession(org, org.interviews, change)
+
+    await save(org, 'some days', [org.talk])
+
+    expect(await listOf(org)).toEqual(ids(org.talk, org.interviews))
+  })
+
+  it('can be saved without a Session that was deleted after sales', async () => {
+    const org = await orgWithListedTicket('the whole Event', ['talk', 'interviews'])
+    await org.buy(await signedInPerson('Ada'))
+    await deleteSession(org, org.interviews)
+
+    await save(org, 'the whole Event', [org.talk])
+
+    expect(await listOf(org)).toEqual(ids(org.talk))
+  })
 })
 
 describe('an Order sent after the list changed', () => {
