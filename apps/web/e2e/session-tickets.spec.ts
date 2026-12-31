@@ -165,6 +165,17 @@ test('an owner keeps a masterclass out of the ticket, which can only cover more 
   await shot('list-missing')
 
   const admits = dialog.getByRole('group', { name: 'What it admits to' })
+  await admits.getByRole('radio', { name: 'A number of Sessions' }).check()
+  await admits.getByLabel('How many Sessions the buyer picks').fill('2')
+  await session('Pricing').check()
+  await save.click()
+  await expect(covers).toContainText('or as many as the buyer picks')
+  await covers.scrollIntoViewIfNeeded()
+  await shot('list-too-short')
+  await session('Prototyping').check()
+  await expect(covers).not.toContainText('as many as the buyer picks')
+  await session('Pricing').uncheck()
+  await session('Prototyping').uncheck()
   await admits.getByRole('radio', { name: 'Some days' }).check()
   await admits.getByRole('checkbox', { name: '20 May' }).check()
   await expect(covers.getByRole('checkbox')).toHaveCount(2)
@@ -198,6 +209,35 @@ test('an owner keeps a masterclass out of the ticket, which can only cover more 
   await fitsViewport(page)
   await covers.scrollIntoViewIfNeeded()
   await shot('any-sold-on-a-phone')
+})
+
+test('an owner still edits a sold ticket whose only listed Session opened to everyone', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInPage(page, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Acme' })
+  const slug = await createEvent(owner, org, craftDays)
+  await publishEvent(owner, org, slug)
+  const [opening] = agenda
+  if (!opening) throw new Error('No Session')
+  const session = await addSession(owner, org, slug, opening)
+  await addSession(owner, org, slug, { ...opening, title: 'Masterclass' })
+  await limitToSessions(slug, 'General admission', [session])
+  await register(await signedInPerson(request, 'Ada'), slug)
+  await editSession(owner, org, slug, session, { entry: 'open', places: null })
+  const dialog = page.getByRole('dialog')
+  const listed = page.getByRole('listitem').filter({ hasText: 'General admission' })
+
+  await gotoHydrated(page, `/orgs/${org.slug}/events/${slug}/tickets`)
+  await expect(listed).toContainText('Covers no Session that people choose')
+  await listed.getByRole('button', { name: 'Edit' }).click()
+  await expect(dialog.getByRole('checkbox', { name: 'Masterclass' })).not.toBeChecked()
+  await dialog.getByLabel('Description').fill('Doors at nine')
+  await dialog.getByRole('button', { name: 'Save ticket type' }).click()
+
+  await expect(dialog).toHaveCount(0)
+  await expect(listed).toContainText('Covers no Session that people choose')
 })
 
 test('staff see how many Sessions a ticket is for', async ({ page, request }) => {

@@ -266,6 +266,17 @@ describe('the list an organizer sets', () => {
     expect(await listOf(org, staff)).toBeUndefined()
   })
 
+  it('has at least as many Sessions as the Buyer picks', async () => {
+    const org = await orgWithListedTicket('the whole Event', 'any')
+    const pickTwo = (listed: Session[]) =>
+      addFreeTicketType(org, null, {
+        admits: { kind: 'sessions', count: 2, listed: listed.map(({ id }) => id) },
+      })
+
+    await expect(pickTwo([org.talk])).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(pickTwo([org.talk, org.interviews])).resolves.toBeDefined()
+  })
+
   it('can be given to a new Ticket Type', async () => {
     const org = await orgWithListedTicket('the whole Event', 'any')
 
@@ -315,12 +326,12 @@ describe('the list an organizer sets', () => {
   it.each([
     ['opened to everyone', { entry: 'open' }],
     ['moved to a day the ticket isn’t for', { day: 3 }],
-  ])('keeps a Session that %s, also when the organizer saves without it', async (_, change) => {
+  ])('can keep a Session that %s, also once sold', async (_, change) => {
     const org = await orgWithListedTicket('some days', ['talk', 'interviews'])
     await org.buy(await signedInPerson('Ada'))
     await changeSession(org, org.interviews, change)
 
-    await save(org, 'some days', [org.talk])
+    await save(org, 'some days', [org.talk, org.interviews])
 
     expect(await listOf(org)).toEqual(ids(org.talk, org.interviews))
   })

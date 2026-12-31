@@ -336,11 +336,28 @@ function sessionsToList(admits: AdmitsValue, sessions: Session[], event: Event) 
   return sessions.filter((session) => canList(admission, session, event))
 }
 
+/** What the form was opened with, and the Event's Sessions, undefined while they load. */
+type Opened = { event: Event; held: Admission; sessions: Session[] | undefined }
+
+/**
+ * The Sessions on the form's list: those ticked that it shows, and those `held` that it never showed,
+ * opened to everyone or moved to another day since, which stay on the list without effect.
+ */
+function listedIds({ admits, covers }: TicketTypeValues, { event, held, sessions }: Opened) {
+  if (!sessions) return covers.ids
+  const offered = sessionsToList(admits, sessions, event)
+  return sessions
+    .filter((session) =>
+      offered.includes(session)
+        ? covers.ids.includes(session.id)
+        : held.listed?.includes(session.id) && !canList(held, session, event),
+    )
+    .map(({ id }) => id)
+}
+
 /** The form's strings as the server's input; a field that doesn't parse becomes NaN, which the schema refuses. */
-function toInput(values: TicketTypeValues, event: Event, sessions: Session[] | undefined) {
-  const { timeZone } = event
-  const { scope, ids } = values.covers
-  const offered = sessions && sessionsToList(values.admits, sessions, event).map(({ id }) => id)
+function toInput(values: TicketTypeValues, opened: Opened) {
+  const { timeZone } = opened.event
   const { startsAt, endsAt } = wallClocksOf(values)
   return {
     name: values.name,
@@ -351,9 +368,7 @@ function toInput(values: TicketTypeValues, event: Event, sessions: Session[] | u
     look: values.look,
     admits: {
       ...toAdmission(values.admits),
-      ...(scope === 'listed' && {
-        listed: offered ? ids.filter((id) => offered.includes(id)) : ids,
-      }),
+      ...(values.covers.scope === 'listed' && { listed: listedIds(values, opened) }),
     },
     salesStartAt: startsAt,
     salesEndAt: endsAt,
@@ -387,12 +402,12 @@ const invalidMessage = {
 } satisfies { [Field in FieldName]: (value: TicketTypeValues[Field]) => string }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
-function checkTicketType(values: TicketTypeValues, event: Event, sessions: Session[] | undefined) {
-  const { error } = ticketTypeFormInput.safeParse(toInput(values, event, sessions))
+function checkTicketType(values: TicketTypeValues, opened: Opened) {
+  const { error } = ticketTypeFormInput.safeParse(toInput(values, opened))
   if (!error) return undefined
   const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
   // timeErrors says what is wrong with the times, even while another field is invalid.
-  const times = timeErrors(values, event.timeZone, { optional: true, mayHaveEnded: true })
+  const times = timeErrors(values, opened.event.timeZone, { optional: true, mayHaveEnded: true })
   return { fields: { ...fields, ...times } }
 }
 
@@ -451,8 +466,10 @@ function TicketTypeForm({
   }
   const form = useForm({
     defaultValues,
-    ...checkedBy((values: TicketTypeValues) => checkTicketType(values, opened, sessions)),
-    onSubmit: ({ value }) => onSave(toInput(value, opened, sessions)),
+    ...checkedBy((values: TicketTypeValues) =>
+      checkTicketType(values, { event: opened, held, sessions }),
+    ),
+    onSubmit: ({ value }) => onSave(toInput(value, { event: opened, held, sessions })),
   })
 
   return (

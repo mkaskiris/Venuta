@@ -8,7 +8,7 @@ import type { Admission } from './admission.ts'
 import { dayOfDate, type EventDates } from './agenda.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
-import { canList, coversFewer, type SessionToChoose } from './session-choice.ts'
+import { coversFewer, type SessionToChoose } from './session-choice.ts'
 import { daysOfEvent, keepsAdmission } from './ticket-days.ts'
 import { nextTicketLook } from './ticket-look.ts'
 import { ticketSales } from './ticket-sales.ts'
@@ -77,7 +77,7 @@ export async function addTicketType(
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
     const sessions = await sessionsFor(tx, event, [input])
-    const admits = admissionOn(event, input.admits, sessions)
+    const admits = admissionOn(event, input.admits)
     if (!admissible(admits, event, sessions)) return fail('EVENT_CONFLICT')
     const look = input.look ?? nextTicketLook(await ticketTypes.listLooks(tx, event))
     const added = await ticketTypes.insert(tx, event, {
@@ -135,7 +135,7 @@ export async function updateTicketType(
       return fail('CAPACITY_BELOW_REGISTERED')
     }
     const sessions = await sessionsFor(tx, event, [stored, input])
-    const admits = admissionOn(event, input.admits, sessions, stored.admits)
+    const admits = admissionOn(event, input.admits)
     if (!admissible(admits, event, sessions, stored.admits)) return fail('EVENT_CONFLICT')
     if (
       stored.hasRegistrations &&
@@ -148,22 +148,11 @@ export async function updateTicketType(
   })
 }
 
-/** With the Sessions `stored` has on its list that the organizer can't take off: opened to everyone, or on another day. */
-function admissionOn(
-  event: EventDates,
-  { listed, ...input }: Admission<string>,
-  sessions: SessionToChoose[],
-  stored?: Admission,
-): Admission {
-  const admits: Admission =
-    input.kind === 'days'
-      ? { ...input, days: [...new Set(input.days)].sort().map((date) => dayOfDate(event, date)) }
-      : input
-  if (!listed) return admits
-  const kept = sessions.filter(
-    (session) => stored?.listed?.includes(session.id) && !canList(admits, session, event),
-  )
-  return { ...admits, listed: [...new Set([...listed, ...kept.map(({ id }) => id)])] }
+function admissionOn(event: EventDates, input: Admission<string>): Admission {
+  const listed = input.listed && { listed: [...new Set(input.listed)] }
+  if (input.kind !== 'days') return { ...input, ...listed }
+  const dates = [...new Set(input.days)].sort()
+  return { ...input, days: dates.map((date) => dayOfDate(event, date)), ...listed }
 }
 
 const daysOf = (admits: Admission | undefined) => (admits?.kind === 'days' ? admits.days : [])
