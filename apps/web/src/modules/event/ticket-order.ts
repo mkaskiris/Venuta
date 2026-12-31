@@ -1,6 +1,11 @@
 import { isDefinedError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type Admission, datedAdmission, type TicketAttendee } from '@venuta/core/rules'
+import {
+  type Admission,
+  coversFewer,
+  datedAdmission,
+  type TicketAttendee,
+} from '@venuta/core/rules'
 import { useRef, useState } from 'react'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { type AnswerDraft, type AnswerDrafts, toAnswers } from '#/modules/event/answer-fields'
@@ -63,6 +68,8 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     times: { startsAt: string; endsAt: string }
     admits: Record<string, Admission<string>>
   } | null>(null)
+  // What the Buyer had seen each Ticket Type admit to when an Order was refused for a change.
+  const [refusedAdmits, setRefusedAdmits] = useState<Record<string, Admission<string>>>({})
   const termsBox = useRef<HTMLInputElement>(null)
   const { data: buyer } = useQuery({
     ...orpc.me.queryOptions(),
@@ -84,6 +91,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         setForMe(false)
         setAsFirst(false)
         setContinued(null)
+        setRefusedAdmits({})
         sessions.clear()
         toCheckout(result)
       },
@@ -114,8 +122,12 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
   const totalCents = lines.reduce((sum, { type, quantity }) => sum + type.priceCents * quantity, 0)
   const paid = totalCents > 0
 
+  const relisted = lines.flatMap(({ type }) => {
+    const seen = refusedAdmits[type.id]
+    return seen && coversFewer(seen, type.admits, event.sessions) ? [type] : []
+  })
   const ordered = lines
-    .flatMap(({ type: { id, name, look, admits, sessions }, quantity }) =>
+    .flatMap(({ type, type: { id, name, look, admits, sessions }, quantity }) =>
       Array.from({ length: quantity }, (_, index) => ({
         key: `${id}-${index}`,
         ticketTypeId: id,
@@ -123,6 +135,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         look,
         admits,
         sessions,
+        relisted: relisted.includes(type),
       })),
     )
     .map((seat, index) => ({ ...seat, number: index + 1 }))
@@ -239,12 +252,16 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
     step === 'details' ||
     (step !== 'signIn' && !sessionsLeft && !!viewer && !toFill.length && !signIn.signingUp)
 
+  const conflicted = isCode(register.error, 'EVENT_CONFLICT')
   const registerError =
-    isCode(register.error, 'EVENT_CONFLICT') &&
-    chosen &&
-    (chosen.times.startsAt !== shown.times.startsAt || chosen.times.endsAt !== shown.times.endsAt)
-      ? m.registration_time_changed()
-      : errorMessage(register.error)
+    conflicted && relisted.length
+      ? relisted.map(({ name }) => m.registration_sessions_changed({ ticketType: name })).join(' ')
+      : conflicted &&
+          chosen &&
+          (chosen.times.startsAt !== shown.times.startsAt ||
+            chosen.times.endsAt !== shown.times.endsAt)
+        ? m.registration_time_changed()
+        : errorMessage(register.error)
   const error = repriced.length
     ? repriced
         .map(({ name, priceCents }) =>
@@ -337,6 +354,7 @@ export function useTicketOrder({ event, viewer }: PublishedEventPage, stack: Eve
         onError: (refused) => {
           if (!isDefinedError(refused)) return
           if (refused.code === 'ALREADY_REGISTERED') setAsFirst(false)
+          if (refused.code === 'EVENT_CONFLICT') setRefusedAdmits(shown.admits)
           if (
             refused.code === 'SESSION_FULL' ||
             refused.code === 'SESSION_STARTED' ||

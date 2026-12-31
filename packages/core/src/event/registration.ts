@@ -58,7 +58,7 @@ import {
   promoCodeForOrder,
   promoCodeOfHeld,
 } from './promo-code-sale.ts'
-import { refusalAtDoor } from './session-choice.ts'
+import { coversFewer, refusalAtDoor } from './session-choice.ts'
 import { placesOf, type SessionIssue } from './session-places.ts'
 import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, datedAdmission, keepsAdmission } from './ticket-days.ts'
@@ -287,9 +287,17 @@ async function register(
     // `startCheckoutAgain` checked before it gave the old Checkout up: a refusal here would lose the places.
     const notOnSale = releasing ? undefined : salesIssue(types, event, now)
     if (notOnSale) return notOnSale
+    const sessions = types.some(({ admits }) => admits.listed)
+      ? await sessionPlaces.listSessions(tx, event)
+      : []
     const changed = tickets.some(({ ticketTypeId, admits: seen }) => {
       const type = types.find(({ id }) => id === ticketTypeId)
-      return seen && type && !keepsAdmission(seen, datedAdmission(type.admits, event))
+      return (
+        seen &&
+        type &&
+        (!keepsAdmission(seen, datedAdmission(type.admits, event)) ||
+          coversFewer(seen, type.admits, sessions))
+      )
     })
     if (changed) return fail('EVENT_CONFLICT')
     const total = tickets.reduce((sum, { quantity }) => sum + quantity, 0)

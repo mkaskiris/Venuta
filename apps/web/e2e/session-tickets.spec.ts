@@ -7,6 +7,7 @@ import {
   createEvent,
   createOrg,
   editSession,
+  limitToSessions,
   moveToDay,
   publishEvent,
   register,
@@ -196,6 +197,58 @@ test('a person buys a ticket for 3 Sessions, picks them and sees them on the tic
   await page.setViewportSize(phone)
   await fitsViewport(page)
   await shot('my-tickets-on-a-phone')
+})
+
+test('a ticket whose list has exactly its number of Sessions comes with them picked', async ({
+  page,
+  request,
+}) => {
+  const { slug, sessions } = await eventWithPicks(request, 2)
+  const listed = sessions.filter(({ title }) => /^(Pricing|Closing)/.test(title))
+  await limitToSessions(slug, 'Pick', listed)
+  await signInPage(page, 'Ada King')
+  const shot = screenshots(page)
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Pick', 1)
+  await button(page, 'Continue · Free').click()
+  await expect(panel(page).getByRole('checkbox')).toHaveCount(2)
+  await expect(tick(page, 'Pricing')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await shot('picked-for-you')
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
+})
+
+test('tickets whose list shrinks to exactly their number come back with those picked, and none is skipped unseen', async ({
+  page,
+  request,
+}) => {
+  const { slug, sessions } = await eventWithPicks(request, 2)
+  const listed = (titles: RegExp) => sessions.filter(({ title }) => titles.test(title))
+  await limitToSessions(slug, 'Pick', listed(/^(Pricing|Prototyping|Closing)/))
+  await signInPage(page, 'Ada King')
+
+  await gotoHydrated(page, `/events/${slug}`)
+  await chooseTickets(panel(page), 'Pick', 3)
+  await button(page, 'Continue · Free').click()
+  for (const next of ['Next: ticket 2', 'Next: ticket 3', null]) {
+    await tick(page, 'Pricing').click()
+    await tick(page, 'Closing talk').click()
+    if (next) await button(page, next).click()
+  }
+  await limitToSessions(slug, 'Pick', listed(/^(Prototyping|Closing)/))
+  await button(page, 'Register').click()
+
+  await expect(panel(page).getByRole('alert')).toContainText('Pick covers fewer Sessions now')
+  await button(page, 'Continue · Free').click()
+  await button(page, 'Ticket 3').click()
+  await button(page, 'Next: ticket 2').click()
+  await expect(tick(page, 'Prototyping')).toBeChecked()
+  await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Next: ticket 3').click()
+  await button(page, 'Register').click()
+  await expect(page.getByText("You're registered").first()).toBeVisible()
 })
 
 test('with a number of 1, picking another replaces the first, on a phone', async ({

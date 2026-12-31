@@ -132,12 +132,17 @@ describe('what each ticket starts with', () => {
   })
 
   it('are none for a number of Sessions, unless that is all there are to pick', () => {
-    const ticket = (count: number) => {
-      const admits: Admission = { kind: 'sessions', count }
+    const ticket = (count: number, listed?: string[]) => {
+      const admits: Admission = { kind: 'sessions', count, ...(listed && { listed }) }
       return { key: 'a', admits, sessions: offer([pricing, interviews], admits) }
     }
 
     expect(startingPicks([ticket(1)], {})).toEqual({ a: [] })
     expect(startingPicks([ticket(2)], {})).toEqual({ a: ['pricing', 'interviews'] })
+    expect(startingPicks([ticket(1, ['interviews'])], {})).toEqual({ a: ['interviews'] })
+    expect(startingPicks([ticket(2)], { a: ['interviews'] })).toEqual({
+      a: ['pricing', 'interviews'],
+    })
+    expect(startingPicks([ticket(1)], { a: [] })).toEqual({ a: [] })
   })
 })

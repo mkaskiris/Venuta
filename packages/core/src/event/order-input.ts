@@ -17,6 +17,8 @@ const seenSession = z.object({
 })
 export type SeenSession = z.infer<typeof seenSession>
 
+const seenAdmission = admissionInput.and(z.object({ listed: z.array(z.string()).exactOptional() }))
+
 /** A named ticket's Attendee, as the Buyer types them. */
 export const ticketAttendee = z.object({
   name: z.string().trim().min(1).max(100),
@@ -37,7 +39,7 @@ export const orderTickets = z
          */
         sessions: z.array(z.array(seenSession)).optional(),
         /** What the Buyer saw it admit to. The Order is refused if it no longer does. */
-        admits: admissionInput,
+        admits: seenAdmission,
         quantity: z.int().positive().max(maxTicketsPerOrder),
       })
       .refine(({ answers = [], quantity }) => answers.length <= quantity)
