@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { admissionInput } from './admission.ts'
+import { seenAdmission } from './admission.ts'
 import { ticketAnswers } from './answer-input.ts'
 
 const shownTime = z.iso.datetime().pipe(z.coerce.date())
@@ -16,8 +16,6 @@ const seenSession = z.object({
   endsAt: z.string(),
 })
 export type SeenSession = z.infer<typeof seenSession>
-
-const seenAdmission = admissionInput.and(z.object({ listed: z.array(z.string()).exactOptional() }))
 
 /** A named ticket's Attendee, as the Buyer types them. */
 export const ticketAttendee = z.object({

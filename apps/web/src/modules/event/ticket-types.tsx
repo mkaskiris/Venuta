@@ -1,9 +1,10 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { TicketType } from '@venuta/core'
+import type { Session, TicketType } from '@venuta/core'
 import {
   type Admission,
   amountText,
+  canList,
   dayOfDate,
   daysOfEvent,
   maxSessionsOfTicket,
@@ -52,6 +53,7 @@ import { blankOr, checkedBy, issuesByField } from '#/lib/form-issues'
 import { errorMessage, isCode } from '#/lib/orpc-errors'
 import { cityOf } from '#/lib/time-zones'
 import { useKeptRow } from '#/lib/use-kept-row'
+import { CoversField, CoversText, type CoversValue } from '#/modules/event/covers-field'
 import {
   cacheTicketTypes,
   type Event,
@@ -82,6 +84,7 @@ export function TicketTypes({
 }) {
   const { data: latest } = useSuspenseQuery(ticketTypesQuery(orgSlug, event.shortCode))
   const { rows: ticketTypes, keep } = useKeptRow(latest)
+  const { data: sessions } = useQuery(sessionsQuery(orgSlug, event.shortCode))
   const nextLook = nextTicketLook(latest.map(({ look }) => look))
 
   return (
@@ -122,6 +125,7 @@ export function TicketTypes({
                     : null}
                 </p>
                 <p>{admissionText(ticketType.admits, event)}</p>
+                <CoversText admits={ticketType.admits} event={event} sessions={sessions} />
                 <WhyNotOnSale ticketType={ticketType} event={event} />
                 <SalesPeriod ticketType={ticketType} timeZone={event.timeZone} />
               </div>
@@ -307,6 +311,7 @@ type TicketTypeValues = Times & {
   /** Undefined while Venuta picks it. */
   look: TicketLook | undefined
   admits: AdmitsValue
+  covers: CoversValue
 }
 
 /** What the form holds of each kind, so that switching back finds it as it was. */
@@ -325,8 +330,34 @@ function toAdmission({ kind, dates, count }: AdmitsValue): Admission<string> {
   }
 }
 
+/** Those of the Event's `sessions` that can go on the list of a ticket that admits to `admits`. */
+function sessionsToList(admits: AdmitsValue, sessions: Session[], event: Event) {
+  const admission = datedAs(toAdmission(admits), event)
+  return sessions.filter((session) => canList(admission, session, event))
+}
+
+/** What the form was opened with, and the Event's Sessions, undefined while they load. */
+type Opened = { event: Event; held: Admission; sessions: Session[] | undefined }
+
+/**
+ * The Sessions on the form's list: those ticked that it shows, and those `held` that it never showed,
+ * opened to everyone or moved to another day since, which stay on the list without effect.
+ */
+function listedIds({ admits, covers }: TicketTypeValues, { event, held, sessions }: Opened) {
+  if (!sessions) return covers.ids
+  const offered = sessionsToList(admits, sessions, event)
+  return sessions
+    .filter((session) =>
+      offered.includes(session)
+        ? covers.ids.includes(session.id)
+        : held.listed?.includes(session.id) && !canList(held, session, event),
+    )
+    .map(({ id }) => id)
+}
+
 /** The form's strings as the server's input; a field that doesn't parse becomes NaN, which the schema refuses. */
-function toInput(values: TicketTypeValues, timeZone: string) {
+function toInput(values: TicketTypeValues, opened: Opened) {
+  const { timeZone } = opened.event
   const { startsAt, endsAt } = wallClocksOf(values)
   return {
     name: values.name,
@@ -335,7 +366,10 @@ function toInput(values: TicketTypeValues, timeZone: string) {
     vatRateBp: parsePercentage(values.vatRate) ?? Number.NaN,
     capacity: values.capacity.trim() ? Number(values.capacity) : null,
     look: values.look,
-    admits: toAdmission(values.admits),
+    admits: {
+      ...toAdmission(values.admits),
+      ...(values.covers.scope === 'listed' && { listed: listedIds(values, opened) }),
+    },
     salesStartAt: startsAt,
     salesEndAt: endsAt,
     timeZone,
@@ -351,6 +385,7 @@ const fieldAtPath: Partial<Record<string, FieldName>> = {
   capacity: 'capacity',
   'admits.days': 'admits',
   'admits.count': 'admits',
+  'admits.listed': 'covers',
 }
 
 const invalidMessage = {
@@ -363,15 +398,16 @@ const invalidMessage = {
     kind === 'days'
       ? m.ticket_types_days_missing()
       : m.ticket_types_session_count_invalid({ max: maxSessionsOfTicket }),
+  covers: m.ticket_types_covers_missing,
 } satisfies { [Field in FieldName]: (value: TicketTypeValues[Field]) => string }
 
 /** Checks the form as the server will, so each field shows its own error before a round trip. */
-function checkTicketType(values: TicketTypeValues, timeZone: string) {
-  const { error } = ticketTypeFormInput.safeParse(toInput(values, timeZone))
+function checkTicketType(values: TicketTypeValues, opened: Opened) {
+  const { error } = ticketTypeFormInput.safeParse(toInput(values, opened))
   if (!error) return undefined
   const { fields } = issuesByField(error.issues, fieldAtPath, invalidMessage, values)
   // timeErrors says what is wrong with the times, even while another field is invalid.
-  const times = timeErrors(values, timeZone, { optional: true, mayHaveEnded: true })
+  const times = timeErrors(values, opened.event.timeZone, { optional: true, mayHaveEnded: true })
   return { fields: { ...fields, ...times } }
 }
 
@@ -403,13 +439,16 @@ function TicketTypeForm({
   // The Event the times and dates were read in. A refetch mustn't change what they mean.
   const [opened] = useState(event)
   const { timeZone } = opened
-  const held = ticketType?.admits ?? { kind: 'event' }
+  const held: Admission = ticketType?.admits ?? { kind: 'event' }
   const heldDates = held.kind === 'days' ? held.days.map((day) => sessionDate(opened, day)) : []
   const eventDates = daysOfEvent(opened).map((day) => sessionDate(opened, day))
   // Shortening the Event can leave some outside it.
   const pastDates = heldDates.filter((date) => !eventDates.includes(date))
   const { data: sessions } = useQuery(sessionsQuery(orgSlug, event.shortCode))
   const { data: org } = useSuspenseQuery(orpc.org.get.queryOptions({ input: { orgSlug } }))
+  const heldCovers: CoversValue = held.listed
+    ? { scope: 'listed', ids: held.listed }
+    : { scope: 'any', ids: [] }
   const defaultValues: TicketTypeValues = {
     name: ticketType?.name ?? '',
     ticketDescription: ticketType?.description ?? '',
@@ -422,12 +461,15 @@ function TicketTypeForm({
       dates: heldDates,
       count: held.kind === 'sessions' ? String(held.count) : '1',
     },
+    covers: heldCovers,
     ...timesOf(ticketType?.salesStartAt ?? null, ticketType?.salesEndAt ?? null, timeZone),
   }
   const form = useForm({
     defaultValues,
-    ...checkedBy((values: TicketTypeValues) => checkTicketType(values, timeZone)),
-    onSubmit: ({ value }) => onSave(toInput(value, timeZone)),
+    ...checkedBy((values: TicketTypeValues) =>
+      checkTicketType(values, { event: opened, held, sessions }),
+    ),
+    onSubmit: ({ value }) => onSave(toInput(value, { event: opened, held, sessions })),
   })
 
   return (
@@ -500,6 +542,22 @@ function TicketTypeForm({
           />
         )}
       </form.Field>
+      <form.Subscribe selector={({ values: { admits } }) => admits}>
+        {(admits) => (
+          <form.Field name="covers">
+            {(field) => (
+              <CoversField
+                {...fieldProps(field)}
+                event={opened}
+                sessions={sessions && sessionsToList(admits, sessions, opened)}
+                value={field.state.value}
+                fixed={ticketType?.hasRegistrations ? heldCovers : null}
+                onChange={field.handleChange}
+              />
+            )}
+          </form.Field>
+        )}
+      </form.Subscribe>
       <form.Subscribe
         selector={({ values: { startDate, endDate } }) => ({ start: startDate, end: endDate })}
       >
@@ -599,15 +657,19 @@ function TicketTypeForm({
   )
 }
 
+function datedAs(admission: Admission<string>, event: Event): Admission {
+  return admission.kind === 'days'
+    ? { ...admission, days: admission.days.map((date) => dayOfDate(event, date)) }
+    : admission
+}
+
 function previewed(admits: AdmitsValue, event: Event): Admission {
-  const admission = toAdmission(admits)
+  const admission = datedAs(toAdmission(admits), event)
   switch (admission.kind) {
     case 'event':
       return admission
     case 'days':
-      return admission.days.length
-        ? { kind: 'days', days: admission.days.map((date) => dayOfDate(event, date)) }
-        : { kind: 'event' }
+      return admission.days.length ? admission : { kind: 'event' }
     case 'sessions': {
       const { count } = admission
       return { kind: 'sessions', count: count >= 1 && count <= maxSessionsOfTicket ? count : 1 }

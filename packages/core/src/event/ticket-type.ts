@@ -8,7 +8,7 @@ import type { Admission } from './admission.ts'
 import { dayOfDate, type EventDates } from './agenda.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import { canTakePayments } from './payment-account.ts'
-import type { SessionToChoose } from './session-choice.ts'
+import { coversFewer, type SessionToChoose } from './session-choice.ts'
 import { daysOfEvent, keepsAdmission } from './ticket-days.ts'
 import { nextTicketLook } from './ticket-look.ts'
 import { ticketSales } from './ticket-sales.ts'
@@ -24,13 +24,15 @@ function toTicketType(
   return { ...row, sales: ticketSales({ ...row, hasRoom: true }, event, sessions, now) }
 }
 
-/** The Event's Sessions, when one of `types` has its Buyer pick from them. */
-async function sessionsToPick(
+/** The Event's Sessions, when one of `types` has its Buyer pick from them or has a list. */
+async function sessionsFor(
   db: Db | events.EventTx,
   event: Parameters<typeof listSessions>[1],
-  types: { admits: Admission }[],
+  types: { admits: Pick<Admission, 'kind' | 'listed'> }[],
 ) {
-  return types.some(({ admits }) => admits.kind === 'sessions') ? listSessions(db, event) : []
+  return types.some(({ admits }) => admits.kind === 'sessions' || admits.listed)
+    ? listSessions(db, event)
+    : []
 }
 
 export type TicketType = ReturnType<typeof toTicketType>
@@ -45,7 +47,7 @@ export async function listTicketTypes(db: Db, orgId: string, shortCode: string) 
   const now = new Date()
   const [first] = listed
   if (!first) return undefined
-  const sessions = await sessionsToPick(
+  const sessions = await sessionsFor(
     db,
     first.event,
     listed.map(({ row }) => row),
@@ -74,8 +76,9 @@ export async function addTicketType(
   return events.withLockedEvent(db, { orgId, shortCode }, async (tx, event) => {
     const closed = closedToEdits(event, now)
     if (closed) return fail(closed)
+    const sessions = await sessionsFor(tx, event, [input])
     const admits = admissionOn(event, input.admits)
-    if (!admissible(admits, event)) return fail('EVENT_CONFLICT')
+    if (!admissible(admits, event, sessions)) return fail('EVENT_CONFLICT')
     const look = input.look ?? nextTicketLook(await ticketTypes.listLooks(tx, event))
     const added = await ticketTypes.insert(tx, event, {
       ...input,
@@ -83,7 +86,7 @@ export async function addTicketType(
       look,
       id: crypto.randomUUID(),
     })
-    return ok(toTicketType(added, event, await sessionsToPick(tx, event, [added]), now))
+    return ok(toTicketType(added, event, sessions, now))
   })
 }
 
@@ -91,7 +94,7 @@ export async function addTicketType(
  * Changes the Org's Ticket Type `id` at its Event with `shortCode`, if it is
  * still at `version`, or returns undefined when the Org has no such Ticket
  * Type. A new price applies to later sales only. Once it has Registrations, what it admits to
- * is fixed, except that days can be added. Callers check the Member may.
+ * is fixed, except that days and listed Sessions can be added, and a list dropped for any Session. Callers check the Member may.
  */
 export async function updateTicketType(
   db: Db,
@@ -131,28 +134,48 @@ export async function updateTicketType(
     if (input.capacity !== null && stored.registeredCount > input.capacity) {
       return fail('CAPACITY_BELOW_REGISTERED')
     }
+    const sessions = await sessionsFor(tx, event, [stored, input])
     const admits = admissionOn(event, input.admits)
-    if (!admissible(admits, event, stored.admits)) return fail('EVENT_CONFLICT')
-    if (stored.hasRegistrations && !keepsAdmission(stored.admits, admits)) {
+    if (!admissible(admits, event, sessions, stored.admits)) return fail('EVENT_CONFLICT')
+    if (
+      stored.hasRegistrations &&
+      (!keepsAdmission(stored.admits, admits) || coversFewer(stored.admits, admits, sessions))
+    ) {
       return fail('TICKET_TYPE_ADMISSION_FIXED')
     }
     const saved = await ticketTypes.update(tx, event, id, version, { ...input, admits })
-    return saved && ok(toTicketType(saved, event, await sessionsToPick(tx, event, [saved]), now))
+    return saved && ok(toTicketType(saved, event, sessions, now))
   })
 }
 
-function admissionOn(event: EventDates, admits: Admission<string>): Admission {
-  if (admits.kind !== 'days') return admits
-  const dates = [...new Set(admits.days)].sort()
-  return { kind: 'days', days: dates.map((date) => dayOfDate(event, date)) }
+function admissionOn(event: EventDates, input: Admission<string>): Admission {
+  const listed = input.listed && { listed: [...new Set(input.listed)] }
+  if (input.kind !== 'days') return { ...input, ...listed }
+  const dates = [...new Set(input.days)].sort()
+  return { ...input, days: dates.map((date) => dayOfDate(event, date)), ...listed }
 }
 
 const daysOf = (admits: Admission | undefined) => (admits?.kind === 'days' ? admits.days : [])
 
-/** Whether each of its days is one of the Event's, or was `stored` before the Event was shortened. */
-function admissible(admits: Admission, event: EventDates, stored?: Admission) {
-  const allowed = new Set([...daysOfEvent(event), ...daysOf(stored)])
-  return daysOf(admits).every((day) => allowed.has(day))
+/**
+ * Whether each of its days is one of the Event's and each listed Session one people choose there, or
+ * was `stored` before the Event was shortened or the Session opened to everyone.
+ */
+function admissible(
+  admits: Admission,
+  event: EventDates,
+  sessions: SessionToChoose[],
+  stored?: Admission,
+) {
+  const days = new Set([...daysOfEvent(event), ...daysOf(stored)])
+  const ids = new Set(
+    sessions.flatMap(({ id, entry }) =>
+      entry === 'chosen' || stored?.listed?.includes(id) ? [id] : [],
+    ),
+  )
+  return (
+    daysOf(admits).every((day) => days.has(day)) && (admits.listed ?? []).every((id) => ids.has(id))
+  )
 }
 
 type HasPromoCodes = { ok: false; reason: 'TICKET_TYPE_HAS_PROMO_CODES'; codes: string[] }
