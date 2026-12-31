@@ -108,17 +108,18 @@ export async function updateSession(
       const updated = await sessions.update(tx, event, id, version, values, performerIds)
       if (!updated) return undefined
       const told = emailHolders && !isSameTime(before, updated) && tellsHolders(before, event, now)
-      return ok({
-        session: updated,
-        news: told ? { ...newsOf(event, updated), timesBefore: timesOf(event, before) } : null,
-        holders: told ? await sessionPlaces.listHolders(tx, event, id) : [],
-      })
+      const holders = told ? await sessionPlaces.listHolders(tx, event, id) : []
+      if (!holders.length) return ok({ session: updated, told: null })
+      const links = await linksOf(tx, event, holders, now, false)
+      const news = { ...newsOf(event, updated), timesBefore: timesOf(event, before) }
+      return ok({ session: updated, told: { news, holders, links } })
     },
   )
   if (!saved?.ok) return saved
-  const { session, news, holders } = saved.value
-  const moved = news && { ...news, audiences: await audiencesOf(db, holders) }
-  return ok({ session, moved })
+  const { session, told } = saved.value
+  if (!told) return ok({ session, moved: null })
+  const audiences = await audiencesOf(db, told.holders, told.links)
+  return ok({ session, moved: { ...told.news, audiences } })
 }
 
 /**
@@ -144,32 +145,27 @@ export async function deleteSession(
         : []
       await sessions.remove(tx, event, id, version)
       if (!holders.length) return ok(null)
-      const canChoose = await holdersWithChoice(tx, event, holders, now)
-      return ok({ news: newsOf(event, gone), holders, canChoose })
+      const links = await linksOf(tx, event, holders, now, true)
+      return ok({ news: newsOf(event, gone), holders, links })
     },
   )
   if (!deleted?.ok || !deleted.value) return deleted
-  const { news, holders, canChoose } = deleted.value
-  return ok({ ...news, audiences: await audiencesOf(db, holders, canChoose) })
+  const { news, holders, links } = deleted.value
+  return ok({ ...news, audiences: await audiencesOf(db, holders, links) })
 }
 
 /** The addresses of `holders`, each once, by the most that one of its tickets lets it do. */
 async function audiencesOf(
   db: Db,
   holders: sessionPlaces.SessionHolder[],
-  canChoose: ReadonlySet<string> = new Set(),
+  links: ReadonlyMap<string, SessionLink>,
 ) {
-  const linkOf = (holder: sessionPlaces.SessionHolder): SessionLink => {
-    // A Check-in stops its Attendee claiming the ticket, so My tickets doesn't show it to them.
-    if (holder.attendeeEmail && !holder.personId && holder.checkedIn) return 'none'
-    return canChoose.has(holder.id) ? 'choose' : 'view'
-  }
   const told = new Set<string>()
   const audiences: Told['audiences'] = []
   for (const link of ['choose', 'view', 'none'] as const) {
     const listed = await ticketRecipients(
       db,
-      holders.filter((holder) => linkOf(holder) === link),
+      holders.filter(({ id }) => links.get(id) === link),
     )
     const recipients = listed.filter(({ email }) => !told.has(email))
     for (const { email } of recipients) told.add(email)
@@ -178,12 +174,16 @@ async function audiencesOf(
   return audiences
 }
 
-/** Which of the tickets `holders` can take a place in a Session they have none in. */
-async function holdersWithChoice(
+/**
+ * The link for each of the tickets `holders`, to another Session only when it `lostPlace`. Read
+ * after the write: a deleted Session's Check-ins are gone.
+ */
+async function linksOf(
   tx: events.EventTx,
   event: events.LockedEvent,
   holders: sessionPlaces.SessionHolder[],
   now: Date,
+  lostPlace: boolean,
 ) {
   const listed = await sessionPlaces.listSessions(tx, event)
   const places = await sessionPlaces.listOf(
@@ -197,11 +197,16 @@ async function holdersWithChoice(
     if (own) own.push(place)
     else placesByTicket.set(place.registrationId, [place])
   }
-  return new Set(
-    holders.flatMap(({ id, admits }) => {
-      const ticket = { admits, places: placesByTicket.get(id) ?? [] }
-      const choices = choicesFor(ticket, listed, event, now)
-      return choices.some(({ held, refusal }) => !held && refusal === null) ? [id] : []
+  return new Map(
+    holders.map(({ id, admits, attendeeEmail, personId, checkedIn }): [string, SessionLink] => {
+      const own = placesByTicket.get(id) ?? []
+      const locked = checkedIn || own.some(({ checkedInAt }) => checkedInAt)
+      // A Check-in stops its Attendee claiming the ticket, so My tickets doesn't show it to them.
+      if (attendeeEmail && !personId && locked) return [id, 'none']
+      if (!lostPlace) return [id, 'view']
+      const choices = choicesFor({ admits, places: own }, listed, event, now)
+      const canChoose = choices.some(({ held, refusal }) => !held && refusal === null)
+      return [id, canChoose ? 'choose' : 'view']
     }),
   )
 }

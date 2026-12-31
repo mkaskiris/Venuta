@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm'
 import type { Db } from '../index.ts'
-import { checkedInAnywhere } from './checked-in.ts'
+import { checkedIn } from './checked-in.ts'
 import {
   type EventKey,
   type EventTx,
@@ -91,7 +91,8 @@ export async function listOf(
 const sessionHolderFields = {
   ...holderFields,
   admits: admission,
-  checkedIn: checkedInAnywhere,
+  /** At the entrance; `listOf` has its Check-ins at Sessions. */
+  checkedIn,
 } as const
 
 export type SessionHolder = RowOf<typeof sessionHolderFields>

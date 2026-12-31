@@ -10,7 +10,6 @@ import {
   buy,
   cancelOwnTicket,
   chosenCounts,
-  markCheckedIn,
   moveEvent,
   moveToDay,
   orderNamedTickets,
@@ -256,12 +255,16 @@ describe.each([
     expect(org.mailer.sent).toEqual([])
   })
 
-  it('has no link for a guest who came in before claiming their ticket, and so can’t', async () => {
+  it.each([
+    ['the entrance', null, false],
+    ['another Session', 'demo', false],
+    // Deleting it deletes that Check-in, so the guest can claim the ticket again.
+    ['that Session only', 'workshop', kind === 'deleting'],
+  ] as const)('links a guest checked in at %s only if they can claim', async (_, door, linked) => {
     const org = await orgWithWorkshop(
       await orgWithPublishedEvent({ timeZone: 'UTC', namedTickets: true }),
     )
-    await addSession(org, 'Panel', later)
-    await addSession(org, 'Demo', later)
+    const demo = await addSession(org, 'Demo', { startsAt: '16:00', endsAt: '17:00' })
     const [lin, mia] = [guestEmail('lin'), guestEmail('mia')]
     await orderNamedTickets(org, [
       { name: 'Lin', email: lin },
@@ -274,19 +277,24 @@ describe.each([
     )
     const seat = items.find(({ name }) => name === 'Lin')
     if (!seat) throw new Error('No seat')
-    await markCheckedIn(org.owner, seat.id)
+    await call(
+      event.checkIn,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        registrationId: seat.id,
+        version: seat.version,
+        sessionId: door ? { demo, workshop: org.workshop }[door].id : undefined,
+      },
+      { context: org.owner },
+    )
 
     await change(org)
 
-    const linked = org.mailer.sent.map(({ to, html }) => [
-      to[0]?.email,
-      html.includes('/my-tickets'),
-    ])
-    expect(new Map(linked as [string, boolean][])).toEqual(
-      new Map([
-        [lin, false],
-        [mia, true],
-      ]),
+    const withLink = org.mailer.sent.filter(({ html }) => html.includes('/my-tickets'))
+    expect(recipients(org.mailer)).toEqual([lin, mia])
+    expect(withLink.flatMap(({ to }) => to.map(({ email }) => email)).sort()).toEqual(
+      linked ? [lin, mia] : [mia],
     )
   })
 
