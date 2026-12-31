@@ -231,9 +231,10 @@ export async function updateEvent(
   return ok({ ...rest, attendees, unpaid })
 }
 
-type Addressee = NonNullable<ReturnType<typeof recipientOf>> & { paid: boolean }
+export type Addressee = NonNullable<ReturnType<typeof recipientOf>> & { paid: boolean }
 
-async function ticketRecipients(db: Db, holders: TicketHolder[]) {
+/** Who to email about the tickets of `holders`, once per address. */
+export async function ticketRecipients(db: Db, holders: TicketHolder[]) {
   const buyerIds = new Set(holders.filter((row) => !row.attendeeEmail).map((row) => row.buyerId))
   const buyers = await findPersonsAsShown(db, [...buyerIds])
   const recipients = new Map<string, Addressee>()

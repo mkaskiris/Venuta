@@ -81,10 +81,12 @@ export {
   canList,
   coversFewer,
   doorOrder,
+  isSameTime,
   overlaps,
   type SessionChoice,
   type SessionNumber,
   sessionNumber,
+  tellsHolders,
 } from './event/session-choice.ts'
 export { type SessionInput, sessionInput, sessionLimits } from './event/session-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'

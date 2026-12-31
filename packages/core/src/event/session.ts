@@ -2,8 +2,16 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as performers from '@venuta/db/event/performer.repository'
 import * as sessions from '@venuta/db/event/session.repository'
-import { byAgendaOrder } from './agenda-order.ts'
-import { closedToEdits, type EventClosed } from './event.ts'
+import * as sessionPlaces from '@venuta/db/event/session-place.repository'
+import { byAgendaOrder, type SessionTimes } from './agenda-order.ts'
+import {
+  type Addressee,
+  closedToEdits,
+  type EventClosed,
+  ticketRecipients,
+  toEvent,
+} from './event.ts'
+import { choicesFor, instantsOf, isSameTime, tellsHolders } from './session-choice.ts'
 import type { SessionInput } from './session-input.ts'
 
 export type Session = sessions.SessionRow
@@ -38,46 +46,142 @@ export function addSession(
 
 type LimitTooLow = { ok: false; reason: 'SESSION_LIMIT_BELOW_CHOSEN'; chosenCount: number }
 
+type EventTimes = Pick<events.EventRow, 'startsAt' | 'endsAt' | 'timeZone'>
+
+/** What those who chose a Session are told once it changed: `times` are its own, in the Event's zone. */
+type SessionNews = {
+  event: Pick<ReturnType<typeof toEvent<events.LockedEvent>>, 'slug' | 'title'>
+  session: string
+  times: EventTimes
+}
+
+export type MovedSession = SessionNews & { timesBefore: EventTimes; attendees: Addressee[] }
+
+/** `choosers` have a ticket that can take a place in another Session, `others` don't. */
+export type DeletedSession = SessionNews & { choosers: Addressee[]; others: Addressee[] }
+
+function newsOf(event: events.LockedEvent, session: SessionTimes & { title: string }): SessionNews {
+  return { event: toEvent(event), session: session.title, times: timesOf(event, session) }
+}
+
+function timesOf(event: events.LockedEvent, session: SessionTimes): EventTimes {
+  return { ...instantsOf(session, event), timeZone: event.timeZone }
+}
+
 /**
  * Changes the Session `id` of the Org's Event with `shortCode` and replaces its Performers,
  * if it is still at `version`, or returns undefined when the Event has no such Session. Those who
- * chose it keep their places, also once it is open or without a limit.
- * Callers check the Member may.
+ * chose it keep their places, also once it is open or without a limit. Returns whom to tell when
+ * its day or times changed, unless `emailHolders` is off. Callers check the Member may.
  */
-export function updateSession(
+export async function updateSession(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
   version: number,
   { performerIds, ...values }: SessionInput,
+  emailHolders: boolean,
 ): Promise<
-  | Result<Session, 'SESSION_CONFLICT' | 'PERFORMER_NOT_ON_EVENT' | EventClosed>
+  | Result<
+      { session: Session; moved: MovedSession | null },
+      'SESSION_CONFLICT' | 'PERFORMER_NOT_ON_EVENT' | EventClosed
+    >
   | LimitTooLow
   | undefined
 > {
-  return withSession(db, orgId, shortCode, id, version, async (tx, event, { chosenCount }) => {
-    if (values.places !== null && values.places < chosenCount) {
-      return { ok: false, reason: 'SESSION_LIMIT_BELOW_CHOSEN', chosenCount } as const
-    }
-    if (!(await allOnEvent(tx, event, performerIds))) return fail('PERFORMER_NOT_ON_EVENT')
-    const updated = await sessions.update(tx, event, id, version, values, performerIds)
-    return updated && ok(updated)
-  })
+  const saved = await withSession(
+    db,
+    orgId,
+    shortCode,
+    id,
+    version,
+    async (tx, event, before, now) => {
+      const { chosenCount } = before
+      if (values.places !== null && values.places < chosenCount) {
+        return { ok: false, reason: 'SESSION_LIMIT_BELOW_CHOSEN', chosenCount } as const
+      }
+      if (!(await allOnEvent(tx, event, performerIds))) return fail('PERFORMER_NOT_ON_EVENT')
+      const updated = await sessions.update(tx, event, id, version, values, performerIds)
+      if (!updated) return undefined
+      const told = emailHolders && !isSameTime(before, updated) && tellsHolders(before, event, now)
+      return ok({
+        session: updated,
+        news: told ? { ...newsOf(event, updated), timesBefore: timesOf(event, before) } : null,
+        holders: told ? await sessionPlaces.listHolders(tx, event, id) : [],
+      })
+    },
+  )
+  if (!saved?.ok) return saved
+  const { session, news, holders } = saved.value
+  const moved = news && { ...news, attendees: await ticketRecipients(db, holders) }
+  return ok({ session, moved })
 }
 
-/** Deletes the Session `id`, if `updateSession` could change it. */
-export function deleteSession(
+/**
+ * Deletes the Session `id` with its places, if `updateSession` could change it, and returns whom
+ * to tell.
+ */
+export async function deleteSession(
   db: Db,
   orgId: string,
   shortCode: string,
   id: string,
   version: number,
-): Promise<Result<null, 'SESSION_CONFLICT' | EventClosed> | undefined> {
-  return withSession(db, orgId, shortCode, id, version, async (tx, event) => {
-    await sessions.remove(tx, event, id, version)
-    return ok(null)
-  })
+): Promise<Result<DeletedSession | null, 'SESSION_CONFLICT' | EventClosed> | undefined> {
+  const deleted = await withSession(
+    db,
+    orgId,
+    shortCode,
+    id,
+    version,
+    async (tx, event, gone, now) => {
+      const holders = tellsHolders(gone, event, now)
+        ? await sessionPlaces.listHolders(tx, event, id)
+        : []
+      await sessions.remove(tx, event, id, version)
+      if (!holders.length) return ok(null)
+      const canChoose = await holdersWithChoice(tx, event, holders, now)
+      return ok({ news: newsOf(event, gone), holders, canChoose })
+    },
+  )
+  if (!deleted?.ok || !deleted.value) return deleted
+  const { news, holders, canChoose } = deleted.value
+  const choosers = await ticketRecipients(
+    db,
+    holders.filter(({ id }) => canChoose.has(id)),
+  )
+  const told = new Set(choosers.map(({ email }) => email))
+  const everyone = await ticketRecipients(db, holders)
+  return ok({ ...news, choosers, others: everyone.filter(({ email }) => !told.has(email)) })
+}
+
+/** Which of the tickets `holders` can take a place in a Session they have none in. */
+async function holdersWithChoice(
+  tx: events.EventTx,
+  event: events.LockedEvent,
+  holders: sessionPlaces.SessionHolder[],
+  now: Date,
+) {
+  const listed = await sessionPlaces.listSessions(tx, event)
+  const places = await sessionPlaces.listOf(
+    tx,
+    event,
+    holders.map(({ id }) => id),
+  )
+  const placesByTicket = new Map<string, typeof places>()
+  for (const place of places) {
+    const own = placesByTicket.get(place.registrationId)
+    if (own) own.push(place)
+    else placesByTicket.set(place.registrationId, [place])
+  }
+  return new Set(
+    holders.flatMap(({ id, admits }) => {
+      const ticket = { admits, places: placesByTicket.get(id) ?? [] }
+      const choices = choicesFor(ticket, listed, event, now)
+      return choices.some(({ held, refusal }) => !held && refusal === null) ? [id] : []
+    }),
+  )
 }
 
 /** Runs `write` with the Event locked, once it takes edits and has the Session `id` at `version`. */
@@ -90,7 +194,8 @@ function withSession<R>(
   write: (
     tx: events.EventTx,
     event: events.LockedEvent,
-    stored: { chosenCount: number },
+    stored: NonNullable<Awaited<ReturnType<typeof sessions.findState>>>,
+    now: Date,
   ) => Promise<R>,
 ): Promise<R | Result<never, 'SESSION_CONFLICT' | EventClosed> | undefined> {
   const now = new Date()
@@ -100,7 +205,7 @@ function withSession<R>(
     const stored = await sessions.findState(tx, event, id)
     if (stored === undefined) return undefined
     if (stored.version !== version) return fail('SESSION_CONFLICT')
-    return write(tx, event, stored)
+    return write(tx, event, stored, now)
   })
 }
 

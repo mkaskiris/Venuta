@@ -99,6 +99,26 @@ export function refusalAtDoor(
 
 const endDay = (session: SessionTimes) => (endsNextDay(session) ? session.day + 1 : session.day)
 
+export function instantsOf(session: SessionTimes, event: Omit<EventDates, 'endsAt'>) {
+  return {
+    startsAt: instantOn(event, session.day, session.startsAt),
+    endsAt: instantOn(event, endDay(session), session.endsAt),
+  }
+}
+
+function hasEnded(session: SessionTimes, event: Omit<EventDates, 'endsAt'>, now: Date) {
+  return instantsOf(session, event).endsAt <= now
+}
+
+/** Whether those who chose the Session hear that it moves or is deleted: not once it ended, nor while they can't see it. */
+export function tellsHolders(
+  session: SessionTimes,
+  event: Omit<EventDates, 'endsAt'> & { agendaPublishedAt: Date | null },
+  now: Date,
+) {
+  return event.agendaPublishedAt !== null && !hasEnded(session, event, now)
+}
+
 /** Sessions for a door to pick from, each half in agenda order: those on now or still to come, then the ended ones. */
 export function doorOrder<T extends SessionTimes & { id: string; title: string }>(
   sessions: T[],
@@ -106,10 +126,9 @@ export function doorOrder<T extends SessionTimes & { id: string; title: string }
   now: Date,
 ): T[] {
   const inOrder = [...sessions].sort(byAgendaOrder)
-  const hasEnded = (session: T) => instantOn(event, endDay(session), session.endsAt) <= now
   return [
-    ...inOrder.filter((session) => !hasEnded(session)),
-    ...inOrder.filter((session) => hasEnded(session)),
+    ...inOrder.filter((session) => !hasEnded(session, event, now)),
+    ...inOrder.filter((session) => hasEnded(session, event, now)),
   ]
 }
 

@@ -15,11 +15,23 @@ import {
   sessionPlace,
   ticketType,
 } from './event.schema.ts'
-import { heldBy, joinItsEvent, joinItsOrder, joinItsTicketType } from './registration.repository.ts'
+import {
+  heldBy,
+  holderFields,
+  joinItsEvent,
+  joinItsOrder,
+  joinItsTicketType,
+} from './registration.repository.ts'
 import { placeFields, theSession, toMinute } from './session.repository.ts'
 import { admission } from './ticket-type.repository.ts'
 
 type Place = Pick<typeof sessionPlace.$inferSelect, 'registrationId' | 'sessionId'>
+
+const joinItsRegistration: SQL | undefined = and(
+  eq(registration.organizationId, sessionPlace.organizationId),
+  eq(registration.eventId, sessionPlace.eventId),
+  eq(registration.id, sessionPlace.registrationId),
+)
 
 const timeFields = {
   id: agendaSession.id,
@@ -73,6 +85,31 @@ export async function listOf(
     })
     .from(sessionPlace)
     .where(and(underEvent(of, sessionPlace), inArray(sessionPlace.registrationId, registrationIds)))
+}
+
+const sessionHolderFields = { ...holderFields, admits: admission } as const
+
+export type SessionHolder = RowOf<typeof sessionHolderFields>
+
+/** The active tickets with a place in the locked Event's Session `sessionId`. */
+export function listHolders(
+  tx: EventTx,
+  of: LockedEvent,
+  sessionId: string,
+): Promise<SessionHolder[]> {
+  return tx
+    .select(sessionHolderFields)
+    .from(sessionPlace)
+    .innerJoin(registration, joinItsRegistration)
+    .innerJoin(order, joinItsOrder)
+    .innerJoin(ticketType, joinItsTicketType)
+    .where(
+      and(
+        underEvent(of, sessionPlace),
+        eq(sessionPlace.sessionId, sessionId),
+        eq(registration.status, 'active'),
+      ),
+    )
 }
 
 export async function insert(tx: EventTx, of: LockedEvent, places: Place[]): Promise<void> {
@@ -199,14 +236,7 @@ export async function listOfPerson(
   const rows = await db
     .select({ registrationId: sessionPlace.registrationId, session: listedFields })
     .from(sessionPlace)
-    .innerJoin(
-      registration,
-      and(
-        eq(registration.organizationId, sessionPlace.organizationId),
-        eq(registration.eventId, sessionPlace.eventId),
-        eq(registration.id, sessionPlace.registrationId),
-      ),
-    )
+    .innerJoin(registration, joinItsRegistration)
     .innerJoin(event, joinItsEvent)
     .innerJoin(order, joinItsOrder)
     .innerJoin(

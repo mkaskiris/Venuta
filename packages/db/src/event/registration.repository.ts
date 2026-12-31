@@ -67,7 +67,7 @@ const registrationFields = {
 
 type RegistrationRow = RowOf<typeof registrationFields>
 
-const holderFields = {
+export const holderFields = {
   id: registration.id,
   personId: registration.personId,
   attendeeEmail: registration.attendeeEmail,

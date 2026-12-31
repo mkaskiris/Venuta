@@ -85,8 +85,10 @@ export {
 } from './registration.ts'
 export {
   addSession,
+  type DeletedSession,
   deleteSession,
   listSessions,
+  type MovedSession,
   type Session,
   updateSession,
 } from './session.ts'
