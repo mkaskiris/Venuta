@@ -52,6 +52,8 @@ export function useOrderSessions(
   // As the Buyer last saw them. A refetch mustn't move or drop one on a ticket that isn't shown.
   const [picks, setPicks] = useState<Record<string, SeenSession[]>>({})
   const [openKey, setOpenKey] = useState<string | null>(null)
+  // The tickets whose new list the Buyer hasn't been shown yet, as they can jump past one.
+  const [unshown, setUnshown] = useState<string[]>([])
   const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const offered = seats.filter(
     ({ sessions, relisted }) => hasSessionsToChoose(sessions) || (relisted && sessions.length > 0),
@@ -81,6 +83,7 @@ export function useOrderSessions(
 
   function show(ticket: Seat) {
     setOpenKey(ticket.key)
+    setUnshown((keys) => keys.filter((key) => key !== ticket.key))
     onOpen(ticket)
   }
 
@@ -106,7 +109,11 @@ export function useOrderSessions(
     openTicket,
     previous: tickets[at - 1],
     following:
-      tickets[at + 1] ?? tickets.find((ticket) => ticket !== openTicket && missingOf(ticket) > 0),
+      tickets[at + 1] ??
+      tickets.find(
+        (ticket) =>
+          ticket !== openTicket && (missingOf(ticket) > 0 || unshown.includes(ticket.key)),
+      ),
     missing: openTicket ? missingOf(openTicket) : 0,
     asks:
       offered.some(({ relisted }) => relisted) ||
@@ -132,6 +139,7 @@ export function useOrderSessions(
       )
       setPicks({ ...picks, ...Object.fromEntries(given) })
       setStage('choosing')
+      setUnshown(offered.flatMap(({ key, relisted }) => (relisted ? [key] : [])))
       if (offered[0]) show(offered[0])
     },
     reopen() {

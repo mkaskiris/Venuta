@@ -81,8 +81,7 @@ export function choicesInOrder(sessions: OfferedSession[], others: string[][]): 
 /**
  * What each of an Order's `tickets` has picked, by its key: its `picks` so far, or for a new ticket
  * its automatic ones, given in turn so two tickets never share the last place. One for a number of
- * Sessions starts with none, or with all it can pick when those are exactly its number, also when
- * it has fewer picks.
+ * Sessions starts with none, or with all it can pick when those are exactly its number, even if it had fewer.
  */
 export function startingPicks(
   tickets: { key: string; admits: Admission; sessions: OfferedSession[] }[],

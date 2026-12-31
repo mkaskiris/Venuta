@@ -220,7 +220,7 @@ test('a ticket whose list has exactly its number of Sessions comes with them pic
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })
 
-test('a ticket whose list shrinks to exactly its number comes back with those picked', async ({
+test('tickets whose list shrinks to exactly their number come back with those picked, and none is skipped unseen', async ({
   page,
   request,
 }) => {
@@ -230,17 +230,23 @@ test('a ticket whose list shrinks to exactly its number comes back with those pi
   await signInPage(page, 'Ada King')
 
   await gotoHydrated(page, `/events/${slug}`)
-  await chooseTickets(panel(page), 'Pick', 1)
+  await chooseTickets(panel(page), 'Pick', 3)
   await button(page, 'Continue · Free').click()
-  await tick(page, 'Pricing').click()
-  await tick(page, 'Closing talk').click()
+  for (const next of ['Next: ticket 2', 'Next: ticket 3', null]) {
+    await tick(page, 'Pricing').click()
+    await tick(page, 'Closing talk').click()
+    if (next) await button(page, next).click()
+  }
   await limitToSessions(slug, 'Pick', listed(/^(Prototyping|Closing)/))
   await button(page, 'Register').click()
 
   await expect(panel(page).getByRole('alert')).toContainText('Pick covers fewer Sessions now')
   await button(page, 'Continue · Free').click()
+  await button(page, 'Ticket 3').click()
+  await button(page, 'Next: ticket 2').click()
   await expect(tick(page, 'Prototyping')).toBeChecked()
   await expect(tick(page, 'Closing talk')).toBeChecked()
+  await button(page, 'Next: ticket 3').click()
   await button(page, 'Register').click()
   await expect(page.getByText("You're registered").first()).toBeVisible()
 })
