@@ -3,6 +3,7 @@ import * as events from '@venuta/db/event/event.repository'
 import * as performers from '@venuta/db/event/performer.repository'
 import * as sessions from '@venuta/db/event/session.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
+import type { EventDates } from './agenda.ts'
 import { byAgendaOrder, type SessionTimes } from './agenda-order.ts'
 import {
   type Addressee,
@@ -46,13 +47,11 @@ export function addSession(
 
 type LimitTooLow = { ok: false; reason: 'SESSION_LIMIT_BELOW_CHOSEN'; chosenCount: number }
 
-type EventTimes = Pick<events.EventRow, 'startsAt' | 'endsAt' | 'timeZone'>
-
 /** What those who chose a Session are told once it changed: `times` are its own, in the Event's zone. */
 type SessionNews = {
   event: Pick<ReturnType<typeof toEvent<events.LockedEvent>>, 'slug' | 'title'>
   session: string
-  times: EventTimes
+  times: EventDates
 }
 
 /** What someone can do in My tickets: `choose` another Session, `view` their ticket, or `none`. */
@@ -60,7 +59,7 @@ export type SessionLink = 'choose' | 'view' | 'none'
 
 type Told = { audiences: { link: SessionLink; recipients: Addressee[] }[] }
 
-export type MovedSession = SessionNews & { timesBefore: EventTimes } & Told
+export type MovedSession = SessionNews & { timesBefore: EventDates } & Told
 
 export type DeletedSession = SessionNews & Told
 
@@ -68,7 +67,7 @@ function newsOf(event: events.LockedEvent, session: SessionTimes & { title: stri
   return { event: toEvent(event), session: session.title, times: timesOf(event, session) }
 }
 
-function timesOf(event: events.LockedEvent, session: SessionTimes): EventTimes {
+function timesOf(event: events.LockedEvent, session: SessionTimes): EventDates {
   return { ...instantsOf(session, event), timeZone: event.timeZone }
 }
 
@@ -118,7 +117,7 @@ export async function updateSession(
   )
   if (!saved?.ok) return saved
   const { session, news, holders } = saved.value
-  const moved = news && { ...news, audiences: await audiencesOf(db, holders, new Set()) }
+  const moved = news && { ...news, audiences: await audiencesOf(db, holders) }
   return ok({ session, moved })
 }
 
@@ -158,7 +157,7 @@ export async function deleteSession(
 async function audiencesOf(
   db: Db,
   holders: sessionPlaces.SessionHolder[],
-  canChoose: ReadonlySet<string>,
+  canChoose: ReadonlySet<string> = new Set(),
 ) {
   const linkOf = (holder: sessionPlaces.SessionHolder): SessionLink => {
     // A Check-in stops its Attendee claiming the ticket, so My tickets doesn't show it to them.

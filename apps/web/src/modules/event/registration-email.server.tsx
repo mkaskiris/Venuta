@@ -516,25 +516,19 @@ export function sessionDeletedEmail({
   baseUrl,
 }: Omit<DeletedSession, 'audiences'> & SessionEmail): Promise<MessageToEach> {
   const canChoose = link === 'choose'
-  const intro = m.session_deleted_email_intro({
-    org: org.name,
-    title: event.title,
-    time: startOf(times),
-  })
+  const time = startOf(times)
   return eventMessage(
     org,
     m.session_deleted_email_subject({ session, title: event.title }),
     <EmailFrame
       preview={
-        canChoose
-          ? m.session_deleted_email_choose()
-          : m.session_deleted_email_preview({ time: startOf(times) })
+        canChoose ? m.session_deleted_email_choose() : m.session_deleted_email_preview({ time })
       }
       org={org}
     >
       <EmailHeading>{m.session_deleted_email_title({ session })}</EmailHeading>
       <EmailText>
-        {intro}
+        {m.session_deleted_email_intro({ org: org.name, title: event.title, time })}
         {canChoose ? ` ${m.session_deleted_email_choose()}` : null}
       </EmailText>
       <SessionButton link={link} href={ticketsUrl(event.slug, baseUrl)} />
