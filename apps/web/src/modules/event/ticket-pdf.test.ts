@@ -185,6 +185,21 @@ describe('ticketPdf', () => {
     expect(lines[5]).toBe(when)
   })
 
+  it('shows all the dates of a ticket for many separate days', async () => {
+    const days = [1, 3, 5, 8, 10, 12, 15, 17, 19, 22, 24, 26]
+    const course = {
+      ...conference,
+      startsAt: new Date('2027-10-04T07:00Z'),
+      endsAt: new Date('2027-10-29T14:00Z'),
+    }
+    const ticket = { ...productNight.ticket, admits: { kind: 'days' as const, days } }
+    const lines = await linesOf({ ...productNight, event: course, ticket })
+
+    expect(lines.slice(5, -4).join(' ')).toBe(
+      'Mon 4 Oct, Wed 6 Oct, Fri 8 Oct, Mon 11 Oct, Wed 13 Oct, Fri 15 Oct, Mon 18 Oct, Wed 20 Oct, Fri 22 Oct, Mon 25 Oct, Wed 27 Oct, and Fri 29 Oct, Athens time',
+    )
+  })
+
   it('lists the ticket’s Sessions by day on a second page, which the first points to', async () => {
     const ticket = { ...productNight.ticket, sessions: [workshop, party] }
     const summit = { ...productNight, event: conference, ticket }

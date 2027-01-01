@@ -187,7 +187,7 @@ function drawDetails(
 ) {
   const rows = [
     { text: title, font: extraBold, size: 13, lines: 2, lineGap: 0, after: 3.3 },
-    { text: when, font: medium, size: 8.5, lines: 2, lineGap: 1.7, after: 0 },
+    { text: when, font: medium, size: 8.5, lines: 5, lineGap: 1.7, after: 0 },
     { text: place, font: medium, size: 8.5, lines: 2, lineGap: 1.7, after: 9 },
     { text: bought, font: extraBold, size: 7.5, lines: 1, lineGap: 0, after: 5 },
     { text: sessions, font: extraBold, size: 7.5, lines: 1, lineGap: 0, after: 5 },
