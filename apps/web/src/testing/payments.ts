@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { notConfiguredPayments, type Payments } from '@venuta/core'
 import { InMemoryMailer, type InMemoryPayments } from '@venuta/core/testing'
-import { schema } from '@venuta/db'
+import { type Db, schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { handleStripeWebhook } from '#/modules/event/checkout-webhook.server'
 import type { ORPCContext } from '#/orpc/procedures'
@@ -66,7 +66,7 @@ export function refundChanged(
 /**
  * Delivers `payload` to the Stripe webhook endpoint, signed as Stripe documents
  * it (HMAC-SHA256 of `${timestamp}.${payload}`) with `secret`. `payments` is
- * the Stripe the handler fetches refunds from.
+ * the Stripe the handler fetches refunds from, and `db` another connection for a race.
  */
 export function deliverStripeWebhook(
   payload: string,
@@ -74,7 +74,8 @@ export function deliverStripeWebhook(
   {
     secret = webhookSecret,
     payments = notConfiguredPayments,
-  }: { secret?: string | undefined; payments?: Payments } = {},
+    db = testDb(),
+  }: { secret?: string | undefined; payments?: Payments; db?: Db } = {},
 ) {
   const at = Math.floor(Date.now() / 1000)
   const signature = createHmac('sha256', secret).update(`${at}.${payload}`).digest('hex')
@@ -84,7 +85,7 @@ export function deliverStripeWebhook(
     body: payload,
   })
   return handleStripeWebhook(request, {
-    db: testDb(),
+    db,
     mailer,
     imageUrl: testImageUrl,
     payments,

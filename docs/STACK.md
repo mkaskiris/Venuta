@@ -40,6 +40,7 @@ The chosen tool for each concern and the infrastructure plan. Adding a dependenc
 | Concern | Choice |
 |---|---|
 | Unit and integration | **Vitest** (`@cloudflare/vitest-pool-workers` for Worker code) |
+| Property-based tests | **fast-check** in Vitest for generated Order and Session scenarios |
 | Test database | Real Postgres: Docker locally, a service container in CI. Each test runs in a rolled-back transaction, or each Vitest worker gets its own database |
 | End to end | **Playwright** |
 | Human review | Paths in `.github/CODEOWNERS`, plus what the merge gate flags ([ADR 0008](adr/0008-low-risk-prs-merge-without-a-human.md)) |
