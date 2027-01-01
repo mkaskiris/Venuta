@@ -20,9 +20,11 @@ const productNight: Ticket = {
     number: 4,
     orderNumber: 1,
     token: 'token',
+    sessions: [],
   },
   total: 10,
   buyer: 'Eleni Markou',
+  url: 'https://venuta.example/my-tickets?event=x',
 }
 
 const northWind: Ticket = {
@@ -135,6 +137,7 @@ describe('ticketPdf', () => {
       ticket: { ...productNight.ticket, ticketType: long(120), number: 10, orderNumber: 10 },
       total: 10,
       buyer: long(100),
+      url: productNight.url,
     })
 
     const { pages, lines } = await readPdf(content)
@@ -156,6 +159,79 @@ describe('ticketPdf', () => {
       const above = lines[index - 1]
       if (above && above.baseline < line.baseline)
         expect(line.baseline - above.baseline, line.text).toBeGreaterThanOrEqual(line.size)
+    }
+  })
+
+  const conference = {
+    ...productNight.event,
+    title: 'Founders Summit',
+    startsAt: new Date('2027-05-07T16:00Z'),
+    endsAt: new Date('2027-05-09T17:00Z'),
+  }
+  const session = (day: number, startsAt: string, endsAt: string, title: string) => ({
+    ...{ day, startsAt, endsAt, title, room: 'Room 2' },
+  })
+  const workshop = session(2, '10:00', '11:30', 'Pricing workshop')
+  const party = { ...session(3, '23:00', '01:00', 'Closing party'), room: null }
+
+  it.each([
+    ['its one day', [2], ['8 MAY', 'SAT'], 'Sat 8 May, Athens time'],
+    ['its days', [1, 3], ['7–9 MAY', '19:00'], 'Fri 7 May and Sun 9 May, Athens time'],
+  ])('shows a day ticket with %s in place of the Event’s', async (_, days, header, when) => {
+    const ticket = { ...productNight.ticket, admits: { kind: 'days' as const, days } }
+    const lines = await linesOf({ ...productNight, event: conference, ticket })
+
+    expect(lines.slice(2, 4)).toEqual(header)
+    expect(lines[5]).toBe(when)
+  })
+
+  it('lists the ticket’s Sessions by day on a second page, which the first points to', async () => {
+    const ticket = { ...productNight.ticket, sessions: [workshop, party] }
+    const summit = { ...productNight, event: conference, ticket }
+
+    expect(await linesOf(summit)).toContain('2 Sessions, listed on the next page')
+    const { lines, links } = await readPdf((await ticketPdf(summit)).content, 2)
+    expect(links).toEqual([productNight.url])
+    expect(lines.map(({ text }) => text)).toEqual([
+      ...['FOUNDERS SUMMIT', 'SESSIONS'],
+      'Sessions can change after this was sent. Whoever bought the ticket sees',
+      'the current ones in My tickets.',
+      ...['Saturday 8 May', '10:00 – 11:30', 'Room 2', 'Pricing workshop'],
+      ...['Sunday 9 May', '23:00 – 01:00', 'Closing party'],
+    ])
+  })
+
+  it('names the dates of its Sessions on a ticket for a number of them', async () => {
+    const admits = { kind: 'sessions' as const, count: 2 }
+    const ticket = { ...productNight.ticket, admits, sessions: [workshop, party] }
+
+    const lines = await linesOf({ ...productNight, event: conference, ticket })
+
+    expect(lines).toContain('Sat 8 May and Sun 9 May, Athens time')
+  })
+
+  it('continues on more pages, each Session whole, inside the card and below its day', async () => {
+    const titles = Array.from({ length: 25 }, (_, index) => `Talk ${index + 1}`)
+    const longest = { ...session(1, '10:00', '11:00', 'W'.repeat(200)), room: 'W'.repeat(120) }
+    const sessions = [longest, ...titles.map((title) => session(2, '12:00', '13:00', title))]
+    const ticket = { ...productNight.ticket, sessions }
+    const { content } = await ticketPdf({ ...productNight, event: conference, ticket })
+
+    const { pages } = await readPdf(content)
+    const shown = []
+    for (let page = 2; page <= pages; page++) {
+      const { lines } = await readPdf(content, page)
+      expect(lines.map(({ text }) => text)).toContain('Saturday 8 May')
+      shown.push(...lines)
+    }
+    expect(pages).toBe(3)
+    const texts = shown.map(({ text }) => text)
+    expect(texts.filter((text) => text.startsWith('Talk'))).toEqual(titles)
+    expect(texts.filter((text) => /^W+$/.test(text)).join('')).toHaveLength(320)
+    for (const { text, left, right, baseline } of shown) {
+      expect(left, text).toBeGreaterThanOrEqual(29.9)
+      expect(right, text).toBeLessThanOrEqual(268.1)
+      expect(baseline, text).toBeLessThanOrEqual(396)
     }
   })
 

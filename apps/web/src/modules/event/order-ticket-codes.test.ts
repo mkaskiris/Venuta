@@ -16,6 +16,7 @@ import {
 } from '#/testing/auth'
 import {
   addFreeTicketType,
+  addSession,
   alwaysOnSale,
   buy,
   cancelTicket,
@@ -28,6 +29,7 @@ import {
   past,
   placeOrder,
   register,
+  showAgenda,
   wholeEvent,
 } from '#/testing/event'
 import { guestEmail, guestNamed } from '#/testing/guests'
@@ -338,6 +340,41 @@ describe('ticket codes in Order emails', () => {
     const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
     expect(tickets.map((ticket) => ticket.ticketType)).toEqual(['VIP', 'VIP', 'General admission'])
     expect(mailer.sent).toHaveLength(1)
+  })
+
+  it('lists in each PDF the Sessions of its own ticket, and none while the agenda is hidden', async () => {
+    const org = await orgWithPublishedEvent()
+    const pricing = await addSession(org, 'Pricing', { room: 'Room 2', places: 3 })
+    const interviews = await addSession(org, 'Interviews')
+    await addSession(org, 'Closing', { startsAt: '16:00', endsAt: '17:00' })
+    await showAgenda(org)
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const line = { ticketTypeId: org.ticketTypeId, admits: wholeEvent }
+    const sessionsInPdfs = async (message: EmailMessage | undefined) =>
+      Promise.all(
+        (message?.attachments ?? [])
+          .filter(({ contentType }) => contentType === 'application/pdf')
+          .map(async ({ content }) => {
+            if ((await readPdf(content)).pages === 1) return []
+            const texts = (await readPdf(content, 2)).lines.map(({ text }) => text)
+            return texts.slice(texts.indexOf('Wednesday 20 May') + 1)
+          }),
+      )
+
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [{ ...line, quantity: 3, sessions: [[pricing], [interviews], [pricing]] }],
+    })
+    await showAgenda(org, false)
+    await placeOrder(buyer, { code: org.code, tickets: [{ ...line, quantity: 1 }], repeat: true })
+
+    const [first, second] = mailer.sent
+    expect(await sessionsInPdfs(first)).toEqual([
+      ['10:00 – 11:00', 'Interviews'],
+      ['10:00 – 11:00', 'Room 2', 'Pricing'],
+    ])
+    expect(await sessionsInPdfs(second)).toEqual([[]])
   })
 
   it('attaches a PDF of every ticket of a later Order, saying which Order it is as My tickets does', async () => {
