@@ -75,6 +75,13 @@ describe('ticketDates', () => {
       '2027-03-12',
       '2027-03-14',
     ],
+    [
+      'three days of a longer Event',
+      { kind: 'days', days: [1, 2, 3] },
+      { ...craftDays, endsAt: new Date('2027-03-15T16:00:00Z') },
+      '2027-03-12',
+      '2027-03-14',
+    ],
     ['the whole Event', whole, craftDays, '2027-03-12', '2027-03-14'],
     [
       'a number of Sessions, with none on it',
@@ -92,6 +99,13 @@ describe('ticketDates', () => {
       [2, 2, 3],
     ],
     ['the whole Event, whatever its Sessions', whole, craftDays, '2027-03-12', '2027-03-14', [2]],
+    [
+      'one night ending at exactly 06:00',
+      whole,
+      inAthens('2027-03-12T20:00:00Z', '2027-03-13T04:00:00Z'),
+      '2027-03-12',
+      '2027-03-12',
+    ],
     ['one night, not the morning it ends on', whole, night, '2027-03-12', '2027-03-12'],
     [
       'a night that starts after midnight',
