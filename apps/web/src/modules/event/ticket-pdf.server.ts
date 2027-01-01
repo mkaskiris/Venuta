@@ -1,8 +1,9 @@
 import type { EmailAttachment, OrderTicket, RegisteredEvent } from '@venuta/core'
-import { type SessionChoice, sessionDate } from '@venuta/core/rules'
+import { sessionDate } from '@venuta/core/rules'
 import type { Font } from 'fontkit'
 import PDFDocument from 'pdfkit'
 import { cityOf } from '#/lib/time-zones'
+import type { TicketSession } from '#/modules/event/email-sessions.server'
 import { capitals, drawable, extraBold, medium } from '#/modules/event/inter.server'
 import { ticketCode } from '#/modules/event/ticket-code'
 import { ownDates } from '#/modules/event/ticket-date'
@@ -34,9 +35,6 @@ const width = page.width - 2 * left
 const details = { y: 300, height: 98 }
 const sessionsPanel = { x: 22, y: 44, width: 254, height: 356 }
 const table = { x: 32, y: 52, width: 234, bottom: 374, time: 50, room: 44, gap: 4, size: 7.2 }
-
-/** A Session a ticket has a place in. */
-export type TicketSession = Pick<SessionChoice, 'day' | 'startsAt' | 'endsAt' | 'title' | 'room'>
 
 /**
  * A ticket as a PDF, to show at the door or pass on without signing in: one page, then a table of

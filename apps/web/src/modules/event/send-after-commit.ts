@@ -7,10 +7,12 @@ import {
   type ImageUrl,
   loggableFailure,
   type Mailer,
+  needsPlaces,
   type OrderTicket,
   openQuestionsOf,
   orderEmailCodes,
   type RegisteredEvent,
+  sessionsOfTickets,
   type TicketChange,
   uncountGuestEmail,
 } from '@venuta/core'
@@ -105,6 +107,11 @@ export async function sendOrderEmails(
         tickets,
         emailed: new Set(guests.map(({ ticket }) => ticket.id)),
         codes,
+        sessions: await sessionsOfTickets(
+          db,
+          tickets.map(({ id }) => id),
+          buyer.id,
+        ),
         paid: !!payment,
         invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
         baseUrl,
@@ -117,6 +124,7 @@ export async function sendOrderEmails(
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
       const seat = codes?.get(ticket.id)
       if (!seat) return false
+      const sessions = await sessionsOfTickets(db, [ticket.id], buyer.id)
       await mailer.send(
         await emails.namedTicketEmail({
           to: email,
@@ -128,7 +136,12 @@ export async function sendOrderEmails(
             id: ticket.id,
           }),
           baseUrl,
-          ticket: { ...ticket, ...seat },
+          ticket: {
+            ...ticket,
+            ...seat,
+            sessions: sessions.get(ticket.id) ?? [],
+            needsPlaces: await needsPlaces(db, event, ticket.id),
+          },
         }),
       )
       return true

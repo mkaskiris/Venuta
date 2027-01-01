@@ -64,7 +64,7 @@ import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, datedAdmission, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
-import { listTicketsWithChoices } from './ticket-sessions.ts'
+import { listTicketsWithChoices, needsPlaces, sessionsOfTickets } from './ticket-sessions.ts'
 import { vatAmountCents } from './vat.ts'
 
 /** Claims every ticket naming the Person's email. A checked-in one keeps the holder it was admitted as. */
@@ -642,6 +642,7 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   const admits = admitsCheckIns({ ...event, inPerson }, now)
   const onlineInvite = inviting && !inPerson && event.status === 'published' && now < event.endsAt
   if (!admits && !onlineInvite) return
+  const sessions = await sessionsOfTickets(db, [change.id], personId)
   return {
     to: change.email,
     buyer: inviting ? person.name : null,
@@ -657,6 +658,9 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       own: !inviting,
       token: admits ? change.checkInToken : null,
       claimed: !inviting,
+      sessions: sessions.get(change.id) ?? [],
+      needsPlaces:
+        inviting && (await needsPlaces(db, { ...change, shortCode: event.shortCode }, change.id)),
     },
   }
 }
@@ -1129,8 +1133,7 @@ export async function findHeldEvent(db: Db, shortCode: string, personId: string)
 
 /**
  * Recheck the recipient after commit. Skip a stale address entirely. A null `token` still
- * allows the invitation, e.g. for an online Event. Each one's `sessions` are those it has a place
- * in, in agenda order; none while the agenda is hidden.
+ * allows the invitation, e.g. for an online Event.
  */
 export async function orderEmailCodes(
   db: Db,
@@ -1153,15 +1156,7 @@ export async function orderEmailCodes(
     const current = (await findPersonsAsShown(db, [recipientId])).get(recipientId)
     if (current?.email.toLowerCase() !== recipient) return undefined
   }
-  const places = await sessionPlaces.listOfPerson(
-    db,
-    { registrationIds: seats.map(({ id }) => id) },
-    buyer.id,
-  )
-  const codes = new Map<
-    string,
-    { token: string | null; claimed: boolean; sessions: sessionPlaces.ListedSession[] }
-  >()
+  const codes = new Map<string, { token: string | null; claimed: boolean }>()
   const now = new Date()
   for (const seat of seats) {
     const ticket = tickets.find((ticket) => ticket.id === seat.id)
@@ -1170,7 +1165,6 @@ export async function orderEmailCodes(
     codes.set(seat.id, {
       token: admits ? seat.checkInToken : null,
       claimed: seat.personId !== null,
-      sessions: (places.get(seat.id) ?? []).sort(byAgendaOrder),
     })
   }
   return codes

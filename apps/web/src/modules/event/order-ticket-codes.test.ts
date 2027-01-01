@@ -23,6 +23,7 @@ import {
   closeDetails,
   inThreeDays,
   moveEvent,
+  onDays,
   orderNamedTickets,
   orgWithPaidTicketType,
   orgWithPublishedEvent,
@@ -375,6 +376,119 @@ describe('ticket codes in Order emails', () => {
       ['10:00 – 11:00', 'Room 2', 'Pricing'],
     ])
     expect(await sessionsInPdfs(second)).toEqual([[]])
+  })
+
+  /** A three-day Event that names every ticket, with a ticket for its second day, which has Sessions. */
+  async function orgWithDaySessions({ places }: { places: number | null }) {
+    const org = await orgWithPublishedEvent({ endsAt: '2099-05-22T17:00', namedTickets: true })
+    const admits = onDays('2099-05-21')
+    const { id: ticketTypeId } = await addFreeTicketType(org, null, { name: 'Thursday', admits })
+    const pricing = await addSession(org, 'Pricing', { day: 2, room: 'Room 2', places })
+    const interviews = await addSession(org, 'Interviews', { day: 2 })
+    await showAgenda(org)
+    return { ...org, line: { ticketTypeId, admits }, pricing, interviews }
+  }
+
+  /** The message's plain text on one line, links left out. */
+  const textOf = (message: EmailMessage | undefined) =>
+    message?.text?.replace(/\s*https?:\/\/\S+/g, '').replace(/\s+/g, ' ')
+  const signIn = 'Sign in with this email address to see and change yours.'
+  const newCode = "You'll get a new code, and this one stops working."
+
+  it('tells a guest and the Buyer the days and Sessions of each ticket, also once it is someone else’s or claimed', async () => {
+    const org = await orgWithDaySessions({ places: 5 })
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const [grace, lin] = [guestNamed('Grace'), guestNamed('Lin')]
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [
+        {
+          ...org.line,
+          quantity: 2,
+          attendees: [grace, lin],
+          sessions: [[org.pricing], [org.interviews]],
+        },
+      ],
+    })
+
+    const [confirmation] = sentTo(mailer, await emailOf(buyer))
+    expect(groupTextOf(confirmation)).toContain(
+      [
+        "Grace Thursday · We're emailing them their ticket Thu 21 May Thu 21 May, 10:00 · Pricing",
+        "Lin Thursday · We're emailing them their ticket Thu 21 May Thu 21 May, 10:00 · Interviews",
+        'Sessions can change. The current ones are in My tickets',
+      ].join(' '),
+    )
+    const pricing = 'Sessions Thu 21 May 10:00 – 11:00 Pricing · Room 2'
+    const invitation = textOf(sentTo(mailer, grace.email)[0])
+    expect(invitation).toContain('When Thu 21 May The event: Wednesday 20 May 2099, 09:00 –')
+    expect(invitation).toContain(`${pricing} Some Sessions need a place. ${signIn} ${newCode}`)
+
+    const { tickets } = await call(event.getTickets, { code: org.code }, { context: buyer })
+    const seat = tickets.find(({ attendeeName }) => attendeeName === 'Grace')
+    if (!seat?.edit) throw new Error('No editable ticket')
+    const max = newSignUp('Max')
+    await call(
+      event.editTicket,
+      {
+        ...{ code: org.code, registrationId: seat.id, version: seat.edit.version, answers: [] },
+        attendee: { name: max.name, email: max.email },
+      },
+      { context: buyer },
+    )
+    expect(textOf(sentTo(mailer, max.email)[0])).toContain(`${pricing} Some Sessions need a place.`)
+    const services = createTestAuth()
+    await signUpVerifiedAndSignIn(services.auth, services.mailer, max)
+    const claimed = sentTo(services.mailer, max.email).find(({ subject }) =>
+      subject.includes('new ticket code'),
+    )
+    expect(textOf(claimed)).toContain(
+      `${pricing} Sessions can change. The current ones are in My tickets`,
+    )
+    expect(textOf(claimed)).not.toContain(signIn)
+  })
+
+  it.each([
+    ['without a limit', null, true, `Sessions can change. ${signIn} ${newCode}`],
+    ['of a hidden agenda', 5, false, 'Want it on your tickets page? Sign in with this email'],
+  ])('tells a guest about Sessions %s only what is true', async (_, places, shown, line) => {
+    const org = await orgWithDaySessions({ places })
+    await addSession(org, 'Closing', { day: 2, startsAt: '16:00', endsAt: '17:00', places })
+    await showAgenda(org, shown)
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const grace = guestNamed('Grace')
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [{ ...org.line, quantity: 1, attendees: [grace] }],
+    })
+
+    const texts = mailer.sent.map(textOf)
+    expect(textOf(sentTo(mailer, grace.email)[0])).toContain(line)
+    expect(texts.map((text) => text?.includes('Closing'))).toEqual([shown, shown])
+  })
+
+  it('lists unnamed tickets of one Ticket Type apart when their Sessions differ', async () => {
+    const org = await orgWithPublishedEvent()
+    const pricing = await addSession(org, 'Pricing')
+    const interviews = await addSession(org, 'Interviews')
+    await showAgenda(org)
+    const mailer = new InMemoryMailer()
+    const buyer = { ...(await signedInPerson('Ada')), mailer }
+    const sessions = [[pricing], [interviews], [pricing], [interviews]]
+    await placeOrder(buyer, {
+      code: org.code,
+      tickets: [{ ticketTypeId: org.ticketTypeId, admits: wholeEvent, quantity: 4, sessions }],
+    })
+
+    expect(groupTextOf(mailer.sent[0])).toContain(
+      [
+        'Your other 3 tickets',
+        '2 General admission tickets No names yet · Attached as PDFs Wed 20 May, 10:00 · Interviews',
+        '1 General admission ticket No name yet · Attached as a PDF Wed 20 May, 10:00 · Pricing',
+      ].join(' '),
+    )
   })
 
   it('attaches a PDF of every ticket of a later Order, saying which Order it is as My tickets does', async () => {

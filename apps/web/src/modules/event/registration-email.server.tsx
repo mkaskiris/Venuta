@@ -28,11 +28,12 @@ import {
 } from '#/lib/email.server'
 import { sender } from '#/lib/email-sender'
 import { calendarFile, ticketsUrl } from '#/modules/event/calendar-file'
+import { SessionsRow, type TicketSession } from '#/modules/event/email-sessions.server'
 import { EmailTicket, type ShownTicket } from '#/modules/event/email-ticket.server'
 import { EmailTicketList } from '#/modules/event/email-ticket-list.server'
-import type { TicketSession } from '#/modules/event/ticket-pdf.server'
+import { admissionText } from '#/modules/event/ticket-date'
 import { formatDay, formatFullDay } from '#/modules/event/wall-clock'
-import { startOf, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
+import { startOf, TicketWhenRow, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
 
 function eventUrl(slug: string, baseUrl: string) {
@@ -44,8 +45,11 @@ type EmailedEvent = Pick<
   'slug' | 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'
 > & { coverUrl: string | null }
 
-/** Of each ticket an email is about, by its id: its QR code's `token` and the Sessions it has a place in. */
-type TicketCodes = ReadonlyMap<string, { token: string | null; sessions: TicketSession[] }>
+/** The QR code's `token` of each ticket an email is about, by its id. */
+type TicketCodes = ReadonlyMap<string, { token: string | null }>
+
+/** The Sessions each ticket has a place in, by its id, in agenda order. */
+type TicketSessions = ReadonlyMap<string, TicketSession[]>
 
 /** A ticket's QR code as an image inside its email, or undefined without a `token`. */
 async function codeOf(ticket: ShownTicket & { number?: number }, token: string | null | undefined) {
@@ -82,6 +86,7 @@ export async function registrationEmail({
   tickets,
   emailed,
   codes,
+  sessions,
   paid,
   invoicedRegistrationId,
   baseUrl,
@@ -91,6 +96,7 @@ export async function registrationEmail({
   tickets: OrderTicket[]
   emailed: ReadonlySet<string>
   codes: TicketCodes
+  sessions: TicketSessions
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
@@ -105,7 +111,14 @@ export async function registrationEmail({
   const shown = group ? tickets.find((ticket) => ticket.own) : tickets[0]
   const code = shown && (await codeOf(shown, codes.get(shown.id)?.token))
   const others = tickets.filter((ticket) => ticket !== shown)
-  const pdfs = await unnamedTicketPdfs({ event, buyer: buyer.name, tickets, codes, baseUrl })
+  const pdfs = await unnamedTicketPdfs({
+    event,
+    buyer: buyer.name,
+    tickets,
+    codes,
+    sessions,
+    baseUrl,
+  })
   const canName =
     others.some((ticket) => ticket.attendeeName === null) && !detailsClosed(event, new Date())
   const intro = [
@@ -120,6 +133,10 @@ export async function registrationEmail({
       ? m.order_email_title_guests({ title })
       : m.order_email_title({ title })
   const url = ticketsUrl(event.slug, baseUrl)
+  const shownSessions = (shown && sessions.get(shown.id)) ?? []
+  const change = tickets.some(({ id }) => sessions.get(id)?.length) ? (
+    <SessionsChange url={url} />
+  ) : null
   const join = joinUrl ? <EmailButton href={joinUrl}>{m.order_email_join()}</EmailButton> : null
   const message = await eventMessage(
     org,
@@ -143,6 +160,12 @@ export async function registrationEmail({
         <>
           {shown ? (
             <>
+              {shown.admits.kind === 'days' ? (
+                <EmailRow label={m.order_email_days()}>
+                  {admissionText(shown.admits, event)}
+                </EmailRow>
+              ) : null}
+              <SessionsRow sessions={shownSessions} event={event} />
               {join}
               <EmailText margin="28px 0 8px">
                 <b>{m.order_email_others({ count: others.length })}</b>
@@ -150,7 +173,9 @@ export async function registrationEmail({
             </>
           ) : null}
           <EmailTicketList
+            event={event}
             tickets={others}
+            sessions={sessions}
             emailed={emailed}
             codes={codes}
             attached={pdfs.length > 0}
@@ -162,13 +187,24 @@ export async function registrationEmail({
                 : m.order_email_name_online()}
             </EmailText>
           ) : null}
+          {change}
           <EmailButton href={url}>
             {canName ? m.order_email_name_and_send() : m.registration_view_tickets()}
           </EmailButton>
         </>
       ) : null}
-      <WhenRow times={event} />
+      {shown && !group ? (
+        <TicketWhenRow ticket={{ ...shown, sessions: shownSessions }} event={event} />
+      ) : (
+        <WhenRow times={event} />
+      )}
       <WhereRow location={location} hideJoinLink={!joinUrl} />
+      {group ? null : (
+        <>
+          <SessionsRow sessions={shownSessions} event={event} />
+          {change}
+        </>
+      )}
       {invoicedRegistrationId ? (
         <EmailRow label={m.order_email_invoice()}>
           <EmailLink
@@ -221,18 +257,20 @@ async function unnamedTicketPdfs({
   buyer,
   tickets,
   codes,
+  sessions,
   baseUrl,
 }: {
   event: EmailedEvent
   buyer: string
   tickets: OrderTicket[]
   codes: TicketCodes
+  sessions: TicketSessions
   baseUrl: string
 }) {
   const unnamed = tickets.flatMap((ticket) => {
-    const { token, sessions = [] } = codes.get(ticket.id) ?? {}
+    const token = codes.get(ticket.id)?.token
     return token && !ticket.own && ticket.attendeeName === null
-      ? [{ ...ticket, token, sessions }]
+      ? [{ ...ticket, token, sessions: sessions.get(ticket.id) ?? [] }]
       : []
   })
   if (!unnamed.length) return []
@@ -269,6 +307,9 @@ export async function namedTicketEmail({
     number?: number
     token: string | null
     claimed: boolean
+    sessions: TicketSession[]
+    /** Whether it covers Sessions its holder needs a place in. */
+    needsPlaces: boolean
   }
 }): Promise<EmailMessage> {
   const { title, location, org } = event
@@ -303,8 +344,10 @@ export async function namedTicketEmail({
       <EmailHeading>{heading}</EmailHeading>
       <EmailText>{intro}</EmailText>
       <EmailTicket ticket={ticket} event={event} code={code} />
-      <WhenRow times={event} />
+      <TicketWhenRow ticket={ticket} event={event} />
       <WhereRow location={location} hideJoinLink />
+      <SessionsRow sessions={ticket.sessions} event={event} />
+      {ticket.claimed && ticket.sessions.length ? <SessionsChange url={url} /> : null}
       {online || ticket.claimed ? (
         <EmailButton href={url} margin={buyer === null ? '24px 0 0' : '24px 0'}>
           {online ? m.named_ticket_email_join() : m.event_changed_email_view()}
@@ -325,7 +368,17 @@ export async function namedTicketEmail({
           </EmailButton>
         </EmailBox>
       ) : null}
-      {code && !ticket.claimed ? (
+      {ticket.claimed ? null : ticket.needsPlaces || ticket.sessions.length ? (
+        <EmailSmallText margin="16px 0 0">
+          {withMarkup(
+            ticket.needsPlaces
+              ? m.named_ticket_email_places.parts()
+              : m.named_ticket_email_sessions.parts(),
+            url,
+          )}
+          {code ? ` ${m.named_ticket_email_new_code()}` : null}
+        </EmailSmallText>
+      ) : code ? (
         <EmailSmallText margin="16px 0 0">
           {withMarkup(m.named_ticket_email_claim.parts(), url)}
         </EmailSmallText>
@@ -337,6 +390,14 @@ export async function namedTicketEmail({
     to: [{ email: to }],
     ...(code ? { inlineImages: [code.image] } : {}),
   }
+}
+
+function SessionsChange({ url }: { url: string }) {
+  return (
+    <EmailSmallText margin="14px 0 0">
+      {withMarkup(m.order_email_sessions_change.parts(), url)}
+    </EmailSmallText>
+  )
 }
 
 /** Tells a ticket's holder that the Org, or the Buyer `cancelledBy`, cancelled it. */

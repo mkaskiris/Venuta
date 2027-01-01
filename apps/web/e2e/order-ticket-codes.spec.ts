@@ -12,7 +12,7 @@ import {
   signInPage,
 } from './arrange'
 import { expect, test } from './fixtures'
-import { emailTo, mailpitUrl, partOf } from './mailpit'
+import { emailTo, mailpitUrl, openEmailTo, partOf } from './mailpit'
 import { showPdf } from './pdf'
 import { scan } from './scan'
 import { gotoHydrated } from './session'
@@ -224,4 +224,44 @@ test('the PDF of a day ticket shows its own day, and its Sessions on a second pa
   await shot('day-ticket-pdf')
   await showPdf(page, bytes, 2)
   await shot('day-ticket-pdf-sessions')
+})
+
+test('ticket emails say which days and Sessions each ticket is for', async ({ page, request }) => {
+  const weekend = {
+    title: 'Athens Founders Summit',
+    startsAt: '2099-05-08T18:00',
+    endsAt: '2099-05-10T19:00',
+    admits: { kind: 'days' as const, days: ['2099-05-09', '2099-05-10'] },
+  }
+  const morning = { day: 2, startsAt: '10:00', endsAt: '11:30' }
+  const order = async (namedTickets: boolean, attendees?: { name: string; email: string }[]) => {
+    const owner = await signedInPerson(request, 'Olive Owner')
+    const org = await createOrg(owner, { name: 'Northwind Events' })
+    const slug = await createEvent(owner, org, { ...weekend, namedTickets })
+    await publishEvent(owner, org, slug)
+    const add = (session: Parameters<typeof addSession>[3]) => addSession(owner, org, slug, session)
+    const pricing = await add({ ...morning, title: 'Pricing workshop', room: 'Room 2', places: 20 })
+    const sales = await add({ ...morning, title: 'Your first sales hire', room: 'Main hall' })
+    const hiring = await add({ ...morning, day: 3, title: 'Hiring your first ten people' })
+    await showAgenda(owner, org, slug)
+    const buyer = await signedInPerson(request, 'Eleni Markou')
+    const sessions = [
+      [pricing, hiring],
+      [sales, hiring],
+      [pricing, hiring],
+    ]
+    await register(buyer, slug, attendees ?? 3, [], false, null, sessions)
+    return buyer
+  }
+  const shot = screenshots(page, { fullPage: true })
+
+  const buyer = await order(false)
+  await openEmailTo(page, buyer.email)
+  await expect(page.getByText('1 General admission ticket')).toHaveCount(2)
+  await shot('confirmation')
+  const guest = { name: 'Nikos Pappas', email: newEmail() }
+  await order(true, [guest])
+  await openEmailTo(page, guest.email)
+  await expect(page.getByText('Some Sessions need a place.')).toBeVisible()
+  await shot('guest')
 })

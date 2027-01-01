@@ -3,7 +3,7 @@ import type { Admission } from '@venuta/core/rules'
 import { EmailLink, EmailRow, EmailRowDetail } from '#/lib/email.server'
 import { cityOf, offsetAt } from '#/lib/time-zones'
 import { addressLine, directionsUrl } from '#/modules/event/directions'
-import { ticketDate } from '#/modules/event/ticket-date'
+import { ownDates, ticketDate } from '#/modules/event/ticket-date'
 import { clockOf, formatFullDay, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
@@ -70,6 +70,24 @@ export function WhenRow({ times, before }: { times: Times; before?: Times }) {
           })}
         </EmailRowDetail>
       ) : null}
+    </EmailRow>
+  )
+}
+
+/** When a ticket is for: its own dates and then the Event's, or only the Event's when it has none. */
+export function TicketWhenRow({
+  ticket,
+  event,
+}: {
+  ticket: Parameters<typeof ownDates>[0]
+  event: Times
+}) {
+  const own = ownDates(ticket, event)
+  if (own === null) return <WhenRow times={event} />
+  return (
+    <EmailRow label={m.event_email_when()}>
+      {own}
+      <EmailRowDetail>{m.order_email_event_times({ times: rangeInZone(event) })}</EmailRowDetail>
     </EmailRow>
   )
 }

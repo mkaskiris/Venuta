@@ -169,7 +169,7 @@ describe('ticketPdf', () => {
     endsAt: new Date('2027-05-09T17:00Z'),
   }
   const session = (day: number, startsAt: string, endsAt: string, title: string) => ({
-    ...{ day, startsAt, endsAt, title, room: 'Room 2' },
+    ...{ id: title, day, startsAt, endsAt, title, room: 'Room 2' },
   })
   const workshop = session(2, '10:00', '11:30', 'Pricing workshop')
   const party = { ...session(3, '23:00', '01:00', 'Closing party'), room: null }

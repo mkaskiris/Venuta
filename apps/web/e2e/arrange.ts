@@ -298,7 +298,7 @@ export async function summit(
   return { owner, org, slug }
 }
 
-/** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type, with `answers` on every ticket. */
+/** `person` registers for the Published Event at URL segment `slug`, on its first Ticket Type, with `answers` on every ticket and each in its own `sessions`. */
 export async function register(
   person: ApiPerson,
   slug: string,
@@ -306,6 +306,7 @@ export async function register(
   answers: TicketAnswer[] = [],
   repeat = false,
   promoCode: string | null = null,
+  sessions?: SeenSession[][],
 ) {
   const code = shortCodeOf(slug)
   const { event } = await person.rpc<{
@@ -337,7 +338,8 @@ export async function register(
         ticketTypeId: ticket.id,
         admits: datedAdmission(admits, times),
         ...line,
-        sessions: picked && Array(line.quantity).fill(picked),
+        sessions:
+          sessions?.slice(0, line.quantity) ?? (picked && Array(line.quantity).fill(picked)),
         answers: Array(line.quantity).fill(answers),
       },
     ],
