@@ -121,16 +121,6 @@ export function hasPassed(instant: Date) {
   return new Date(instant).getTime() <= Date.now()
 }
 
-/** How long until the day of `startsAt` in `timeZone`, such as "Tomorrow" or "In 28 days", in the page's locale. */
-export function countdown(startsAt: Date, timeZone: string) {
-  if (hasPassed(startsAt)) return m.my_tickets_now()
-  const text = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' }).format(
-    daysUntil(startsAt, timeZone),
-    'day',
-  )
-  return text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1)
-}
-
 /** The date `date` (`YYYY-MM-DD`) as "Friday 7 May", or "Fri 7 May" when `short`, in the page's locale. */
 export function formatDay(date: string, width: 'long' | 'short') {
   const parts = new Intl.DateTimeFormat(getLocale(), {

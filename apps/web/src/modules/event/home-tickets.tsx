@@ -4,11 +4,17 @@ import { Card, CardAction, CardHeader, CardRow, CardRows } from '#/components/ui
 import { Headline } from '#/components/ui/headline'
 import { StatusText } from '#/components/ui/status-text'
 import { m } from '#/paraglide/messages'
-import { badge, type PersonalEvent, PersonalTicket, ticketLabel } from './personal-events'
+import {
+  badge,
+  type PersonalEvent,
+  PersonalTicket,
+  ticketLabel,
+  ticketWhen,
+} from './personal-events'
 import { TicketSwatch } from './ticket'
-import { ownDates } from './ticket-date'
+import { countdown, ownDatesText } from './ticket-date'
 import { type Stack, StackDots, TicketStack } from './ticket-stack'
-import { countdown, formatInZone, formatLongDate } from './wall-clock'
+import { formatLongDate } from './wall-clock'
 
 export type HomeStack = Stack<PersonalEvent & { id: string }>
 
@@ -16,7 +22,8 @@ export type HomeStack = Stack<PersonalEvent & { id: string }>
 export function FrontTicket({ stack }: { stack: HomeStack }) {
   const { chosen: front } = stack
   if (!front) return null
-  const { status, slug, startsAt, timeZone, venueName, venueAddress } = front
+  const { status, slug, venueName, venueAddress } = front
+  const until = countdown(front, front)
   return (
     <section
       aria-labelledby="front-ticket"
@@ -32,10 +39,10 @@ export function FrontTicket({ stack }: { stack: HomeStack }) {
         <StackDots stack={stack} />
       </div>
       <div className="grid justify-items-start gap-4">
-        <div className="flex flex-wrap gap-2">
-          <span className={`${badge} bg-accent text-accent-foreground`}>
-            {countdown(startsAt, timeZone)}
-          </span>
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {until ? (
+            <span className={`${badge} bg-accent text-accent-foreground`}>{until}</span>
+          ) : null}
           {status === 'pending' ? <StatusText variant="paymentPending" /> : null}
           {status === 'others' ? (
             <span className={`${badge} bg-secondary text-secondary-foreground`}>
@@ -45,7 +52,7 @@ export function FrontTicket({ stack }: { stack: HomeStack }) {
         </div>
         <Headline id="front-ticket">{front.title}</Headline>
         <div className="text-lg text-muted-foreground">
-          <p>{formatInZone(startsAt, timeZone)}</p>
+          <p>{ticketWhen(front)}</p>
           <p className="whitespace-pre-line">
             {venueName === null ? m.events_location_online() : [venueName, venueAddress].join(', ')}
           </p>
@@ -104,7 +111,7 @@ export function MoreTickets({
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{item.title}</p>
                     <p className="text-sm text-muted-foreground">
-                      {ownDates(item, item) ?? formatLongDate(item.startsAt, item.timeZone)}
+                      {ownDatesText(item, item) ?? formatLongDate(item.startsAt, item.timeZone)}
                     </p>
                   </div>
                   {item.status === 'pending' ? <StatusText variant="paymentPending" /> : null}

@@ -35,7 +35,7 @@ export function eventPicture(context: { imageUrl: ImageUrl }, event: SharedEvent
     when: rangeInZone(event),
     place: location.kind === 'online' ? m.events_location_online() : location.venueName,
     ticket: {
-      ...ticketDay(ticketType?.admits ?? { kind: 'event' }, event),
+      ...ticketDay({ admits: ticketType?.admits ?? { kind: 'event' }, sessions: [] }, event),
       orgName: org.name,
       ticketType: ticketType?.name ?? '',
       look: ticketType?.look ?? 'aurora',

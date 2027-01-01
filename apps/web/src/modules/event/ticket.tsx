@@ -114,8 +114,8 @@ function SessionSlots({
 /**
  * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
  * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date, and
- * on a ticket for a number of Sessions their slots do, unless `sessions` is null. A start that isn't
- * known yet leaves its places marked. The date is its own: that of its days, or of the whole Event.
+ * on a ticket for a number of Sessions their slots do, when `slotsShown`. A start that isn't
+ * known yet leaves its places marked. The date is its own: that of its days or Sessions, or the Event's.
  * It fills its container's width and scales with it.
  */
 export function Ticket({
@@ -124,6 +124,7 @@ export function Ticket({
   ticketType,
   admits = { kind: 'event' },
   sessions = [],
+  slotsShown = true,
   startsAt,
   endsAt,
   timeKnown = true,
@@ -137,8 +138,9 @@ export function Ticket({
   orgName: string
   ticketType: string
   admits?: Admission | undefined
-  /** Those picked, in agenda order. Null when they can't be shown. */
-  sessions?: TicketSession[] | null
+  /** Those picked, in agenda order. */
+  sessions?: TicketSession[]
+  slotsShown?: boolean
   /** Null while an Event's form holds no date. */
   startsAt: Date | null
   endsAt: Date | null
@@ -152,8 +154,8 @@ export function Ticket({
   quantity?: number
 }) {
   const event = startsAt && { startsAt, endsAt: endsAt ?? startsAt, timeZone }
-  const date = event && ticketDate(admits, event)
-  const slots = admits.kind === 'sessions' && sessions ? { count: admits.count, sessions } : null
+  const date = event && ticketDate({ admits, sessions }, event)
+  const slots = admits.kind === 'sessions' && slotsShown ? { count: admits.count, sessions } : null
   const dateSize = dateSizes[date?.span ?? 'day']
   return (
     <div data-slot="ticket" data-look={look} className="@container relative">

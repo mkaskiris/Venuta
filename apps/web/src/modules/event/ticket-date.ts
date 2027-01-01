@@ -1,13 +1,21 @@
-import { type Admission, datedAdmission, sessionDate, ticketDates } from '@venuta/core/rules'
-import { formatDay } from '#/modules/event/wall-clock'
+import {
+  type Admission,
+  type DatedTicket,
+  datedAdmission,
+  nextDate,
+  ownDates,
+  sessionDate,
+  ticketDates,
+} from '@venuta/core/rules'
+import { daysUntil, formatDay, toInstant } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 import { getLocale } from '#/paraglide/runtime'
 
 type EventDates = Parameters<typeof ticketDates>[1]
 
 /** The date on a ticket. Its large text is two `lines`: "13" and "Mar", "12–14" and "Mar", or "30 Mar –" and "2 Apr". */
-export function ticketDate(admits: Admission, event: EventDates) {
-  const { first, last } = ticketDates(admits, event)
+export function ticketDate(ticket: DatedTicket, event: EventDates) {
+  const { first, last } = ticketDates(ticket, event)
   const part = (date: string, options: Intl.DateTimeFormatOptions) =>
     new Date(`${date}T00:00Z`).toLocaleString(getLocale(), { ...options, timeZone: 'UTC' })
   const between = (options: Intl.DateTimeFormatOptions) =>
@@ -23,7 +31,7 @@ export function ticketDate(admits: Admission, event: EventDates) {
     weekday: between({ weekday: 'short' }),
     year: part(first, { year: 'numeric' }),
     /** Only then is the Event's start time also this ticket's. */
-    fromStart: admits.kind !== 'sessions' && first === sessionDate(event, 1),
+    fromStart: ticket.admits.kind !== 'sessions' && first === sessionDate(event, 1),
   } as const
 }
 
@@ -45,12 +53,21 @@ export function admissionText(admits: Admission, event: EventDates) {
   }
 }
 
-/** The dates a Person's ticket is for: its days, or those of the Sessions on it. Null when it has none of its own. */
-export function ownDates(
-  { admits, sessions }: { admits: Admission; sessions: { day: number }[] },
-  event: EventDates,
-) {
-  if (admits.kind === 'days') return admissionText(admits, event)
-  if (admits.kind === 'event' || !sessions.length) return null
-  return dateList([...new Set(sessions.map(({ day }) => sessionDate(event, day)))])
+export function ownDatesText(ticket: DatedTicket, event: EventDates) {
+  const dates = ownDates(ticket, event)
+  return dates && dateList(dates)
+}
+
+/** How long until the next date `ticket` is for, such as "In 28 days". Null once its last one is over. */
+export function countdown(ticket: DatedTicket, event: EventDates, now = new Date()) {
+  const { startsAt, timeZone } = event
+  const first = sessionDate(event, 1)
+  const dates = ownDates(ticket, event)
+  const next = dates ? nextDate(dates, timeZone, now) : first
+  if (next === undefined) return null
+  if (next === first && startsAt <= now) return m.my_tickets_now()
+  // Past midnight, a day that isn't over began yesterday.
+  const days = Math.max(0, daysUntil(toInstant(`${next}T00:00`, timeZone), timeZone, now))
+  const text = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' }).format(days, 'day')
+  return text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1)
 }
