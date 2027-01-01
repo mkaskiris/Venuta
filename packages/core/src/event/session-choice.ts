@@ -63,6 +63,22 @@ export function coversFewer(
   )
 }
 
+/** Whether the ticket covers one of `sessions` with a limit that has not started, so its holder needs a place there. */
+export function coversLimited(
+  admits: Admission,
+  sessions: SessionToChoose[],
+  event: EventDates,
+  now: Date,
+) {
+  return sessions.some(
+    (session) =>
+      session.places !== null &&
+      canList(admits, session, event) &&
+      isListed(admits, session) &&
+      !hasStarted(session, event, now),
+  )
+}
+
 export function hasStarted(session: SessionTimes, event: EventDates, now: Date) {
   return instantOn(event, session.day, session.startsAt) <= now
 }

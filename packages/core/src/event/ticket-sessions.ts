@@ -2,10 +2,12 @@ import { type Db, fail, ok, type Result } from '@venuta/db'
 import * as events from '@venuta/db/event/event.repository'
 import * as registrations from '@venuta/db/event/registration.repository'
 import * as sessionPlaces from '@venuta/db/event/session-place.repository'
+import { byAgendaOrder } from './agenda-order.ts'
 import { closedToEdits, type EventClosed } from './event.ts'
 import {
   changesTo,
   choicesFor,
+  coversLimited,
   hasChange,
   type RefusedSessions,
   type SessionChoice,
@@ -92,6 +94,43 @@ export async function findAttendeeSessions(
   const ticket = await sessionPlaces.findChoosingOfOrg(db, orgId, shortCode, registrationId)
   if (!ticket) return undefined
   return (await readChoices(db, [ticket])).get(registrationId)
+}
+
+/**
+ * The Sessions each of the tickets `ids` has a place in, in agenda order, of those `personId` bought
+ * or claimed. None while the agenda is hidden.
+ */
+export async function sessionsOfTickets(db: Db, ids: string[], personId: string) {
+  const byTicket = await sessionPlaces.listOfPerson(db, { registrationIds: ids }, personId)
+  for (const sessions of byTicket.values()) sessions.sort(byAgendaOrder)
+  return byTicket
+}
+
+/** What the email of the active ticket `id`, which `personId` bought or claimed, says about its Sessions. */
+export async function sessionsForHolder(
+  db: Db,
+  event: { organizationId: string; shortCode: string },
+  id: string,
+  personId: string,
+) {
+  const [byTicket, needsPlaces] = await Promise.all([
+    sessionsOfTickets(db, [id], personId),
+    coversLimitedNow(db, event, id),
+  ])
+  return { sessions: byTicket.get(id) ?? [], needsPlaces }
+}
+
+/** Whether the active ticket `id` covers a Session with a limit, while its places can change. */
+async function coversLimitedNow(
+  db: Db,
+  { organizationId, shortCode }: { organizationId: string; shortCode: string },
+  id: string,
+) {
+  const now = new Date()
+  const ticket = await sessionPlaces.findChoosingOfOrg(db, organizationId, shortCode, id)
+  if (!ticket || !takesChoices(ticket, now)) return false
+  const sessions = await sessionPlaces.listSessions(db, { organizationId, id: ticket.eventId })
+  return coversLimited(ticket.admits, sessions, ticket, now)
 }
 
 type Changed =

@@ -98,6 +98,8 @@ export {
   changeSessions,
   findAttendeeSessions,
   findSessionChoices,
+  sessionsForHolder,
+  sessionsOfTickets,
 } from './ticket-sessions.ts'
 export {
   addTicketType,

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { Admission } from './admission.ts'
 import {
   changesTo,
   choicesFor,
+  coversLimited,
   doorOrder,
   hasChange,
   type SessionChoice,
@@ -63,6 +65,31 @@ it('the door lists the Session on now or next first, one past midnight too, and 
     'ended',
     'ends as it is',
   ])
+})
+
+it.each([
+  ['a day it is for', { kind: 'days', days: [2] }, '2027-03-01', true],
+  ['a day it is not for', { kind: 'days', days: [1] }, '2027-03-01', false],
+  ['any day, for a number of them', { kind: 'sessions', count: 1 }, '2027-03-01', true],
+  ['any day, left off its list', { kind: 'event', listed: ['open'] }, '2027-03-01', false],
+  ['any day, once it started', { kind: 'event' }, '2027-03-13T10:00Z', false],
+] satisfies [
+  string,
+  Admission,
+  string,
+  boolean,
+][])('a ticket covers a limited Session on %s, or not', (_, admits, now, needed) => {
+  const event = {
+    startsAt: new Date('2027-03-12T07:00:00Z'),
+    endsAt: new Date('2027-03-13T16:00:00Z'),
+    timeZone: 'Europe/Athens',
+  }
+  const times = { day: 2, startsAt: '09:00', endsAt: '10:00', chosenCount: 0 }
+  const open = { ...times, id: 'open', entry: 'chosen' as const, places: null }
+  const limited = { ...open, id: 'limited', places: 5 }
+
+  expect(coversLimited(admits, [open, limited], event, new Date(now))).toBe(needed)
+  expect(coversLimited(admits, [open], event, new Date(now))).toBe(false)
 })
 
 describe('a ticket for 2 Sessions', () => {

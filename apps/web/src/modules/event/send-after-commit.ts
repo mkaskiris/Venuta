@@ -11,6 +11,8 @@ import {
   openQuestionsOf,
   orderEmailCodes,
   type RegisteredEvent,
+  sessionsForHolder,
+  sessionsOfTickets,
   type TicketChange,
   uncountGuestEmail,
 } from '@venuta/core'
@@ -105,6 +107,11 @@ export async function sendOrderEmails(
         tickets,
         emailed: new Set(guests.map(({ ticket }) => ticket.id)),
         codes,
+        sessions: await sessionsOfTickets(
+          db,
+          tickets.map(({ id }) => id),
+          buyer.id,
+        ),
         paid: !!payment,
         invoicedRegistrationId: payment?.invoicedRegistrationId ?? null,
         baseUrl,
@@ -128,7 +135,11 @@ export async function sendOrderEmails(
             id: ticket.id,
           }),
           baseUrl,
-          ticket: { ...ticket, ...seat },
+          ticket: {
+            ...ticket,
+            ...seat,
+            ...(await sessionsForHolder(db, event, ticket.id, buyer.id)),
+          },
         }),
       )
       return true
