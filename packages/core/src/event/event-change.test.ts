@@ -50,14 +50,17 @@ describe('changeOf', () => {
     expect(changeOf(summit, { ...summit, ...change })).toEqual(expected)
   })
 
-  it('tells a changed join link apart', () => {
-    const online = { kind: 'online', url: 'https://meet.example.com/a' } as const
+  const online = { kind: 'online', url: 'https://meet.example.com/a' } as const
 
+  it.each([
+    ['unchanged', online.url, null],
+    ['changed', 'https://meet.example.com/b', online],
+  ])('detects whether the join link is %s', (_, url, expected) => {
     const change = changeOf(
       { ...summit, location: online },
-      { ...summit, location: { kind: 'online', url: 'https://meet.example.com/b' } },
+      { ...summit, location: { kind: 'online', url } },
     )
 
-    expect(change.locationBefore).toEqual(online)
+    expect(change.locationBefore).toEqual(expected)
   })
 })

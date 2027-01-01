@@ -55,6 +55,7 @@ describe('automaticPlaces', () => {
   it.each([
     ['at the same time', ['10:00', '11:00'], ['10:00', '11:00'], false],
     ['partly', ['10:00', '11:00'], ['10:59', '12:00'], false],
+    ['overlapping by half an hour', ['10:00', '11:30'], ['11:00', '12:00'], false],
     ['one inside the other', ['10:00', '13:00'], ['11:00', '12:00'], false],
     ['one starting as the other ends', ['10:00', '11:00'], ['11:00', '12:00'], true],
     ['past midnight', ['22:00', '01:00'], ['23:30', '02:00'], false],

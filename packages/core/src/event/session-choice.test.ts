@@ -10,6 +10,45 @@ import {
   sessionNumber,
 } from './session-choice.ts'
 
+describe('Session choices before the Event', () => {
+  const event = {
+    startsAt: new Date('2027-03-12T07:00:00Z'),
+    endsAt: new Date('2027-03-12T16:00:00Z'),
+    timeZone: 'Europe/Athens',
+  }
+  const now = new Date('2027-03-01T00:00:00Z')
+  const talk = {
+    id: 'talk',
+    title: 'Talk',
+    room: null,
+    day: 1,
+    startsAt: '10:00',
+    endsAt: '11:00',
+    entry: 'chosen' as const,
+    places: 7,
+    chosenCount: 2,
+  }
+  const ticket = { admits: { kind: 'event' } as const, places: [] }
+
+  it('shows the five places left once two of seven are taken', () => {
+    expect(choicesFor(ticket, [talk], event, now)).toMatchObject([{ placesLeft: 5 }])
+  })
+
+  it('keeps changes available when the only Session is full', () => {
+    const choices = choicesFor(ticket, [{ ...talk, chosenCount: 7 }], event, now)
+
+    expect(choices).toMatchObject([{ refusal: 'full' }])
+    expect(hasChange(ticket.admits, choices)).toBe(true)
+  })
+
+  it('leaves open Sessions off a ticket for a set number of Sessions', () => {
+    const lunch = { ...talk, id: 'lunch', entry: 'open' as const, places: null, chosenCount: 0 }
+    const one = { admits: { kind: 'sessions' as const, count: 1 }, places: [] }
+
+    expect(choicesFor(one, [talk, lunch], event, now)).toMatchObject([{ id: 'talk' }])
+  })
+})
+
 it('a place on a day the Event lost stays listed, and can still be given up', () => {
   const oneDay = {
     startsAt: new Date('2027-03-12T07:00:00Z'),
