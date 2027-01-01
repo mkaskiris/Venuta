@@ -7,11 +7,11 @@ import {
   type ImageUrl,
   loggableFailure,
   type Mailer,
-  needsPlaces,
   type OrderTicket,
   openQuestionsOf,
   orderEmailCodes,
   type RegisteredEvent,
+  sessionsForHolder,
   sessionsOfTickets,
   type TicketChange,
   uncountGuestEmail,
@@ -124,7 +124,6 @@ export async function sendOrderEmails(
       const codes = await orderEmailCodes(db, event, buyer, [ticket], email)
       const seat = codes?.get(ticket.id)
       if (!seat) return false
-      const sessions = await sessionsOfTickets(db, [ticket.id], buyer.id)
       await mailer.send(
         await emails.namedTicketEmail({
           to: email,
@@ -139,8 +138,7 @@ export async function sendOrderEmails(
           ticket: {
             ...ticket,
             ...seat,
-            sessions: sessions.get(ticket.id) ?? [],
-            needsPlaces: await needsPlaces(db, event, ticket.id),
+            ...(await sessionsForHolder(db, event, ticket.id, buyer.id)),
           },
         }),
       )

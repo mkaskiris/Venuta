@@ -64,7 +64,7 @@ import { eventSlug } from './short-code.ts'
 import { admittedDates, coversNow, datedAdmission, keepsAdmission } from './ticket-days.ts'
 import type { TicketLook } from './ticket-look.ts'
 import { type SalesIssue, salesIssue } from './ticket-sales.ts'
-import { listTicketsWithChoices, needsPlaces, sessionsOfTickets } from './ticket-sessions.ts'
+import { listTicketsWithChoices, sessionsForHolder } from './ticket-sessions.ts'
 import { vatAmountCents } from './vat.ts'
 
 /** Claims every ticket naming the Person's email. A checked-in one keeps the holder it was admitted as. */
@@ -642,7 +642,6 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
   const admits = admitsCheckIns({ ...event, inPerson }, now)
   const onlineInvite = inviting && !inPerson && event.status === 'published' && now < event.endsAt
   if (!admits && !onlineInvite) return
-  const sessions = await sessionsOfTickets(db, [change.id], personId)
   return {
     to: change.email,
     buyer: inviting ? person.name : null,
@@ -658,9 +657,12 @@ export async function changedTicketEmail(db: Db, change: TicketChange) {
       own: !inviting,
       token: admits ? change.checkInToken : null,
       claimed: !inviting,
-      sessions: sessions.get(change.id) ?? [],
-      needsPlaces:
-        inviting && (await needsPlaces(db, { ...change, shortCode: event.shortCode }, change.id)),
+      ...(await sessionsForHolder(
+        db,
+        { ...change, shortCode: event.shortCode },
+        change.id,
+        personId,
+      )),
     },
   }
 }

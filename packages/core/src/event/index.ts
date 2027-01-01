@@ -98,7 +98,7 @@ export {
   changeSessions,
   findAttendeeSessions,
   findSessionChoices,
-  needsPlaces,
+  sessionsForHolder,
   sessionsOfTickets,
 } from './ticket-sessions.ts'
 export {

@@ -106,8 +106,22 @@ export async function sessionsOfTickets(db: Db, ids: string[], personId: string)
   return byTicket
 }
 
+/** What the email of the active ticket `id`, which `personId` bought or claimed, says about its Sessions. */
+export async function sessionsForHolder(
+  db: Db,
+  event: { organizationId: string; shortCode: string },
+  id: string,
+  personId: string,
+) {
+  const [byTicket, needsPlaces] = await Promise.all([
+    sessionsOfTickets(db, [id], personId),
+    coversLimitedNow(db, event, id),
+  ])
+  return { sessions: byTicket.get(id) ?? [], needsPlaces }
+}
+
 /** Whether the active ticket `id` covers a Session with a limit, while its places can change. */
-export async function needsPlaces(
+async function coversLimitedNow(
   db: Db,
   { organizationId, shortCode }: { organizationId: string; shortCode: string },
   id: string,
