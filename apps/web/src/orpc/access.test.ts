@@ -41,6 +41,7 @@ type Audience =
   | 'Member'
   | 'owner or admin'
   | 'owner'
+  | 'own invitations'
   | 'own tickets'
   | 'Buyer or holder'
   | 'holder'
@@ -50,7 +51,8 @@ type Audience =
 function refusal(audience: Audience, caller: Caller) {
   if (audience === 'public' || audience === 'recipient') return null
   if (caller === 'signed out') return 'UNAUTHORIZED'
-  if (audience === 'signed in' || audience === 'own tickets') return null
+  if (audience === 'signed in' || audience === 'own tickets' || audience === 'own invitations')
+    return null
   if (audience === 'holder' || audience === 'Buyer' || audience === 'Buyer or holder')
     return 'NOT_FOUND'
   if (caller === 'other Org' || caller === 'non-Member') return 'NOT_FOUND'
@@ -87,9 +89,7 @@ allow(
   profile.setPhoto,
   password.set,
   org.list,
-  invitation.listMine,
   event.upcomingOfOrgs,
-  event.listPersonal,
   event.register,
 )
 allow(
@@ -153,7 +153,8 @@ allow(
 )
 allow('recipient', invitation.get)
 allow('owner', paymentAccount.connect, paymentAccount.connectNew, paymentAccount.disconnect)
-allow('own tickets', event.getTickets, event.ticketCodes)
+allow('own tickets', event.listPersonal, event.getTickets, event.ticketCodes)
+allow('own invitations', invitation.listMine)
 allow('holder', event.ticketCalendar, event.editTicket, event.sessionChoices, event.changeSessions)
 allow('Buyer or holder', event.cancelRegistration)
 allow('Buyer', event.invoiceUrl, event.startCheckoutAgain)
@@ -185,6 +186,7 @@ function checkAccess<P extends AnyProcedure, O extends PublishedOrg = PublishedO
   if (!audience) throw new Error(`Missing rule for ${names.get(proc)}`)
   covered.add(proc)
   const personal =
+    audience === 'own invitations' ||
     audience === 'own tickets' ||
     audience === 'Buyer or holder' ||
     audience === 'holder' ||
@@ -207,6 +209,24 @@ function checkAccess<P extends AnyProcedure, O extends PublishedOrg = PublishedO
       return
     }
     const value = await result
+    if (proc === router.me) expect(value).toMatchObject({ email: await emailOf(context) })
+    if (proc === profile.get || proc === profile.update) {
+      const session = await context.getAuth().api.getSession({ headers: context.headers })
+      expect(value).toMatchObject({ personId: session?.user.id })
+    }
+    if (proc === invitation.listMine)
+      expect(value).toMatchObject({
+        items: caller === 'matching person' ? [{ orgSlug: target.slug }] : [],
+      })
+    if (proc === event.listPersonal) {
+      const entry = expect.objectContaining({ shortCode: target.code })
+      if (caller === 'matching person') expect(value).toMatchObject({ items: [entry] })
+      else expect(value).toMatchObject({ items: expect.not.arrayContaining([entry]) })
+    }
+    if (proc === event.upcomingOfOrgs) {
+      const belongs = caller === 'owner' || caller === 'admin' || caller === 'staff'
+      expect(value).toMatchObject(belongs ? [{ slug: target.eventSlug, status: 'draft' }] : [])
+    }
     if (proc === org.list) {
       const belongs = caller === 'owner' || caller === 'admin' || caller === 'staff'
       const includesOrg = expect.arrayContaining([expect.objectContaining({ slug: target.slug })])
@@ -232,7 +252,10 @@ function checkAccess<P extends AnyProcedure, O extends PublishedOrg = PublishedO
 
 function access<P extends AnyProcedure>(proc: P, prepare: Parameters<typeof checkAccess<P>>[1]) {
   checkAccess(proc, prepare, () =>
-    orgWithPublishedEvent({}, { draft: Object.is(proc, event.preview) }),
+    orgWithPublishedEvent(
+      {},
+      { draft: Object.is(proc, event.preview) || Object.is(proc, event.upcomingOfOrgs) },
+    ),
   )
 }
 const scope = ({ slug }: Org) => ({ orgSlug: slug })
@@ -253,7 +276,10 @@ access(org.list, none)
 access(org.setLogo, (o) => ({ ...scope(o), file: null }))
 access(member.listOfOrg, scope)
 access(invitation.listOfOrg, scope)
-access(invitation.listMine, () => ({}))
+access(invitation.listMine, async (o, person) => {
+  await invite(o.owner, o.orgId, await emailOf(person))
+  return {}
+})
 access(invitation.get, async (o, person) => invite(o.owner, o.orgId, await emailOf(person)))
 access(paymentAccount.status, scope)
 access(paymentAccount.connect, country)
@@ -265,7 +291,10 @@ access(paymentAccount.disconnect, async (o) => {
 
 access(event.listOfOrg, scope)
 access(event.upcomingOfOrgs, none)
-access(event.listPersonal, () => ({ section: 'upcoming' as const }))
+access(event.listPersonal, async (o, person) => {
+  await register(person, o.code)
+  return { section: 'upcoming' as const }
+})
 access(event.get, target)
 access(event.preview, target)
 access(event.getPublished, byCode)
