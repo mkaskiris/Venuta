@@ -2,6 +2,7 @@ import { shortCodeOf } from '@venuta/core'
 import {
   type ApiPerson,
   addSession,
+  cancelEvent,
   createEvent,
   createOrg,
   newEmail,
@@ -269,4 +270,46 @@ test('ticket emails say which days and Sessions each ticket is for', async ({ pa
     invited.myTickets,
   )
   await shot('guest')
+})
+
+test('a ticket for two Sessions has their dates in its email, its PDF and My tickets, also once cancelled', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Events' })
+  const slug = await createEvent(owner, org, {
+    title: 'Athens Founders Summit',
+    startsAt: '2099-05-08T18:00',
+    endsAt: '2099-05-11T19:00',
+    admits: { kind: 'sessions', count: 2 },
+  })
+  const morning = { startsAt: '10:00', endsAt: '11:30' }
+  await addSession(owner, org, slug, { ...morning, day: 2, title: 'Pricing workshop' })
+  await addSession(owner, org, slug, { ...morning, day: 3, title: 'Hiring your first ten people' })
+  await showAgenda(owner, org, slug)
+  await publishEvent(owner, org, slug)
+  const buyer = await signInPage(page, 'Eleni Markou')
+  await register(buyer, slug, 2)
+  const shot = screenshots(page)
+
+  await openEmailTo(page, buyer.email)
+  await expect(page.getByText('9–10 May', { exact: true })).toBeVisible()
+  await shot('email')
+  const email = await emailTo(buyer.email)
+  const [file] = email.Attachments.filter((part) => part.ContentType === 'application/pdf')
+  if (!file) throw new Error('No PDF')
+  await showPdf(page, await partOf(email, file))
+  await shot('pdf')
+
+  await gotoHydrated(page, '/my-tickets')
+  const main = page.getByRole('main')
+  await expect(main.locator('[data-slot=ticket]')).toContainText('9–10 May · 2099')
+  await expect(main.getByText('Sat 9 May and Sun 10 May', { exact: true })).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Show QR codes' })).toBeEnabled()
+  await shot('my-tickets')
+  await cancelEvent(owner, org, slug)
+  await gotoHydrated(page, `/my-tickets?event=${slug}`)
+  await expect(main.locator('[data-slot=ticket]')).toContainText('9–10May')
+  await shot('cancelled')
 })

@@ -6,7 +6,7 @@ import { cityOf } from '#/lib/time-zones'
 import type { TicketSession } from '#/modules/event/email-sessions.server'
 import { capitals, drawable, extraBold, medium } from '#/modules/event/inter.server'
 import { ticketCode } from '#/modules/event/ticket-code'
-import { ownDates } from '#/modules/event/ticket-date'
+import { ownDatesText } from '#/modules/event/ticket-date'
 import { ticketLookColors } from '#/modules/event/ticket-look-colors'
 import { formatDay } from '#/modules/event/wall-clock'
 import { placeOf, rangeOf, ticketDay } from '#/modules/event/when-and-where.server'
@@ -76,12 +76,12 @@ export async function ticketPdf({
   drawPerforation(doc)
   drawQrCode(doc, ticket.token)
   drawHeader(doc, capitals(event.org.name), capitals(ticket.ticketType))
-  const { day, start } = ticketDay(ticket.admits, event)
+  const { day, start } = ticketDay(ticket, event)
   doc.font(extraBold).fontSize(17).text(capitals(day), left, 252, { lineBreak: false })
   drawRight(doc.fontSize(9), capitals(start), 258.5)
   const number = m.ticket_pdf_number({ order, ticket: ticket.number, total })
   const name = drawable(buyer)
-  const times = ownDates(ticket, event) ?? rangeOf(event)
+  const times = ownDatesText(ticket, event) ?? rangeOf(event)
   const count = ticket.sessions.length
   drawDetails(doc, {
     title: drawable(event.title),

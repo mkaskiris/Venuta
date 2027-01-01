@@ -3,7 +3,7 @@ import type { client } from '#/orpc/client'
 import { m } from '#/paraglide/messages'
 import { CoverImage } from './cover-image'
 import { Ticket } from './ticket'
-import { ownDates } from './ticket-date'
+import { ownDatesText } from './ticket-date'
 import { formatInZone, hasPassed } from './wall-clock'
 
 type Items = PersonalEvent[]
@@ -31,7 +31,7 @@ function stampOf({ status }: PersonalEvent) {
 
 /** When the ticket is for, in words: its own dates, or the start of the Event. */
 export const ticketWhen = (item: PersonalEvent) =>
-  ownDates(item, item) ?? formatInZone(item.startsAt, item.timeZone)
+  ownDatesText(item, item) ?? formatInZone(item.startsAt, item.timeZone)
 
 export const ticketLabel = (item: PersonalEvent) => `${item.title}, ${ticketWhen(item)}`
 
@@ -45,7 +45,8 @@ export function PersonalTicket({ item }: { item: PersonalEvent }) {
       orgName={item.orgName}
       ticketType={item.ticketType}
       admits={item.admits}
-      sessions={item.agendaShown && !lost ? item.sessions : null}
+      sessions={item.sessions}
+      slotsShown={item.agendaShown && !lost}
       startsAt={item.startsAt}
       endsAt={item.endsAt}
       timeZone={item.timeZone}

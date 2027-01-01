@@ -291,6 +291,42 @@ test('a person buys a Saturday ticket and sees its date in My tickets', async ({
   await shot('my-tickets-on-a-phone')
 })
 
+test('a Saturday ticket counts down to Saturday in My tickets and on home, also once the Event is on', async ({
+  page,
+  request,
+}) => {
+  const slug = await publishedEvent(request, {
+    ...weekend,
+    admits: { kind: 'days', days: [saturday] },
+  })
+  await register(await signInPage(page, 'Ada'), slug)
+  const shot = screenshots(page)
+  const main = page.getByRole('main')
+
+  for (const [day, now, countdown] of [
+    ['thursday', '2100-03-11T12:00Z', 'In 2 days'],
+    ['friday', '2100-03-12T12:00Z', 'Tomorrow'],
+    ['saturday', '2100-03-13T12:00Z', 'Today'],
+    ['sunday', '2100-03-14T12:00Z', null],
+  ] as const) {
+    await page.clock.setFixedTime(new Date(now))
+    const showsSaturday = async (name: string) => {
+      await expect(main.getByRole('heading', { name: 'Product Weekend' })).toBeVisible()
+      await expect(main.locator('dd, p').getByText('Sat 13 Mar', { exact: true })).toBeVisible()
+      if (countdown) await expect(main.getByText(countdown, { exact: true })).toBeVisible()
+      else await expect(main.getByText(/^(In \d|Tomorrow|Today|Happening now)/)).toHaveCount(0)
+      await shot(`${name}-${day}`)
+    }
+    await gotoHydrated(page, '/my-tickets')
+    await expect(main.getByRole('button', { name: 'Show QR code', exact: true })).toBeEnabled()
+    await showsSaturday('my-tickets')
+    // Within the app, as the server renders home by its own clock.
+    await page.getByRole('link', { name: 'Venuta' }).click()
+    await expect(main.getByRole('link', { name: 'Event page' })).toBeVisible()
+    await showsSaturday('home')
+  }
+})
+
 test('a ticket whose day is over is no longer sold, while the others are', async ({
   page,
   request,

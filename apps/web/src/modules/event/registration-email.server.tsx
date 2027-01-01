@@ -155,7 +155,9 @@ export async function registrationEmail({
     >
       <EmailHeading>{heading}</EmailHeading>
       {intro.length ? <EmailText>{intro.join(' ')}</EmailText> : null}
-      {shown ? <EmailTicket ticket={shown} event={event} code={code} /> : null}
+      {shown ? (
+        <EmailTicket ticket={{ ...shown, sessions: shownSessions }} event={event} code={code} />
+      ) : null}
       {group ? (
         <>
           {shown ? (

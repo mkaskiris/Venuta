@@ -8,7 +8,8 @@ import { directionsUrl } from '#/modules/event/directions'
 import type { TicketsPage } from '#/modules/event/event-tickets'
 import { badge, isLive, type PersonalEvent } from '#/modules/event/personal-events'
 import { priceLabel } from '#/modules/event/price'
-import { countdown, formatInZone, hasPassed } from '#/modules/event/wall-clock'
+import { countdown, ownDatesText } from '#/modules/event/ticket-date'
+import { formatInZone, hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 /**
@@ -35,6 +36,10 @@ export function MyTicketDetails({
 }) {
   const { startsAt, endsAt, timeZone } = front
   const ended = hasPassed(endsAt)
+  const until = ended ? null : countdown(front, front)
+  const own = ownDatesText(front, front)
+  const starts = formatInZone(startsAt, timeZone)
+  const ends = formatInZone(endsAt, timeZone)
   const active = details?.tickets.filter((ticket) => !ticket.cancelled) ?? []
   const [only] = active
   const type = active.length === 1 && only ? only.ticketType : front.ticketType
@@ -46,11 +51,9 @@ export function MyTicketDetails({
         <div className="flex flex-wrap gap-2">
           {front.status === 'cancelled' ? (
             <StatusText variant="cancelled" />
-          ) : ended ? null : (
-            <span className={`${badge} bg-accent text-accent-foreground`}>
-              {countdown(startsAt, timeZone)}
-            </span>
-          )}
+          ) : until ? (
+            <span className={`${badge} bg-accent text-accent-foreground`}>{until}</span>
+          ) : null}
           {front.status === 'pending' ? <StatusText variant="paymentPending" /> : null}
           <span className={`${badge} bg-secondary text-secondary-foreground`}>
             {active.length > 1 ? m.registration_count({ count: active.length }) : type}
@@ -101,9 +104,11 @@ export function MyTicketDetails({
       </div>
       <dl className={facts}>
         <Fact label={m.events_public_when()}>
-          <span className="block font-semibold">{formatInZone(startsAt, timeZone)}</span>
+          <span className="block font-semibold">{own ?? starts}</span>
           <span className="block">
-            {m.events_public_until({ time: formatInZone(endsAt, timeZone) })}
+            {own
+              ? m.order_email_event_times({ times: m.event_email_time_range({ starts, ends }) })
+              : m.events_public_until({ time: ends })}
           </span>
         </Fact>
         <Fact label={m.events_public_where()}>

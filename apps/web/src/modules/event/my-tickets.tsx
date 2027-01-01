@@ -25,8 +25,9 @@ import {
   ticketWhen,
 } from '#/modules/event/personal-events'
 import { TicketBack, TicketSwatch } from '#/modules/event/ticket'
+import { countdown } from '#/modules/event/ticket-date'
 import { StackDots, TicketStack, useTicketStack } from '#/modules/event/ticket-stack'
-import { countdown, hasPassed } from '#/modules/event/wall-clock'
+import { hasPassed } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
 /** A signed-out visitor never gets here. */
@@ -350,7 +351,7 @@ function FrontEvent({
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-6">
         <MyTicketDetails
-          front={front}
+          front={inView(front)}
           heading={<Headline as="h2">{front.title}</Headline>}
           details={details}
           failed={failed}
@@ -420,7 +421,7 @@ function FrontEvent({
                     <span className="shrink-0 text-muted-foreground">
                       {item.status === 'pending'
                         ? m.registration_payment_pending()
-                        : countdown(item.startsAt, item.timeZone)}
+                        : countdown(item, item)}
                     </span>
                   </Link>
                 </li>

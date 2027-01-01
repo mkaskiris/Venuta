@@ -1,9 +1,9 @@
 import type { Event } from '@venuta/core'
-import type { Admission } from '@venuta/core/rules'
+import type { DatedTicket } from '@venuta/core/rules'
 import { EmailLink, EmailRow, EmailRowDetail } from '#/lib/email.server'
 import { cityOf, offsetAt } from '#/lib/time-zones'
 import { addressLine, directionsUrl } from '#/modules/event/directions'
-import { ownDates, ticketDate } from '#/modules/event/ticket-date'
+import { ownDatesText, ticketDate } from '#/modules/event/ticket-date'
 import { clockOf, formatFullDay, toWallClock } from '#/modules/event/wall-clock'
 import { m } from '#/paraglide/messages'
 
@@ -22,8 +22,8 @@ export function startOf({ startsAt, timeZone }: Times) {
 }
 
 /** The large "7 May" or "7–9 May" on a ticket, and the small "Fri · 19:00" or, for several days, "19:00". */
-export function ticketDay(admits: Admission, event: Times) {
-  const { span, lines, weekday, fromStart } = ticketDate(admits, event)
+export function ticketDay(ticket: DatedTicket, event: Times) {
+  const { span, lines, weekday, fromStart } = ticketDate(ticket, event)
   const time = fromStart ? clockOf(event.startsAt, event.timeZone) : null
   return {
     span,
@@ -75,14 +75,8 @@ export function WhenRow({ times, before }: { times: Times; before?: Times }) {
 }
 
 /** When a ticket is for: its own dates and then the Event's, or only the Event's when it has none. */
-export function TicketWhenRow({
-  ticket,
-  event,
-}: {
-  ticket: Parameters<typeof ownDates>[0]
-  event: Times
-}) {
-  const own = ownDates(ticket, event)
+export function TicketWhenRow({ ticket, event }: { ticket: DatedTicket; event: Times }) {
+  const own = ownDatesText(ticket, event)
   if (own === null) return <WhenRow times={event} />
   return (
     <EmailRow label={m.event_email_when()}>

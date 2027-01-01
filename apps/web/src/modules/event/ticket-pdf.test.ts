@@ -222,6 +222,7 @@ describe('ticketPdf', () => {
 
     const lines = await linesOf({ ...productNight, event: conference, ticket })
 
+    expect(lines.slice(2, 4)).toEqual(['8–9 MAY', 'SAT–SUN'])
     expect(lines).toContain('Sat 8 May and Sun 9 May, Athens time')
   })
 

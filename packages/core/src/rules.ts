@@ -90,7 +90,14 @@ export {
 } from './event/session-choice.ts'
 export { type SessionInput, sessionInput, sessionLimits } from './event/session-input.ts'
 export { eventSlug, shortCodeOf } from './event/short-code.ts'
-export { datedAdmission, daysOfEvent, ticketDates } from './event/ticket-days.ts'
+export {
+  type DatedTicket,
+  datedAdmission,
+  daysOfEvent,
+  nextDate,
+  ownDates,
+  ticketDates,
+} from './event/ticket-days.ts'
 export { nextTicketLook, type TicketLook, ticketLooks } from './event/ticket-look.ts'
 export type { TicketSales } from './event/ticket-sales.ts'
 export {

@@ -56,7 +56,7 @@ it.each([
   const shortened = { ...craftDays, endsAt: new Date('2027-03-13T16:00:00Z') }
 
   expect(admittedDates(days, shortened)).toEqual(dates)
-  expect(ticketDates({ kind: 'days', days }, shortened)).toEqual({
+  expect(ticketDates({ admits: { kind: 'days', days }, sessions: [] }, shortened)).toEqual({
     first: dates[0],
     last: dates.at(-1),
   })
@@ -66,7 +66,7 @@ describe('ticketDates', () => {
   const whole: Admission = { kind: 'event' }
   const night = inAthens('2027-03-12T20:00:00Z', '2027-03-13T02:00:00Z')
 
-  it.each<[string, Admission, typeof craftDays, string, string]>([
+  it.each<[string, Admission, typeof craftDays, string, string, number[]?]>([
     ['one day', { kind: 'days', days: [2] }, craftDays, '2027-03-13', '2027-03-13'],
     [
       'the first and last of several',
@@ -77,12 +77,21 @@ describe('ticketDates', () => {
     ],
     ['the whole Event', whole, craftDays, '2027-03-12', '2027-03-14'],
     [
-      'a number of its Sessions',
+      'a number of Sessions, with none on it',
       { kind: 'sessions', count: 2 },
       craftDays,
       '2027-03-12',
       '2027-03-14',
     ],
+    [
+      'the first and last of its Sessions',
+      { kind: 'sessions', count: 3 },
+      { ...craftDays, endsAt: new Date('2027-03-15T16:00:00Z') },
+      '2027-03-13',
+      '2027-03-14',
+      [2, 2, 3],
+    ],
+    ['the whole Event, whatever its Sessions', whole, craftDays, '2027-03-12', '2027-03-14', [2]],
     ['one night, not the morning it ends on', whole, night, '2027-03-12', '2027-03-12'],
     [
       'a night that starts after midnight',
@@ -91,7 +100,9 @@ describe('ticketDates', () => {
       '2027-03-13',
       '2027-03-13',
     ],
-  ])('%s', (_, admits, event, first, last) => {
-    expect(ticketDates(admits, event)).toEqual({ first, last })
+  ])('%s', (_, admits, event, first, last, days = []) => {
+    const sessions = days.map((day) => ({ day }))
+
+    expect(ticketDates({ admits, sessions }, event)).toEqual({ first, last })
   })
 })

@@ -56,12 +56,28 @@ export function datedAdmission(admits: Admission, event: EventDates): Admission<
   return admits.kind === 'days' ? { ...admits, days: admittedDates(admits.days, event) } : admits
 }
 
+/** What a ticket admits to, and the Sessions on it, in agenda order. */
+export type DatedTicket = { admits: Admission; sessions: { day: number }[] }
+
+/** The dates a ticket is for: its days, or those of the Sessions on it. Null when it has none of its own. */
+export function ownDates({ admits, sessions }: DatedTicket, event: EventDates) {
+  if (admits.kind === 'days') return admittedDates(admits.days, event)
+  if (admits.kind === 'event' || !sessions.length) return null
+  return [...new Set(sessions.map(({ day }) => sessionDate(event, day)))]
+}
+
+/** The first of `dates` whose day isn't over. */
+export function nextDate(dates: string[], timeZone: string, now: Date) {
+  const current = dateBegun(timeZone, now.getTime()).toString()
+  return dates.find((date) => date >= current)
+}
+
 /**
- * The first and last date a ticket is for: the Event's, unless it is for some days. A night that ends
+ * The first and last date a ticket is for: the Event's, unless it has its own. A night that ends
  * by 06:00 doesn't add one to the Event's.
  */
-export function ticketDates(admits: Admission, event: EventDates) {
-  const dates = admits.kind === 'days' ? admittedDates(admits.days, event) : null
+export function ticketDates(ticket: DatedTicket, event: EventDates) {
+  const dates = ownDates(ticket, event)
   const first = dates?.[0] ?? sessionDate(event, 1)
   const last = dates
     ? (dates.at(-1) ?? first)

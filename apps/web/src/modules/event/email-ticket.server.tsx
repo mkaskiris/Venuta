@@ -1,4 +1,5 @@
 import type { OrderTicket, RegisteredEvent } from '@venuta/core'
+import type { DatedTicket } from '@venuta/core/rules'
 import { Img } from 'react-email'
 import { EmailTable } from '#/lib/email.server'
 import { gradientOf, ticketLookColors } from '#/modules/event/ticket-look-colors'
@@ -33,12 +34,12 @@ export function EmailTicket({
   event,
   code,
 }: {
-  ticket: ShownTicket
+  ticket: ShownTicket & Pick<DatedTicket, 'sessions'>
   event: Pick<RegisteredEvent, 'startsAt' | 'endsAt' | 'timeZone' | 'org'>
   code: { src: string; label: string } | undefined
 }) {
   const { org } = event
-  const { day, start, span } = ticketDay(ticket.admits, event)
+  const { day, start, span } = ticketDay(ticket, event)
   const oneLine = org.name.length + ticket.ticketType.length <= maxOnOneLine
   return (
     <EmailTable
