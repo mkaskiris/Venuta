@@ -1232,6 +1232,18 @@
       }
     }
   ],
+  "ticket_pdf_sessions": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Session, listed on the next page",
+        "countPlural=other": "{count} Sessions, listed on the next page"
+      }
+    }
+  ],
+  "ticket_pdf_sessions_title": "Sessions",
+  "ticket_pdf_sessions_change": "Sessions can change after this was sent. Whoever bought the ticket sees the current ones in {#link}My tickets{/link}.",
   "ticket_pdf_bought": "{number} · Bought by {buyer}",
   "ticket_pdf_note": "One person per code. It stops working if the buyer puts a name on this ticket: that person gets a new one by email.",
   "event_email_when": "When",

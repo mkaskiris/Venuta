@@ -1,11 +1,13 @@
 import { shortCodeOf } from '@venuta/core'
 import {
   type ApiPerson,
+  addSession,
   createEvent,
   createOrg,
   newEmail,
   publishEvent,
   register,
+  showAgenda,
   signedInPerson,
   signInPage,
 } from './arrange'
@@ -187,4 +189,39 @@ test('the PDF of an unnamed ticket shows it in its look, with Greek in full', as
   const pdf = await showPdf(page, await partOf(email, fourth))
   expect(await scan(pdf)).toBe((await tokensOnMyTickets(buyer, slug))[3])
   await screenshots(page)('ticket-pdf')
+})
+
+test('the PDF of a day ticket shows its own day, and its Sessions on a second page', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const org = await createOrg(owner, { name: 'Northwind Events' })
+  const slug = await createEvent(owner, org, {
+    title: 'Athens Founders Summit',
+    startsAt: '2099-05-08T18:00',
+    endsAt: '2099-05-10T19:00',
+    admits: { kind: 'days', days: ['2099-05-09'] },
+  })
+  await publishEvent(owner, org, slug)
+  const talk = { day: 2, startsAt: '10:00', endsAt: '11:30', room: 'Room 2' }
+  await addSession(owner, org, slug, { ...talk, title: 'Pricing workshop', places: 20 })
+  await addSession(owner, org, slug, {
+    ...{ ...talk, startsAt: '12:00', endsAt: '13:00', room: 'Main hall' },
+    title: 'Hiring your first ten people',
+  })
+  await showAgenda(owner, org, slug)
+  const buyer = await signedInPerson(request, 'Eleni Markou')
+  await register(buyer, slug, 2)
+  const email = await emailTo(buyer.email)
+  const [file] = email.Attachments.filter((part) => part.ContentType === 'application/pdf')
+  if (!file) throw new Error('No PDF')
+  const bytes = await partOf(email, file)
+  const shot = screenshots(page)
+
+  const ticket = await showPdf(page, bytes)
+  expect(await scan(ticket)).toBe((await tokensOnMyTickets(buyer, slug))[1])
+  await shot('day-ticket-pdf')
+  await showPdf(page, bytes, 2)
+  await shot('day-ticket-pdf-sessions')
 })

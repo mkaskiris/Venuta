@@ -30,6 +30,7 @@ import { sender } from '#/lib/email-sender'
 import { calendarFile, ticketsUrl } from '#/modules/event/calendar-file'
 import { EmailTicket, type ShownTicket } from '#/modules/event/email-ticket.server'
 import { EmailTicketList } from '#/modules/event/email-ticket-list.server'
+import type { TicketSession } from '#/modules/event/ticket-pdf.server'
 import { formatDay, formatFullDay } from '#/modules/event/wall-clock'
 import { startOf, WhenRow, WhereRow } from '#/modules/event/when-and-where.server'
 import { m } from '#/paraglide/messages'
@@ -42,6 +43,9 @@ type EmailedEvent = Pick<
   RegisteredEvent,
   'slug' | 'title' | 'startsAt' | 'endsAt' | 'timeZone' | 'location' | 'org'
 > & { coverUrl: string | null }
+
+/** Of each ticket an email is about, by its id: its QR code's `token` and the Sessions it has a place in. */
+type TicketCodes = ReadonlyMap<string, { token: string | null; sessions: TicketSession[] }>
 
 /** A ticket's QR code as an image inside its email, or undefined without a `token`. */
 async function codeOf(ticket: ShownTicket & { number?: number }, token: string | null | undefined) {
@@ -86,7 +90,7 @@ export async function registrationEmail({
   event: Omit<RegisteredEvent, 'coverKey'> & { coverUrl: string | null }
   tickets: OrderTicket[]
   emailed: ReadonlySet<string>
-  codes: ReadonlyMap<string, { token: string | null }>
+  codes: TicketCodes
   paid: boolean
   invoicedRegistrationId: string | null
   baseUrl: string
@@ -101,7 +105,7 @@ export async function registrationEmail({
   const shown = group ? tickets.find((ticket) => ticket.own) : tickets[0]
   const code = shown && (await codeOf(shown, codes.get(shown.id)?.token))
   const others = tickets.filter((ticket) => ticket !== shown)
-  const pdfs = await unnamedTicketPdfs(event, buyer.name, tickets, codes)
+  const pdfs = await unnamedTicketPdfs({ event, buyer: buyer.name, tickets, codes, baseUrl })
   const canName =
     others.some((ticket) => ticket.attendeeName === null) && !detailsClosed(event, new Date())
   const intro = [
@@ -212,22 +216,32 @@ export async function registrationEmail({
 }
 
 /** A PDF for each ticket the Buyer can pass on: those with a code and no name, which aren't their own. */
-async function unnamedTicketPdfs(
-  event: EmailedEvent,
-  buyer: string,
-  tickets: OrderTicket[],
-  codes: ReadonlyMap<string, { token: string | null }>,
-) {
+async function unnamedTicketPdfs({
+  event,
+  buyer,
+  tickets,
+  codes,
+  baseUrl,
+}: {
+  event: EmailedEvent
+  buyer: string
+  tickets: OrderTicket[]
+  codes: TicketCodes
+  baseUrl: string
+}) {
   const unnamed = tickets.flatMap((ticket) => {
-    const token = codes.get(ticket.id)?.token
-    return token && !ticket.own && ticket.attendeeName === null ? [{ ...ticket, token }] : []
+    const { token, sessions = [] } = codes.get(ticket.id) ?? {}
+    return token && !ticket.own && ticket.attendeeName === null
+      ? [{ ...ticket, token, sessions }]
+      : []
   })
   if (!unnamed.length) return []
   // Loaded here because the PDF library and its fonts are about 1.9 MB.
   const { ticketPdf } = await import('#/modules/event/ticket-pdf.server')
+  const url = ticketsUrl(event.slug, baseUrl)
   const files = []
   for (const ticket of unnamed) {
-    files.push(await ticketPdf({ event, ticket, total: tickets.length, buyer }))
+    files.push(await ticketPdf({ event, ticket, total: tickets.length, buyer, url }))
   }
   return files
 }
