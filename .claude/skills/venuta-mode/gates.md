@@ -13,6 +13,8 @@ Size sets how much checking a change gets; risk adds the reviewer that finds bug
 
 **Risk**, at any size: a migration or table definition (`packages/db/drizzle/`, `tables.ts`), a repository (`packages/db/src/**/*.repository.ts`, where `org_id` scoping lives), `apps/web/src/auth/`, payments, `.github/`.
 
+**PR limit**: about 400 added production lines; tests, docs and translations don't count (`node .claude/skills/venuta-retro/scripts/pr-stats.mjs` counts them apart). Work expected to pass it is [split](tracker.md) before it is built.
+
 Plan with your judgement; before gating, measure with `node .claude/skills/venuta-mode/scripts/size.mjs [base]` and gate at the larger size and every risk either of you found.
 
 ## Checks
@@ -39,13 +41,13 @@ Before review, at any code size: `size.mjs` reports the comment share of added p
 Judges the final `HEAD`, once the review has accepted it. Paths under `venuta-factory` mean the checkout beside this repo's main one.
 
 1. Dispatch the `venuta-merge-gate` assignment, per the [dispatch rules](orchestrating.md#dispatch). Its only role brief is `venuta-factory/factory/agents/merge-gate.md`: it judges `git diff origin/main...HEAD` by `git show origin/main:.machinist/merge-policy.md`, so a branch can't loosen its own gate. Its control directory is `.claude/tmp/merge-gate/`, and `merge-gate.json` there is the one file it writes.
-2. Check the **tripwires** yourself. A workflow file, a migration or a newly skipped test always needs a human, whatever the subagent decided.
+2. Check the **tripwires** yourself. A workflow file, a migration or a newly skipped test always needs a human, whatever the subagent decided. Then hold the diff against each "Require human review" item of the policy: when you find one the gate missed, the outcome is `human-review`, and the PR names the item.
 3. The outcome sets the PR's label and what happens next:
 
 | Outcome | Label | Next |
 |---|---|---|
 | Approved, no tripwire | `merge-gate:auto-merge` | You squash-merge it when CI passes |
-| The gate asks for a human | `merge-gate:human-review` | The user [approves](playbooks/shipping.md) |
+| The gate, or your own check, asks for a human | `merge-gate:human-review` | The user [approves](playbooks/shipping.md) |
 | A tripwire | `merge-gate:tripwire` | The user [approves](playbooks/shipping.md) |
 | The review still wants changes | `merge-gate:revision-needed` | Stop and ask |
 
