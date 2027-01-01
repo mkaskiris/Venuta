@@ -59,12 +59,13 @@ export function SessionsRow({ sessions, event }: Listed) {
 
 /** The same in short, a line each, for a ticket in a list. */
 export function SessionLines({ sessions, event }: Listed) {
-  return sessions.map(({ id, day, startsAt, title }) => (
+  return sessions.map(({ id, day, startsAt, title, room }) => (
     <EmailRowDetail key={id}>
       {`${formatDay(sessionDate(event, day), 'short')}, ${startsAt} · `}
       <b className="fg" style={{ color: ink }}>
         {title}
       </b>
+      {room ? ` · ${room}` : null}
     </EmailRowDetail>
   ))
 }

@@ -415,7 +415,7 @@ describe('ticket codes in Order emails', () => {
     const [confirmation] = sentTo(mailer, await emailOf(buyer))
     expect(groupTextOf(confirmation)).toContain(
       [
-        "Grace Thursday · We're emailing them their ticket Thu 21 May Thu 21 May, 10:00 · Pricing",
+        "Grace Thursday · We're emailing them their ticket Thu 21 May Thu 21 May, 10:00 · Pricing · Room 2",
         "Lin Thursday · We're emailing them their ticket Thu 21 May Thu 21 May, 10:00 · Interviews",
         'Sessions can change. The current ones are in My tickets',
       ].join(' '),

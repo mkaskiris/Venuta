@@ -251,17 +251,22 @@ test('ticket emails say which days and Sessions each ticket is for', async ({ pa
       [pricing, hiring],
     ]
     await register(buyer, slug, attendees ?? 3, [], false, null, sessions)
-    return buyer
+    return { buyer, myTickets: new RegExp(`/my-tickets\\?event=${slug}$`) }
   }
   const shot = screenshots(page, { fullPage: true })
 
-  const buyer = await order(false)
+  const { buyer, myTickets } = await order(false)
   await openEmailTo(page, buyer.email)
+  await expect(page.getByRole('link', { name: 'My tickets' })).toHaveAttribute('href', myTickets)
   await expect(page.getByText('1 General admission ticket')).toHaveCount(2)
   await shot('confirmation')
   const guest = { name: 'Nikos Pappas', email: newEmail() }
-  await order(true, [guest])
+  const invited = await order(true, [guest])
   await openEmailTo(page, guest.email)
   await expect(page.getByText('Some Sessions need a place.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Sign in with this email address' })).toHaveAttribute(
+    'href',
+    invited.myTickets,
+  )
   await shot('guest')
 })
