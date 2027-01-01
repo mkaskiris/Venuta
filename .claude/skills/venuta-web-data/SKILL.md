@@ -27,6 +27,14 @@ A procedure has three callers: `/api/rpc` (the app's client), `/api` (REST) and,
 
 **Why:** code placed in the two HTTP handlers never runs for a server-rendered loader, so a bug logged there goes unlogged when the page renders on the server.
 
+## Submit what the person saw
+
+A query refetches under an open form, an Order step or a confirm dialog. Copy what the person acts on into state when they see or pick it (values, the time zone they typed in, picks with their times), and submit that copy. When the live data no longer matches, the server refuses, the page shows what changed, and the person decides again; keep their picks meanwhile. Prior art: `seen` in `apps/web/src/modules/event/order-sessions.tsx`, `SESSION_MOVED` and `EVENT_CONFLICT` in `ticket-order.ts` beside it.
+
+Test it by changing the data elsewhere while the page is open, then submitting.
+
+**Why:** reading live query data at submit sends something nobody agreed to: an Order for a day the Event had lost, a sale period shifted by a time-zone change.
+
 ## Lists are paged and filtered on the server
 
 A list read is a cursor-paged oRPC query that filters in SQL, scoped by `org_id`, with a stable order and a "Load more". `packages/db/src/paging.ts` holds the order, the cursor and the page (`pageOrder`, `toPage`); use it rather than writing your own. Prior art: `invitation.listOfOrg` in `apps/web/src/modules/organization/invitation.router.ts`, `packages/db/src/organization/invitation.repository.ts`.

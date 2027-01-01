@@ -33,7 +33,7 @@ Then post the plan: which tickets run in which order, which run side by side, an
 
 ## 2. Loop
 
-1. **Launch** every ticket whose blockers are all merged, at most **two ticket threads at a time**: two e2e suites already take the machine to 80% CPU. Read the links from Linear each time. Skip a ticket that already has a thread or an open PR. Use `t3_thread_launch`:
+1. **Launch** every ticket whose blockers are all merged, at most **two ticket threads at a time**: two e2e suites already take the machine to 80% CPU. Read the links from Linear each time. Skip a ticket that already has a thread or an open PR, and a parent whose sub-issues are its work. Use `t3_thread_launch`:
    - `title`: `VEN-<n>: <ticket title>`
    - `clientRequestId`: `deliver-ven-<n>`
    - `workspaceStrategy`: `{ type: worktree, baseRef: origin/main, startFromOrigin: true, branch: <type>/ven-<n>-<slug> }`
@@ -44,7 +44,8 @@ Then post the plan: which tickets run in which order, which run side by side, an
 2. **Report** in a few lines: what merged, what is running (thread links), what waits for the user. Then end your turn. Ticket threads wake you; never poll.
 3. **On "merged"**, confirm it on GitHub and that the ticket is Done in Linear, and run `git pull --ff-only` on `main`. Send a thread still running the changes that touch its files. Send the leftovers to the [findings thread](#findings). Go back to 1.
 4. **On any wake-up**, also check the other running threads. Nudge one that stopped without merging, reporting or asking the user something.
-5. **On "stuck"**, read the thread and unblock it when the ticket, the spec or another thread's notes hold the answer. Otherwise bring the user the question, with ➡️. Scope changes are always the user's.
+5. **On "split"**, the sub-issues join the batch in the parent's place. The thread that split builds the first; launch each later one through step 1.
+6. **On "stuck"**, read the thread and unblock it when the ticket, the spec or another thread's notes hold the answer. Otherwise bring the user the question, with ➡️. Scope changes are always the user's.
 
 ## 3. Finish
 
@@ -65,6 +66,8 @@ Fill in the ids and append the notes from finished tickets that bear on this one
 > You own this PR until it is merged: fix review findings, CI failures and conflicts with `main` yourself, within the retry cap. When the merge gate wants a human, watch the PR and ask the user in this thread, as `shipping.md` step 7 says.
 >
 > Ask the user in this thread when you need a decision. When you are stuck, also message the orchestrator thread `<this thread's id>` with `t3_thread_send`.
+>
+> When the user agrees to split the ticket, follow "Splitting a ticket" in `tracker.md`, send the orchestrator "VEN-<n> split" with the sub-issues' ids, and build only the first.
 >
 > Once it is merged, check that the ticket is Done and send the orchestrator "VEN-<n> merged, PR #<m>" with two lists: **for the next tickets** (new names and seams, rules the code doesn't show, traps, whether you added a migration) and **leftovers** (review advisories and bugs you didn't fix). Then run `node scripts/worktree.mjs drop` and settle this thread. Launch no other ticket: the orchestrator does that.
 >
