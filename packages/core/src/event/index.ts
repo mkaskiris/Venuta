@@ -90,7 +90,7 @@ export {
   listSessions,
   type MovedSession,
   type Session,
-  type SessionLink,
+  type SessionAudience,
   updateSession,
 } from './session.ts'
 export {

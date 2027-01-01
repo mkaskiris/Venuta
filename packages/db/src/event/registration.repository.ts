@@ -85,18 +85,17 @@ export function activeTicketHolders(tx: EventTx, of: LockedEvent): Promise<Ticke
     .where(and(underEvent(of, registration), eq(registration.status, 'active')))
 }
 
+export const stillPaying: SQL | undefined = and(
+  eq(registration.status, 'pending'),
+  eq(order.status, 'pending'),
+)
+
 export function pendingBuyers(tx: EventTx, of: LockedEvent): Promise<{ id: string }[]> {
   return tx
     .selectDistinct({ id: order.personId })
     .from(registration)
     .innerJoin(order, joinItsOrder)
-    .where(
-      and(
-        underEvent(of, registration),
-        eq(registration.status, 'pending'),
-        eq(order.status, 'pending'),
-      ),
-    )
+    .where(and(underEvent(of, registration), stillPaying))
 }
 
 /** Whether any of the Event's active tickets has been checked in. */

@@ -7,6 +7,7 @@ import { emailOf, onOwnConnection, signedInPerson } from '#/testing/auth'
 import {
   addFreeTicketType,
   addSession,
+  alwaysOnSale,
   buy,
   cancelOwnTicket,
   chosenCounts,
@@ -21,9 +22,11 @@ import {
   register,
   sessionsOnTickets,
   showAgenda,
+  vip,
   wholeEvent,
 } from '#/testing/event'
 import { guestEmail } from '#/testing/guests'
+import { checkoutCompleted, checkoutExpired, deliverStripeWebhook } from '#/testing/payments'
 import { event } from './event.router'
 
 const picks = (count: number) => ({ kind: 'sessions', count }) as const
@@ -54,6 +57,12 @@ async function orgWithWorkshop(org?: PublishedOrg) {
 
 function inputOf({ performers, ...session }: Session): SessionInput {
   return { ...session, performerIds: performers.map(({ id }) => id) }
+}
+
+/** `orgWithWorkshop` that sells a paid Ticket Type, named after the ticket holders if `namedTickets`. */
+async function paidOrgWithWorkshop(namedTickets = false) {
+  const paid = await orgWithPaidTicketType({ timeZone: 'UTC', namedTickets })
+  return { ...paid, ...(await orgWithWorkshop(paid)) }
 }
 
 async function holderOf(org: PublishedOrg) {
@@ -87,8 +96,9 @@ describe('moving a Session', () => {
   })
 
   it('emails nobody when the organizer turns it off', async () => {
-    const org = await orgWithWorkshop()
+    const org = await paidOrgWithWorkshop()
     const ada = await holderOf(org)
+    await buy(await signedInPerson('Buyer'), org)
 
     await expect(org.change(later, false)).resolves.toMatchObject(later)
 
@@ -212,6 +222,37 @@ describe('deleting a Session', () => {
     await call(event.changeSessions, { ...input, version, sessionIds }, { context: ada })
     expect(await sessionsOnTickets(ada, org)).toEqual([['Panel', 'Demo']])
   })
+
+  it('lets its unpaid Order still be paid, with one Session left to pick', async () => {
+    const org = await paidOrgWithWorkshop()
+    const panel = await addSession(org, 'Panel', later)
+    const demo = await addSession(org, 'Demo', { startsAt: '16:00', endsAt: '17:00' })
+    const { id: ticketTypeId } = await call(
+      event.addTicketType,
+      {
+        orgSlug: org.slug,
+        code: org.code,
+        ticketType: { ...vip, ...alwaysOnSale, name: 'Pick 2', capacity: null, admits: picks(2) },
+      },
+      { context: org.owner },
+    )
+    const ada = await signedInPerson('Ada')
+    const sessions = [[org.workshop, panel]]
+    const { checkoutId } = await buy(ada, org, {
+      tickets: [{ ticketTypeId, admits: picks(2), quantity: 1, sessions }],
+    })
+
+    await org.remove()
+    await deliverStripeWebhook(checkoutCompleted(org.accountId, checkoutId), new InMemoryMailer())
+
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Panel']])
+    const { tickets } = await call(event.getTickets, { code: org.code }, { context: ada })
+    const input = { code: org.code, registrationId: tickets[0]?.id ?? '' }
+    const { version } = await call(event.sessionChoices, input, { context: ada })
+    const sessionIds = [panel.id, demo.id]
+    await call(event.changeSessions, { ...input, version, sessionIds }, { context: ada })
+    expect(await sessionsOnTickets(ada, org)).toEqual([['Panel', 'Demo']])
+  })
 })
 
 describe.each([
@@ -243,16 +284,46 @@ describe.each([
     expect(recipients(org.mailer)).toEqual([lin, mia])
   })
 
-  it('emails neither a cancelled ticket nor an unpaid one', async () => {
-    const paid = await orgWithPaidTicketType()
-    const org = { ...paid, ...(await orgWithWorkshop(paid)) }
-    await buy({ ...(await signedInPerson('Buyer')), payments: org.payments }, org)
+  it('emails neither a cancelled ticket nor an expired Order', async () => {
+    const org = await paidOrgWithWorkshop()
+    const { checkoutId } = await buy(await signedInPerson('Buyer'), org)
+    await deliverStripeWebhook(checkoutExpired(org.accountId, checkoutId), new InMemoryMailer())
     await cancelOwnTicket(await holderOf(org), org.code)
-    expect(await chosenCounts(org)).toEqual({ Workshop: 1 })
 
     await change(org)
 
     expect(org.mailer.sent).toEqual([])
+  })
+
+  it('tells the Buyer of an unpaid Order once that it isn’t paid yet, and not its guests', async () => {
+    const org = await paidOrgWithWorkshop(true)
+    const buyer = await signedInPerson('Buyer')
+    const attendees = ['lin', 'mia'].map((name) => ({ name, email: guestEmail(name) }))
+    await buy(buyer, org, {
+      tickets: [{ ticketTypeId: org.paidTicketTypeId, admits: wholeEvent, quantity: 2, attendees }],
+    })
+    expect(await chosenCounts(org)).toEqual({ Workshop: 2 })
+
+    await change(org)
+
+    expect(recipients(org.mailer)).toEqual([await emailOf(buyer)])
+    const [email] = org.mailer.sent
+    expect(email?.subject).toContain('Workshop')
+    expect(email?.text).toContain("Your order hasn't been paid yet")
+    expect(email?.html).not.toContain('/my-tickets')
+  })
+
+  it('tells a Buyer who also holds a ticket for it only about that ticket', async () => {
+    const org = await paidOrgWithWorkshop()
+    const ada = await holderOf(org)
+    await buy(ada, org, { repeat: true })
+    expect(await chosenCounts(org)).toEqual({ Workshop: 2 })
+
+    await change(org)
+
+    expect(recipients(org.mailer)).toEqual([await emailOf(ada)])
+    expect(org.mailer.sent[0]?.html).toContain('/my-tickets')
+    expect(org.mailer.sent[0]?.text).not.toContain("hasn't been paid")
   })
 
   it.each([
