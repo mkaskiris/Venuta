@@ -217,18 +217,22 @@ export async function updateEvent(
   const { holders, pending, ...rest } = updated.value
   const attendees = await ticketRecipients(db, holders)
   const told = new Set(attendees.map(({ email }) => email))
+  return ok({ ...rest, attendees, unpaid: await unpaidRecipients(db, pending, told) })
+}
+
+/** Who to email about the unpaid Orders of the Buyers `pending`, without the addresses in `told`. */
+export async function unpaidRecipients(
+  db: Db,
+  pending: { id: string }[],
+  told: ReadonlySet<string>,
+) {
   const buyers = await findPersonsAsShown(
     db,
     pending.map(({ id }) => id),
   )
-  const unpaid = []
-  for (const [id, buyer] of buyers) {
-    const email = buyer.email.toLowerCase()
-    if (told.has(email)) continue
-    told.add(email)
-    unpaid.push({ id, email })
-  }
-  return ok({ ...rest, attendees, unpaid })
+  return [...buyers]
+    .map(([id, buyer]) => ({ id, email: buyer.email.toLowerCase() }))
+    .filter(({ email }) => !told.has(email))
 }
 
 export type Addressee = NonNullable<ReturnType<typeof recipientOf>> & { paid: boolean }

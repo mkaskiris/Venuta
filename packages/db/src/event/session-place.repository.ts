@@ -22,6 +22,7 @@ import {
   joinItsEvent,
   joinItsOrder,
   joinItsTicketType,
+  stillPaying,
 } from './registration.repository.ts'
 import { placeFields, theSession, toMinute } from './session.repository.ts'
 import { admission } from './ticket-type.repository.ts'
@@ -116,6 +117,19 @@ export function listHolders(
         eq(registration.status, 'active'),
       ),
     )
+}
+
+export function listPendingBuyers(
+  tx: EventTx,
+  of: LockedEvent,
+  sessionId: string,
+): Promise<{ id: string }[]> {
+  return tx
+    .selectDistinct({ id: order.personId })
+    .from(sessionPlace)
+    .innerJoin(registration, joinItsRegistration)
+    .innerJoin(order, joinItsOrder)
+    .where(and(underEvent(of, sessionPlace), eq(sessionPlace.sessionId, sessionId), stillPaying))
 }
 
 export async function insert(tx: EventTx, of: LockedEvent, places: Place[]): Promise<void> {

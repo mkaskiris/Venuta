@@ -6,11 +6,11 @@ import * as sessionPlaces from '@venuta/db/event/session-place.repository'
 import type { EventDates } from './agenda.ts'
 import { byAgendaOrder, type SessionTimes } from './agenda-order.ts'
 import {
-  type Addressee,
   closedToEdits,
   type EventClosed,
   ticketRecipients,
   toEvent,
+  unpaidRecipients,
 } from './event.ts'
 import { choicesFor, instantsOf, isSameTime, tellsHolders } from './session-choice.ts'
 import type { SessionInput } from './session-input.ts'
@@ -54,10 +54,15 @@ type SessionNews = {
   times: EventDates
 }
 
-/** What someone can do in My tickets: `choose` another Session, `view` their ticket, or `none`. */
-export type SessionLink = 'choose' | 'view' | 'none'
+/** What a holder can do in My tickets: `choose` another Session, `view` their ticket, or `none`. */
+type SessionLink = 'choose' | 'view' | 'none'
 
-type Told = { audiences: { link: SessionLink; recipients: Addressee[] }[] }
+/** Holders by what they can do in My tickets, or the Buyers whose Order is `unpaid`. */
+export type SessionAudience = SessionLink | 'unpaid'
+
+type Told = {
+  audiences: { audience: SessionAudience; recipients: { id: string; email: string }[] }[]
+}
 
 export type MovedSession = SessionNews & { timesBefore: EventDates } & Told
 
@@ -108,17 +113,17 @@ export async function updateSession(
       const updated = await sessions.update(tx, event, id, version, values, performerIds)
       if (!updated) return undefined
       const told = emailHolders && !isSameTime(before, updated) && tellsHolders(before, event, now)
-      const holders = told ? await sessionPlaces.listHolders(tx, event, id) : []
-      if (!holders.length) return ok({ session: updated, told: null })
-      const links = await linksOf(tx, event, holders, now, false)
+      if (!told) return ok({ session: updated, told: null })
+      const chose = await whoChose(tx, event, id)
+      const links = await linksOf(tx, event, chose.holders, now, false)
       const news = { ...newsOf(event, updated), timesBefore: timesOf(event, before) }
-      return ok({ session: updated, told: { news, holders, links } })
+      return ok({ session: updated, told: { news, chose, links } })
     },
   )
   if (!saved?.ok) return saved
   const { session, told } = saved.value
   if (!told) return ok({ session, moved: null })
-  const audiences = await audiencesOf(db, told.holders, told.links)
+  const audiences = await audiencesOf(db, told.chose, told.links)
   return ok({ session, moved: { ...told.news, audiences } })
 }
 
@@ -140,24 +145,30 @@ export async function deleteSession(
     id,
     version,
     async (tx, event, gone, now) => {
-      const holders = tellsHolders(gone, event, now)
-        ? await sessionPlaces.listHolders(tx, event, id)
-        : []
+      // Its places go with it.
+      const chose = tellsHolders(gone, event, now) ? await whoChose(tx, event, id) : null
       await sessions.remove(tx, event, id, version)
-      if (!holders.length) return ok(null)
-      const links = await linksOf(tx, event, holders, now, true)
-      return ok({ news: newsOf(event, gone), holders, links })
+      if (!chose) return ok(null)
+      const links = await linksOf(tx, event, chose.holders, now, true)
+      return ok({ news: newsOf(event, gone), chose, links })
     },
   )
   if (!deleted?.ok || !deleted.value) return deleted
-  const { news, holders, links } = deleted.value
-  return ok({ ...news, audiences: await audiencesOf(db, holders, links) })
+  const { news, chose, links } = deleted.value
+  return ok({ ...news, audiences: await audiencesOf(db, chose, links) })
 }
 
-/** The addresses of `holders`, each once, by the most that one of its tickets lets it do. */
+async function whoChose(tx: events.EventTx, event: events.LockedEvent, id: string) {
+  return {
+    holders: await sessionPlaces.listHolders(tx, event, id),
+    pending: await sessionPlaces.listPendingBuyers(tx, event, id),
+  }
+}
+
+/** The addresses to tell, each once, by the most one of its tickets lets it do, `unpaid` last. */
 async function audiencesOf(
   db: Db,
-  holders: sessionPlaces.SessionHolder[],
+  { holders, pending }: Awaited<ReturnType<typeof whoChose>>,
   links: ReadonlyMap<string, SessionLink>,
 ) {
   const told = new Set<string>()
@@ -169,8 +180,10 @@ async function audiencesOf(
     )
     const recipients = listed.filter(({ email }) => !told.has(email))
     for (const { email } of recipients) told.add(email)
-    if (recipients.length) audiences.push({ link, recipients })
+    if (recipients.length) audiences.push({ audience: link, recipients })
   }
+  const unpaid = await unpaidRecipients(db, pending, told)
+  if (unpaid.length) audiences.push({ audience: 'unpaid', recipients: unpaid })
   return audiences
 }
 

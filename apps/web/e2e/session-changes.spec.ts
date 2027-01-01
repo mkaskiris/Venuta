@@ -3,6 +3,7 @@ import { shortCodeOf } from '@venuta/core/rules'
 import {
   type ApiPerson,
   addSession,
+  arrangePendingCheckout,
   createEvent,
   createOrg,
   publishEvent,
@@ -174,4 +175,35 @@ test('a holder whose Session was deleted picks one more from the email', async (
   await expect(editor(page)).toHaveCount(0)
   await expect(page.getByRole('main')).toContainText('Closing talk')
   await shot('picked')
+})
+
+test('a Buyer who is still paying is told when a Session they chose moves or is deleted', async ({
+  page,
+  request,
+}) => {
+  const owner = await signedInPerson(request, 'Olive Owner')
+  const { org, slug, sessions } = await eventWithPicks(owner)
+  const ada = await signInPage(page, 'Ada King')
+  await arrangePendingCheckout(ada, slug, 2000)
+  const shot = screenshots(page)
+  const [pricing] = sessions
+  const target = { orgSlug: org.slug, code: shortCodeOf(slug), sessionId: pricing?.id }
+  const unpaid = page.getByRole('paragraph').filter({ hasText: "Your order hasn't been paid yet" })
+
+  const moved = await owner.rpc<{ version: number }>('event/updateSession', {
+    ...target,
+    version: pricing?.version,
+    session: { ...agenda[0], startsAt: '14:00', endsAt: '15:30' },
+  })
+  await openEmailTo(page, ada.email, 'New time for Pricing workshop')
+  await expect(unpaid).toBeVisible()
+  await expect(page.getByText(/Was: .*20 May 2099, 10:00/).last()).toBeVisible()
+  await expect(page.getByRole('link')).toHaveText([/@/])
+  await shot('moved-unpaid')
+
+  await owner.rpc('event/deleteSession', { ...target, version: moved.version })
+  await openEmailTo(page, ada.email, 'Pricing workshop at Tech Summit is off')
+  await expect(unpaid).toBeVisible()
+  await expect(page.getByRole('link')).toHaveText([/@/])
+  await shot('deleted-unpaid')
 })

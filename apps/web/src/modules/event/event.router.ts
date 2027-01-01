@@ -1398,12 +1398,12 @@ async function sendSessionEmails(
   what: string,
   { audiences, ...news }: MovedSession | DeletedSession,
 ) {
-  for (const { link, recipients } of audiences) {
+  for (const { audience, recipients } of audiences) {
     await sendAfterCommit(what, null, async (emails) =>
       mailer.sendToEach(
         'timesBefore' in news
-          ? await emails.sessionMovedEmail({ ...news, link, org, baseUrl })
-          : await emails.sessionDeletedEmail({ ...news, link, org, baseUrl }),
+          ? await emails.sessionMovedEmail({ ...news, audience, org, baseUrl })
+          : await emails.sessionDeletedEmail({ ...news, audience, org, baseUrl }),
         recipients,
       ),
     )
