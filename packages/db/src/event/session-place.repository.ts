@@ -119,7 +119,6 @@ export function listHolders(
     )
 }
 
-/** The Buyers of unpaid Orders with a place in the locked Event's Session `sessionId`. */
 export function listPendingBuyers(
   tx: EventTx,
   of: LockedEvent,

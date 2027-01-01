@@ -475,7 +475,6 @@ export async function eventUpdatedEmail({
 
 type SessionEmail = { audience: SessionAudience; org: EmailOrg; baseUrl: string }
 
-/** What they can do about it: a button to My tickets, or for an unpaid Order that it still is. */
 function SessionNext({ audience, href }: { audience: SessionAudience; href: string }) {
   if (audience === 'none') return null
   if (audience === 'unpaid') return <EmailText>{m.event_changed_email_unpaid()}</EmailText>

@@ -158,7 +158,6 @@ export async function deleteSession(
   return ok({ ...news, audiences: await audiencesOf(db, chose, links) })
 }
 
-/** The active tickets with a place in the Session `id`, and the Buyers still paying for one. */
 async function whoChose(tx: events.EventTx, event: events.LockedEvent, id: string) {
   return {
     holders: await sessionPlaces.listHolders(tx, event, id),
@@ -166,10 +165,7 @@ async function whoChose(tx: events.EventTx, event: events.LockedEvent, id: strin
   }
 }
 
-/**
- * The addresses to tell, each once, by the most that one of its tickets lets it do; a Buyer's
- * unpaid Order only when they have none.
- */
+/** The addresses to tell, each once, by the most one of its tickets lets it do, `unpaid` last. */
 async function audiencesOf(
   db: Db,
   { holders, pending }: Awaited<ReturnType<typeof whoChose>>,
