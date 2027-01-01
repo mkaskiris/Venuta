@@ -115,8 +115,8 @@ function SessionSlots({
  * The ticket of a Ticket Type, in its look, with an Attendee's name once there is one and a badge
  * for a `quantity`. A `stamp`, such as "Sold out", fades it. The Event's banner takes the place of the large date, and
  * on a ticket for a number of Sessions their slots do, when `slotsShown`. A start that isn't
- * known yet leaves its places marked. The date is its own: that of its days or Sessions, or of the
- * whole Event. It fills its container's width and scales with it.
+ * known yet leaves its places marked. The date is its own: that of its days or Sessions, or the Event's.
+ * It fills its container's width and scales with it.
  */
 export function Ticket({
   look,
