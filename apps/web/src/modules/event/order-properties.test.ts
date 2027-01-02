@@ -319,7 +319,12 @@ async function arrange(buyers: ORPCContext[]) {
 
 const index = fc.nat({ max: 9 })
 const stale = fc.boolean()
-/** What someone is about to do. `order` picks from those there are by then, and `ticket` from the active ones. */
+const again = fc.boolean()
+/**
+ * What someone is about to do. `order` picks from the unpaid Orders, or the paid ones for a refund;
+ * `again` repeats one already done. `ticket` picks from the active tickets. `rest` buys every ticket
+ * left. `swap` gives up a ticket's Sessions for another, a full one if it can.
+ */
 const wish = fc.oneof(
   {
     weight: 4,
@@ -329,18 +334,19 @@ const wish = fc.oneof(
       quantity: fc.oneof(
         { weight: 4, arbitrary: fc.integer({ min: 1, max: 5 }) },
         fc.integer({ min: 0, max: 11 }),
+        fc.constant('rest'),
       ),
     }),
   },
-  { weight: 4, arbitrary: fc.record({ kind: fc.constant('pay'), order: index }) },
-  { weight: 2, arbitrary: fc.record({ kind: fc.constant('expire'), order: index }) },
+  { weight: 4, arbitrary: fc.record({ kind: fc.constant('pay'), order: index, again }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant('expire'), order: index, again }) },
   {
     weight: 2,
     arbitrary: fc.record({
       kind: fc.constant('refund'),
       order: index,
       amountCents: fc.integer({ min: 1, max: 30_000 }),
-      again: fc.boolean(),
+      again,
     }),
   },
   {
@@ -356,6 +362,7 @@ const wish = fc.oneof(
       stale,
     }),
   },
+  { weight: 4, arbitrary: fc.record({ kind: fc.constant('swap'), ticket: index }) },
   {
     weight: 2,
     arbitrary: fc.record({
@@ -368,10 +375,15 @@ const wish = fc.oneof(
 )
 type Wish = typeof wish extends fc.Arbitrary<infer T> ? T : never
 
+const rest = (buyer: number) => ({ kind: 'buy', buyer: buyer % 3, quantity: 'rest' }) as const
+/** Two Buyers who both want the last tickets. */
+const lastTickets = fc.nat({ max: 2 }).map((buyer) => [rest(buyer), rest(buyer + 1)] as const)
+
 /** One action, two different ones at once, or the same one twice at once. */
 const step = fc.oneof(
   { weight: 3, arbitrary: fc.tuple(wish) },
   fc.tuple(wish, wish),
+  lastTickets,
   wish.map((same) => [same, same] as const),
 )
 
@@ -389,18 +401,33 @@ function actionFor(
   }
   const orders = Object.entries(state.orders)
   if (wish.kind === 'buy') {
-    const { buyer, quantity } = wish
+    const { buyer } = wish
+    const left = (state.type.capacity ?? 0) - state.type.sold
+    const quantity = wish.quantity === 'rest' ? Math.max(1, Math.min(left, 10)) : wish.quantity
     const repeat = orders.some(
       ([, order]) =>
         order.buyer === buyer && order.tickets.some(({ status }) => status === 'active'),
     )
     return { kind: 'buy', buyer, quantity, repeat, orderId: '' }
   }
-  if (wish.kind === 'cancel' || wish.kind === 'choose') {
+  if (wish.kind === 'cancel' || wish.kind === 'choose' || wish.kind === 'swap') {
     const all = orders.flatMap(([orderId, { tickets }]) =>
-      tickets.map(({ status, version }, ticket) => ({ orderId, ticket, status, version })),
+      tickets.map((ticket, i) => ({ ...ticket, orderId, ticket: i })),
     )
     const active = all.filter(({ status }) => status === 'active')
+    if (wish.kind === 'swap') {
+      const swaps = active
+        .filter(({ sessions }) => sessions.length)
+        .flatMap(({ orderId, ticket, version, sessions }) =>
+          titles
+            .filter((title) => !sessions.includes(title))
+            .map((title) => ({ orderId, ticket, version, sessions: [title] })),
+        )
+      const refused = swaps.filter(({ sessions: [title] }) => title && isFull(state, title))
+      const among = refused.length ? refused : swaps
+      const picked = among[wish.ticket % among.length]
+      return picked && { kind: 'choose', ...picked }
+    }
     const among = active.length ? active : all
     const picked = among[wish.ticket % among.length]
     if (!picked) return undefined
@@ -409,7 +436,13 @@ function actionFor(
     const version = seen(picked.version, wish.stale)
     return { kind: 'choose', orderId, ticket, version, sessions: [...wish.sessions].sort() }
   }
-  const [orderId, order] = orders[wish.order % orders.length] ?? []
+  const refunds = wish.kind === 'refund'
+  const open = orders.filter(([, { status }]) => status === (refunds ? 'completed' : 'pending'))
+  const done = orders.filter(([, order]) =>
+    refunds ? Object.keys(order.refunds).length : order.status !== 'pending',
+  )
+  const among = wish.again && done.length ? done : open
+  const [orderId, order] = among[wish.order % among.length] ?? []
   if (!orderId || !order) return undefined
   const checkout = checkoutOf(orderId)
   switch (wish.kind) {
@@ -430,7 +463,7 @@ function actionFor(
       // Stripe refunds no more than was paid, also when two refunds are made at once.
       const left = order.totalCents - (refunded.get(orderId) ?? 0)
       const amountCents = Math.min(wish.amountCents, left)
-      if (order.status !== 'completed' || amountCents === 0) return undefined
+      if (amountCents === 0) return undefined
       const refundId = payments.refund(accountId, `pi_${checkout.checkoutId}`, amountCents)
       payments.updateRefund(refundId, { status: 'succeeded' })
       refunded.set(orderId, order.totalCents - left + amountCents)
@@ -442,10 +475,10 @@ function actionFor(
 it('sells, pays, refunds, cancels and gives Session places by the rules, in any order and at once', async () => {
   const buyers = await Promise.all(['Ada', 'Bob', 'Eve'].map((name) => signedInPerson(name)))
   // Shrinking a failure can outlast the test's timeout, which would hide it: no run starts after this.
-  const stopAt = Date.now() + 15_000
+  const stopAt = Date.now() + 45_000
   await fc.assert(
     fc.asyncProperty(
-      fc.array(step, { minLength: 1, maxLength: 20, size: 'max' }),
+      fc.noBias(fc.array(step, { minLength: 1, maxLength: 30, size: 'max' })),
       async (steps) => {
         if (Date.now() > stopAt) return
         const arranged = await arrange(buyers)
@@ -482,4 +515,4 @@ it('sells, pays, refunds, cancels and gives Session places by the rules, in any 
     ),
     { numRuns: 25 },
   )
-})
+}, 60_000)
