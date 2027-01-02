@@ -8,6 +8,7 @@ import type { ORPCContext } from '#/orpc/procedures'
 import {
   contextOf,
   emailOf,
+  idOf,
   onOwnConnection,
   ownedOrg,
   refusals,
@@ -332,10 +333,3 @@ describe('event.checkInByCode', () => {
     }
   })
 })
-
-/** The signed-in Person's id. */
-async function idOf(context: ORPCContext) {
-  const session = await context.getAuth().api.getSession({ headers: context.headers })
-  if (!session) throw new Error('Not signed in')
-  return session.user.id
-}

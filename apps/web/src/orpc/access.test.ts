@@ -4,6 +4,7 @@ import {
   authPost,
   contextOf,
   emailOf,
+  idOf,
   newSignUp,
   newSlug,
   ownedOrg,
@@ -210,10 +211,8 @@ function checkAccess<P extends AnyProcedure, O extends PublishedOrg = PublishedO
     }
     const value = await result
     if (proc === router.me) expect(value).toMatchObject({ email: await emailOf(context) })
-    if (proc === profile.get || proc === profile.update) {
-      const session = await context.getAuth().api.getSession({ headers: context.headers })
-      expect(value).toMatchObject({ personId: session?.user.id })
-    }
+    if (proc === profile.get || proc === profile.update)
+      expect(value).toMatchObject({ personId: await idOf(context) })
     if (proc === invitation.listMine)
       expect(value).toMatchObject({
         items: caller === 'matching person' ? [{ orgSlug: target.slug }] : [],

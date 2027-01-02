@@ -5,7 +5,7 @@ import { schema } from '@venuta/db'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { contextOf, emailOf, onOwnConnection, refusals, signedInPerson } from '#/testing/auth'
+import { contextOf, emailOf, idOf, onOwnConnection, refusals, signedInPerson } from '#/testing/auth'
 import {
   addSession,
   buy,
@@ -437,16 +437,15 @@ describe('a ticket checked in at a Session', () => {
     await orderNamedTickets(org, [{ name: 'Lin', email }])
     await scan(org.owner, org, workshop)
     const before = await stored(org)
-    const session = await lin.getAuth().api.getSession({ headers: lin.headers })
-    if (!session) throw new Error('Not signed in')
-    const signIn = () => claimTickets(lin.getDb(), session.user.id, email)
+    const linId = await idOf(lin)
+    const signIn = () => claimTickets(lin.getDb(), linId, email)
 
     expect(await signIn()).toEqual([])
     expect(await stored(org)).toEqual(before)
 
     await undo(org.owner, org, workshop)
     expect(await signIn()).toHaveLength(1)
-    expect(await onlyTicket(org)).toMatchObject({ personId: session.user.id })
+    expect(await onlyTicket(org)).toMatchObject({ personId: linId })
   })
 
   it('keeps its Event in person until it is undone, and its Check-in when the Event is cancelled', async () => {
