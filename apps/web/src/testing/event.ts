@@ -433,8 +433,8 @@ export async function buy(
     { ...buyer, payments: org.payments },
     { code: org.code, tickets, ...buying },
   )
-  const checkout = org.payments.checkouts.at(-1)
-  if (!checkoutUrl || checkout?.url !== checkoutUrl) throw new Error('No Checkout')
+  const checkout = org.payments.checkouts.find(({ url }) => url === checkoutUrl)
+  if (!checkout) throw new Error('No Checkout')
   return checkout
 }
 

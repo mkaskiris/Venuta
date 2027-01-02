@@ -203,10 +203,8 @@ export async function signedInPerson(name: string) {
  */
 export async function signedInMember(organizationId: string, role: 'admin' | 'staff') {
   const context = await signedInPerson(`An ${role}`)
-  const auth = context.getAuth()
-  const session = await auth.api.getSession({ headers: context.headers })
-  if (!session) throw new Error('Not signed in')
-  await auth.api.addMember({ body: { userId: session.user.id, role, organizationId } })
+  const userId = await idOf(context)
+  await context.getAuth().api.addMember({ body: { userId, role, organizationId } })
   return context
 }
 
@@ -241,6 +239,13 @@ async function personOf(caller: Caller, org: { owner: ORPCContext; orgId: string
     case 'signed out':
       return testContext(createTestAuth())
   }
+}
+
+/** The id of the context's signed-in Person. */
+export async function idOf(context: ORPCContext) {
+  const session = await context.getAuth().api.getSession({ headers: context.headers })
+  if (!session) throw new Error('Not signed in')
+  return session.user.id
 }
 
 /** The email address of the context's signed-in Person. */

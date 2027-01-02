@@ -6,12 +6,12 @@ import { eq } from 'drizzle-orm'
 import * as fc from 'fast-check'
 import { expect, it } from 'vitest'
 import type { ORPCContext } from '#/orpc/procedures'
-import { onOwnConnection, signedInPerson } from '#/testing/auth'
+import { idOf, onOwnConnection, signedInPerson } from '#/testing/auth'
 import {
   addSession,
   alwaysOnSale,
+  buy,
   orgWithPaidTicketType,
-  placeOrder,
   showAgenda,
   vip,
   wholeEvent,
@@ -38,12 +38,18 @@ const titles = ['Interviews', 'Pricing', 'Talk'] as const satisfies Title[]
 const vatIn = { 12100: 2100, 1000: 174 }
 type Price = keyof typeof vatIn
 
-type Ticket = { status: string; version: number; sessions: string[] }
+type Ticket = {
+  status: string
+  version: number
+  priceCents: number
+  vatRateBp: number
+  vatAmountCents: number
+  sessions: string[]
+}
 type Sale = {
   buyer: number
   status: string
   totalCents: number
-  ticket: { priceCents: number; vatRateBp: number; vatAmountCents: number }
   tickets: Ticket[]
   payments: { status: string; amountCents: number; accountId: string }[]
   /** Succeeded refunds in cents, by Stripe's id. */
@@ -95,7 +101,6 @@ function outcomeOf(state: State, action: Action, accountId: string): string {
       buyer,
       status: 'pending',
       totalCents: priceCents * quantity,
-      ticket: { priceCents, vatRateBp: 2100, vatAmountCents: vatIn[priceCents as Price] },
       tickets,
       payments: [{ status: 'pending', amountCents: priceCents * quantity, accountId }],
       refunds: {},
@@ -104,7 +109,14 @@ function outcomeOf(state: State, action: Action, accountId: string): string {
       const free = titles.filter((title) => !isFull(state, title))
       // Of two at the same time, a new ticket gets neither.
       const clash = free.includes('Pricing') && free.includes('Interviews')
-      tickets.push({ status: 'pending', version: 0, sessions: clash ? free.slice(2) : free })
+      tickets.push({
+        status: 'pending',
+        version: 0,
+        priceCents,
+        vatRateBp: 2100,
+        vatAmountCents: vatIn[priceCents as Price],
+        sessions: clash ? free.slice(2) : free,
+      })
     }
     state.type.sold += quantity
     return 'ok'
@@ -140,7 +152,7 @@ function outcomeOf(state: State, action: Action, accountId: string): string {
   return 'ok'
 }
 
-async function arrange(buyers: ORPCContext[]) {
+async function arrange(buyers: ORPCContext[], buyerIds: string[]) {
   const org = await orgWithPaidTicketType({ capacity: 12 })
   const sessionIds = new Map<Title, string>()
   for (const title of titles) {
@@ -150,12 +162,6 @@ async function arrange(buyers: ORPCContext[]) {
   }
   await showAgenda(org)
   const { accountId, payments } = org
-  const people = await Promise.all(
-    buyers.map(async (context) => {
-      const session = await context.getAuth().api.getSession({ headers: context.headers })
-      return session?.user.id
-    }),
-  )
 
   /** Everything stored for the Event, in the model's shape, and each Order's ticket ids. */
   async function read() {
@@ -188,24 +194,18 @@ async function arrange(buyers: ORPCContext[]) {
       const own = tickets
         .filter(({ orderId }) => orderId === id)
         .sort((a, b) => (a.id < b.id ? -1 : 1))
-      const [first] = own
-      if (!first) throw new Error(`Order ${id} has no tickets`)
-      const sold = ({ priceCents, vatRateBp, vatAmountCents }: typeof first) => ({
-        priceCents,
-        vatRateBp,
-        vatAmountCents,
-      })
-      expect(new Set(own.map((ticket) => JSON.stringify(sold(ticket)))).size).toBe(1)
       const ownPayments = paid.filter(({ orderId }) => orderId === id)
       ticketIds[id] = own.map((ticket) => ticket.id)
       state.orders[id] = {
-        buyer: people.indexOf(personId),
+        buyer: buyerIds.indexOf(personId),
         status,
         totalCents,
-        ticket: sold(first),
         tickets: own.map((ticket) => ({
           status: ticket.status,
           version: ticket.version,
+          priceCents: ticket.priceCents,
+          vatRateBp: ticket.vatRateBp,
+          vatAmountCents: ticket.vatAmountCents,
           sessions: chosen
             .filter(({ ticketId }) => ticketId === ticket.id)
             .map(({ title }) => title)
@@ -252,8 +252,7 @@ async function arrange(buyers: ORPCContext[]) {
       case 'buy': {
         const buyer = buyers[action.buyer]
         if (!buyer) throw new Error(`No Buyer ${action.buyer}`)
-        const { checkoutUrl } = await placeOrder(on(buyer), {
-          code: org.code,
+        const { orderId } = await buy(on(buyer), org, {
           repeat: action.repeat,
           tickets: [
             {
@@ -263,9 +262,7 @@ async function arrange(buyers: ORPCContext[]) {
             },
           ],
         })
-        const checkout = payments.checkouts.find(({ url }) => url === checkoutUrl)
-        if (!checkout) throw new Error('No Checkout')
-        action.orderId = checkout.orderId
+        action.orderId = orderId
         return
       }
       case 'pay':
@@ -434,7 +431,7 @@ function actionFor(
     const { orderId, ticket } = picked
     if (wish.kind === 'cancel') return { kind: 'cancel', orderId, ticket }
     const version = seen(picked.version, wish.stale)
-    return { kind: 'choose', orderId, ticket, version, sessions: [...wish.sessions].sort() }
+    return { kind: 'choose', orderId, ticket, version, sessions: wish.sessions }
   }
   const refunds = wish.kind === 'refund'
   const open = orders.filter(([, { status }]) => status === (refunds ? 'completed' : 'pending'))
@@ -474,6 +471,7 @@ function actionFor(
 
 it('sells, pays, refunds, cancels and gives Session places by the rules, in any order and at once', async () => {
   const buyers = await Promise.all(['Ada', 'Bob', 'Eve'].map((name) => signedInPerson(name)))
+  const buyerIds = await Promise.all(buyers.map(idOf))
   // Shrinking a failure can outlast the test's timeout, which would hide it: no run starts after this.
   const stopAt = Date.now() + 45_000
   await fc.assert(
@@ -481,16 +479,16 @@ it('sells, pays, refunds, cancels and gives Session places by the rules, in any 
       fc.noBias(fc.array(step, { minLength: 1, maxLength: 30, size: 'max' })),
       async (steps) => {
         if (Date.now() > stopAt) return
-        const arranged = await arrange(buyers)
+        const arranged = await arrange(buyers, buyerIds)
         let before = await arranged.read()
         for (const wishes of steps) {
           const [first, second] = wishes
           const one = actionFor(first, arranged, before.state)
           // The same one twice is one request or delivery that is repeated.
           const other =
-            second &&
-            (second === first ? one && { ...one } : actionFor(second, arranged, before.state))
+            second && (second === first ? one : actionFor(second, arranged, before.state))
           const actions = [one, other].filter((action) => action !== undefined)
+          if (!actions.length) continue
           const answers = await Promise.all(
             actions.map((action, i) => arranged.answer(action, before.ticketIds, i > 0)),
           )

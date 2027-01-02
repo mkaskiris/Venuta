@@ -5,24 +5,20 @@ import { describe, expect, it } from 'vitest'
 import { member as memberRouter } from '#/modules/organization/member.router'
 import { org } from '#/modules/organization/org.router'
 import type { ORPCContext } from '#/orpc/procedures'
-import { ownedOrg, signedInMember } from '#/testing/auth'
+import { idOf, ownedOrg, signedInMember } from '#/testing/auth'
 
 // The organization plugin holds these rules (its update-member-role, remove-member
 // and leave endpoints); these tests pin them down for Venuta's roles.
 
 /** The id of the context's Person's Member row in the Org. */
 async function memberIdOf(context: ORPCContext, organizationId: string) {
-  const session = await context.getAuth().api.getSession({ headers: context.headers })
-  if (!session) throw new Error('Not signed in')
+  const personId = await idOf(context)
   const [row] = await context
     .getDb()
     .select({ id: schema.member.id })
     .from(schema.member)
     .where(
-      and(
-        eq(schema.member.personId, session.user.id),
-        eq(schema.member.organizationId, organizationId),
-      ),
+      and(eq(schema.member.personId, personId), eq(schema.member.organizationId, organizationId)),
     )
   if (!row) throw new Error('Not a Member')
   return row.id
