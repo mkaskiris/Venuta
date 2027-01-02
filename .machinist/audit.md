@@ -1,7 +1,7 @@
 # Venuta audit checklist
 
-The factory's weekly audit reads this from `main`. Branch reviews see one diff at a time; the audit
-looks for what spreads across them.
+The factory's weekly audit reads this from `main`, and `/venuta-health` uses its Areas on a whole
+module. Branch reviews see one diff at a time; both look for what spreads across them.
 
 ## Areas
 
